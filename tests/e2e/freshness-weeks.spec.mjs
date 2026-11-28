@@ -590,7 +590,8 @@ test.describe('a map open when the week turns its borderlands', () => {
 // LATEST_SUMMARY_FRESH_MS. Otherwise it
 // stays on what the game gives, as before: last week's line-up, waiting on the game.
 test.describe('our copy ahead at the turn', () => {
-  test.use({ clock: 'playwright', timeline: copyAheadAtTurn() });
+  // Reduced motion: the board is what is read here, not the decoration.
+  test.use({ clock: 'playwright', timeline: copyAheadAtTurn(), reducedMotion: 'reduce' });
   const NA_IDS = ['1-1', '1-2', '1-3', '1-4'];
   const turnOf = wvw => wvw.recordedAt + wvw.timeline.end - 6 * MIN;
   // Each NA card: its team names (sorted), its VP figures, whether it waits on the game.
