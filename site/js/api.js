@@ -257,19 +257,39 @@ const newestMatches = new Map();
 // Body from /api/latest -> when our readers saw its score go up (ms). A body
 // of our copy can be older than the moment it wins here.
 const latestBodyAt = new WeakMap();
-// Body from /api/latest -> what its teams took this week, {points, flips} by colour and {map id: objectives
-// taken in the 2 h up to the body's `at`}: the Worker's count, kept only when it has the shape written. A body the
-// game gave, and one the copy gave with no count, has none.
-const latestTaken = new WeakMap();
+// Match id -> { start, at, taken }: the last count our copy served for the match, what its teams took in the week
+// that starts at `start` (ms), as of `at` (ms): {points, flips} by colour, {map id: objectives taken in the 2 h up to
+// `at`} and `by`, {map id: those of them by colour}, when it came. Kept by the match and its week, not by the body:
+// a body the game gives later, further along, has no count of its own (latestTakenFor). A copy's body with no
+// count drops it.
+const latestTaken = new Map();
 const TAKEN_MAPS_MAX = 12;
 function latestTakenOf(t) {
   const count = (o, max) => !!o && typeof o === 'object' && COLORS.every((c) => Number.isSafeInteger(o[c]) && o[c] >= 0 && o[c] <= max);
-  if (!t || !count(t.points, 1e9) || !count(t.flips, 1e9) || !t.maps || typeof t.maps !== 'object' || Array.isArray(t.maps)) return null;
+  const isMaps = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+  if (!t || !count(t.points, 1e9) || !count(t.flips, 1e9) || !isMaps(t.maps)) return null;
   const maps = Object.create(null);
   for (const [id, n] of Object.entries(t.maps).slice(0, TAKEN_MAPS_MAX)) {
     if (/^\d{1,5}$/.test(id) && Number.isSafeInteger(n) && n > 0 && n <= 1e4) maps[id] = n;
   }
-  return { points: t.points, flips: t.flips, maps };
+  const by = Object.create(null);
+  if (isMaps(t.by)) {
+    for (const [id, o] of Object.entries(t.by).slice(0, TAKEN_MAPS_MAX)) {
+      if (/^\d{1,5}$/.test(id) && count(o, 1e4)) by[id] = { red: o.red, blue: o.blue, green: o.green };
+    }
+  }
+  return { points: t.points, flips: t.flips, maps, by };
+}
+// A copy's entry, checked for its id and start: its count kept for the match, or none kept with no count.
+function latestTakenKeep(e) {
+  const taken = latestTakenOf(e.taken);
+  if (taken) latestTaken.set(e.id, { start: e.start, at: Number.isFinite(e.at) && e.at > 0 ? e.at * 1000 : 0, taken });
+  else latestTaken.delete(e.id);
+}
+// The count kept for `m`'s match in `m`'s week, with its `at`; null when there is none: never another week's.
+function latestTakenFor(m) {
+  const e = m && latestTaken.get(m.id);
+  return e && e.start === Date.parse(m.start_time) ? e : null;
 }
 // When this page last got an answer for each match, any body, a frozen repeat
 // included (newestMatches keeps only when the score rose).
@@ -822,8 +842,7 @@ async function latestRead(url = LATEST_URL) {
           || typeof body.scores !== 'object' || !body.scores || !Array.isArray(body.maps)) continue;
         if (!Number.isFinite(e.start) || Date.parse(body.start_time) !== e.start) continue;
         if (Number.isFinite(e.at) && e.at > 0) latestBodyAt.set(body, e.at * 1000);
-        const taken = latestTakenOf(e.taken);
-        if (taken) latestTaken.set(body, taken);
+        latestTakenKeep(e);
         out.push(body);
       } catch { /* this match has no data */ }
     }

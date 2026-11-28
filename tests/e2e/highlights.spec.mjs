@@ -97,6 +97,40 @@ test.describe('our copy with the Worker\'s count', () => {
     await expect(busy(page)).toHaveAccessibleName(/^Busiest map, NA · T\d: no objective taken in the last 2 hours; /);
   });
 
+  // The big number is every take (the server's); the split, the teams' takes of it, only when they add up to it.
+  test('the teams\' takes of the copy add up to the number: the split is theirs, said as taken', async ({ page, wvw }) => {
+    const served = await copyTaken(page, wvw, { count: (e, taken) => {
+      for (const id of Object.keys(taken.maps)) { taken.maps[id] += 3; taken.by[id].red += 3; }
+      return taken;
+    } });
+    await load(page, wvw);
+    const [, t, id] = Object.entries(served).filter(([m, x]) => m[0] === '1' && x)
+      .flatMap(([m, x]) => Object.keys(x.maps).map(k => [m, x, k])).sort((a, b) => b[1].maps[b[2]] - a[1].maps[a[2]])[0];
+    const n = t.maps[id];
+    const said = new RegExp(`^Busiest map, NA · T\\d: ${n} objectives taken in the last 2 hours on [^,]+, taken by (.+)\\. Open the live map on it$`);
+    await expect(busy(page)).toHaveAccessibleName(said);
+    const teams = (await busy(page).getAttribute('aria-label')).match(said)[1].split(', ').map(x => Number(x.match(/ (\d+)$/)[1]));
+    expect(teams.reduce((a, b) => a + b, 0), 'the teams add up to the number').toBe(n);
+    expect(teams.sort((a, b) => b - a)).toEqual(Object.values(t.by[id]).sort((a, b) => b - a));
+    for (const k of new Set(teams)) await expect(busy(page).getByText(String(k), { exact: true }).first()).toBeVisible();
+  });
+
+  test('takes of no known team in the count: the number alone, no split that falls short of it', async ({ page, wvw }) => {
+    const served = await copyTaken(page, wvw, { extra: 3 });
+    await load(page, wvw);
+    const most = Math.max(...Object.entries(served).filter(([id, t]) => id[0] === '1' && t).flatMap(([, t]) => Object.values(t.maps)));
+    await expect(busy(page)).toHaveAccessibleName(new RegExp(`^Busiest map, NA · T\\d: ${most} objectives taken in the last 2 hours on [^,]+\\. Open the live map on it$`));
+    await expect(busy(page).locator('.hl-split, .hl-takers')).toHaveCount(0);
+  });
+
+  test('a count with no teams\' takes, from a Worker before them: the number alone', async ({ page, wvw }) => {
+    const served = await copyTaken(page, wvw, { count: (e, taken) => { delete taken.by; return taken; } });
+    await load(page, wvw);
+    const most = Math.max(...Object.entries(served).filter(([id, t]) => id[0] === '1' && t).flatMap(([, t]) => Object.values(t.maps)));
+    await expect(busy(page)).toHaveAccessibleName(new RegExp(`^Busiest map, NA · T\\d: ${most} objectives taken in the last 2 hours on [^,]+\\. Open the live map on it$`));
+    await expect(busy(page).locator('.hl-split, .hl-takers')).toHaveCount(0);
+  });
+
   test('takes only in the count: the N and the map, no owners to split and no "held now by"', async ({ page, wvw }) => {
     await copyTaken(page, wvw, { count: (e, taken) => {
       for (const map of e.body.maps) for (const o of map.objectives) o.last_flipped = e.body.start_time;

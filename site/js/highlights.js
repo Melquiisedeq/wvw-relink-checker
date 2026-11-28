@@ -80,10 +80,11 @@ function hlFightWhen(f) {
 }
 
 // ---- the Busiest map ----
-// Objectives taken per map in the last 2 h. A body from our copy brings the Worker's count (`taken.maps`, every
-// take, an objective taken twice twice); a body the game gave, or a copy with no count, is inferred from
-// `last_flipped`: an objective's owner now is the team that took it last, and one taken twice counts once. Either
-// way the bar says who holds those objectives now. The week's first minute is the reset.
+// Objectives taken per map in the last 2 h. With a count of our copy's for the match's week (latestTakenFor), the
+// Worker's: every take, an objective taken twice twice, and the bar who took them, only when its teams' takes
+// (`taken.by`) add up to that number; else the number alone. With none, inferred from `last_flipped`: an
+// objective's owner now is the team that took it last, one taken twice counts once, and the bar says who holds
+// those objectives now. The week's first minute is the reset.
 const HL_FLIPS_MS = 2 * 60 * HL_MIN;
 // hlNewest: the newest take of the week in the region, whatever its age, for a Busiest map with none in 2 h.
 let hlNewest = null;
@@ -93,7 +94,8 @@ function hlFlips() {
   hlNewest = null;
   for (const m of hlLive()) {
     const week = Date.parse(m.start_time) || 0;
-    const taken = hlTaken(m);
+    const kept = latestTakenFor(m);
+    const taken = kept && kept.taken;
     for (const map of m.maps) {
       const by = { red: 0, blue: 0, green: 0 };
       let n = 0;
@@ -109,9 +111,18 @@ function hlFlips() {
         n += 1;
         if (!last || at > last.at) last = { at, type: o.type, color: c };
       }
-      // `held`: the page sees a take of its own on this map; the server's count alone gives no owners to show.
-      if (taken) n = Object.hasOwn(taken.maps, String(map.id)) ? taken.maps[String(map.id)] : 0;
-      if (n) out.push({ m, type: map.type, n, by, held: !!last, last: last || { at: 0, type: 'Camp', color: null } });
+      // `split`: the bar and the teams' lines, `took` when they are the server's; `at`, when the server counted.
+      let split = !!last;
+      let took = false;
+      if (taken) {
+        const id = String(map.id);
+        n = Object.hasOwn(taken.maps, id) ? taken.maps[id] : 0;
+        const teams = Object.hasOwn(taken.by, id) ? taken.by[id] : null;
+        took = !!teams && COLORS.reduce((sum, c) => sum + teams[c], 0) === n;
+        split = took;
+        if (took) Object.assign(by, teams);
+      }
+      if (n) out.push({ m, type: map.type, n, by, split, took, at: kept ? kept.at : 0, last: last || { at: 0, type: 'Camp', color: null } });
     }
   }
   return out.sort((a, b) => b.n - a.n);
@@ -335,13 +346,20 @@ function hlPulse(type, color, still) {
   wrap.append(hlImg(`Event_${type}${COLORS.includes(color) ? `_${color}` : ''}`, 'hl-ic', 16));
   return wrap;
 }
-const hlDataFrom = (m) => (hlOldAt(m) ? ` · data from ${hlHhmm(hlOldAt(m))}` : '');
-// Who holds what was taken, as a bar and three counts in the teams' colours.
+// `at`: when the server counted what the tile shows; a count older than the map's corner allows says its hour, as an
+// old body does, the older of the two.
+const hlDataFrom = (m, at = 0) => {
+  const old = hlOldAt(m);
+  const count = at && steadyNow() - at > HUD_STALE_MS ? at : 0;
+  const from = count && (!old || count < old) ? count : old;
+  return from ? ` · data from ${hlHhmm(from)}` : '';
+};
+// Who took what was taken, or who holds it now, as a bar and three counts in the teams' colours.
 function hlBusyTile(flip) {
   const where = hlMapName(flip.type);
-  if (!flip.held) {
+  if (!flip.split) {
     return hlTile({ key: 'busy', cls: 'hl-busy', icon: hlPulse(flip.last.type, flip.last.color), label: 'Busiest map', chip: hlChip(flip.m.id),
-      body: [hlBig(String(flip.n), flip.n === 1 ? 'objective taken' : 'objectives taken'), hlEl('span', 'hl-map', `${where} · last 2 h${hlDataFrom(flip.m)}`)],
+      body: [hlBig(String(flip.n), flip.n === 1 ? 'objective taken' : 'objectives taken'), hlEl('span', 'hl-map', `${where} · last 2 h${hlDataFrom(flip.m, flip.at)}`)],
       go: () => hlOpenMap(flip.m.id, flip.type),
       aria: `Busiest map, ${hlTierTag(flip.m.id)}: ${flip.n} ${flip.n === 1 ? 'objective' : 'objectives'} taken in the last 2 hours on ${where}. Open the live map on it` });
   }
@@ -360,9 +378,9 @@ function hlBusyTile(flip) {
   }
   const said = order.map((c) => `${hlTeamName(flip.m, c)} ${flip.by[c]}`).join(', ');
   return hlTile({ key: 'busy', cls: 'hl-busy', icon: hlPulse(flip.last.type, flip.last.color), label: 'Busiest map', chip: hlChip(flip.m.id),
-    body: [hlBig(String(flip.n), flip.n === 1 ? 'objective taken' : 'objectives taken'), hlEl('span', 'hl-map', `${where} · last 2 h${hlDataFrom(flip.m)}`), bar, teams],
+    body: [hlBig(String(flip.n), flip.n === 1 ? 'objective taken' : 'objectives taken'), hlEl('span', 'hl-map', `${where} · last 2 h${hlDataFrom(flip.m, flip.at)}`), bar, teams],
     go: () => hlOpenMap(flip.m.id, flip.type),
-    aria: `Busiest map, ${hlTierTag(flip.m.id)}: ${flip.n} ${flip.n === 1 ? 'objective' : 'objectives'} taken in the last 2 hours on ${where}, held now by ${said}. Open the live map on it` });
+    aria: `Busiest map, ${hlTierTag(flip.m.id)}: ${flip.n} ${flip.n === 1 ? 'objective' : 'objectives'} taken in the last 2 hours on ${where}, ${flip.took ? 'taken by' : 'held now by'} ${said}. Open the live map on it` });
 }
 
 // The new week's line, in every tile that has no number yet.
@@ -473,8 +491,8 @@ const HL_TURN_MS = 5000;
 // The K/D leader needs this many deaths: a team that has barely played is no record.
 const HL_KD_MIN_DEATHS = 500;
 const HL_BOLT = ['M13 2 L4 14 h6 l-1 8 l9 -12 h-6 Z'];
-// What the teams of `m` took this week, from the copy's count (latestTaken, js/api.js); undefined when the body has none.
-const hlTaken = (m) => latestTaken.get(m);
+// What the teams of `m` took this week, from the copy's count for its week (latestTakenFor, js/api.js); null with none.
+const hlTaken = (m) => { const kept = latestTakenFor(m); return kept && kept.taken; };
 function hlSvg(paths, cls) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');

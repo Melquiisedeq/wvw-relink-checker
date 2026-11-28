@@ -331,18 +331,27 @@ function takenNext(prev, m, now) {
     if (!was || was.team === o.team || o.team < 0) continue;
     counts[o.team] += was.points;
     counts[3 + o.team] += 1;
-    times.set(o.map, (times.get(o.map) || []).concat(now));
+    if (!times.has(o.map)) times.set(o.map, [[], [], [], []]);
+    times.get(o.map)[o.team].push(now);
   }
   const kept = [];
-  for (const [map, list] of times) {
-    const recent = list.filter((t) => t > now - FLIPS_WINDOW_S);
-    if (recent.length) kept.push(JSON.stringify(map) + ':' + JSON.stringify(recent.slice(-MAX_MAP_FLIPS)));
+  for (const [map, lists] of times) {
+    // The map's newest MAX_MAP_FLIPS whatever the team, back in their lists.
+    const recent = lists.flatMap((list, team) => list.filter((t) => t > now - FLIPS_WINDOW_S).map((t) => [t, team]))
+      .sort((a, b) => a[0] - b[0]).slice(-MAX_MAP_FLIPS);
+    if (!recent.length) continue;
+    const out = [[], [], [], []];
+    for (const [t, team] of recent) out[team].push(t);
+    if (!out[3].length) out.pop();
+    kept.push(JSON.stringify(map) + ':' + JSON.stringify(out));
   }
   return [...counts, '{' + kept.join(',') + '}', own];
 }
 
-// The stored flip times as a Map, or an empty one when they are too long or not the shape
-// written: a bad row must not stop the writes that would replace it.
+// The stored flip times as a Map of map id -> [red, blue, green, unknown] lists of times, or an
+// empty one when they are too long or not the shape written: a bad row must not stop the writes
+// that would replace it. A map stored as one list of times, the shape before the teams, is
+// flips of no known team; a fourth list holds those until they leave the window.
 function storedTimes(text) {
   const out = new Map();
   if (typeof text !== 'string' || text.length > MAX_FLIP_TIMES_BYTES) return out;
@@ -354,7 +363,11 @@ function storedTimes(text) {
   }
   if (!x || typeof x !== 'object' || Array.isArray(x)) return out;
   for (const [map, list] of Object.entries(x).slice(0, MAX_MAPS)) {
-    if (Array.isArray(list) && list.every(isInt)) out.set(map, list);
+    if (!Array.isArray(list)) continue;
+    if (list.every(isInt)) out.set(map, [[], [], [], list]);
+    else if ((list.length === 3 || list.length === 4) && list.every((l) => Array.isArray(l) && l.every(isInt))) {
+      out.set(map, [list[0], list[1], list[2], list[3] || []]);
+    }
   }
   return out;
 }
@@ -1079,16 +1092,25 @@ async function latestCopy(env) {
   return { newest, body: '{"at":' + newest + ',"matches":[' + live.map(entry).join(',') + ']}' };
 }
 
-// What the teams took this week, once one of them took something: {points, flips} by team, and
+// What the teams took this week, once one of them took something: {points, flips} by team,
 // {map id: flips} in the two hours up to the row's `at`, not up to now: a version's copy never
-// changes. Counted here, since the stored flips keep older ones until a flip prunes them.
+// changes, and `by`, {map id: {red, blue, green}}, those of them whose team is stored: short of
+// the map's flips while flips stored before the teams are in the window. Counted here, since the
+// stored flips keep older ones until a flip prunes them.
 function takenOf(r) {
   const flips = [r.flips_red, r.flips_blue, r.flips_green];
   if (!flips.some((n) => n > 0)) return undefined;
   const team = (list) => ({ red: list[0], blue: list[1], green: list[2] });
-  const maps = Object.fromEntries([...storedTimes(r.flip_times)]
-    .map(([map, list]) => [map, list.filter((t) => t > r.at - FLIPS_WINDOW_S).length]).filter(([, n]) => n > 0));
-  return { points: team([r.taken_red, r.taken_blue, r.taken_green]), flips: team(flips), maps };
+  const maps = Object.create(null);
+  const by = Object.create(null);
+  for (const [map, lists] of storedTimes(r.flip_times)) {
+    const n = lists.map((list) => list.filter((t) => t > r.at - FLIPS_WINDOW_S).length);
+    const all = n[0] + n[1] + n[2] + n[3];
+    if (!all) continue;
+    maps[map] = all;
+    by[map] = team(n);
+  }
+  return { points: team([r.taken_red, r.taken_blue, r.taken_green]), flips: team(flips), maps, by };
 }
 
 // GET /api/notes: {wiki, notes}, the published lines and when the wiki was last read. Any query is a 404

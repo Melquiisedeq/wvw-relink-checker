@@ -51,9 +51,10 @@ test('a flip gives the new owner a flip and the value it was taken at, not the l
   w.advance(10e3);
   assert.equal(await push(w, reading(10, { '38-20': { owner: 'Blue', points_capture: 4 } })), 200);
   const t = Math.floor(w.now / 1000);
-  assert.deepEqual(row(w), { r: 0, b: 40, g: 0, fr: 0, fb: 1, fg: 0, t: '{"38":[' + t + ']}' });
+  assert.deepEqual(row(w), { r: 0, b: 40, g: 0, fr: 0, fb: 1, fg: 0, t: '{"38":[[],[' + t + '],[]]}' });
   const m = await served(w);
-  assert.deepEqual(m.taken, { points: { red: 0, blue: 40, green: 0 }, flips: { red: 0, blue: 1, green: 0 }, maps: { 38: 1 } });
+  assert.deepEqual(m.taken, { points: { red: 0, blue: 40, green: 0 }, flips: { red: 0, blue: 1, green: 0 }, maps: { 38: 1 },
+    by: { 38: { red: 0, blue: 1, green: 0 } } });
   assert.deepEqual(Object.keys(m), ['id', 'start', 'score', 'at', 'by', 'v', 'taken', 'body']);
 });
 
@@ -144,13 +145,15 @@ test('the busiest map: each map serves the flips of the two hours up to the row,
   await push(w, reading(20, { '38-20': { owner: 'Blue', points_capture: 4 }, '38-10': { owner: 'Red' }, '1099-116': { owner: 'Green' } }));
   const second = Math.floor(w.now / 1000);
   assert.deepEqual((await served(w)).taken.maps, { 38: 2, 1099: 1 });
+  assert.deepEqual((await served(w)).taken.by, { 38: { red: 1, blue: 1, green: 0 }, 1099: { red: 0, blue: 0, green: 1 } });
   // Two hours after the first flips, a reading with one more flip: theirs leave the window and the row.
   w.advance(3600e3);
   await push(w, reading(30, { '38-20': { owner: 'Blue', points_capture: 4 }, '38-10': { owner: 'Red' }, '1099-116': { owner: 'Blue' } }));
   const third = Math.floor(w.now / 1000);
   assert.ok(third - first >= 7200);
-  assert.equal(row(w).t, '{"1099":[' + second + ',' + third + ']}');
+  assert.equal(row(w).t, '{"1099":[[],[' + third + '],[' + second + ']]}');
   assert.deepEqual((await served(w)).taken.maps, { 1099: 2 });
+  assert.deepEqual((await served(w)).taken.by, { 1099: { red: 0, blue: 1, green: 1 } });
   // The week's counts keep every flip.
   assert.equal(row(w).fr + row(w).fb + row(w).fg, 4);
 });
@@ -185,7 +188,7 @@ test('what counts: only objectives a capture pays for, each at most a top-tier k
     [ruins.id]: { owner: ruins.owner === 'Red' ? 'Blue' : 'Red' },
     [merc.id]: { owner: merc.owner === 'Red' ? 'Blue' : 'Red', points_capture: 10 }
   }));
-  assert.deepEqual(row(w), { r: 0, b: 500, g: 0, fr: 0, fb: 1, fg: 0, t: '{"38":[' + Math.floor(w.now / 1000) + ']}' });
+  assert.deepEqual(row(w), { r: 0, b: 500, g: 0, fr: 0, fb: 1, fg: 0, t: '{"38":[[],[' + Math.floor(w.now / 1000) + '],[]]}' });
 });
 
 test('without schema-008 the readings still go in and the copy is served, without the counts', async () => {
@@ -238,17 +241,64 @@ test('an objective counts once, only on its own map, and a body counts at most 1
   assert.equal(JSON.parse(w.sql.prepare("SELECT owners FROM latest WHERE id = '1-1'").get().owners).length, 120, 'what the next message parses');
 });
 
-test('a map keeps its newest 300 flips', async () => {
+test('a map keeps its newest 300 flips, whatever their team', async () => {
   const w = setup({ env: SUPA_ENV });
   await push(w, reading(0));
   const t = Math.floor(w.now / 1000);
-  const old = Array.from({ length: 300 }, (_, i) => t - 300 + i);
-  w.sql.exec("UPDATE latest SET flip_times = '" + JSON.stringify({ 38: old }) + "' WHERE id = '1-1'");
+  // Green's oldest, Red's newest before the flip: the one dropped is Green's, though it is the last list.
+  const green = Array.from({ length: 150 }, (_, i) => t - 300 + i);
+  const red = Array.from({ length: 150 }, (_, i) => t - 150 + i);
+  w.sql.exec("UPDATE latest SET flip_times = '" + JSON.stringify({ 38: [red, [], green] }) + "' WHERE id = '1-1'");
   w.advance(10e3);
   await push(w, reading(10, { '38-20': { owner: 'Blue', points_capture: 4 } }));
-  const list = JSON.parse(row(w).t)['38'];
-  assert.equal(list.length, 300);
-  assert.deepEqual([list[0], list[299]], [old[1], t + 10]);
+  assert.deepEqual(JSON.parse(row(w).t)['38'], [red, [t + 10], green.slice(1)]);
+  assert.deepEqual((await served(w)).taken.maps, { 38: 300 });
+});
+
+// The stored flips from before the teams (one list of times per map) are flips of no known team:
+// counted in the map's flips, kept until they leave the window, never in `by`.
+test('flips stored before the teams count in the map, not in a team, until they leave the window', async () => {
+  const w = setup({ env: SUPA_ENV });
+  await push(w, reading(0));
+  w.advance(10e3);
+  await push(w, reading(10, { '38-20': { owner: 'Blue', points_capture: 4 } }));
+  const t0 = Math.floor(w.now / 1000);
+  w.sql.exec("UPDATE latest SET flip_times = '" + JSON.stringify({ 38: [t0 - 60, t0], 1099: [t0 - 30] }) + "' WHERE id = '1-1'");
+  w.advance(10e3);
+  // No flip: the stored text is served as it is.
+  await push(w, reading(20, { '38-20': { owner: 'Blue', points_capture: 4 } }));
+  let m = (await served(w)).taken;
+  assert.deepEqual([m.maps, m.by], [{ 38: 2, 1099: 1 }, { 38: { red: 0, blue: 0, green: 0 }, 1099: { red: 0, blue: 0, green: 0 } }]);
+  w.advance(10e3);
+  await push(w, reading(30, { '38-20': { owner: 'Blue', points_capture: 4 }, '38-10': { owner: 'Red' } }));
+  const t1 = Math.floor(w.now / 1000);
+  assert.deepEqual(JSON.parse(row(w).t), { 38: [[t1], [], [], [t0 - 60, t0]], 1099: [[], [], [], [t0 - 30]] });
+  m = (await served(w)).taken;
+  assert.deepEqual([m.maps, m.by], [{ 38: 3, 1099: 1 }, { 38: { red: 1, blue: 0, green: 0 }, 1099: { red: 0, blue: 0, green: 0 } }]);
+  // Two hours on, the next flip prunes them: the fourth list goes, and `by` sums to the map's flips again.
+  w.advance(7200e3);
+  await push(w, reading(40, { '38-20': { owner: 'Green', points_capture: 4 }, '38-10': { owner: 'Red' } }));
+  const t2 = Math.floor(w.now / 1000);
+  assert.equal(row(w).t, '{"38":[[],[],[' + t2 + ']]}');
+  m = (await served(w)).taken;
+  assert.deepEqual([m.maps, m.by], [{ 38: 1 }, { 38: { red: 0, blue: 0, green: 1 } }]);
+});
+
+// Every map a body can hold (MAX_MAPS) at its newest 300 flips, with the fourth list and the longest map id the
+// body can bring, read back whole: under the 32 KiB past which the stored flips start over.
+test('the longest flips the Worker writes are read back, not started over', async () => {
+  const w = setup({ env: SUPA_ENV });
+  await push(w, reading(0));
+  w.advance(10e3);
+  await push(w, reading(10, { '38-20': { owner: 'Blue', points_capture: 4 } }));
+  const t = Math.floor(w.now / 1000);
+  const lists = [Array(75).fill(t), Array(75).fill(t), Array(75).fill(t), Array(75).fill(t)];
+  const text = JSON.stringify(Object.fromEntries(Array.from({ length: 8 }, (_, i) => [String(-9007199254740991 + i), lists])));
+  assert.ok(text.length < 32 * 1024, String(text.length));
+  w.sql.prepare("UPDATE latest SET flip_times = ?1 WHERE id = '1-1'").run(text);
+  const m = (await served(w)).taken;
+  assert.equal(Object.keys(m.maps).length, 8);
+  assert.ok(Object.values(m.maps).every((n) => n === 300));
 });
 
 test('stored flips or owners not as written, or too long, start over and never stop the write', async () => {
@@ -265,7 +315,7 @@ test('stored flips or owners not as written, or too long, start over and never s
     assert.equal(w.sql.prepare("SELECT score FROM latest WHERE id = '1-1'").get().score, 6010, 'written: ' + (times || owners));
     const now = Math.floor(w.now / 1000);
     if (owners) assert.deepEqual([row(w).fb, row(w).t], [0, '{}'], 'owners not as written count nothing: ' + owners);
-    else assert.deepEqual([row(w).fb, row(w).t], [1, '{"38":[' + now + ']}'], 'the flips start over: ' + times.slice(0, 20));
+    else assert.deepEqual([row(w).fb, row(w).t], [1, '{"38":[[],[' + now + '],[]]}'], 'the flips start over: ' + times.slice(0, 20));
   }
 });
 
@@ -290,7 +340,7 @@ test('a reading with no flip keeps the counts and flips as they were, and the co
   // The next flip after it prunes the stored list, and counts against the upgraded value.
   w.advance(10e3);
   await push(w, reading(40, { '38-20': { owner: 'Red', points_capture: 4 } }));
-  assert.equal(row(w).t, '{"38":[' + Math.floor(w.now / 1000) + ']}');
+  assert.equal(row(w).t, '{"38":[[' + Math.floor(w.now / 1000) + '],[],[]]}');
   assert.deepEqual([row(w).r, row(w).fr, row(w).b], [12, 1, 40]);
 });
 
