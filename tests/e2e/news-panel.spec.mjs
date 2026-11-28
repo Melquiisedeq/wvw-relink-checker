@@ -309,7 +309,8 @@ test.describe('the clock', () => {
     const p = panel(page);
     const end = betaEnd(wvw.opensAt);
     await expect(p.getByText('Beta ends in')).toHaveText(`Beta ends in ${span(end - wvw.opensAt)}`);
-    const run = async ms => { for (let t = 0; t < ms; t += 3000) await page.clock.runFor(Math.min(3000, ms - t)); };
+    // fastForward jumps the minute firing each due timer once: the page's frame loops would otherwise run every frame of it.
+    const run = async ms => { await page.clock.fastForward(ms); await page.clock.runFor(1000); };
     await run(60000);
     await expect(p.getByText('Beta ends in')).toHaveText(`Beta ends in ${span(end - wvw.opensAt - 60000)}`);
     await run(60000);
