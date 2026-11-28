@@ -240,11 +240,13 @@ function strikeAnswer() {
 // A sheen and a soft ring for MARK_MS from when the card comes into view; a standings repaint
 // rebuilds the card, and markAfterRepaint paints it again.
 // `matchId` limits it to that match's tier: sides without a team all carry the same name.
-function cardOfTeam(name, matchId) {
+// `color` limits it to that side too: two sides without a team carry the same name.
+function cardOfTeam(name, matchId, color) {
   const roots = matchId ? [...document.querySelectorAll('.standing-match')].filter((t) => t.dataset.matchId === matchId) : [document];
   for (const root of roots) {
     for (const n of root.querySelectorAll('.standing-side .standing-side-name')) {
-      if (n.textContent === name) return n.closest('.standing-side');
+      const side = n.closest('.standing-side');
+      if (n.textContent === name && (!color || side.classList.contains(`side-${color}`))) return side;
     }
   }
   return null;
@@ -277,13 +279,17 @@ function startMark() {
 function paintMark(fresh) {
   const m = found.mark;
   if (!m || !m.started || Date.now() - m.started > MARK_MS) return null;
-  const card = cardOfTeam(m.name, m.matchId);
-  if (!card) return null;
-  for (const old of card.querySelectorAll('.found-mark')) old.remove();
-  const layer = el('span', `found-mark${fresh ? ' is-fresh' : ''}`);
-  layer.setAttribute('aria-hidden', 'true');
-  card.appendChild(layer);
-  return card;
+  const cards = [];
+  for (const [name, color] of m.fight || [[m.name]]) {
+    const card = cardOfTeam(name, m.matchId, color);
+    if (!card) continue;
+    for (const old of card.querySelectorAll('.found-mark')) old.remove();
+    const layer = el('span', `found-mark${fresh ? ' is-fresh' : ''}`);
+    layer.setAttribute('aria-hidden', 'true');
+    card.appendChild(layer);
+    cards.push(card);
+  }
+  return cards.length ? cards : null;
 }
 function dropMark() {
   clearTimeout(found.markTimer);
@@ -304,9 +310,10 @@ function dropStrip() {
 
 // ---- the tier spotlight ----------------------------------------------------------------------
 // The tier is brought into view (centred, or its top if taller than the screen); once 60 % of it
-// is in sight the other tiers of its column dim, it is ringed, and its team's card gets its sheen.
-function goToTier(teamName, guild, matchId) {
-  const card = cardOfTeam(teamName, matchId);
+// is in sight the other tiers of its column dim, it is ringed, and its team's card gets its sheen;
+// `fight` (the Closest match's tap) is the two sides, [name, colour] each: both cards get the sheen, the ring keeps the first's colour.
+function goToTier(teamName, guild, matchId, fight) {
+  const card = cardOfTeam(teamName, matchId, fight && fight[0][1]);
   const tier = card && card.closest('.standing-match');
   if (!tier) return;
   if (found.spot) found.spot.disconnect();
@@ -318,7 +325,7 @@ function goToTier(teamName, guild, matchId) {
     if (!list.some((e) => e.isIntersecting && e.intersectionRatio >= need - 0.01)) return;
     io.disconnect();
     found.spot = null;
-    playSpot(tier, teamName, guild, matchId);
+    playSpot(tier, teamName, guild, matchId, fight);
   }, { threshold: need });
   found.spot = io;
   io.observe(tier);
@@ -330,12 +337,12 @@ function ringPath(w, h) {
 }
 // The strip hangs before the ring is measured: it makes the tier taller, and a ring measured
 // without it would cross it.
-function playSpot(tier, teamName, guild, matchId) {
+function playSpot(tier, teamName, guild, matchId, fight) {
   for (const old of document.querySelectorAll('.tier-spot')) old.remove();
   for (const m of document.querySelectorAll('.tier-dimmed')) m.classList.remove('tier-dimmed');
   // The "from your search" strip only for a search: the Closest match's tap names no guild.
   if (guild) hangStrip(teamName, guild);
-  const first = cardOfTeam(teamName, matchId);
+  const first = cardOfTeam(teamName, matchId, fight && fight[0][1]);
   const col = tier.parentElement;
   // The ring hangs beside the grid, not in it: a child the grid does not expect makes the next
   // score rebuild the whole region instead of patching its cards (patchStandingsRegion).
@@ -359,9 +366,8 @@ function playSpot(tier, teamName, guild, matchId) {
   for (const m of col.children) if (m !== tier && m.classList.contains('standing-match')) m.classList.add('tier-dimmed');
   setTimeout(() => {
     dropMark();
-    found.mark = { name: teamName, matchId, started: Date.now() };
-    const card = paintMark(true);
-    if (card) sparksFrom(card);
+    found.mark = { name: teamName, fight, matchId, started: Date.now() };
+    for (const card of paintMark(true) || []) sparksFrom(card);
     found.markTimer = setTimeout(dropMark, MARK_MS);
   }, SPOT_HIT_MS);
   setTimeout(() => {

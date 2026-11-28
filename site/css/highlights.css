@@ -90,8 +90,8 @@
 .hl-cut-nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .hl-vp{font-variant-numeric:tabular-nums;white-space:nowrap;flex:none;}
 .hl-vp .stat-label{color:#8d97a6;font-weight:400;font-size:.68rem;}
-.hl-sk-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 4px;color:var(--text);}
-.hl-sk-line .hl-team{font-weight:700;}
+.hl-sk-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 4px;margin-top:8px;color:var(--muted);}
+.hl-sk-line .hl-team{font-weight:700;color:var(--text);}
 /* The scales (hlScales): 21 px like the swords, the room of a 14 px box in the row. The beam turns on its pin, each pan
    hangs from its end, and they settle with the favourite's side down (--s: -1 the first team, 1 the second, 0 level). */
 .hl-ci{position:relative;z-index:1;width:21px;height:21px;flex:none;margin:-3.5px 0;filter:drop-shadow(0 1.5px 1.5px rgba(0,0,0,.7));}
@@ -101,12 +101,12 @@
 .hl-sc{--s:-1;}
 .hl-sc-right{--s:1;}
 .hl-sc-even{--s:0;}
-.hl-sc .hl-sc-b{transform-origin:10.5px 6.65px;animation:hl-sc-b 5.6s infinite ease-in-out;}
-.hl-sc .hl-sc-l{animation:hl-sc-l 5.6s infinite ease-in-out;}
-.hl-sc .hl-sc-r{animation:hl-sc-r 5.6s infinite ease-in-out;}
-@keyframes hl-sc-b{0%{transform:rotate(calc(var(--s) * 4deg));}4%{transform:rotate(calc(var(--s) * -6deg));}10%{transform:rotate(calc(var(--s) * 9deg));}16%{transform:rotate(0deg);}22%{transform:rotate(calc(var(--s) * 6deg));}28%{transform:rotate(calc(var(--s) * 2.5deg));}34%{transform:rotate(calc(var(--s) * 4.8deg));}40%,100%{transform:rotate(calc(var(--s) * 4deg));}}
-@keyframes hl-sc-l{0%{transform:translateY(calc(var(--s) * -0.4515px));}4%{transform:translateY(calc(var(--s) * 0.67725px));}10%{transform:translateY(calc(var(--s) * -1.01325px));}16%{transform:translateY(0);}22%{transform:translateY(calc(var(--s) * -0.67725px));}28%{transform:translateY(calc(var(--s) * -0.282625px));}34%{transform:translateY(calc(var(--s) * -0.541625px));}40%,100%{transform:translateY(calc(var(--s) * -0.4515px));}}
-@keyframes hl-sc-r{0%{transform:translateY(calc(var(--s) * 0.4515px));}4%{transform:translateY(calc(var(--s) * -0.67725px));}10%{transform:translateY(calc(var(--s) * 1.01325px));}16%{transform:translateY(0);}22%{transform:translateY(calc(var(--s) * 0.67725px));}28%{transform:translateY(calc(var(--s) * 0.282625px));}34%{transform:translateY(calc(var(--s) * 0.541625px));}40%,100%{transform:translateY(calc(var(--s) * 0.4515px));}}
+.hl-sc .hl-sc-b{transform-origin:10.5px 6.65px;animation:hl-sc-b 2.8s infinite ease-in-out;}
+.hl-sc .hl-sc-l{animation:hl-sc-l 2.8s infinite ease-in-out;}
+.hl-sc .hl-sc-r{animation:hl-sc-r 2.8s infinite ease-in-out;}
+@keyframes hl-sc-b{0%,16.4%{transform:rotate(calc(var(--s) * 4deg));}24.4%{transform:rotate(calc(var(--s) * -6deg));}36.4%{transform:rotate(calc(var(--s) * 9deg));}48.4%{transform:rotate(0deg);}60.4%{transform:rotate(calc(var(--s) * 6deg));}72.4%{transform:rotate(calc(var(--s) * 2.5deg));}84.4%{transform:rotate(calc(var(--s) * 4.8deg));}96.4%,100%{transform:rotate(calc(var(--s) * 4deg));}}
+@keyframes hl-sc-l{0%,16.4%{transform:translateY(calc(var(--s) * -0.4515px));}24.4%{transform:translateY(calc(var(--s) * 0.67725px));}36.4%{transform:translateY(calc(var(--s) * -1.01325px));}48.4%{transform:translateY(0);}60.4%{transform:translateY(calc(var(--s) * -0.67725px));}72.4%{transform:translateY(calc(var(--s) * -0.282625px));}84.4%{transform:translateY(calc(var(--s) * -0.541625px));}96.4%,100%{transform:translateY(calc(var(--s) * -0.4515px));}}
+@keyframes hl-sc-r{0%,16.4%{transform:translateY(calc(var(--s) * 0.4515px));}24.4%{transform:translateY(calc(var(--s) * -0.67725px));}36.4%{transform:translateY(calc(var(--s) * 1.01325px));}48.4%{transform:translateY(0);}60.4%{transform:translateY(calc(var(--s) * 0.67725px));}72.4%{transform:translateY(calc(var(--s) * 0.282625px));}84.4%{transform:translateY(calc(var(--s) * 0.541625px));}96.4%,100%{transform:translateY(calc(var(--s) * 0.4515px));}}
 /* The tile clips its overflow, and with it the strip that keeps a pressed button under the cursor
    (button:active::after, css/controls.css): it does not sink. */
 .hl-panel button.hl-tile:active{transform:none;}
