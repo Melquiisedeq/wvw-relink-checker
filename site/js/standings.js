@@ -1069,6 +1069,6 @@ function patchStandingSide(match, color, side, rankByColor, leaders, leaderScore
       if (restyled) void getComputedStyle(fill).width;
       fill.style.width = width;
     }
-    setText(side.querySelector('.skirmish-bar-pct'), `${Math.round(rawPct)}%`);
+    setText(side.querySelector('.skirmish-bar-pct'), skirmishPctText(skirmish, leaderScore));
   }
 }

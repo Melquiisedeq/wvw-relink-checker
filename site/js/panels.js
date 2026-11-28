@@ -354,6 +354,12 @@ function getStatLeaders(match) {
   return { skirmish: best(skirmishValues), activity: best(activityValues), kd: best(kdValues) };
 }
 
+// One decimal, truncated: a score a point short of the leader's never reads "100.0%". Whole
+// numbers: (score / leader) * 100 * 10 lands a hair under the exact tenth (29 / 100).
+function skirmishPctText(score, leaderScore) {
+  return `${(leaderScore > 0 ? Math.floor((score * 1000) / leaderScore) / 10 : 0).toFixed(1)}%`;
+}
+
 function buildSkirmishBar(color, score, leaderScore, fromPct) {
   const row = document.createElement('div');
   row.className = 'skirmish-bar-row';
@@ -376,7 +382,7 @@ function buildSkirmishBar(color, score, leaderScore, fromPct) {
 
   const label = document.createElement('span');
   label.className = 'skirmish-bar-pct';
-  label.textContent = `${Math.round(rawPct)}%`;
+  label.textContent = skirmishPctText(score, leaderScore);
 
   row.appendChild(track);
   row.appendChild(label);

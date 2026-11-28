@@ -171,3 +171,48 @@ test.describe('a new score on the same board', () => {
     await wvw.settle();
   });
 });
+
+test.describe('the skirmish bar percentage', () => {
+  const pcts = (page, id) => page.locator(`.standing-match[data-match-id="${id}"] .skirmish-bar-pct`).allTextContents();
+  const score = (list, scores) => {
+    const last = list.find(m => m.id === FOCUS).skirmishes.at(-1);
+    [last.scores.red, last.scores.blue, last.scores.green] = scores;
+  };
+  const cases = [
+    ['a point short of the leader', [1789, 1788, 1000], ['100.0%', '99.9%', '55.8%']],
+    ['an exact tie', [500, 500, 250], ['100.0%', '100.0%', '50.0%']],
+    ['a tenth the float product would drop', [100, 29, 1], ['100.0%', '29.0%', '1.0%']],
+    ['no score at all', [0, 0, 0], ['0.0%', '0.0%', '0.0%']],
+  ];
+  // Red, blue and green sit in this order inside the card only when no score moves them; the
+  // text is read per colour.
+  const byColor = async (page, id) => {
+    const out = {};
+    for (const c of ['red', 'blue', 'green']) out[c] = await page.locator(`.standing-match[data-match-id="${id}"] .side-${c} .skirmish-bar-pct`).textContent();
+    return out;
+  };
+  // The label's widest text is "100.0%": the tracks must not depend on which text a side shows.
+  const trackWidths = async (page, id) => [...new Set(await page.locator(`.standing-match[data-match-id="${id}"] .skirmish-bar-track`)
+    .evaluateAll(els => els.map(el => el.getBoundingClientRect().width.toFixed(2))))];
+  for (const [name, scores, want] of cases) {
+    test(`reads one decimal, ${name}, in a patched card and in a built one`, async ({ page, wvw }) => {
+      await load(page, wvw);
+      const { list } = await board(page, FOCUS);
+      score(list, scores);
+      await serveList(page, list);
+      await loadNow(page);
+      const expected = { red: want[0], blue: want[1], green: want[2] };
+      await expect.poll(() => byColor(page, FOCUS), 'patched').toEqual(expected);
+      await expect.poll(() => trackWidths(page, FOCUS), 'the three tracks of a card are as wide as each other').toHaveLength(1);
+      // A board of another shape is built again.
+      const focus = list.find(m => m.id === FOCUS);
+      for (const key of ['all_worlds', 'worlds']) [focus[key].red, focus[key].blue] = [focus[key].blue, focus[key].red];
+      [expected.red, expected.blue] = [expected.blue, expected.red];
+      const swapped = list.find(m => m.id === FOCUS).skirmishes.at(-1).scores;
+      [swapped.red, swapped.blue] = [swapped.blue, swapped.red];
+      await loadNow(page);
+      await expect.poll(() => byColor(page, FOCUS), 'built again').toEqual(expected);
+      expect((await pcts(page, FOCUS)).every(t => /^\d{1,3}\.\d%$/.test(t))).toBe(true);
+    });
+  }
+});
