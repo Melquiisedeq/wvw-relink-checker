@@ -22,6 +22,14 @@ async function readAgain(page, wvw, ms) {
   await wvw.settle();
 }
 
+test('the scales, the swords\' flash and the Busiest\'s ring beat on the same 2.8 s', async ({ page, wvw }) => {
+  await load(page, wvw);
+  for (const part of [hot(page).locator('.wvw-clash-flash'), busy(page).locator('.hl-pulse-ring'),
+    closest(page).locator('.hl-sc-b'), closest(page).locator('.hl-sc-l'), closest(page).locator('.hl-sc-r')]) {
+    await expect(part).toHaveCSS('animation-duration', '2.8s');
+  }
+});
+
 test('the three tiles of the first region, above the search; a tile opens its map', async ({ page, wvw }) => {
   await load(page, wvw);
   await expect(panel(page)).toHaveAttribute('aria-label', 'Highlights, NA');
@@ -198,10 +206,29 @@ async function showsItsTier(page) {
   await expect(tier).toBeInViewport({ ratio: 0.5 });
   await expect(page.locator('.tier-spot'), 'the ring on the tier').toHaveCount(1);
   await expect(tier).not.toHaveClass(/tier-dimmed/);
-  await expect(tier.locator('.found-mark'), 'the card of the team sheened, in that tier').toHaveCount(1);
-  await expect(page.locator('.standing-side .found-mark')).toHaveCount(1);
+  await expect(tier.locator('.found-mark'), 'the cards of the two teams of the fight sheened, in that tier').toHaveCount(2);
+  await expect(page.locator('.standing-side .found-mark'), 'and no other card').toHaveCount(2);
   await expect(tier.locator('.guild-found-strip'), 'no "from your search" strip without a search').toHaveCount(0);
 }
+
+test('the tap on the Closest match lights the two cards of its fight together, and they go out together', async ({ page, wvw }) => {
+  await load(page, wvw);
+  const rows = await closest(page).locator('.hl-vprow .hl-cut-nm').allTextContents();
+  const no = (await closest(page).getAttribute('aria-label')).match(/NA · T(\d)/)[1];
+  await page.evaluate(() => {
+    window.__sparks = new Set();
+    new MutationObserver(l => l.forEach(r => r.addedNodes.forEach(n => n.classList?.contains('btn-spark') && window.__sparks.add(n.style.left + n.style.top)))).observe(document.body, { childList: true });
+  });
+  await closest(page).click();
+  const lit = page.locator(`.standing-match[data-match-id="1-${no}"] .standing-side:has(.found-mark)`);
+  await expect(lit).toHaveCount(2);
+  const names = await lit.locator('.standing-side-name').allTextContents();
+  expect(names.sort(), 'the two teams of the tile\'s rows').toEqual(rows.sort());
+  await expect(page.locator('.found-mark')).toHaveCount(2);
+  const sparks = () => page.evaluate(() => window.__sparks.size);
+  expect(await sparks(), 'sparks from both cards (14 each)').toBeGreaterThan(14);
+  await expect(page.locator('.found-mark'), 'both leave at once').toHaveCount(0, { timeout: 12000 });
+});
 
 test.describe('team names the table does not hold', () => {
   test.describe('long ones', () => {
