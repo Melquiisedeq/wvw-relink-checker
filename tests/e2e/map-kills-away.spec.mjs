@@ -8,6 +8,8 @@ import { triesPerRead } from './support/page.mjs';
 import { FOCUS, HOUR, MIN, catchUpBehind, hidden, missed, missedLong, stuckAway, visible } from './support/scenarios.mjs';
 
 test.describe.configure({ timeout: 4 * 60 * 1000 });
+// Under this clock every frame played runs the decoration's loops: the describes that play long stretches and assert no
+// motion ask for reduced motion below, as map-missed.spec.mjs's do; those asserting exact read counts keep the full page.
 test.use({ clock: 'playwright', viewport: { width: 1280, height: 900 }, locale: 'en-US', timezoneId: 'UTC' });
 
 const BUTTON = page => page.locator(`.tier-map-btn[aria-label*="NA Tier ${FOCUS.split('-')[1]}"]`);
@@ -35,7 +37,7 @@ const firstReadFailed = async (page, reads) => {
 // Back into a 30-min stall of the whole API: /api/kills answers 503, so the corner has nothing to count. The
 // API comes back while the map stays open, and /api/kills with it.
 test.describe('the kill history out at the opening', () => {
-  test.use({ timeline: stuckAway(440, 30, 30) });
+  test.use({ timeline: stuckAway(440, 30, 30), reducedMotion: 'reduce' });
   test('the sheet out too: the corner counts again within two minutes of /api/kills answering', async ({ page, wvw }) => {
     await abort(page, wvw, SHEET);
     await load(page, wvw);
@@ -69,20 +71,23 @@ test.describe('the kill history out at the opening', () => {
 // Eight hours away; the game's reads and ours fail for the first 3 min after the return, with the map open.
 test.describe('what you missed, the first reads of the return failing', () => {
   test.use({ timeline: missed(480, 20) });
-  test('the summary comes with the first answer, however long the reads failed', async ({ page, wvw }) => {
-    await load(page, wvw);
-    await hidden(page, wvw, 470 * MIN);
-    const game = await abort(page, wvw, GAME_MATCHES);
-    const ours = await abort(page, wvw, OUR_API);
-    await visible(page);
-    await openMap(page, wvw, BUTTON(page));
-    await play(page, 3 * MIN);
-    expect(game.reads, 'the state: the reads failed').toBeGreaterThan(0);
-    await expect(SUMMARY(page), 'the state: no summary while nothing answers').toHaveCount(0);
-    game.off();
-    ours.off();
-    await play(page, MIN);
-    await expect(SUMMARY(page), 'the summary of the absence').toBeAttached();
+  test.describe('with the embers still', () => {
+    test.use({ reducedMotion: 'reduce' });
+    test('the summary comes with the first answer, however long the reads failed', async ({ page, wvw }) => {
+      await load(page, wvw);
+      await hidden(page, wvw, 470 * MIN);
+      const game = await abort(page, wvw, GAME_MATCHES);
+      const ours = await abort(page, wvw, OUR_API);
+      await visible(page);
+      await openMap(page, wvw, BUTTON(page));
+      await play(page, 3 * MIN);
+      expect(game.reads, 'the state: the reads failed').toBeGreaterThan(0);
+      await expect(SUMMARY(page), 'the state: no summary while nothing answers').toHaveCount(0);
+      game.off();
+      ours.off();
+      await play(page, MIN);
+      await expect(SUMMARY(page), 'the summary of the absence').toBeAttached();
+    });
   });
 
   // Our API stays out, so only the open map's own read of the game can bring the body.
@@ -183,7 +188,7 @@ test.describe('the first read of the return failing, our copy stuck', () => {
 // Our readers stuck while the visitor's group runs 400 min behind and moves; back 12 min before it catches up,
 // with the map open. One read then brings 400 minutes of kills.
 test.describe('a group hours behind catching up', () => {
-  test.use({ timeline: catchUpBehind(470, 400, 10) });
+  test.use({ timeline: catchUpBehind(470, 400, 10), reducedMotion: 'reduce' });
   test('no map wears swords and the corner never counts thousands in ten minutes', async ({ page, wvw }) => {
     await load(page, wvw);
     await hidden(page, wvw, 458 * MIN);
