@@ -387,7 +387,8 @@ export async function copyAltered(page, wvw, alter) {
 
 // Our copy with the Worker's `taken` count on each match (worker/index.mjs, takenOf), as `count` makes it from the
 // body: by default the objectives flipped since the week's first minute, each worth its `points_capture`, and the
-// maps' takes in the 2 h up to the entry's `at`, plus `extra` takes on each map with one. A stand-in for the
+// maps' takes in the 2 h up to the entry's `at`, by the team that took each (`by`), plus `extra` takes of no known
+// team on each map with one, as the flips stored before the Worker kept their teams. A stand-in for the
 // accumulator, which counts at the Worker: the specs check what the page shows of a count, not how it is made.
 // Returns what it served, { id: taken }, as of the last answer.
 export async function copyTaken(page, wvw, { extra = 0, count = null } = {}) {
@@ -395,7 +396,7 @@ export async function copyTaken(page, wvw, { extra = 0, count = null } = {}) {
   await copyAltered(page, wvw, data => {
     for (const e of data.matches) {
       const start = Date.parse(e.body.start_time);
-      const taken = { points: { red: 0, blue: 0, green: 0 }, flips: { red: 0, blue: 0, green: 0 }, maps: {} };
+      const taken = { points: { red: 0, blue: 0, green: 0 }, flips: { red: 0, blue: 0, green: 0 }, maps: {}, by: {} };
       for (const map of e.body.maps) {
         for (const o of map.objectives) {
           const t = Date.parse(o.last_flipped);
@@ -403,7 +404,11 @@ export async function copyTaken(page, wvw, { extra = 0, count = null } = {}) {
           if (!(o.points_capture > 0) || !(c in taken.points) || !(t > start + MIN)) continue;
           taken.points[c] += o.points_capture;
           taken.flips[c] += 1;
-          if (t > e.at * 1000 - 2 * HOUR) taken.maps[map.id] = (taken.maps[map.id] || 0) + 1;
+          if (t > e.at * 1000 - 2 * HOUR) {
+            taken.maps[map.id] = (taken.maps[map.id] || 0) + 1;
+            taken.by[map.id] ||= { red: 0, blue: 0, green: 0 };
+            taken.by[map.id][c] += 1;
+          }
         }
         if (taken.maps[map.id]) taken.maps[map.id] += extra;
       }

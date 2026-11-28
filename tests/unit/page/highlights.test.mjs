@@ -250,11 +250,11 @@ test('the Leaders turn only with two metrics or more', () => {
   assert.equal(p.call('hlHeld'), false);
 });
 
-// A copy's count as the Worker serves it (taken: {points, flips, maps}), kept by the body it came with.
-const takenFor = (p, body, taken) => {
+// A copy's count as the Worker serves it (taken: {points, flips, maps, by}), kept for the body's match and week.
+const takenFor = (p, body, taken, at = p.clock.now / 1000) => {
   p.ctx.__b = body;
-  p.ctx.__t = taken;
-  p.run('latestTaken.delete(__b); if (latestTakenOf(__t)) latestTaken.set(__b, latestTakenOf(__t))');
+  p.ctx.__e = { id: body.id, start: Date.parse(body.start_time), at, taken };
+  p.run('latestTakenKeep(__e)');
 };
 test('the Leaders count the copy\'s capture points, and the Busiest its takes; with no count, as before', () => {
   const p = fresh();
@@ -304,12 +304,12 @@ test('the Leaders count the copy\'s capture points, and the Busiest its takes; w
   const flips = p.call('hlFlips');
   assert.deepEqual(JSON.parse(JSON.stringify(flips.slice(0, 3).map((f) => [f.m.id, f.type, f.n]))), [[list[2].id, list[2].maps[0].type, 6], [list[1].id, list[1].maps[0].type, 5], [list[0].id, list[0].maps[0].type, 4]]);
   assert.equal(flips.length, 6, 'a map the count has no take on is not there');
-  assert.equal(flips[0].held, false, 'the count alone: no owners to show');
-  // A map with a take the page sees holds it; the count still gives the N.
+  assert.equal(flips[0].split, false, 'the count with no teams\' takes: the number alone');
+  // A take the page sees on the map: its owner is no part of the server's number, which still stands alone.
   const seen = list[2].maps[0].objectives.find((o) => o.type === 'Camp');
   seen.last_flipped = iso(now - 10 * MIN);
   seen.owner = 'Green';
-  assert.equal(p.call('hlFlips').find((f) => f.m === list[2] && f.type === list[2].maps[0].type).held, true);
+  assert.equal(p.call('hlFlips').find((f) => f.m === list[2] && f.type === list[2].maps[0].type).split, false, 'the owners the page sees are no split of the server\'s number');
   seen.last_flipped = list[2].start_time;
   seen.owner = 'Red';
   // A tier with no count among the others: the region's leader would be wrong, so no capture points at all.
@@ -318,15 +318,118 @@ test('the Leaders count the copy\'s capture points, and the Busiest its takes; w
   takenFor(p, list[0], { points: counts[0], flips: { red: 1, blue: 1, green: 1 }, maps: { [list[0].maps[0].id]: 4, [list[0].maps[1].id]: 1 } });
   // Only the maps with a take, by a plain id.
   takenFor(p, list[2], { points: { red: 1, blue: 1, green: 1 }, flips: { red: 1, blue: 1, green: 1 }, maps: { abc: 2, 7: 0, 8: 3, '123456': 1 } });
-  assert.deepEqual(JSON.parse(JSON.stringify(p.run('latestTaken.get(__b).maps'))), { 8: 3 });
+  assert.deepEqual(JSON.parse(JSON.stringify(p.run('latestTakenFor(__b).taken.maps'))), { 8: 3 });
   // An id that is a name on every object is no take.
-  assert.equal(p.run('Object.hasOwn(latestTaken.get(__b).maps, "constructor")'), false);
-  assert.equal(p.run('latestTaken.get(__b).maps.constructor'), undefined);
+  assert.equal(p.run('Object.hasOwn(latestTakenFor(__b).taken.maps, "constructor")'), false);
+  assert.equal(p.run('latestTakenFor(__b).taken.maps.constructor'), undefined);
+  // The teams' takes: by a plain id, each a whole count of each colour up to 10,000, at most 12 maps; any other is none.
+  const by = { abc: { red: 1, blue: 0, green: 0 }, 7: { red: 1, blue: 0 }, 8: { red: 1, blue: 2, green: 0, x: 5 }, 9: { red: 10001, blue: 0, green: 0 },
+    10: { red: 10000, blue: 0, green: -1 }, 11: { red: 10000, blue: 0, green: 0 }, constructor: { red: 1, blue: 1, green: 1 } };
+  takenFor(p, list[2], { points: { red: 1, blue: 1, green: 1 }, flips: { red: 1, blue: 1, green: 1 }, maps: { 8: 3 }, by });
+  assert.deepEqual(JSON.parse(JSON.stringify(p.run('latestTakenFor(__b).taken.by'))), { 8: { red: 1, blue: 2, green: 0 }, 11: { red: 10000, blue: 0, green: 0 } });
+  const many = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [String(100 + i), { red: 1, blue: 0, green: 0 }]));
+  takenFor(p, list[2], { points: { red: 1, blue: 1, green: 1 }, flips: { red: 1, blue: 1, green: 1 }, maps: {}, by: many });
+  assert.deepEqual(Object.keys(p.run('latestTakenFor(__b).taken.by')), Object.keys(many).slice(0, 12));
+  for (const bad of [[], 'x', null]) {
+    takenFor(p, list[2], { points: { red: 1, blue: 1, green: 1 }, flips: { red: 1, blue: 1, green: 1 }, maps: {}, by: bad });
+    assert.deepEqual(Object.keys(p.run('latestTakenFor(__b).taken.by')), [], 'no teams\' takes from ' + JSON.stringify(bad));
+  }
   // A count with the wrong shape is no count.
   takenFor(p, list[2], { points: { red: 1, blue: 1 }, flips: { red: 1, blue: 1, green: 1 }, maps: {} });
-  assert.equal(p.run('latestTaken.has(__b)'), false);
+  assert.equal(p.run('latestTakenFor(__b)'), null);
   takenFor(p, list[2], { points: { red: 1, blue: -1, green: 1 }, flips: { red: 1, blue: 1, green: 1 }, maps: {} });
-  assert.equal(p.run('latestTaken.has(__b)'), false);
+  assert.equal(p.run('latestTakenFor(__b)'), null);
+});
+
+// The count is the match's and its week's, not the body's: a later body the game gives, further along, keeps it; a
+// body of another week, the copy's next entry with no count, do not.
+test('the copy\'s count stays with a later body of the same week, never with another week\'s', () => {
+  const p = fresh();
+  const now = p.clock.now;
+  const iso = (t) => new Date(t).toISOString();
+  const list = na();
+  for (const m of list) { m.start_time = iso(now - 5 * 60 * MIN); m.end_time = iso(now + 7 * 24 * 60 * MIN); }
+  list.forEach((m, i) => takenFor(p, m, { points: { red: 9 + i, blue: 1, green: 1 }, flips: { red: 1, blue: 1, green: 1 }, maps: {}, by: {} }));
+  keep(p, list);
+  const shown = () => p.call('hlLeaders').some((x) => x.short === 'Captures');
+  assert.equal(shown(), true);
+  // The game's next body of each match: another object, the same id and week.
+  const later = clone(list);
+  keep(p, later);
+  assert.equal(shown(), true, 'a later body of the same week keeps the count');
+  // The same id, another week: the count is last week's.
+  const next = clone(list);
+  next[0].start_time = iso(now - 4 * 60 * MIN);
+  keep(p, next);
+  assert.equal(shown(), false, 'another week takes no count');
+  p.ctx.__b = next[0];
+  assert.equal(p.run('latestTakenFor(__b)'), null);
+  // Another match of the same week has a count of its own only.
+  p.ctx.__b = { id: '1-9', start_time: list[0].start_time };
+  assert.equal(p.run('latestTakenFor(__b)'), null, 'the count is the match\'s');
+  keep(p, later);
+  assert.equal(shown(), true);
+  // The copy's next entry for the match with no count: none kept.
+  takenFor(p, later[0], undefined);
+  assert.equal(shown(), false);
+});
+
+test('the Busiest map: the server\'s split when it adds up to its number, said as taken; else the number alone', () => {
+  const p = fresh();
+  const now = p.clock.now;
+  const iso = (t) => new Date(t).toISOString();
+  const list = na();
+  for (const m of list) {
+    m.start_time = iso(now - 5 * 60 * MIN);
+    m.end_time = iso(now + 7 * 24 * 60 * MIN);
+    for (const map of m.maps) for (const o of map.objectives) { o.owner = 'Red'; o.last_flipped = m.start_time; }
+  }
+  const m = list[0];
+  const id = String(m.maps[0].id);
+  const one = { points: { red: 1, blue: 1, green: 1 }, flips: { red: 1, blue: 1, green: 1 } };
+  list.forEach((x) => takenFor(p, x, { ...one, maps: {}, by: {} }));
+  takenFor(p, m, { ...one, maps: { [id]: 76 }, by: { [id]: { red: 40, blue: 30, green: 6 } } });
+  keep(p, list);
+  let f = p.call('hlFlips')[0];
+  assert.deepEqual(JSON.parse(JSON.stringify([f.n, f.split, f.took, f.by])), [76, true, true, { red: 40, blue: 30, green: 6 }]);
+  // One short: flips of no known team in the window.
+  takenFor(p, m, { ...one, maps: { [id]: 76 }, by: { [id]: { red: 40, blue: 30, green: 5 } } });
+  f = p.call('hlFlips')[0];
+  assert.deepEqual([f.n, f.split, f.took], [76, false, false]);
+  // No `by` at all, a Worker before the teams: the number alone too.
+  takenFor(p, m, { ...one, maps: { [id]: 76 } });
+  f = p.call('hlFlips')[0];
+  assert.deepEqual([f.n, f.split], [76, false]);
+  // No count: the page's own, each objective once by its owner now, held now.
+  list.forEach((x) => takenFor(p, x, undefined));
+  const camp = m.maps[0].objectives.find((o) => o.type === 'Camp');
+  camp.owner = 'Green';
+  camp.last_flipped = iso(now - 10 * MIN);
+  f = p.call('hlFlips')[0];
+  assert.deepEqual(JSON.parse(JSON.stringify([f.n, f.split, f.took, f.by])), [1, true, false, { red: 0, blue: 0, green: 1 }]);
+});
+
+test('the Busiest map says the hour of a count older than the map\'s corner allows', () => {
+  const p = fresh();
+  const now = p.clock.now;
+  const iso = (t) => new Date(t).toISOString();
+  const list = na();
+  for (const m of list) { m.start_time = iso(now - 5 * 60 * MIN); m.end_time = iso(now + 7 * 24 * 60 * MIN); }
+  const id = String(list[0].maps[0].id);
+  const t = { points: { red: 1, blue: 1, green: 1 }, flips: { red: 1, blue: 1, green: 1 }, maps: { [id]: 3 }, by: { [id]: { red: 3, blue: 0, green: 0 } } };
+  takenFor(p, list[0], t, (now - 20 * MIN) / 1000);
+  keep(p, list);
+  const from = () => { const f = p.call('hlFlips').find((x) => x.m.id === list[0].id && x.n === 3); return p.call('hlDataFrom', f.m, f.at); };
+  assert.equal(from(), ' · data from ' + p.call('hlHhmm', now - 20 * MIN));
+  takenFor(p, list[0], t, (now - MIN) / 1000);
+  assert.equal(from(), '');
+  // Both old: the older of the body and the count, each way round.
+  const bodyAt = (t0) => p.run(`newestMatches.get(${JSON.stringify(list[0].id)}).at = ${t0}`);
+  bodyAt(now - 30 * MIN);
+  takenFor(p, list[0], t, (now - 20 * MIN) / 1000);
+  assert.equal(from(), ' · data from ' + p.call('hlHhmm', now - 30 * MIN), 'the body older');
+  bodyAt(now - 15 * MIN);
+  assert.equal(from(), ' · data from ' + p.call('hlHhmm', now - 20 * MIN), 'the count older');
 });
 
 test('the Leaders: a tie for first place leaves the metric out; on VP the skirmish under way breaks it', () => {

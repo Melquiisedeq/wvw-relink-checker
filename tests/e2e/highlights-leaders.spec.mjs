@@ -98,6 +98,17 @@ test('a copy with no count: no capture points, the four others turn', async ({ p
   await expect(leaders(page).getByText('New week · counted from the first objective taken'), 'the week is not new: objectives were taken').toHaveCount(0);
 });
 
+// The count is the match's and its week's, not the body's it came with: the game's bodies, further along than the
+// copy's, keep it on load and on every read after.
+test('the game a kill ahead of the copy: capture points stay, on load and on the next read', async ({ page, wvw }) => {
+  served = await copyTaken(page, wvw, { count: (e, taken) => { e.body.kills.red -= 1; return taken; } });
+  await load(page, wvw);
+  await expect(leaders(page).getByRole('button', { name: 'Capture points' })).toBeVisible();
+  await loadNow(page);
+  await loadSettled(page);
+  await expect(leaders(page).getByRole('button', { name: 'Capture points' })).toBeVisible();
+});
+
 test('one tier of the region with no count: no capture points, the others turn', async ({ page, wvw }) => {
   await copyTaken(page, wvw, { count: (e, taken) => (e.id.endsWith('-1') && e.id[0] === '1' ? undefined : taken) });
   await load(page, wvw);

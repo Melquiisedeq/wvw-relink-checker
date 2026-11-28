@@ -33,7 +33,9 @@ test('a body with maps and objectives out of shape, counts what is in shape and 
 });
 
 test('stored owners that are JSON but not a list, flips that are not lists of integers, and a missing flip text, count nothing and never stop the write', async () => {
-  for (const [col, value, why] of [['owners', '{"38-20":1}', 'owners an object'], ['owners', 'null', 'owners null'], ['flip_times', '{"38":"x"}', 'flips not a list'], ['flip_times', '{"38":[1.5]}', 'flips not integers'], ['flip_times', null, 'no flip text']]) {
+  for (const [col, value, why] of [['owners', '{"38-20":1}', 'owners an object'], ['owners', 'null', 'owners null'], ['flip_times', '{"38":"x"}', 'flips not a list'], ['flip_times', '{"38":[1.5]}', 'flips not integers'],
+    ['flip_times', '{"38":[[1],[2]]}', 'two teams'], ['flip_times', '{"38":[[1],[],[1.5]]}', 'a team\'s flips not integers'], ['flip_times', '{"38":[[1],[],[],[],[]]}', 'five lists'],
+    ['flip_times', null, 'no flip text']]) {
     const w = setup({ env: SUPA_ENV });
     const maps = (owner) => [{ id: 38, objectives: [camp('38-1', owner)] }];
     assert.equal(await pushV2(w, 'latest-supa-us', [read(0, maps('Red'))]), 200);
@@ -51,7 +53,7 @@ test('stored owners that are JSON but not a list, flips that are not lists of in
       assert.equal(await pushV2(w, 'latest-supa-us', [read(20, maps('Blue'))]), 200, why);
       const after = latestRow(w);
       assert.equal(after.fb, 1, why + ': the next flip counts');
-      assert.equal(after.t, '{"38":[' + Math.floor(w.now / 1000) + ']}', why + ': the bad flips start over');
+      assert.equal(after.t, '{"38":[[],[' + Math.floor(w.now / 1000) + '],[]]}', why + ': the bad flips start over');
     }
   }
 });
