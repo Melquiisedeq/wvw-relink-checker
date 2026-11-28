@@ -63,3 +63,24 @@ test('newsItem: an "until" date before the note is the next year\'s (js/news.js)
   const [past] = clone(p.call('newsRead', { notes: [row('The beta will run until November 18.', 'wvw_rule', { day: '2026-11-20' })] }));
   assert.equal(past.until, Date.UTC(2026, 10, 18, 12), 'two days back is past, not a year ahead');
 });
+
+test('newsRead: the map\'s title takes the beta end from the line of its update that has it, and that line is not kept (js/news.js)', () => {
+  const p = fresh();
+  const title = row('New WvW Borderlands map beta event begins.', 'event', { section: '' });
+  const dated = row('The new Seared Borderlands map has replaced the Alpine and Desert Borderlands maps in WvW! The beta for this new map will run until December 8. Please note.', 'event', { link: WIKI + 'Seared_Borderlands' });
+  const out = clone(p.call('newsRead', { notes: [title, dated, row('Player kills: 5 → 6 (defending)', 'wvw_rule')] }));
+  assert.deepEqual(out.map((i) => i.kind), ['map', 'rule']);
+  assert.equal(out[0].text, title.text);
+  assert.equal(out[0].until, Date.UTC(2026, 11, 8, 12));
+  // The date of another update, or none, leaves both lines as they are.
+  const other = clone(p.call('newsRead', { notes: [title, { ...dated, update: 'Update - November 3, 2026' }] }));
+  assert.deepEqual(other.map((i) => i.until), [0, Date.UTC(2026, 11, 8, 12)]);
+  const none = clone(p.call('newsRead', { notes: [title, { ...dated, text: 'The new Seared Borderlands map has replaced the Alpine Borderlands map in WvW!' }] }));
+  assert.deepEqual(none.map((i) => i.until), [0, 0]);
+  // A dated map line alone is unchanged.
+  const alone = clone(p.call('newsRead', { notes: [dated] }));
+  assert.deepEqual(alone.map((i) => i.until), [Date.UTC(2026, 11, 8, 12)]);
+  // Two titles without a date: the first takes it, the second stays as it is.
+  const two = clone(p.call('newsRead', { notes: [title, { ...title, text: 'Another new WvW Borderlands map note.' }, dated] }));
+  assert.deepEqual(two.map((i) => [i.text, i.until]), [[title.text, Date.UTC(2026, 11, 8, 12)], ['Another new WvW Borderlands map note.', 0]]);
+});

@@ -126,6 +126,36 @@ test.describe('event, reward and hotfix', () => {
     await expect(p.locator('.news-r').filter({ hasText: 'Example Borderlands map has replaced' }).getByText('Map', { exact: true })).toBeVisible();
   });
 
+  test('the map\'s lead takes the beta end from the line of its update that carries it, and that line is not drawn again', async ({ page, wvw }) => {
+    const end = betaEnd(wvw.opensAt);
+    // As the wiki gives a new map's update: a short title with no section and no date, then the long line with it.
+    await serveNotes(page, [
+      line(wvw.opensAt, 2, 'New WvW Borderlands map beta event begins.', 'event', { section: '' }),
+      line(wvw.opensAt, 2, `The new Seared Borderlands map has replaced the Alpine and Desert Borderlands maps in WvW! The beta for this new map will run until ${untilText(end)}. Please note that the map is currently in a gray-box state; the art is not final and neither is the map itself!`, 'event', { link: WIKI + 'Seared_Borderlands' }),
+      line(wvw.opensAt, 2, 'Player kills: 5 → 6 (defending)', 'wvw_rule'),
+    ]);
+    await page.goto(wvw.url);
+    const p = panel(page);
+    await expect(p.getByText(/^\d+ \w+ · New map$/)).toBeVisible();
+    await expect(p.locator('.news-lead-title')).toHaveText('New WvW Borderlands map beta event begins');
+    await expect(p.getByText('Beta ends in')).toHaveText(`Beta ends in ${span(end - wvw.opensAt)}`);
+    await expect(p.getByText('Seared Borderlands map has replaced')).toHaveCount(0);
+    await expect(p.getByText(/^Until \d+ \w+$/)).toHaveCount(0);
+  });
+
+  test('a map line with no date in its update, and a date in another update, stay as they are', async ({ page, wvw }) => {
+    await serveNotes(page, [
+      line(wvw.opensAt, 2, 'New WvW Borderlands map beta event begins.', 'event', { section: '' }),
+      line(wvw.opensAt, 10, `The new Seared Borderlands map has replaced the Alpine Borderlands map in WvW! The beta will run until ${untilText(betaEnd(wvw.opensAt))}.`, 'event'),
+    ]);
+    await page.goto(wvw.url);
+    const p = panel(page);
+    await expect(p.locator('.news-lead-title')).toHaveText('New WvW Borderlands map beta event begins');
+    await expect(p.getByText('Beta ends in')).toHaveCount(0);
+    await expect(p.getByText('Seared Borderlands map has replaced')).toBeVisible();
+    await expect(p.getByText(/^Until \d+ \w+$/)).toBeVisible();
+  });
+
   test('the panel sits right under the search', async ({ page, wvw }) => {
     await serveNotes(page, extras(wvw.opensAt));
     await page.goto(wvw.url);
