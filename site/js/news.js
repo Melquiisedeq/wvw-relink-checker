@@ -130,9 +130,18 @@ function newsGroup(items) {
 function newsRead(body) {
   const list = body && Array.isArray(body.notes) ? body.notes.slice(0, NEWS_MAX_ITEMS) : [];
   const items = newsGroup(list.map((r) => (r && typeof r === 'object' ? newsItem(r) : null)).filter(Boolean));
+  // The wiki may give the map's title and its beta date as two lines of one update: the title takes the
+  // date and the line that carried it is not drawn again.
+  const donors = new Set();
+  const takers = new Set();
+  for (const m of items) {
+    if (m.kind !== 'map' || m.until) continue;
+    const donor = items.find((o) => o !== m && o.kind === 'map' && o.until && o.update === m.update && !donors.has(o) && !takers.has(o));
+    if (donor) { m.until = donor.until; donors.add(donor); takers.add(m); }
+  }
   // The map's own update already says its beta event; a festival of the same update stays.
   const maps = new Set(items.filter((i) => i.kind === 'map').map((i) => i.update));
-  return items.filter((i) => !(i.kind === 'event' && maps.has(i.update) && /\bmap\b|Borderlands|\bbeta\b/i.test(i.text)));
+  return items.filter((i) => !donors.has(i)).filter((i) => !(i.kind === 'event' && maps.has(i.update) && /\bmap\b|Borderlands|\bbeta\b/i.test(i.text)));
 }
 
 const newsScore = (i) => (NEWS_KIND_WEIGHT[i.kind] || 0) * 10 - (Date.now() - i.at) / (7 * 864e5);
