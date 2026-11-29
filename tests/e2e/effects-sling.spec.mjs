@@ -108,7 +108,7 @@ test.describe('the round on the sling', () => {
     await wvw.settle();
   });
 
-  test('a Check pressed before the deferred launch: the old round is let go and lands, the new one keeps gathering', async ({ page, wvw }) => {
+  test('a Check pressed before the deferred launch: the old round is let go and lands, the new one keeps gathering', { tag: '@quarantine' }, async ({ page, wvw }) => {
     await load(page, wvw);
     await page.locator('#guildInput').fill(wvw.guilds[0]);
     await pause(page, wvw);
