@@ -357,9 +357,10 @@ const hlDataFrom = (m, at = 0) => {
 // Who took what was taken, or who holds it now, as a bar and three counts in the teams' colours.
 function hlBusyTile(flip) {
   const where = hlMapName(flip.type);
+  const from = hlDataFrom(flip.m, flip.at);
   if (!flip.split) {
-    return hlTile({ key: 'busy', cls: 'hl-busy', icon: hlPulse(flip.last.type, flip.last.color), label: 'Busiest map', chip: hlChip(flip.m.id),
-      body: [hlBig(String(flip.n), flip.n === 1 ? 'objective taken' : 'objectives taken'), hlEl('span', 'hl-map', `${where} · last 30 min${hlDataFrom(flip.m, flip.at)}`)],
+    return hlTile({ key: 'busy', cls: 'hl-busy', icon: hlPulse(flip.last.type, flip.last.color, !!from), label: 'Busiest map', chip: hlChip(flip.m.id),
+      body: [hlBig(String(flip.n), flip.n === 1 ? 'objective taken' : 'objectives taken'), hlEl('span', 'hl-map', `${where} · last 30 min${from}`)],
       go: () => hlOpenMap(flip.m.id, flip.type),
       aria: `Busiest map, ${hlTierTag(flip.m.id)}: ${flip.n} ${flip.n === 1 ? 'objective' : 'objectives'} taken in the last 30 minutes on ${where}. Open the live map on it` });
   }
@@ -377,8 +378,8 @@ function hlBusyTile(flip) {
     teams.appendChild(row);
   }
   const said = order.map((c) => `${hlTeamName(flip.m, c)} ${flip.by[c]}`).join(', ');
-  return hlTile({ key: 'busy', cls: 'hl-busy', icon: hlPulse(flip.last.type, flip.last.color), label: 'Busiest map', chip: hlChip(flip.m.id),
-    body: [hlBig(String(flip.n), flip.n === 1 ? 'objective taken' : 'objectives taken'), hlEl('span', 'hl-map', `${where} · last 30 min${hlDataFrom(flip.m, flip.at)}`), bar, teams],
+  return hlTile({ key: 'busy', cls: 'hl-busy', icon: hlPulse(flip.last.type, flip.last.color, !!from), label: 'Busiest map', chip: hlChip(flip.m.id),
+    body: [hlBig(String(flip.n), flip.n === 1 ? 'objective taken' : 'objectives taken'), hlEl('span', 'hl-map', `${where} · last 30 min${from}`), bar, teams],
     go: () => hlOpenMap(flip.m.id, flip.type),
     aria: `Busiest map, ${hlTierTag(flip.m.id)}: ${flip.n} ${flip.n === 1 ? 'objective' : 'objectives'} taken in the last 30 minutes on ${where}, ${flip.took ? 'taken by' : 'held now by'} ${said}. Open the live map on it` });
 }

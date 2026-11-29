@@ -192,6 +192,20 @@ test.describe('the API stuck in the middle of a fight', () => {
     await expect(hot(page)).toHaveAccessibleName(/, game data paused · \d\d:\d\d( [AP]M)?\. Open the live map on it$/);
     await expect(hot(page)).not.toContainText('quiet now');
   });
+
+  // With the data standing still the Busiest map's ring stands still too, as the Hottest fight does; the number
+  // alone and the number with the teams' bar are two paths.
+  for (const [name, count] of [['with the teams\' bar', null], ['the number alone', (e, taken) => { delete taken.by; return taken; }]]) {
+    test(`the Busiest map says "data from" and its ring stands still: ${name}`, async ({ page, wvw }) => {
+      await copyTaken(page, wvw, count ? { count } : {});
+      await load(page, wvw);
+      await readAgain(page, wvw, 4 * MIN);
+      await readAgain(page, wvw, 20 * MIN);
+      await expect(busy(page)).toContainText(/last 30 min · data from \d\d:\d\d/);
+      await expect(busy(page).locator('.hl-pulse-ring')).toHaveCount(0);
+      await expect(busy(page).locator('.hl-split')).toHaveCount(count ? 0 : 1);
+    });
+  }
 });
 
 test.describe('a week\'s first minutes', () => {
