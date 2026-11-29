@@ -108,14 +108,18 @@ test.describe('the round on the sling', () => {
     await wvw.settle();
   });
 
-  test('a Check pressed before the deferred launch: the old round is let go and lands, the new one keeps gathering', { tag: '@quarantine' }, async ({ page, wvw }) => {
+  test('a Check pressed before the deferred launch: the old round is let go and lands, the new one keeps gathering', async ({ page, wvw }) => {
     await load(page, wvw);
     await page.locator('#guildInput').fill(wvw.guilds[0]);
     await pause(page, wvw);
-    await toDone(page);
+    // The second search answers at once from what the first fetched, and each round is let go a set time
+    // after its own Check: only the clock run between the two Checks keeps the two launches apart.
+    await page.locator('#runBtn').click();
+    await page.clock.runFor(100);
+    await toDone(page, { press: false });
     await expect(page.locator('#trebuchet.firing'), 'the answer beat the wind-up: no swing yet').toHaveCount(0);
     await page.locator('#runBtn').click();
-    // Stepped to the first round let go: the new search must not be over yet, or its own round would fly too.
+    // Stepped to the first round let go.
     for (let i = 0; i < 100 && !(await page.locator(`${ROUNDS}.flying`).count()); i++) await page.clock.runFor(10);
     await expect(page.locator(`${ROUNDS}.flying`), 'the old round, let go').toHaveCount(1);
     await expect(page.locator(`${ROUNDS}.charging`), 'the new round, still gathering').toHaveCount(1);
