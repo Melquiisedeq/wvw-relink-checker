@@ -708,7 +708,7 @@ function shieldPath(cx, cy, w, h, cls) {
   });
 }
 
-// The kills a map shows over the span of its window. The tab's title and
+// The kills a map shows over its rates' span: the window, or the stall it spreads over. The tab's title and
 // the corner read it through this one function, so the figures cannot part.
 function fightCount(rates, type) {
   return {
