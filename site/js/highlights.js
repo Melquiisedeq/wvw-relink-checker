@@ -357,9 +357,10 @@ const hlDataFrom = (m, at = 0) => {
 // Who took what was taken, or who holds it now, as a bar and three counts in the teams' colours.
 function hlBusyTile(flip) {
   const where = hlMapName(flip.type);
+  const from = hlDataFrom(flip.m, flip.at);
   if (!flip.split) {
-    return hlTile({ key: 'busy', cls: 'hl-busy', icon: hlPulse(flip.last.type, flip.last.color), label: 'Busiest map', chip: hlChip(flip.m.id),
-      body: [hlBig(String(flip.n), flip.n === 1 ? 'objective taken' : 'objectives taken'), hlEl('span', 'hl-map', `${where} · last 30 min${hlDataFrom(flip.m, flip.at)}`)],
+    return hlTile({ key: 'busy', cls: 'hl-busy', icon: hlPulse(flip.last.type, flip.last.color, !!from), label: 'Busiest map', chip: hlChip(flip.m.id),
+      body: [hlBig(String(flip.n), flip.n === 1 ? 'objective taken' : 'objectives taken'), hlEl('span', 'hl-map', `${where} · last 30 min${from}`)],
       go: () => hlOpenMap(flip.m.id, flip.type),
       aria: `Busiest map, ${hlTierTag(flip.m.id)}: ${flip.n} ${flip.n === 1 ? 'objective' : 'objectives'} taken in the last 30 minutes on ${where}. Open the live map on it` });
   }
@@ -377,8 +378,8 @@ function hlBusyTile(flip) {
     teams.appendChild(row);
   }
   const said = order.map((c) => `${hlTeamName(flip.m, c)} ${flip.by[c]}`).join(', ');
-  return hlTile({ key: 'busy', cls: 'hl-busy', icon: hlPulse(flip.last.type, flip.last.color), label: 'Busiest map', chip: hlChip(flip.m.id),
-    body: [hlBig(String(flip.n), flip.n === 1 ? 'objective taken' : 'objectives taken'), hlEl('span', 'hl-map', `${where} · last 30 min${hlDataFrom(flip.m, flip.at)}`), bar, teams],
+  return hlTile({ key: 'busy', cls: 'hl-busy', icon: hlPulse(flip.last.type, flip.last.color, !!from), label: 'Busiest map', chip: hlChip(flip.m.id),
+    body: [hlBig(String(flip.n), flip.n === 1 ? 'objective taken' : 'objectives taken'), hlEl('span', 'hl-map', `${where} · last 30 min${from}`), bar, teams],
     go: () => hlOpenMap(flip.m.id, flip.type),
     aria: `Busiest map, ${hlTierTag(flip.m.id)}: ${flip.n} ${flip.n === 1 ? 'objective' : 'objectives'} taken in the last 30 minutes on ${where}, ${flip.took ? 'taken by' : 'held now by'} ${said}. Open the live map on it` });
 }
@@ -546,7 +547,7 @@ function hlLeaders() {
     { label: 'Most kills', short: 'Kills', icon: () => hlImg('Event_Swords', 'hl-mk hl-mk-img', 16), r: top((r) => r.kills), val: (r) => r.kills, big: (r) => hlNum(r.kills), unit: 'kills', period: 'this week' },
     { label: 'Most VP', short: 'VP', icon: () => hlEl('span', 'hl-mk hl-mk-vp', 'VP'), r: top((r) => r.vp, undefined, nowVp), val: (r) => r.vp, big: (r) => hlNum(r.vp), unit: 'VP', period: 'this week' },
     { label: 'Capture points', short: 'Captures', icon: () => hlImg('Event_Keep', 'hl-mk hl-mk-img', 16), r: top((r) => r.obj), val: (r) => r.obj, big: (r) => hlNum(r.obj),
-      unit: 'points from objectives taken · by their tier', period: 'this week' },
+      unit: 'points from captures · higher tiers pay more', period: 'this week' },
     { label: 'Most active', short: 'Active', icon: () => hlSvg(HL_BOLT, 'hl-mk hl-mk-svg'), r: top((r) => r.kills + r.deaths), val: (r) => r.kills + r.deaths, big: (r) => hlNum(r.kills + r.deaths), unit: 'kills + deaths', period: 'this week' },
     { label: 'Best K/D', short: 'K/D', kd: true, r: top((r) => r.kills / r.deaths, (r) => r.deaths >= HL_KD_MIN_DEATHS),
       val: (r) => r.kills / r.deaths, big: (r) => (r.kills / r.deaths).toFixed(2), unit: 'kills per death', period: 'this week' },
