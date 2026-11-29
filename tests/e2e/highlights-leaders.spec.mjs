@@ -83,11 +83,11 @@ test('Capture points: the best team\'s sum over the copy\'s counts, saying what 
   const best = Math.max(...Object.entries(served).filter(([id, t]) => id[0] === '1' && t).flatMap(([, t]) => Object.values(t.points)));
   expect(best, 'objectives taken in the recording').toBeGreaterThan(0);
   const said = await leaders(page).getByText(/^Most kills, this week: /).textContent();
-  const mine = said.match(/Capture points, this week: .+?, ([\d,]+) points from captures · higher tiers pay more, /);
+  const mine = said.match(/Capture points, this week: .+?, ([\d,]+) points from captures, scaled by tier, /);
   expect(Number(mine[1].replace(/,/g, ''))).toBe(best);
   await page.clock.runFor(700);
   await expect(leaders(page).getByText(mine[1], { exact: true })).toBeVisible();
-  await expect(leaders(page).getByText("points from captures · higher tiers pay more").first()).toBeVisible();
+  await expect(leaders(page).getByText("points from captures, scaled by tier", { exact: true })).toBeVisible();
 });
 
 test('a copy with no count: no capture points, the four others turn', async ({ page, wvw }) => {
