@@ -222,6 +222,20 @@ test('without schema-008 the readings still go in and the copy is served, withou
   assert.ok(lines.some((l) => l.taken === 'failed'));
 });
 
+test('without schema-008 a message of two matches stores each one its own live part', async () => {
+  const w = setup({ env: SUPA_ENV, skip: ['schema-008-taken.sql'] });
+  const other = reading(50);
+  other.id = other.live.id = '1-2';
+  await quiet(async () => {
+    assert.equal(await pushV2(w, 'latest-supa-us', [reading(10), other]), 200);
+  });
+  const ms = JSON.parse((await w.get('/api/latest')).body).matches;
+  for (const [id, red] of [['1-1', 1010], ['1-2', 1050]]) {
+    const m = ms.find((x) => x.id === id);
+    assert.deepEqual([m.body.id, m.body.scores.red], [id, red]);
+  }
+});
+
 test('a row without owners, from before the column or after the undo, starts the count over', async () => {
   const w = setup({ env: SUPA_ENV });
   await push(w, reading(0));
