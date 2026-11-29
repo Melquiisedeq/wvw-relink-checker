@@ -137,13 +137,13 @@ export const test = base.extend({
     page.on('response', r => { if (r.status() >= 400) inFlight.delete(r.request()); });
     page.on('requestfinished', r => inFlight.delete(r));
     page.on('requestfailed', r => inFlight.delete(r));
-    // Nothing in flight on three looks in a row, 100 ms apart: late requests
+    // Nothing in flight on three looks in a row, 50 ms apart: late requests
     // and late exceptions get their chance to show.
     const settle = async (timeout = 15000) => {
       const t0 = Date.now();
       for (let quiet = 0; quiet < 3; quiet = inFlight.size ? 0 : quiet + 1) {
         if (Date.now() - t0 > timeout) throw new Error(`requests never settled: ${[...inFlight].map(r => r.url()).join(' ').slice(0, 300)}`);
-        await page.waitForTimeout(100);
+        await page.waitForTimeout(50);
       }
     };
 
