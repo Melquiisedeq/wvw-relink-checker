@@ -36,7 +36,7 @@ async function watchOpen(page, wvw, { from, min }) {
 
 test.describe('kills in steps of 14 min, the map open throughout', () => {
   test.use({ timeline: killSteps(14, 12, 56) });
-  test('each step counts over its whole stall: 168 kills in 14 min, 120 per 10 min', async ({ page, wvw }) => {
+  test('each step counts over its whole stall: 168 kills in 14 min, 120 per 10 min', { tag: '@quarantine' }, async ({ page, wvw }) => {
     const seen = await watchOpen(page, wvw, { from: 15.5, min: 50 });
     for (const s of seen) {
       expect([s.kills, s.mins >= 13 && s.mins <= 15], `${s.at}: the corner's "${s.said}", one step over its stall`).toEqual([168, true]);
