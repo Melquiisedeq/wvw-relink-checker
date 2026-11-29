@@ -30,6 +30,26 @@ test('the scales, the swords\' flash and the Busiest\'s ring beat on the same 2.
   }
 });
 
+// The beam and the pans hold still until the swords strike (`hl-clash-flash`, css/highlights.css) and move from there.
+// The animations are stopped at instants of the cycle and the styles read back, the same delay on all of them.
+test('the scales hold still until the swords\' flash, and move from the strike on', async ({ page, wvw }) => {
+  await load(page, wvw);
+  const parts = ['.hl-sc-b', '.hl-sc-l', '.hl-sc-r'].map(c => closest(page).locator(c));
+  const flash = hot(page).locator('.wvw-clash-flash');
+  for (const part of [flash, ...parts]) await expect(part).toHaveCSS('animation-delay', await flash.evaluate(e => getComputedStyle(e).animationDelay));
+  const at = fraction => panel(page).evaluate((root, f) => {
+    const els = ['.wvw-clash-flash', '.hl-sc-b', '.hl-sc-l', '.hl-sc-r'].map(q => root.querySelector(q));
+    for (const el of els) for (const a of el.getAnimations()) { a.pause(); a.currentTime = a.effect.getComputedTiming().delay + f * 2800; }
+    return els.map((el, i) => (i ? getComputedStyle(el).transform : getComputedStyle(el).opacity));
+  }, fraction);
+  const rest = await at(0);
+  for (const f of [.08, .15]) expect(await at(f), `before the strike, at ${f} of the cycle`).toEqual(rest);
+  const [flashing, ...pose] = await at(.17);
+  expect(Number(flashing), 'the flash is out').toBeGreaterThan(.5);
+  expect(pose.map((t, i) => t !== rest.slice(1)[i]), 'every part of the scales has moved').toEqual([true, true, true]);
+  expect(await at(.3)).not.toEqual(rest);
+});
+
 test('the three tiles of the first region, above the search; a tile opens its map', async ({ page, wvw }) => {
   await load(page, wvw);
   await expect(panel(page)).toHaveAttribute('aria-label', 'Highlights, NA');
