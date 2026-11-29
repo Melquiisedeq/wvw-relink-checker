@@ -204,10 +204,8 @@ async function accept(request, env, ctx, source, path) {
   const body = await readCapped(request, max);
   if (!body) return refuse(413, source, 'size');
 
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey('raw', enc.encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
-  const head = enc.encode(t + '\n' + path + '\n');
+  const key = await verifyKey(secret);
+  const head = ENC.encode(t + '\n' + path + '\n');
   const signed = new Uint8Array(head.length + body.length);
   signed.set(head, 0);
   signed.set(body, head.length);
@@ -255,25 +253,32 @@ async function accept(request, env, ctx, source, path) {
   return text(200, 'ok');
 }
 
-// The message's matches as [id, start, score, gz, sha, raw] in ?1 (then TAKEN_COLS, with taken), the clock in ?2, the reader in
-// ?3. Every row it writes gets one `at`: the clock, or one past the newest stored when that is
+// The message's n matches as [id, start, score, sha, raw] in ?1 (then TAKEN_COLS, with taken), the clock in ?2, the reader in
+// ?3, and each match's live part, the `gz` text, from ?4 (?5 with taken) in the order of ?1: a parameter of its own, not escaped again
+// inside ?1. D1 binds at most 100 parameters a query (developers.cloudflare.com/d1/platform/limits/); checkSummary lets in
+// at most 18 matches. Every row it writes gets one `at`: the clock, or one past the newest stored when that is
 // not under it, so each ingest that applies anything is a version of its own, even two in one
 // second; none, past LATEST_AHEAD_S. SQLite runs a SELECT that reads the table it inserts
 // into to the end before writing, so the newest is the one from before this message.
 // RETURNING: the rows that went in.
-const TAKEN_COLS = ['taken_red', 'taken_blue', 'taken_green', 'flips_red', 'flips_blue', 'flips_green', 'flip_times', 'owners'];
-
-const latestUpsertSql = upsertSql(false);
-
-// The same with what each team took (schema-008): the counts of the reading the Worker read
+//
+// With taken, what each team took (schema-008): the counts of the reading the Worker read
 // before (?4, {id: at}) carried forward, written only if that reading is still the stored one.
 // A match with no stored row has no `at` in ?4, so a row another message wrote meanwhile stays.
-const latestTakenSql = upsertSql(true);
+const TAKEN_COLS = ['taken_red', 'taken_blue', 'taken_green', 'flips_red', 'flips_blue', 'flips_green', 'flip_times', 'owners'];
 
-function upsertSql(taken) {
+const upserts = new Map();
+function latestUpsertSql(taken, n) {
+  const key = (taken ? 't' : 'u') + n;
+  if (!upserts.has(key)) upserts.set(key, upsertSql(taken, n, taken ? 5 : 4));
+  return upserts.get(key);
+}
+
+function upsertSql(taken, n, first) {
   const cols = ['id', 'start', 'score', 'at', 'reader', 'gz', 'sha', 'raw', ...(taken ? TAKEN_COLS : [])];
   const pick = (i) => "json_extract(j.value, '$[" + i + "]')";
-  const values = cols.map((c, k) => (c === 'at' ? 'v.at' : c === 'reader' ? '?3' : pick(k < 3 ? k : k - 2)));
+  const gz = 'CASE j.key ' + Array.from({ length: n }, (_, i) => 'WHEN ' + i + ' THEN ?' + (first + i)).join(' ') + ' END';
+  const values = cols.map((c, k) => (c === 'at' ? 'v.at' : c === 'reader' ? '?3' : c === 'gz' ? gz : pick(k < 3 ? k : k - 3)));
   const set = cols.filter((c) => c !== 'id').map((c) => c + ' = excluded.' + c).join(', ');
   return 'INSERT INTO latest (' + cols.join(', ') + ') ' +
     'SELECT ' + values.join(', ') + ' ' +
@@ -287,7 +292,7 @@ function upsertSql(taken) {
 
 // Each row of `rows` gets what its teams took this week (TAKEN_COLS), counted against the body
 // stored before it; returns the `at` of each stored row read, {id: at}, the lock of
-// latestTakenSql. Null, and the rows left as they are, without schema-008.
+// latestUpsertSql with taken. Null, and the rows left as they are, without schema-008.
 async function takenRows(db, ms, rows, now) {
   let results;
   try {
@@ -315,8 +320,7 @@ async function takenRows(db, ms, rows, now) {
 // stored body, starts from nothing.
 function takenNext(prev, m, now) {
   const counts = [0, 0, 0, 0, 0, 0];
-  const owners = objectivesOf(m.stored.value);
-  const own = JSON.stringify(owners.map((o) => [o.id, o.team, o.points]));
+  const own = ownersText(m.stored.value);
   // A row without `owners` (written before schema-008, or cleared by the undo in api.md) is a
   // first reading too: its body is not parsed for the one beat of flips it would give.
   if (!prev || prev.start !== m.start || typeof prev.owners !== 'string') return [...counts, '{}', own];
@@ -324,6 +328,7 @@ function takenNext(prev, m, now) {
   // No owner changed, the common case: the counts and the stored flips as they are. Flips past
   // the window stay stored until the next flip prunes them; takenOf counts by the row's `at`.
   if (prev.owners === own) return [...counts, typeof prev.flip_times === 'string' ? prev.flip_times : '{}', own];
+  const owners = objectivesOf(m.stored.value);
   const times = storedTimes(prev.flip_times);
   const before = new Map(storedOwners(prev));
   for (const o of owners) {
@@ -390,21 +395,36 @@ function storedOwners(prev) {
 // Anything out of shape is skipped: the body is the readers', checked only for its id, week and scores.
 function objectivesOf(body) {
   const out = [];
+  eachObjective(body, (id, team, points, map) => out.push({ id, team, points, map }));
+  return out;
+}
+
+// What JSON.stringify(objectivesOf(body).map((o) => [o.id, o.team, o.points])) gives, built straight from the
+// walk: the id is digits and one dash, the rest integers, so nothing needs escaping and no object is made.
+function ownersText(body) {
+  let s = '[';
+  eachObjective(body, (id, team, points) => { s += (s.length > 1 ? ',["' : '["') + id + '",' + team + ',' + points + ']'; });
+  return s + ']';
+}
+
+const OBJECTIVE_ID = /^\d{1,5}-\d{1,5}$/;
+function eachObjective(body, visit) {
   const seen = new Set();
+  let n = 0;
   const maps = body && Array.isArray(body.maps) ? body.maps.slice(0, MAX_MAPS) : [];
   for (const map of maps) {
     if (!map || !isInt(map.id) || !Array.isArray(map.objectives)) continue;
     const prefix = map.id + '-';
     for (const o of map.objectives) {
-      if (!o || typeof o.id !== 'string' || !/^\d{1,5}-\d{1,5}$/.test(o.id) || !o.id.startsWith(prefix)) continue;
+      if (!o || typeof o.id !== 'string' || !OBJECTIVE_ID.test(o.id) || !o.id.startsWith(prefix)) continue;
       if (!TAKEN_TYPES.has(o.type) || seen.has(o.id)) continue;
-      if (out.length === MAX_OBJECTIVES) return out;
+      if (n === MAX_OBJECTIVES) return;
       seen.add(o.id);
+      n++;
       const points = isInt(o.points_capture) && o.points_capture > 0 ? Math.min(o.points_capture, MAX_CAPTURE) : 0;
-      out.push({ id: o.id, team: TEAMS.indexOf(o.owner), points, map: String(map.id) });
+      visit(o.id, TEAMS.indexOf(o.owner), points, String(map.id));
     }
   }
-  return out;
 }
 
 async function claimTime(db, source, t, now) {
@@ -453,15 +473,17 @@ async function acceptLatest(env, ctx, source, body, t, now) {
   // that a newer week wins, and in the same week a higher score, but not past
   // what a score can rise since the stored one. Compared to the Worker's clock.
   // `gz` holds the live part as JSON text.
-  const rows = ms.filter((m) => m.stored).map((m) => [m.id, m.start, m.score, m.stored.text, m.stored.sha256, m.stored.raw]);
+  const stored = ms.filter((m) => m.stored);
+  const rows = stored.map((m) => [m.id, m.start, m.score, m.stored.sha256, m.stored.raw]);
+  const texts = stored.map((m) => m.stored.text);
   const applied = [];
   const lost = [];
   let version = now;
   if (rows.length) {
     const taken = await takenRows(env.DB, ms, rows, now);
     let { results, meta } = await (taken
-      ? env.DB.prepare(latestTakenSql).bind(JSON.stringify(rows), now, source, JSON.stringify(taken))
-      : env.DB.prepare(latestUpsertSql).bind(JSON.stringify(rows), now, source)).all();
+      ? env.DB.prepare(latestUpsertSql(true, rows.length)).bind(JSON.stringify(rows), now, source, JSON.stringify(taken), ...texts)
+      : env.DB.prepare(latestUpsertSql(false, rows.length)).bind(JSON.stringify(rows), now, source, ...texts)).all();
     // https://developers.cloudflare.com/d1/worker-api/prepared-statements/ says a write's
     // `results` are empty: if RETURNING gave none and rows changed, this message's are the
     // reader's newest (supabase/reader.mjs sends its messages one at a time).
@@ -525,6 +547,7 @@ async function acceptLatest(env, ctx, source, body, t, now) {
   });
 }
 
+const UTF8 = new TextDecoder('utf-8', { fatal: true });
 async function sha256(bytes) {
   return toHex(await crypto.subtle.digest('SHA-256', bytes));
 }
@@ -536,7 +559,7 @@ async function partOf(bytes, sha, shape) {
   let value;
   let text;
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    text = UTF8.decode(bytes);
     value = JSON.parse(text);
   } catch {
     return { why: 'not JSON' };
@@ -698,8 +721,23 @@ function isIntList(a, n) {
   return Array.isArray(a) && a.length === n && a.every((x) => isInt(x) && x >= 0 && x <= 1e7);
 }
 
+const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
 function toHex(buf) {
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const b = new Uint8Array(buf);
+  let s = '';
+  for (let i = 0; i < b.length; i++) s += HEX[b[i]];
+  return s;
+}
+const ENC = new TextEncoder();
+const keys = new Map();
+const signKeys = new Map();
+function verifyKey(secret) {
+  if (!keys.has(secret)) keys.set(secret, crypto.subtle.importKey('raw', ENC.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']));
+  return keys.get(secret);
+}
+function signKey(secret) {
+  if (!signKeys.has(secret)) signKeys.set(secret, crypto.subtle.importKey('raw', ENC.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']));
+  return signKeys.get(secret);
 }
 
 const KILLS_LINE_MS = 55e3;
@@ -1151,9 +1189,8 @@ async function readLatestVersion(env, ctx, url) {
 
 // The first 16 bytes of the HMAC-SHA-256 under VERSION_KEY of VERSION_DOMAIN + at.
 async function versionTag(env, at) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.VERSION_KEY),
-    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(VERSION_DOMAIN + at))).slice(0, 16);
+  const key = await signKey(env.VERSION_KEY);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', key, ENC.encode(VERSION_DOMAIN + at))).slice(0, 16);
 }
 
 // "<at>.<tag>", or null without VERSION_KEY: the tabs are then told no version to read.
