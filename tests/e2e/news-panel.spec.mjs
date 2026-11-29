@@ -235,6 +235,32 @@ test.describe('the panel and its lines', () => {
     await wvw.settle();
   });
 
+  test('the chosen filter is kept across a reload, and a stored value that is no filter opens WvW', async ({ page, wvw }) => {
+    await serveNotes(page, rich(wvw.opensAt));
+    await page.goto(wvw.url);
+    const p = panel(page);
+    await expect(p).toBeVisible();
+    const fixText = 'Fixed an issue that caused the Example Borderlands garrison gate';
+    const bare = 'Siege golems now take part in the War Score';
+    await p.getByRole('button', { name: 'All' }).click();
+    await page.reload();
+    await expect(p.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(p.getByText(fixText)).toBeVisible();
+    await expect(p.getByText(bare)).toBeVisible();
+    await p.getByRole('button', { name: 'Fixes' }).click();
+    await page.reload();
+    await expect(p.getByRole('button', { name: 'Fixes' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(p.getByText(fixText)).toBeVisible();
+    await expect(p.getByText(bare)).toHaveCount(0);
+    for (const odd of ['toString', '', 'ALL', '{"all":1}']) {
+      await page.evaluate((v) => localStorage.setItem('wvw-relink-checker:news-filter', v), odd);
+      await page.reload();
+      await expect(p.getByRole('button', { name: 'WvW' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(p.getByText(fixText)).toHaveCount(0);
+    }
+    await wvw.settle();
+  });
+
   test('a link that is not a page of the wiki is never an href, and the text is never markup', async ({ page, wvw }) => {
     // Two lines a day, three days: five lines, all on show.
     const old = n => 70 + Math.floor(n / 2);

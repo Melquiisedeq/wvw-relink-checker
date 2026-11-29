@@ -67,10 +67,10 @@ history of each region's finished skirmishes and, once after the standings are i
 | `docs.google.com` | Three public spreadsheets, read-only: the community guild list when you click a shield icon, and the kills history and the new-teams notice when `/api` does not answer. |
 | `static.cloudflareinsights.com`, `cloudflareinsights.com` | Cloudflare Web Analytics: its script, and a report of each visit and how fast the page loaded. |
 
-Six things are kept in your browser's own storage, and a seventh, an older
+Seven things are kept in your browser's own storage, and an eighth, an older
 version's, is deleted. None of them ever leave your device; three clear
 themselves out as they age, the guilds you found keep only the newest eight,
-and the other two are a single value each that gets overwritten.
+and the other three are a single value each that gets overwritten.
 
 | Key | What it holds |
 |---|---|
@@ -80,6 +80,7 @@ and the other two are a single value each that gets overwritten.
 | `wvw-fight-v1` | Recent kill counts per match — what puts the crossed swords on each map with a fight |
 | `wvw-weeks-v1` | The week's team line-up per tier, so a reload on a relink night does not bring back last week's while the API catches up |
 | `wvw-rail-first` | Which region's standings column you put on the left, `na` or `eu` |
+| `wvw-relink-checker:news-filter` | Which list the game-updates panel shows, `wvw`, `all` or `fix`, so a reload keeps it |
 | `wvw-relink-checker:teams-notice` | Which relink's "the new teams are out" notice you dismissed, so it stays dismissed until the next one |
 
 <details>

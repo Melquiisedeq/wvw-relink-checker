@@ -22,7 +22,12 @@ const NEWS_MAX_ITEMS = 200;
 const NEWS_MAX_TEXT = 400;
 const NEWS_TICK_MS = 60 * 1000;
 let newsItems = [];
+const NEWS_FILTER_KEY = 'wvw-relink-checker:news-filter';
 let newsFilter = 'wvw';
+try {
+  const saved = localStorage.getItem(NEWS_FILTER_KEY);
+  if (saved !== null && Object.hasOwn(NEWS_FILTERS, saved)) newsFilter = saved;
+} catch { /* storage off: the choice just won't stay */ }
 let newsPanel = null;
 let newsTimer = 0;
 let newsPainted = 0;   // how many dates were ahead when the panel was last drawn
@@ -292,7 +297,12 @@ function newsTimeline(items, days) {
     const b = newsEl('button', 'news-filter', label);
     b.type = 'button';
     b.setAttribute('aria-pressed', newsFilter === k ? 'true' : 'false');
-    b.addEventListener('click', () => { newsFilter = k; newsPaint(); newsPanel.querySelector('[aria-pressed="true"]').focus(); });
+    b.addEventListener('click', () => {
+      newsFilter = k;
+      try { localStorage.setItem(NEWS_FILTER_KEY, k); } catch { /* the choice just won't stay */ }
+      newsPaint();
+      newsPanel.querySelector('[aria-pressed="true"]').focus();
+    });
     group.appendChild(b);
   }
   box.appendChild(group);
