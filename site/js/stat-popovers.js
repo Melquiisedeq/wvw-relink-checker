@@ -361,7 +361,7 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
     const byType = new Map(mapScores.map((x) => [x.type, x.scores]));
     const values = MAP_ORDER.map((t) => Number(byType.get(t)?.[color] ?? 0));
     const top = Math.max(...values) || 1;
-    const sum = values.reduce((a, b) => a + b, 0) || 1;
+    const sum = values.reduce((a, b) => a + b, 0);
 
     popover.appendChild(popSection(
       liveOnly ? 'This block by map' : 'Last block by map',
@@ -369,7 +369,7 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
     MAP_ORDER.forEach((type, i) => {
       popover.appendChild(popBarRow(MAP_LABELS[type], MAP_LABEL_CLASS[type],
         values[i] / top, values[i].toLocaleString(),
-        `${Math.round((values[i] / sum) * 100)}%`, `own-${color}`));
+        `${Math.round((values[i] / (sum || 1)) * 100)}%`, `own-${color}`));
     });
     popover.appendChild(popBarTotal('Total', null, sum.toLocaleString()));
   }
@@ -420,7 +420,7 @@ function renderActivityInfoPopoverContent(popover, serverName, match, color) {
     total: Number(match.kills?.[c] ?? 0) + Number(match.deaths?.[c] ?? 0),
   }));
   const top = Math.max(...sides.map((x) => x.total)) || 1;
-  const all = sides.reduce((a, x) => a + x.total, 0) || 1;
+  const all = sides.reduce((a, x) => a + x.total, 0);
 
   popover.appendChild(popSection('Against the tier',
     [popCell('pop-bar-value', 'Fights'), popCell('pop-bar-pct', 'Share')]));
@@ -428,7 +428,7 @@ function renderActivityInfoPopoverContent(popover, serverName, match, color) {
     const teamId = matchTeamId(match, side.color);
     const row = popBarRow(teamId ? getTeamName(teamId) : side.color, 'pop-bar-label--wide',
       side.total / top, side.total.toLocaleString(),
-      `${Math.round((side.total / all) * 100)}%`, `own-${side.color}`);
+      `${Math.round((side.total / (all || 1)) * 100)}%`, `own-${side.color}`);
     if (side.color === color) row.classList.add('is-mine');
     popover.appendChild(row);
   }

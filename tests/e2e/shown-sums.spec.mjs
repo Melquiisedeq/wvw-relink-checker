@@ -4,7 +4,7 @@
 import { test, expect } from './support/fixtures.mjs';
 import { firstTier, load, openMap } from './support/steps.mjs';
 import { loadNow, loadSettled } from './support/page.mjs';
-import { MIN, copyTaken, fightsOnThree, frozen, missed, playing, skirmishAway, twoPools, weekAtZero } from './support/scenarios.mjs';
+import { MIN, copyTaken, fightsOnThree, frozen, missed, playing, skirmishAway, twoPools, weekAtZero, weekFirstKill } from './support/scenarios.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
 
@@ -85,6 +85,7 @@ async function popovers(page, wvw, kind) {
 // Each share is its value over the total shown, rounded; they then add up to 100 give or take a rounding.
 function sharesOf(parts, total, what) {
   for (const r of parts) {
+    expect(r.pct, `${what}: ${r.label}'s share is a whole percent`).toMatch(/^\d+%$/);
     expect(num(r.pct), `${what}: ${r.label}'s share is ${r.value} of ${total.value}`).toBe(Math.round(num(r.value) / (num(total.value) || 1) * 100));
   }
   if (num(total.value)) expect(Math.abs(sum(parts.map(r => num(r.pct))) - 100), `${what}: the shares add up to 100, give or take a rounding`).toBeLessThanOrEqual(1);
@@ -160,6 +161,7 @@ const SCENARIOS = {
   frozen: { timeline: frozen(), shows: { close: 1, skirmish: 1, bars: 1 } },
   twoPools: { timeline: twoPools(), shows: { close: 1, skirmish: 1, bars: 1 } },
   weekAtZero: { timeline: weekAtZero(), shows: {} },
+  weekFirstKill: { timeline: weekFirstKill(2, 1), back: 1.5, shows: {} },
   skirmishAway: { timeline: skirmishAway(), shows: { close: 1, skirmish: 1, bars: 1 } },
   fightsOnThree: { timeline: fightsOnThree(), shows: { busy: 1, close: 1, skirmish: 1, bars: 1 } },
   manyCaptures: { timeline: missed(1, 0).advance(30, { flips: 50, every: 0.5 }), shows: { skirmish: 1, bars: 1, over40: true } },
