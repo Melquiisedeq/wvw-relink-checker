@@ -155,15 +155,16 @@ async function captureCount(page) {
 }
 
 // Each state, read when the page opens and again at the end of its timeline (`back`: minutes before it). `taken`: the
-// copy's count of takes, as the Worker serves it (support/scenarios.mjs, copyTaken), and what the Busiest map may show of it.
+// copy's count of takes, as the Worker serves it (support/scenarios.mjs, copyTaken), and what the Busiest map may show of it;
+// with no count, takes in the last minutes, so the Busiest map has takers at the end.
 const SCENARIOS = {
-  playing: { timeline: playing(40), shows: { busy: 1, close: 1, skirmish: 1, bars: 1 } },
+  playing: { timeline: playing(40).advance(3, { flips: 2 }), shows: { busy: 1, close: 1, skirmish: 1, bars: 1 } },
   frozen: { timeline: frozen(), shows: { close: 1, skirmish: 1, bars: 1 } },
   twoPools: { timeline: twoPools(), shows: { close: 1, skirmish: 1, bars: 1 } },
   weekAtZero: { timeline: weekAtZero(), shows: {} },
   weekFirstKill: { timeline: weekFirstKill(2, 1), back: 1.5, shows: {} },
   skirmishAway: { timeline: skirmishAway(), shows: { close: 1, skirmish: 1, bars: 1 } },
-  fightsOnThree: { timeline: fightsOnThree(), shows: { busy: 1, close: 1, skirmish: 1, bars: 1 } },
+  fightsOnThree: { timeline: fightsOnThree().advance(3, { flips: 2 }), shows: { busy: 1, close: 1, skirmish: 1, bars: 1 } },
   manyCaptures: { timeline: missed(1, 0).advance(30, { flips: 50, every: 0.5 }), shows: { skirmish: 1, bars: 1, over40: true } },
   'playing, the copy\'s takes by team add up': { timeline: playing(40), shows: { busy: 1, close: 1, skirmish: 1, bars: 1 },
     taken: { count: (e, taken) => { for (const id of Object.keys(taken.maps)) { taken.maps[id] += 3; taken.by[id].red += 3; } return taken; } } },

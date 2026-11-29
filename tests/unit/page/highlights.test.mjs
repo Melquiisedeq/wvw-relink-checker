@@ -149,7 +149,7 @@ function keep(p, list) {
 }
 const na = () => matches.filter((m) => m.id.startsWith('1-')).map(clone);
 
-test('the Busiest map counts the last 2 h\'s takes, else the week\'s newest, never the owners the reset hands out', () => {
+test('the Busiest map counts the last 30 min\'s takes, else the week\'s newest, never the owners the reset hands out', () => {
   const p = fresh();
   const now = p.clock.now;
   const list = na();
@@ -174,11 +174,11 @@ test('the Busiest map counts the last 2 h\'s takes, else the week\'s newest, nev
   const old = list[1].maps[0].objectives.find((o) => o.type === 'Camp');
   old.last_flipped = iso(now - 3 * 60 * MIN);
   old.owner = 'Green';
-  tower.last_flipped = iso(now - 2.5 * 60 * MIN);
+  tower.last_flipped = iso(now - 31 * MIN);
   keep(p, list);
-  assert.equal(p.call('hlFlips').length, 0, 'none in 2 h');
+  assert.equal(p.call('hlFlips').length, 0, 'none in 30 min');
   assert.equal(p.run('hlNewest.objective'), 'Tower', 'the newest take of the week');
-  tower.last_flipped = iso(now - 10 * MIN);
+  tower.last_flipped = iso(now - 29 * MIN);
   keep(p, list);
   const flips = p.call('hlFlips');
   assert.equal(flips.length, 1);

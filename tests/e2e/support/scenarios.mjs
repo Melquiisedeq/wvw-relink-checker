@@ -20,6 +20,10 @@ export const FOCUS = '1-1';
 // so the kill window has a base and the swords can show on the first read.
 const opened = (id = FOCUS) => gw2.match(id).advance(12).pageOpens();
 
+// One objective of the focus match taken `ago` minutes before the page opens, every other take in the region
+// older than 40 min: the Busiest map's window, with no count of our copy's.
+export const oneTakeAgo = (ago = 29, id = FOCUS) => gw2.match(id).advance(40).advance(1, { flips: 1 }).advance(ago).pageOpens();
+
 // `min` minutes of play, the API answering as it goes.
 export const playing = (min = 40, id) => opened(id).advance(min);
 
@@ -387,7 +391,7 @@ export async function copyAltered(page, wvw, alter) {
 
 // Our copy with the Worker's `taken` count on each match (worker/index.mjs, takenOf), as `count` makes it from the
 // body: by default the objectives flipped since the week's first minute, each worth its `points_capture`, and the
-// maps' takes in the 2 h up to the entry's `at`, by the team that took each (`by`), plus `extra` takes of no known
+// maps' takes in the 30 min up to the entry's `at`, by the team that took each (`by`), plus `extra` takes of no known
 // team on each map with one, as the flips stored before the Worker kept their teams. A stand-in for the
 // accumulator, which counts at the Worker: the specs check what the page shows of a count, not how it is made.
 // Returns what it served, { id: taken }, as of the last answer.
@@ -404,7 +408,7 @@ export async function copyTaken(page, wvw, { extra = 0, count = null } = {}) {
           if (!(o.points_capture > 0) || !(c in taken.points) || !(t > start + MIN)) continue;
           taken.points[c] += o.points_capture;
           taken.flips[c] += 1;
-          if (t > e.at * 1000 - 2 * HOUR) {
+          if (t > e.at * 1000 - 30 * MIN) {
             taken.maps[map.id] = (taken.maps[map.id] || 0) + 1;
             taken.by[map.id] ||= { red: 0, blue: 0, green: 0 };
             taken.by[map.id][c] += 1;

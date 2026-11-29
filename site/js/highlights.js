@@ -80,13 +80,13 @@ function hlFightWhen(f) {
 }
 
 // ---- the Busiest map ----
-// Objectives taken per map in the last 2 h. With a count of our copy's for the match's week (latestTakenFor), the
+// Objectives taken per map in the last 30 min. With a count of our copy's for the match's week (latestTakenFor), the
 // Worker's: every take, an objective taken twice twice, and the bar who took them, only when its teams' takes
 // (`taken.by`) add up to that number; else the number alone. With none, inferred from `last_flipped`: an
 // objective's owner now is the team that took it last, one taken twice counts once, and the bar says who holds
 // those objectives now. The week's first minute is the reset.
-const HL_FLIPS_MS = 2 * 60 * HL_MIN;
-// hlNewest: the newest take of the week in the region, whatever its age, for a Busiest map with none in 2 h.
+const HL_FLIPS_MS = 30 * HL_MIN;
+// hlNewest: the newest take of the week in the region, whatever its age, for a Busiest map with none in 30 min.
 let hlNewest = null;
 function hlFlips() {
   const t = steadyNow();
@@ -359,9 +359,9 @@ function hlBusyTile(flip) {
   const where = hlMapName(flip.type);
   if (!flip.split) {
     return hlTile({ key: 'busy', cls: 'hl-busy', icon: hlPulse(flip.last.type, flip.last.color), label: 'Busiest map', chip: hlChip(flip.m.id),
-      body: [hlBig(String(flip.n), flip.n === 1 ? 'objective taken' : 'objectives taken'), hlEl('span', 'hl-map', `${where} · last 2 h${hlDataFrom(flip.m, flip.at)}`)],
+      body: [hlBig(String(flip.n), flip.n === 1 ? 'objective taken' : 'objectives taken'), hlEl('span', 'hl-map', `${where} · last 30 min${hlDataFrom(flip.m, flip.at)}`)],
       go: () => hlOpenMap(flip.m.id, flip.type),
-      aria: `Busiest map, ${hlTierTag(flip.m.id)}: ${flip.n} ${flip.n === 1 ? 'objective' : 'objectives'} taken in the last 2 hours on ${where}. Open the live map on it` });
+      aria: `Busiest map, ${hlTierTag(flip.m.id)}: ${flip.n} ${flip.n === 1 ? 'objective' : 'objectives'} taken in the last 30 minutes on ${where}. Open the live map on it` });
   }
   const order = COLORS.slice().sort((a, b) => flip.by[b] - flip.by[a]);
   const bar = hlEl('span', 'hl-split');
@@ -378,15 +378,15 @@ function hlBusyTile(flip) {
   }
   const said = order.map((c) => `${hlTeamName(flip.m, c)} ${flip.by[c]}`).join(', ');
   return hlTile({ key: 'busy', cls: 'hl-busy', icon: hlPulse(flip.last.type, flip.last.color), label: 'Busiest map', chip: hlChip(flip.m.id),
-    body: [hlBig(String(flip.n), flip.n === 1 ? 'objective taken' : 'objectives taken'), hlEl('span', 'hl-map', `${where} · last 2 h${hlDataFrom(flip.m, flip.at)}`), bar, teams],
+    body: [hlBig(String(flip.n), flip.n === 1 ? 'objective taken' : 'objectives taken'), hlEl('span', 'hl-map', `${where} · last 30 min${hlDataFrom(flip.m, flip.at)}`), bar, teams],
     go: () => hlOpenMap(flip.m.id, flip.type),
-    aria: `Busiest map, ${hlTierTag(flip.m.id)}: ${flip.n} ${flip.n === 1 ? 'objective' : 'objectives'} taken in the last 2 hours on ${where}, ${flip.took ? 'taken by' : 'held now by'} ${said}. Open the live map on it` });
+    aria: `Busiest map, ${hlTierTag(flip.m.id)}: ${flip.n} ${flip.n === 1 ? 'objective' : 'objectives'} taken in the last 30 minutes on ${where}, ${flip.took ? 'taken by' : 'held now by'} ${said}. Open the live map on it` });
 }
 
 // The new week's line, in every tile that has no number yet.
 const hlFirstNumbers = () => hlEl('span', 'hl-map', 'New week · first numbers soon');
 
-// No take in 2 h: the map of the newest take of the week and when, the marker still; none this week, the new week's line.
+// No take in 30 min: the map of the newest take of the week and when, the marker still; none this week, the new week's line.
 function hlQuietBusyTile(last) {
   if (!last) {
     return hlTile({ key: 'busy', cls: 'hl-busy', icon: hlPulse('Camp', null, true), label: 'Busiest map', body: [hlFirstNumbers()] });
@@ -396,7 +396,7 @@ function hlQuietBusyTile(last) {
   return hlTile({ key: 'busy', cls: 'hl-busy', icon: hlPulse(last.objective, last.color, true), label: 'Busiest map', chip: hlChip(last.m.id),
     body: [hlEl('span', 'hl-map hl-last', when), hlEl('span', 'hl-map', `${where}${hlDataFrom(last.m)}`)],
     go: () => hlOpenMap(last.m.id, last.type),
-    aria: `Busiest map, ${hlTierTag(last.m.id)}: no objective taken in the last 2 hours; ${when} on ${where}. Open the live map on it` });
+    aria: `Busiest map, ${hlTierTag(last.m.id)}: no objective taken in the last 30 minutes; ${when} on ${where}. Open the live map on it` });
 }
 
 // The skirmish bar, the leader's part lit, each team's points if it ended now over its ends.
