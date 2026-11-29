@@ -258,7 +258,7 @@ const newestMatches = new Map();
 // of our copy can be older than the moment it wins here.
 const latestBodyAt = new WeakMap();
 // Match id -> { start, at, taken }: the last count our copy served for the match, what its teams took in the week
-// that starts at `start` (ms), as of `at` (ms): {points, flips} by colour, {map id: objectives taken in the 2 h up to
+// that starts at `start` (ms), as of `at` (ms): {points, flips} by colour, {map id: objectives taken in the 30 min up to
 // `at`} and `by`, {map id: those of them by colour}, when it came. Kept by the match and its week, not by the body:
 // a body the game gives later, further along, has no count of its own (latestTakenFor). A copy's body with no
 // count drops it.

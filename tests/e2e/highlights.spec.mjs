@@ -4,7 +4,7 @@
 import { test, expect } from './support/fixtures.mjs';
 import { board, load, phone, search } from './support/steps.mjs';
 import { boardBodies, loadNow, loadSettled } from './support/page.mjs';
-import { MIN, copyTaken, frozenMidFight, longTeams, noTeams, playing, redOnly, vpTableChanged, weekAtZero } from './support/scenarios.mjs';
+import { MIN, copyTaken, frozenMidFight, longTeams, noTeams, oneTakeAgo, playing, redOnly, vpTableChanged, weekAtZero } from './support/scenarios.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -56,7 +56,7 @@ test('the three tiles of the first region, above the search; a tile opens its ma
   const top = async l => (await l.boundingBox()).y;
   expect(await top(panel(page)), 'the panel above the search').toBeLessThan(await top(page.getByRole('region', { name: 'Find your guild’s team' })));
   await expect(hot(page)).toHaveAccessibleName(/^Hottest fight, NA · T\d: [\d,]+ kills per 10 minutes on .+, now\. Open the live map on it$/);
-  await expect(busy(page)).toHaveAccessibleName(/^Busiest map, NA · T\d: \d+ objectives taken in the last 2 hours on .+, held now by .+\. Open the live map on it$/);
+  await expect(busy(page)).toHaveAccessibleName(/^Busiest map, NA · T\d: \d+ objectives taken in the last 30 minutes on .+, held now by .+\. Open the live map on it$/);
   await expect(closest(page)).toHaveAccessibleName(/^Closest match, NA · T\d: (Red|Blue|Green), .+ apart this week\. If this skirmish ended now, /);
   await expect(closest(page)).toContainText(/\+\d+ VP\s*\+\d+ VP/);
   await expect(closest(page)).toContainText(/ set to (win|pass|stay ahead) · /);
@@ -102,19 +102,19 @@ test('at 320 and 390 the panel fits, long names cut with the whole name said', a
 test.describe('our copy with the Worker\'s count', () => {
   test.use({ timeline: playing(40) });
 
-  test('the Busiest map counts the copy\'s takes of the last 2 h', async ({ page, wvw }) => {
+  test('the Busiest map counts the copy\'s takes of the last 30 min', async ({ page, wvw }) => {
     const served = await copyTaken(page, wvw, { extra: 3 });
     await load(page, wvw);
     const most = Math.max(...Object.entries(served).filter(([id, t]) => id[0] === '1' && t).flatMap(([, t]) => Object.values(t.maps)));
     expect(most, 'a take on some map to count').toBeGreaterThan(3);
-    await expect(busy(page)).toHaveAccessibleName(new RegExp(`^Busiest map, NA · T\\d: ${most} objectives taken in the last 2 hours on `));
+    await expect(busy(page)).toHaveAccessibleName(new RegExp(`^Busiest map, NA · T\\d: ${most} objectives taken in the last 30 minutes on `));
     await expect(busy(page).getByText(String(most), { exact: true })).toBeVisible();
   });
 
-  test('a count with no take on any map of the last 2 h: the Busiest map says none, whatever the owners\' dates', async ({ page, wvw }) => {
+  test('a count with no take on any map of the last 30 min: the Busiest map says none, whatever the owners\' dates', async ({ page, wvw }) => {
     await copyTaken(page, wvw, { count: (e, taken) => ({ ...taken, maps: {} }) });
     await load(page, wvw);
-    await expect(busy(page)).toHaveAccessibleName(/^Busiest map, NA · T\d: no objective taken in the last 2 hours; /);
+    await expect(busy(page)).toHaveAccessibleName(/^Busiest map, NA · T\d: no objective taken in the last 30 minutes; /);
   });
 
   // The big number is every take (the server's); the split, the teams' takes of it, only when they add up to it.
@@ -127,7 +127,7 @@ test.describe('our copy with the Worker\'s count', () => {
     const [, t, id] = Object.entries(served).filter(([m, x]) => m[0] === '1' && x)
       .flatMap(([m, x]) => Object.keys(x.maps).map(k => [m, x, k])).sort((a, b) => b[1].maps[b[2]] - a[1].maps[a[2]])[0];
     const n = t.maps[id];
-    const said = new RegExp(`^Busiest map, NA · T\\d: ${n} objectives taken in the last 2 hours on [^,]+, taken by (.+)\\. Open the live map on it$`);
+    const said = new RegExp(`^Busiest map, NA · T\\d: ${n} objectives taken in the last 30 minutes on [^,]+, taken by (.+)\\. Open the live map on it$`);
     await expect(busy(page)).toHaveAccessibleName(said);
     const teams = (await busy(page).getAttribute('aria-label')).match(said)[1].split(', ').map(x => Number(x.match(/ (\d+)$/)[1]));
     expect(teams.reduce((a, b) => a + b, 0), 'the teams add up to the number').toBe(n);
@@ -139,7 +139,7 @@ test.describe('our copy with the Worker\'s count', () => {
     const served = await copyTaken(page, wvw, { extra: 3 });
     await load(page, wvw);
     const most = Math.max(...Object.entries(served).filter(([id, t]) => id[0] === '1' && t).flatMap(([, t]) => Object.values(t.maps)));
-    await expect(busy(page)).toHaveAccessibleName(new RegExp(`^Busiest map, NA · T\\d: ${most} objectives taken in the last 2 hours on [^,]+\\. Open the live map on it$`));
+    await expect(busy(page)).toHaveAccessibleName(new RegExp(`^Busiest map, NA · T\\d: ${most} objectives taken in the last 30 minutes on [^,]+\\. Open the live map on it$`));
     await expect(busy(page).locator('.hl-split, .hl-takers')).toHaveCount(0);
   });
 
@@ -147,7 +147,7 @@ test.describe('our copy with the Worker\'s count', () => {
     const served = await copyTaken(page, wvw, { count: (e, taken) => { delete taken.by; return taken; } });
     await load(page, wvw);
     const most = Math.max(...Object.entries(served).filter(([id, t]) => id[0] === '1' && t).flatMap(([, t]) => Object.values(t.maps)));
-    await expect(busy(page)).toHaveAccessibleName(new RegExp(`^Busiest map, NA · T\\d: ${most} objectives taken in the last 2 hours on [^,]+\\. Open the live map on it$`));
+    await expect(busy(page)).toHaveAccessibleName(new RegExp(`^Busiest map, NA · T\\d: ${most} objectives taken in the last 30 minutes on [^,]+\\. Open the live map on it$`));
     await expect(busy(page).locator('.hl-split, .hl-takers')).toHaveCount(0);
   });
 
@@ -157,20 +157,28 @@ test.describe('our copy with the Worker\'s count', () => {
       return { ...taken, maps: { [e.body.maps[0].id]: 5 } };
     } });
     await load(page, wvw);
-    await expect(busy(page)).toHaveAccessibleName(/^Busiest map, NA · T\d: 5 objectives taken in the last 2 hours on [^,]+\. Open the live map on it$/);
+    await expect(busy(page)).toHaveAccessibleName(/^Busiest map, NA · T\d: 5 objectives taken in the last 30 minutes on [^,]+\. Open the live map on it$/);
     await expect(busy(page).getByText('5', { exact: true })).toBeVisible();
+    await expect(busy(page)).toContainText('last 30 min');
     await expect(busy(page).locator('.hl-split, .hl-takers')).toHaveCount(0);
   });
 });
 
-test('2 h with no objective taken: the Busiest map names the last capture and still opens its map', async ({ page, wvw }) => {
-  await load(page, wvw);
-  await expect(busy(page)).toHaveAccessibleName(/ objectives taken in the last 2 hours /);
-  await readAgain(page, wvw, 150 * MIN);
-  await expect(busy(page)).toHaveAccessibleName(/^Busiest map, NA · T\d: no objective taken in the last 2 hours; Last capture \d\d:\d\d( [AP]M)? on .+\. Open the live map on it$/);
-  await expect(busy(page)).toContainText(/Last capture \d\d:\d\d/);
-  await busy(page).click();
-  await expect(page.locator('.info-popover .wvw-tab[aria-current="true"]')).toBeVisible();
+// The page's own count, from the owners' dates: a take of 29 minutes ago is in, at 31 it is out.
+test.describe('a take of 29 minutes ago, then 31', () => {
+  test.use({ timeline: oneTakeAgo(29) });
+
+  test('in the last 30 min, then out: the Busiest map names the last capture and still opens its map', async ({ page, wvw }) => {
+    await load(page, wvw);
+    await expect(busy(page)).toHaveAccessibleName(/^Busiest map, NA · T1: 1 objective taken in the last 30 minutes on [^,]+, held now by .+\. Open the live map on it$/);
+    await expect(busy(page)).toContainText('last 30 min');
+    const where = (await busy(page).getAttribute('aria-label')).match(/ on ([^,]+),/)[1];
+    await readAgain(page, wvw, 2 * MIN);
+    await expect(busy(page)).toHaveAccessibleName(new RegExp(`^Busiest map, NA · T1: no objective taken in the last 30 minutes; Last capture \\d\\d:\\d\\d( [AP]M)? on ${where}\\. Open the live map on it$`));
+    await expect(busy(page)).toContainText(/Last capture \d\d:\d\d/);
+    await busy(page).click();
+    await expect(page.locator('.info-popover .wvw-tab[aria-current="true"]')).toBeVisible();
+  });
 });
 
 test.describe('the API stuck in the middle of a fight', () => {
