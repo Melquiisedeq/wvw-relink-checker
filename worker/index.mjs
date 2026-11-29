@@ -83,11 +83,11 @@ const TEAMS = ['Red', 'Blue', 'Green'];
 // An objective's capture value past this counts this much: a body cannot add more per objective
 // than the game pays for a keep at its top tier.
 const MAX_CAPTURE = 500;
-// The flips each map keeps, for the busiest map: those of the last two hours.
-const FLIPS_WINDOW_S = 2 * 3600;
+// The flips each map keeps, for the busiest map: those of the last 30 minutes.
+const FLIPS_WINDOW_S = 30 * 60;
 // A body's objectives counted, its maps, and the flips a map keeps: a match has 4 maps and
-// about 90 objectives, so a body that lists more is not the game's; 300 flips is about
-// twice a whole match's two hours at a busy pace, all on one map. They bound what a stolen
+// about 90 objectives, so a body that lists more is not the game's; 300 flips is far more
+// than a whole match takes in the 30 minutes, all on one map. They bound what a stolen
 // reader secret adds a message, and the stored lists every message parses.
 const MAX_OBJECTIVES = 120;
 const MAX_MAPS = 8;
@@ -1093,7 +1093,7 @@ async function latestCopy(env) {
 }
 
 // What the teams took this week, once one of them took something: {points, flips} by team,
-// {map id: flips} in the two hours up to the row's `at`, not up to now: a version's copy never
+// {map id: flips} in the 30 minutes up to the row's `at`, not up to now: a version's copy never
 // changes, and `by`, {map id: {red, blue, green}}, those of them whose team is stored: short of
 // the map's flips while flips stored before the teams are in the window. Counted here, since the
 // stored flips keep older ones until a flip prunes them.

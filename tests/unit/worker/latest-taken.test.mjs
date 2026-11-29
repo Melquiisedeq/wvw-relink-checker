@@ -135,22 +135,21 @@ test('a reading that lost its race to another reader does not write counts made 
   assert.deepEqual([row(w).b, row(w).fb, row(w).r, row(w).fr], [40, 1, 4, 1]);
 });
 
-test('the busiest map: each map serves the flips of the two hours up to the row, and keeps no older', async () => {
+test('the busiest map: each map serves the flips of the 30 minutes up to the row, and keeps no older', async () => {
   const w = setup({ env: SUPA_ENV });
   await push(w, reading(0));
   w.advance(10e3);
   await push(w, reading(10, { '38-20': { owner: 'Blue', points_capture: 4 }, '38-10': { owner: 'Red' } }));
-  const first = Math.floor(w.now / 1000);
-  w.advance(3600e3);
+  w.advance(2 * 60e3);
   await push(w, reading(20, { '38-20': { owner: 'Blue', points_capture: 4 }, '38-10': { owner: 'Red' }, '1099-116': { owner: 'Green' } }));
   const second = Math.floor(w.now / 1000);
   assert.deepEqual((await served(w)).taken.maps, { 38: 2, 1099: 1 });
   assert.deepEqual((await served(w)).taken.by, { 38: { red: 1, blue: 1, green: 0 }, 1099: { red: 0, blue: 0, green: 1 } });
-  // Two hours after the first flips, a reading with one more flip: theirs leave the window and the row.
-  w.advance(3600e3);
+  // A reading with one more flip, 31 minutes after the first two and 29 after Green's: those two leave the
+  // window and the row, Green's stays.
+  w.advance(29 * 60e3);
   await push(w, reading(30, { '38-20': { owner: 'Blue', points_capture: 4 }, '38-10': { owner: 'Red' }, '1099-116': { owner: 'Blue' } }));
   const third = Math.floor(w.now / 1000);
-  assert.ok(third - first >= 7200);
   assert.equal(row(w).t, '{"1099":[[],[' + third + '],[' + second + ']]}');
   assert.deepEqual((await served(w)).taken.maps, { 1099: 2 });
   assert.deepEqual((await served(w)).taken.by, { 1099: { red: 0, blue: 1, green: 1 } });
@@ -158,16 +157,35 @@ test('the busiest map: each map serves the flips of the two hours up to the row,
   assert.equal(row(w).fr + row(w).fb + row(w).fg, 4);
 });
 
+// Readings with no flip carry the stored flips as they are: the copy alone leaves the old ones out.
+test('the copy counts a flip of 29 minutes before the row, not one of 31', async () => {
+  const w = setup({ env: SUPA_ENV });
+  await push(w, reading(0));
+  w.advance(10e3);
+  await push(w, reading(10, { '38-20': { owner: 'Blue', points_capture: 4 } }));
+  w.advance(2 * 60e3);
+  await push(w, reading(20, { '38-20': { owner: 'Blue', points_capture: 4 }, '38-10': { owner: 'Red' } }));
+  // 31 minutes after Blue's flip and 29 after Red's, on the same map.
+  w.advance(29 * 60e3);
+  await push(w, reading(30, { '38-20': { owner: 'Blue', points_capture: 4 }, '38-10': { owner: 'Red' } }));
+  let m = (await served(w)).taken;
+  assert.deepEqual([m.maps, m.by], [{ 38: 1 }, { 38: { red: 1, blue: 0, green: 0 } }]);
+  w.advance(2 * 60e3);
+  await push(w, reading(40, { '38-20': { owner: 'Blue', points_capture: 4 }, '38-10': { owner: 'Red' } }));
+  m = (await served(w)).taken;
+  assert.deepEqual([m.maps, m.by, m.flips], [{}, {}, { red: 1, blue: 1, green: 0 }]);
+});
+
 test('a version is served the same whatever the clock: the window ends at the row, not at now', async () => {
   const w = setup({ env: SUPA_ENV });
   await push(w, reading(0));
   w.advance(10e3);
   await push(w, reading(10, { '38-20': { owner: 'Blue', points_capture: 4 } }));
-  w.advance(115 * 60e3);
+  w.advance(25 * 60e3);
   await push(w, reading(20, { '38-20': { owner: 'Blue', points_capture: 4 } }));
   const before = (await served(w)).taken;
   assert.deepEqual(before.maps, { 38: 1 });
-  // Past two hours since the flip by the clock, not by the row: the copy still says the same.
+  // Past 30 minutes since the flip by the clock, not by the row: the copy still says the same.
   w.advance(9 * 60e3);
   assert.deepEqual((await served(w)).taken, before);
 });
@@ -275,7 +293,7 @@ test('flips stored before the teams count in the map, not in a team, until they 
   assert.deepEqual(JSON.parse(row(w).t), { 38: [[t1], [], [], [t0 - 60, t0]], 1099: [[], [], [], [t0 - 30]] });
   m = (await served(w)).taken;
   assert.deepEqual([m.maps, m.by], [{ 38: 3, 1099: 1 }, { 38: { red: 1, blue: 0, green: 0 }, 1099: { red: 0, blue: 0, green: 0 } }]);
-  // Two hours on, the next flip prunes them: the fourth list goes, and `by` sums to the map's flips again.
+  // Past the window, the next flip prunes them: the fourth list goes, and `by` sums to the map's flips again.
   w.advance(7200e3);
   await push(w, reading(40, { '38-20': { owner: 'Green', points_capture: 4 }, '38-10': { owner: 'Red' } }));
   const t2 = Math.floor(w.now / 1000);
@@ -332,7 +350,7 @@ test('a reading with no flip keeps the counts and flips as they were, and the co
   await push(w, reading(20, { '38-20': { owner: 'Blue', points_capture: 12 } }));
   assert.deepEqual(row(w), flipped);
   assert.deepEqual((await served(w)).taken, seen);
-  // Past two hours with no flip: the copy leaves the old flip out, though the row still holds it.
+  // Past the window with no flip: the copy leaves the old flip out, though the row still holds it.
   w.advance(7200e3);
   await push(w, reading(30, { '38-20': { owner: 'Blue', points_capture: 12 } }));
   assert.equal(row(w).t, flipped.t);
