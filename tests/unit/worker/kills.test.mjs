@@ -258,6 +258,20 @@ test('/api/kills sends a late move with no base when nothing lies 10 minutes bef
 // its body, so it walks. Seeded, so a difference names its seed and tick; the
 // sequences share one clock. EQUIV_SEQUENCES runs more, EQUIV_SEED starts
 // at another seed (EQUIV_SEED=n EQUIV_SEQUENCES=1 replays one).
+// The same kills message 30 s after a tick lets in no line: the steady side keeps the body it
+// had, under a minute old. Back to the tick's clock after it. 1 when it was sent.
+async function echo(side, now, sendAgain) {
+  const was = side.body();
+  Date.now = () => now + 30e3;
+  try {
+    assert.equal((await sendAgain()).status, 200);
+  } finally {
+    Date.now = () => now;
+  }
+  assert.equal(side.body(), was, `sent again at ${new Date(now + 30e3).toISOString()}`);
+  return 1;
+}
+
 test('carrying the move gives the body a rebuild from scratch gives', async () => {
   const seqs = Number(process.env.EQUIV_SEQUENCES) || 100;
   const seen = { resets: 0, longStops: 0, gaps: 0, lateRows: 0 };
@@ -347,7 +361,7 @@ test('carrying the move gives the body a rebuild from scratch gives', async () =
 
   const realNow = Date.now, realLog = console.log;
   console.log = () => {};
-  let ticks = 0;
+  let ticks = 0, skipped = 0;
   try {
     for (let now = t0; now <= t0 + 8 * 60 * min + 6 * min; now += min) {
       const due = plans.filter((p) => p.sends.has(now));
@@ -361,13 +375,15 @@ test('carrying the move gives the body a rebuild from scratch gives', async () =
         ticks++;
         const a = p.steady.body(), b = p.scratch.body();
         if (a !== b) assert.equal(a, b, `seed ${p.seed}, tick at ${new Date(now).toISOString()}`);
+        if (ticks % 3 === 0) skipped += await echo(p.steady, now, () => send(p.steady.env, now + 30e3, rows));
       }
     }
   } finally {
     Date.now = realNow;
     console.log = realLog;
   }
-  console.log(JSON.stringify({ equivalence: { sequences: seeds.length, ticks, steadyWalks: steadyWalks.n, lookedUp: steadyWalks.looked, ...seen } }));
+  console.log(JSON.stringify({ equivalence: { sequences: seeds.length, ticks, skipped, steadyWalks: steadyWalks.n, lookedUp: steadyWalks.looked, ...seen } }));
+  assert.ok(skipped > 0, 'no message was sent again');
   if (seqs >= 50) for (const [what, n] of Object.entries(seen)) assert.ok(n > 0, `no sequence had ${what}`);
   // Rare (about one sequence in a hundred), so asked of the default seeds only.
   if (!process.env.EQUIV_SEED) assert.ok(steadyWalks.looked > 0, 'no sequence had a late move whose base is looked up');
@@ -465,7 +481,7 @@ test('the readers\' rebuild from the last body gives the body a rebuild from scr
   }
   const realNow = Date.now, realLog = console.log;
   console.log = () => {};
-  let ticks = 0;
+  let ticks = 0, skipped = 0;
   try {
     for (let now = t0; now <= t0 + 8 * 60 * min + 6 * min; now += min) {
       const due = plans.filter((p) => p.sends.has(now));
@@ -479,12 +495,14 @@ test('the readers\' rebuild from the last body gives the body a rebuild from scr
         ticks++;
         const a = p.steady.body(), b = p.scratch.body();
         if (a !== b) assert.equal(a, b, `seed ${p.seed}, ${source} at ${new Date(now).toISOString()}`);
+        if (source === 'kills' && ticks % 2 === 0) skipped += await echo(p.steady, now, () => post(p.steady.env, source, now + 30e3, buf));
       }
     }
   } finally {
     Date.now = realNow;
     console.log = realLog;
   }
+  assert.ok(skipped > 0, 'no kills message was sent again');
   const updates = plans.reduce((n, p) => n + p.stat.updates, 0);
   const sum = (key, of) => plans.reduce((n, p) => n + p[of][key], 0);
   console.log(JSON.stringify({ readersEquivalence: { sequences: seqs, ticks, fromTheLastBody: updates,
@@ -636,4 +654,57 @@ test('a failed rebuild keeps the rows and the read says 503', async () => {
   assert.equal(await w.post('kills', { rows: w.rows(w.now) }), 200);
   assert.equal(w.sql.prepare('SELECT count(*) n FROM kills').get().n, 9);
   assert.equal((await w.get('/api/kills')).status, 503);
+});
+
+// kills.gs sends again what the readers already wrote: no line enters.
+async function pushSeen(w, rows) {
+  const said = [], realLog = console.log;
+  console.log = (s) => said.push(s);
+  try {
+    assert.equal(await w.post('kills', { rows }), 200);
+  } finally {
+    console.log = realLog;
+  }
+  return said.map((s) => JSON.parse(s)).find((o) => o.source === 'kills' && o.ok);
+}
+
+const recentRow = (w) => w.sql.prepare('SELECT at, rows FROM recent WHERE id = 1').get();
+// KILLS_SKIP_MS in worker/index.mjs.
+const SKIP_MS = 60e3;
+
+test('a kills message that lets in no line leaves a body under a minute old as it was, and reads no kills', async () => {
+  const w = setup();
+  const rows = w.rows(w.now);
+  const first = await pushSeen(w, rows);
+  const before = recentRow(w);
+  w.advance(SKIP_MS - 1000);
+  const log = counting(w);
+  const again = await pushSeen(w, rows);
+  assert.deepEqual(recentRow(w), before);
+  assert.deepEqual(log.filter((e) => /\bkills\b/.test(e.q)).map((e) => e.q), []);
+  // The log says how many lines each message let in.
+  assert.deepEqual([first.entered, again.entered], [9, 0]);
+});
+
+test('a kills message that lets in no line rebuilds a body a minute old, so the read stays 200', async () => {
+  const w = setup();
+  const rows = w.rows(w.now);
+  await pushSeen(w, rows);
+  w.advance(SKIP_MS);
+  await pushSeen(w, rows);
+  assert.equal(recentRow(w).at, w.now);
+  w.advance(19 * 60e3);
+  await pushSeen(w, rows);
+  assert.equal(recentRow(w).at, w.now);
+  w.advance(2 * 60e3);
+  assert.equal((await w.get('/api/kills')).status, 200);
+});
+
+test('a kills line that comes in under a minute after a rebuild is in /api/kills', async () => {
+  const w = setup();
+  await pushSeen(w, w.rows(w.now));
+  w.advance(SKIP_MS / 2);
+  assert.equal((await pushSeen(w, w.rows(w.now))).entered, 9);
+  const got = JSON.parse((await w.get('/api/kills')).body).rows;
+  assert.equal(got.filter((r) => r[0] === w.now).length, 9);
 });
