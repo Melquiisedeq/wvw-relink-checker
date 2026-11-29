@@ -17,7 +17,7 @@ const SPOT_RING = 3;
 const SEARCH_NARROW = '(max-width: 1399px)';
 const searchAnswer = document.getElementById('searchAnswer');
 const recentGuildList = document.getElementById('recentGuilds');
-const found = { mark: null, markTimer: 0, watch: null, spot: null };
+const found = { mark: null, markTimer: 0, watch: null, spot: null, hitTimer: 0, spotTimer: 0 };
 let lastAsked = '';
 
 try { localStorage.removeItem(OLD_GUILDS_KEY); } catch { /* no storage: nothing kept either */ }
@@ -88,6 +88,7 @@ async function run() {
   // The phone's keyboard closes, so the answer is in sight.
   guildInput.blur();
   dropMark();
+  clearTimeout(found.hitTimer);
   dropStrip();
   if (found.spot) { found.spot.disconnect(); found.spot = null; }
   paintAnswer({ asking: true });
@@ -253,6 +254,7 @@ function cardOfTeam(name, matchId, color) {
 }
 function markFound(teamName) {
   dropMark();
+  clearTimeout(found.hitTimer);
   found.mark = { name: teamName, started: 0 };
   markAfterRepaint();
 }
@@ -338,6 +340,9 @@ function ringPath(w, h) {
 // The strip hangs before the ring is measured: it makes the tier taller, and a ring measured
 // without it would cross it.
 function playSpot(tier, teamName, guild, matchId, fight) {
+  // The last spotlight's timers would take this ring and its dimming down early, and paint the last one's mark and sparks under it.
+  clearTimeout(found.hitTimer);
+  clearTimeout(found.spotTimer);
   for (const old of document.querySelectorAll('.tier-spot')) old.remove();
   for (const m of document.querySelectorAll('.tier-dimmed')) m.classList.remove('tier-dimmed');
   // The "from your search" strip only for a search: the Closest match's tap names no guild.
@@ -364,13 +369,13 @@ function playSpot(tier, teamName, guild, matchId, fight) {
   spot.appendChild(el('span', 'tier-ring'));
   host.appendChild(spot);
   for (const m of col.children) if (m !== tier && m.classList.contains('standing-match')) m.classList.add('tier-dimmed');
-  setTimeout(() => {
+  found.hitTimer = setTimeout(() => {
     dropMark();
     found.mark = { name: teamName, fight, matchId, started: Date.now() };
     for (const card of paintMark(true) || []) sparksFrom(card);
     found.markTimer = setTimeout(dropMark, MARK_MS);
   }, SPOT_HIT_MS);
-  setTimeout(() => {
+  found.spotTimer = setTimeout(() => {
     spot.remove();
     for (const m of document.querySelectorAll('.tier-dimmed')) m.classList.remove('tier-dimmed');
   }, SPOT_MS);
