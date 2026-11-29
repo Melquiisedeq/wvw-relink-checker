@@ -23,8 +23,10 @@ const HUD_STALE_MS = 6 * 60 * 1000;
 // (KILLS_SHEET_ID in js/config.js).
 const FIGHT_KEY = 'wvw-fight-v1';
 const FIGHT_KEEP_MS = 40 * 60 * 1000;
-const FIGHT_MAX_SAMPLES = 12;
 const FIGHT_MIN_GAP_MS = 60 * 1000;
+// The whole keep at one reading a minute: an open map rereads the history only after a gap or while counting from
+// its own readings (js/maps.js, pullFresh), so a stall's start (killView's prevRun and window) is in this log alone.
+const FIGHT_MAX_SAMPLES = FIGHT_KEEP_MS / FIGHT_MIN_GAP_MS;
 // A sample older than this is not a baseline: a dead sheet's rows keep ageing
 // and would give a plausible, meaningless rate.
 const FIGHT_STALE_MS = 3 * 60 * 60 * 1000;
