@@ -325,7 +325,7 @@ function killHighs(body, list) {
 
 // Which map is busy and how much the corner may say: the corner, the swords
 // and the badge all read this, so they cannot part. `types`: the maps to pick
-// from, in tie order. The rates window aims at 10 min back, within 8 to 15.
+// from, in tie order. The window aims at 10 min back, within 8 to 15; the rates' span is it, or a longer stall.
 const HOT_WANT_MS = 10 * 60 * 1000;
 const WINDOW_MIN_MS = 8 * 60 * 1000;
 const WINDOW_MAX_MS = 15 * 60 * 1000;
@@ -376,6 +376,8 @@ function killView(match, types, now = steadyNow()) {
   }
 
   let base = null;
+  // The window's rates before a stall spreads them: jumpHeld asks whether the jump counted whole would light.
+  let rawPer = null;
   for (const s of list) {
     const back = view.clock - s.at;
     if (back < WINDOW_MIN_MS || back > WINDOW_MAX_MS) continue;
@@ -419,6 +421,12 @@ function killView(match, types, now = steadyNow()) {
       view.gap = { from: base.at, to: next ? Math.min(next.at, view.clock) : view.clock };
       view.rates = { per, span };
       view.pace = moved / (span / 60000);
+      // A stall longer than the window (so past KILLS_CATCHUP_MS: the window aims at 10 min back) made all its
+      // kills: rates and span are the stall's, so the corner, the tab, the swords and the Hottest fight say one pace.
+      if (view.prevRun > span) {
+        rawPer = per;
+        view.rates = { per: new Map([...per].map(([type, n]) => [type, n * (span / view.prevRun)])), span: view.prevRun };
+      }
     }
   }
   if (view.pace > 0) {
@@ -427,8 +435,6 @@ function killView(match, types, now = steadyNow()) {
 
   const catching = view.prevRun > KILLS_CATCHUP_MS;
   if (view.rates && (!view.long || view.longOk) && !view.strange && !view.frozen && view.silence <= HOT_WANT_MS) {
-    // After a stall the kills are spread over all of it, the window or the stall, whichever is longer.
-    const spread = catching ? view.rates.span / Math.max(view.rates.span, view.prevRun) : 1;
     const canLight = !catching || view.prevRun <= KILLS_CATCHUP_MAX_MS;
     const pick = types || MAP_PANEL_ORDER.filter((t) => (match.maps || []).some((m) => m.type === t));
     let bestN = 0;
@@ -436,9 +442,8 @@ function killView(match, types, now = steadyNow()) {
     const sizes = new Map();
     // A strict win, so a tie keeps the first map and the swords do not flip.
     for (const type of pick) {
-      const raw = view.rates.per.get(type) || 0;
-      rawBest = Math.max(rawBest, raw);
-      const n = raw * spread;
+      const n = view.rates.per.get(type) || 0;
+      rawBest = Math.max(rawBest, (rawPer || view.rates.per).get(type) || 0);
       sizes.set(type, n);
       if (canLight && n > bestN) { bestN = n; view.hot = type; }
     }
