@@ -118,6 +118,10 @@ const KILLS_WINDOW_MS = 10 * 60e3;
 // How far back the kills' last move is sent: under the page's FIGHT_STALE_MS in js/maps-early.js,
 // less the base's lead and the body's age.
 const MOVE_MS = 2.5 * 3600e3;
+// A kills message that lets in no line leaves the kills table as it was, as if it had not been
+// sent, so it skips the rebuild while the body is younger than this. Older, it rebuilds: this
+// bounds how much sooner /api/kills's 503 can come than with every message rebuilding.
+const KILLS_SKIP_MS = 60e3;
 // Past these a source counts as stopped, and the reads answer 503 so the page goes to the sheet.
 const STALE_KILLS_S = 20 * 60;
 const STALE_RELINK_S = 45 * 60;
@@ -239,13 +243,13 @@ async function accept(request, env, ctx, source, path) {
   // accepted gets through, and it claims its place before writing anything.
   if (!await claimTime(env.DB, source, Number(t), now)) return refuse(409, source, 'replay or out of order');
 
-  await statement.run();
-  console.log(JSON.stringify({ source, ok: true }));
+  const entered = (await statement.run()).meta.changes;
+  console.log(JSON.stringify(source === 'kills' ? { source, ok: true, entered } : { source, ok: true }));
   // Apart from the insert, and after it: the rows are kept even if this
-  // fails, and the next message rebuilds it.
+  // fails, and the next message that lets in a line, or comes KILLS_SKIP_MS on, rebuilds it.
   if (source === 'kills') {
     try {
-      await rebuildRecent(env.DB, now);
+      await rebuildRecent(env.DB, now, false, !entered);
     } catch (e) {
       console.log(JSON.stringify({ source, recent: 'failed', why: String(e) }));
     }
@@ -765,13 +769,14 @@ const FULL_EVERY_MS = 10 * 60e3;
 // it does not join up, it is from another slot, a line to read is missing, or a write
 // another rebuild overtook. kills.gs never asks for it: its batches reach behind the window.
 // tests/unit/worker/kills.test.mjs checks the body equals the full read's.
-async function rebuildRecent(db, now, incremental = false) {
+async function rebuildRecent(db, now, incremental = false, idle = false) {
   const started = Date.now();
   const nowMs = now * 1000;
   const cut = nowMs - RECENT_MS;
   const floor = cut - BASE_MS;
   const reach = nowMs - MOVE_MS;
   const last = await db.prepare('SELECT at, rows FROM recent WHERE id = 1').first();
+  if (idle && last && started - last.at < KILLS_SKIP_MS) return;
   // The last body joins up when its window reaches this one's. A late row (kills.gs sends
   // batches up to 45 minutes back, killsStatement) older than this window means the newest
   // row before the window is one the last body did not hold: then the match is walked.
