@@ -198,6 +198,7 @@ test.describe('hours with the tab visible and no map open', () => {
   test.use({ timeline: playing(250) });
 
   test('the Hottest fight still has a pace after 4 h', async ({ page, wvw }) => {
+    test.slow();   // 48 reads of the standings in a row
     await load(page, wvw);
     for (let t = 0; t < 240; t += 5) await readAgain(page, wvw, 5 * MIN);
     await expect(hot(page)).toHaveAccessibleName(/ kills per 10 minutes on .+, now\. /);

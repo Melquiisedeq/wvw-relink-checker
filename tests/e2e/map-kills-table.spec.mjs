@@ -31,7 +31,8 @@ const pass = async (page, wvw, played, min) => {
 };
 
 test.describe('a fight on the focus match all along', () => {
-  test.use({ timeline: missed(270, 30) });
+  // Reduced motion: only the swords and the reads are asserted, and four hours of jumps run every frame loop otherwise.
+  test.use({ timeline: missed(270, 30), reducedMotion: 'reduce' });
 
   test('four hours visible with no map open: the swords stay lit, the history read at most once in five minutes', async ({ page, wvw }) => {
     const played = { min: 0 };
