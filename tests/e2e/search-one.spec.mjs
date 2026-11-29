@@ -1,7 +1,7 @@
 // The guild search, one name: the answer card (team, tier, region, rivals as the standings
 // have them), the last guilds found offered as you type, the field's limit, the arrow that
-// brings the tier into view with the spotlight and the guild's strip, and the crest that
-// lands on the answer.
+// brings the tier into view with the spotlight and the guild's strip, the Closest match's tap
+// and the spotlight's timers, and the crest that lands on the answer.
 import { test, expect } from './support/fixtures.mjs';
 import { answer, hold } from './support/faults.mjs';
 import { answered, frames, load, recordedJson, search } from './support/steps.mjs';
@@ -168,4 +168,110 @@ test('the crest lands on the answer card', async ({ page, wvw }) => {
     return Math.abs(s.x + s.width / 2 - (box.x + box.width / 2)) + Math.abs(s.y + s.height / 2 - (box.y + box.height / 2));
   }, { message: "the crest's centre on the card's" }).toBeLessThan(40);
   await wvw.settle();
+});
+
+// The spotlight's two timers run on the page's clock, which these tests move by hand: it stops a
+// moment ahead, and only runFor moves it from there.
+async function pause(page, wvw) {
+  for (let ahead = 100; ; ahead *= 2) {
+    try { return await page.clock.pauseAt(await wvw.now() + ahead); }
+    catch (e) { if (!/past/.test(String(e)) || ahead > 5000) throw e; }
+  }
+}
+const closest = page => page.getByRole('region', { name: /^Highlights, / }).getByRole('button', { name: /^Closest match/ });
+
+test.describe('the spotlight\'s timers belong to the last thing that started', () => {
+  test.use({ clock: 'playwright' });
+
+  test('a search answered while the Closest match\'s tap is being spotlit keeps its mark on the card found', async ({ page, wvw }) => {
+    await load(page, wvw);
+    await pause(page, wvw);
+    await closest(page).click();
+    for (let i = 0; i < 100 && !(await page.locator('.tier-spot').count()); i++) await page.clock.runFor(10);
+    await expect(page.locator('.tier-spot')).toHaveCount(1);
+    await page.clock.runFor(50);
+    await field(page).focus();
+    await page.keyboard.insertText(wvw.guilds[1]);
+    await page.getByRole('button', { name: 'Check' }).click();
+    for (let i = 0; i < 100 && !(await card(page).count()); i++) await page.clock.runFor(10);
+    await expect(card(page)).toBeVisible();
+    const found = await card(page).locator('.search-team').textContent();
+    await page.clock.runFor(1000);
+    // The mark waits for its card to come into view.
+    await page.locator('.standing-side', { has: page.locator('.standing-side-name', { hasText: new RegExp(`^${found}$`) }) }).scrollIntoViewIfNeeded();
+    const marked = page.locator('.standing-side', { has: page.locator('.found-mark') });
+    await expect(marked.locator('.standing-side-name'), `the mark on ${found}'s card alone, not on the tap's`).toHaveText([found]);
+  });
+
+  // The answer to a search is held on its address, so that the tap and the search meet on the page's clock.
+  const GUILD_SEARCH = /guild\/search/;
+  async function askHeld(page, wvw) {
+    const release = await hold(page, GUILD_SEARCH);
+    await field(page).focus();
+    await page.keyboard.insertText(wvw.guilds[1]);
+    await page.getByRole('button', { name: 'Check' }).click();
+    return release;
+  }
+  async function tapAndSpot(page) {
+    await closest(page).click();
+    for (let i = 0; i < 100 && !(await page.locator('.tier-spot').count()); i++) await page.clock.runFor(10);
+    await expect(page.locator('.tier-spot')).toHaveCount(1);
+    await page.clock.runFor(50);
+  }
+
+  test('a tap made while a search is being answered: the search answered within the spotlight\'s first moments keeps its mark', async ({ page, wvw }) => {
+    await load(page, wvw);
+    await pause(page, wvw);
+    const release = await askHeld(page, wvw);
+    await tapAndSpot(page);
+    release();
+    for (let i = 0; i < 20 && !(await card(page).count()); i++) await page.clock.runFor(10);
+    await expect(card(page)).toBeVisible();
+    const found = await card(page).locator('.search-team').textContent();
+    await page.clock.runFor(1000);
+    await page.locator('.standing-side', { has: page.locator('.standing-side-name', { hasText: new RegExp(`^${found}$`) }) }).scrollIntoViewIfNeeded();
+    await expect(page.locator('.standing-side', { has: page.locator('.found-mark') }).locator('.standing-side-name')).toHaveText([found]);
+  });
+
+  test('a search asked after a tap takes the tap\'s mark away, and the spotlight does not paint it back while asking', async ({ page, wvw }) => {
+    await load(page, wvw);
+    await pause(page, wvw);
+    await closest(page).click();
+    for (let i = 0; i < 100 && !(await page.locator('.tier-spot').count()); i++) await page.clock.runFor(10);
+    await expect(page.locator('.tier-spot')).toHaveCount(1);
+    await page.clock.runFor(50);
+    const release = await askHeld(page, wvw);
+    await page.clock.runFor(600);
+    await expect(page.locator('.found-mark'), 'no mark while the search is being answered').toHaveCount(0);
+    release();
+  });
+
+  test('a second tap while the first one is spotlit: only the second one\'s sparks and mark come', async ({ page, wvw }) => {
+    await load(page, wvw);
+    await pause(page, wvw);
+    await tapAndSpot(page);
+    const ring1 = await page.locator('.tier-spot').elementHandle();
+    await closest(page).click();
+    await ring1.waitForElementState('hidden');
+    await expect(page.locator('.tier-spot')).toHaveCount(1);
+    await page.clock.runFor(400);
+    await expect(page.locator('.btn-spark'), 'one tap\'s sparks, not two').toHaveCount(28);
+  });
+
+  test('a second tap 1.5 s after the first keeps the other tiers dimmed for its own 2.5 s', async ({ page, wvw }) => {
+    await load(page, wvw);
+    await pause(page, wvw);
+    await closest(page).click();
+    for (let i = 0; i < 100 && !(await page.locator('.tier-spot').count()); i++) await page.clock.runFor(10);
+    await page.clock.runFor(1500);
+    const ring1 = await page.locator('.tier-spot').elementHandle();
+    await closest(page).click();
+    await ring1.waitForElementState('hidden');
+    await page.clock.runFor(1300);
+    await expect(page.locator('.tier-spot')).toHaveCount(1);
+    expect(await page.locator('.tier-dimmed').count(), 'the other tiers still dimmed under the second ring').toBeGreaterThan(0);
+    await page.clock.runFor(1500);
+    await expect(page.locator('.tier-spot')).toHaveCount(0);
+    await expect(page.locator('.tier-dimmed')).toHaveCount(0);
+  });
 });
