@@ -124,7 +124,7 @@ jobs:
       # The runner's commands are stopped while the tests run: a failure prints
       # what the page said, and a line of it starting with "::" would be read as
       # one. support/summary.mjs turns them back on (E2E_RESUME) only to write
-      # its own warnings for tests that passed on their retry.
+      # its own warnings for tests that passed on their retry or ran over the time ceiling.
       - name: The page in Playwright Test (a retry passing is a warning, a skip fails)
         env:
           SHARD: ${{ matrix.shard }}
@@ -136,6 +136,18 @@ jobs:
           code=$?
           echo "::$token::"
           exit "$code"
+
+      # Every test's time in this half (support/summary.mjs), red runs too. Seven days: the
+      # main branch's runs are the ones read for the ceilings in data/time-budget.json,
+      # and a week of them holds a few merges; nothing else needs them.
+      - name: Keep this half's test times
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-durations-${{ matrix.shard }}
+          path: tests/e2e/test-results/durations.json
+          retention-days: 7
+          if-no-files-found: warn
 
       # The raw V8 coverage of this half, for the coverage job to join. Hidden files are
       # opted in: the folder starts with a dot, and upload-artifact skips those by default.

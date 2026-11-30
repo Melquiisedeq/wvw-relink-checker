@@ -3,8 +3,11 @@
 // step, selector, the error's first line, the trace's path), one per skipped
 // test, which fails the run - a skip or fixme left in is a test nobody runs -
 // one per test that passed only on its retry, a count of the tests that did
-// not run, one per file among the ten slowest, and the total when all is
-// green. The dot reporter beside it keeps the full errors.
+// not run, one per test among the 25 slowest, and the total when all is
+// green. The dot reporter beside it keeps the full errors. Every test's time goes to
+// test-results/durations.json, and a half or a test over the ceilings in
+// data/time-budget.json is an "e2e OVER" line: time varies with the machine, so
+// it warns and never changes the run's status.
 //
 // On GitHub Actions (GITHUB_ACTIONS=true) a test that passed on its retry is
 // also a ::warning:: and a line in $GITHUB_STEP_SUMMARY. The workflow stops
@@ -12,8 +15,10 @@
 // read as one; E2E_RESUME is the token that turns them back on, printed here
 // just before the warnings. Every line printed here starts with "e2e" or with
 // a command this file wrote.
-import { appendFileSync } from 'node:fs';
-import { relative } from 'node:path';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+const TIME_BUDGET = new URL('../data/time-budget.json', import.meta.url);
 
 // ANSI colour codes out, whitespace folded.
 const one = text => String(text ?? '').replace(/\x1b\[[0-9;]*m/g, '').replace(/\s+/g, ' ').trim();
@@ -46,21 +51,43 @@ export function sort(tests) {
   return out;
 }
 
-// The files with the most time summed over their results, workers in parallel counted together.
-export function slowest(tests, max = 10) {
-  const files = new Map();
-  for (const test of tests) {
-    const f = files.get(test.location.file) || { file: test.location.file, ms: 0, tests: 0 };
-    f.tests++;
-    for (const r of test.results) f.ms += r.duration;
-    files.set(f.file, f);
+// A test's time is the sum of its results, so a retry counts. Every test, in the order given;
+// repeat tells the copies of --repeat-each apart.
+export function durations(tests) {
+  return tests.map(test => ({
+    file: test.location.file,
+    line: test.location.line,
+    title: test.titlePath().slice(3).join(' > ') || test.title,
+    ms: test.results.reduce((sum, r) => sum + r.duration, 0),
+    status: test.outcome(),
+    retries: Math.max(0, test.results.length - 1),
+    repeat: test.repeatEachIndex ?? 0,
+  }));
+}
+
+export function slowestTests(list, max = 25) {
+  return [...list].sort((a, b) => b.ms - a.ms).slice(0, max);
+}
+
+// The ceilings that are passed: the half's wall clock and each test's time. Both only warn.
+export function overBudget(list, halfMs, budget) {
+  const over = [];
+  if (halfMs > budget.halfMs) over.push({ what: 'half', ms: halfMs, ceilingMs: budget.halfMs });
+  for (const t of list) {
+    if (t.ms > budget.testMs) over.push({ what: 'test', ms: t.ms, ceilingMs: budget.testMs, test: t });
   }
-  return [...files.values()].sort((a, b) => b.ms - a.ms).slice(0, max);
+  return over;
 }
 
 export default class Summary {
+  // options.budget replaces the file's ceilings (the tests'); Playwright passes the reporter's options.
+  constructor(options = {}) {
+    this.budget = options.budget || JSON.parse(readFileSync(TIME_BUDGET, 'utf8'));
+  }
+
   onBegin(config, suite) {
     this.suite = suite;
+    this.shard = config.shard ? config.shard.current : null;
     this.root = config.rootDir;
   }
 
@@ -95,9 +122,25 @@ export default class Summary {
     for (const test of flaky) {
       console.log(`e2e FLAKY ${this.where(test.location)} | ${one(this.title(test))} | failed, then passed on retry ${test.results.length - 1}`);
     }
-    for (const f of slowest(this.suite.allTests())) {
-      console.log(`e2e SLOW ${relative(process.cwd(), f.file)} | ${Math.round(f.ms / 1000)} s, ${f.tests} tests`);
-    }
+    const all = durations(this.suite.allTests());
+    const slow = slowestTests(all);
+    const rel = t => `${relative(process.cwd(), t.file)}:${t.line}`;
+    for (const t of slow) console.log(`e2e SLOWTEST ${rel(t)} | ${(t.ms / 1000).toFixed(1)} s | ${one(t.title)}`);
+    const dir = join(this.root || process.cwd(), 'test-results');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'durations.json'), JSON.stringify({
+      shard: this.shard,
+      halfMs: result.duration,
+      tests: all.map(t => ({ ...t, file: relative(this.root || process.cwd(), t.file) })),
+    }) + '\n');
+    // Only a half (--shard) is held to the ceilings and tabled: the warn job runs this reporter too.
+    const budgetOk = Number.isFinite(this.budget.halfMs) && Number.isFinite(this.budget.testMs);
+    if (this.shard != null && !budgetOk) console.log('e2e: time-budget.json lacks halfMs/testMs');
+    const over = this.shard != null && budgetOk ? overBudget(all, result.duration, this.budget) : [];
+    const overText = o => o.what === 'half'
+      ? `the half took ${(o.ms / 1000).toFixed(0)} s, over ${(o.ceilingMs / 1000).toFixed(0)} s`
+      : `${rel(o.test)} took ${(o.ms / 1000).toFixed(1)} s, over ${(o.ceilingMs / 1000).toFixed(0)} s: ${one(o.test.title)}`;
+    for (const o of over) console.log(`e2e OVER ${overText(o)}`);
     if (notRun.length) console.log(`e2e: ${notRun.length} did not run (run ${result.status})`);
     if (!failed.length && !skipped.length && result.status === 'passed') {
       console.log(`e2e: all ${passed + flaky.length} passed in ${(result.duration / 1000).toFixed(1)} s${flaky.length ? `, ${flaky.length} only on a retry` : ''}`);
@@ -105,15 +148,21 @@ export default class Summary {
       console.log(`e2e: run ${result.status}`);
     }
 
-    if (process.env.GITHUB_ACTIONS === 'true' && flaky.length) {
+    if (process.env.GITHUB_ACTIONS === 'true' && (flaky.length || over.length)) {
       if (process.env.GITHUB_STEP_SUMMARY) {
         appendFileSync(process.env.GITHUB_STEP_SUMMARY, flaky.map(t =>
-          `- Passed only on a retry: \`${one(this.title(t)).replace(/`/g, "'")}\` (${this.where(t.location)})\n`).join(''));
+          `- Passed only on a retry: \`${one(this.title(t)).replace(/`/g, "'")}\` (${this.where(t.location)})\n`).join('')
+          + over.map(o => `- Over the time ceiling: ${overText(o).replace(/`/g, "'")}\n`).join(''));
       }
       if (process.env.E2E_RESUME) console.log(`::${process.env.E2E_RESUME}::`);
       for (const t of flaky) {
         console.log(`::warning file=${prop(relative(process.env.GITHUB_WORKSPACE || process.cwd(), t.location.file))},line=${t.location.line},title=${prop('Passed only on a retry')}::${data(one(this.title(t)))}`);
       }
+      for (const o of over) console.log(`::warning title=${prop('Over the time ceiling')}::${data(overText(o))}`);
+    }
+    if (process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_STEP_SUMMARY && this.shard != null) {
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n#### Slowest tests, half ${this.shard}\n\n| Test | s |\n|---|---|\n`
+        + slow.map(t => `| \`${rel(t)}\` ${one(t.title).replace(/[`|]/g, "'")} | ${(t.ms / 1000).toFixed(1)} |\n`).join(''));
     }
 
     if (skipped.length && result.status === 'passed') return { status: 'failed' };
