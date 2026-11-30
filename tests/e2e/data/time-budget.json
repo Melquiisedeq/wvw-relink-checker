@@ -1,5 +1,5 @@
 {
   "_note": "Ceilings support/summary.mjs warns above (an \"e2e OVER\" line, a ::warning:: on CI); time varies with the machine, so they never fail a run. halfMs is the wall clock of one half of the suite, testMs the time of one test with its retries.",
-  "halfMs": 720000,
+  "halfMs": 780000,
   "testMs": 120000
 }
