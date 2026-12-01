@@ -11,6 +11,6 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
     "@playwright/test": "1.65.1",
-    "monocart-coverage-reports": "3.2.1"
+    "monocart-coverage-reports": "3.3.1"
   }
 }
