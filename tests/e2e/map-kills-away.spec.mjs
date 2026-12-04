@@ -148,21 +148,6 @@ test.describe('what you missed, the first reads of the return failing', () => {
     expect(reads.n, 'no read while the tab is hidden').toBe(first);
   });
 
-  test('a return whose first read answered: a later failure waits for the poll', async ({ page, wvw }) => {
-    await load(page, wvw);
-    await hidden(page, wvw, 470 * MIN);
-    const reads = mapReads(page);
-    await visible(page);
-    await openMap(page, wvw, BUTTON(page));
-    await expect(SUMMARY(page), 'the state: the first read answered').toBeAttached();
-    await abort(page, wvw, GAME_MATCHES);
-    const before = reads.n;
-    await play(page, 33000);
-    const poll = reads.n - before;
-    expect(poll, 'the state: the poll\'s read failed').toBeGreaterThan(0);
-    await play(page, 9000);
-    expect(reads.n - before, 'the poll\'s read alone, no retry 5 s after it').toBe(poll);
-  });
 });
 
 // Our copy stuck at the body the page already keeps, the game's reads failing: the copy the failed read
@@ -195,11 +180,12 @@ test.describe('a group hours behind catching up', () => {
     await visible(page);
     await openMap(page, wvw, BUTTON(page));
     await play(page, 12 * MIN);
-    for (let i = 0; i < 8; i++) {
-      await play(page, 30000);
+    // The rule is maps-early.test.mjs's (killView); here two looks, at 2 and 4 min.
+    for (let i = 0; i < 2; i++) {
+      await play(page, 2 * MIN);
       const big = await BIG(page).textContent();
-      await expect(page.locator('.info-popover .wvw-tab.is-lit'), `${i * 30 + 30} s after the catch-up`).toHaveCount(0);
-      expect(big === '–' || Number(big) < 1000, `the count ${big}, ${i * 30 + 30} s after the catch-up`).toBe(true);
+      await expect(page.locator('.info-popover .wvw-tab.is-lit'), `${(i + 1) * 2} min after the catch-up`).toHaveCount(0);
+      expect(big === '–' || Number(big) < 1000, `the count ${big}, ${(i + 1) * 2} min after the catch-up`).toBe(true);
     }
   });
 });

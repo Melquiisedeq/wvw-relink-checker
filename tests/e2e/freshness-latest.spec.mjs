@@ -5,9 +5,9 @@
 import { test, expect } from './support/fixtures.mjs';
 import { answer, fail } from './support/faults.mjs';
 import { gw2 } from './support/gw2.mjs';
-import { load } from './support/steps.mjs';
+import { load, settledScore } from './support/steps.mjs';
 import { FOCUS, MIN, hidden, playing, visible } from './support/scenarios.mjs';
-import { countPeekTimers, countRegionDraws, forgetSkippedTick, keepNewest, liveOnBoard, loadNow, loadSettled,
+import { countPeekTimers, countRegionDraws, forgetSkippedTick, keepNewest, liveOnBoard, loadSettled,
   nextPeekIn, scoreOf, tickSkipped } from './support/page.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 } });
@@ -16,22 +16,6 @@ const LATEST = /\/api\/latest(\/summary)?$/;
 
 const JSON_HEADERS = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
 const sum = m => ['red', 'blue', 'green'].reduce((n, c) => n + m.scores[c], 0);
-// The score of `id` once the page has painted what /api/latest gave. The page
-// holds its paint LATEST_WAIT_MS (1.2 s, js/api.js) for the read; an answer that
-// comes later is kept for the next paint (a machine under load got there: 1 run
-// in 20). The rule under test is "the newest body wins", not the 1.2 s (the hung
-// test times that), so a missed window asks the page for its next paint.
-async function settledScore(page, id, want) {
-  let score;
-  for (let i = 0; i < 4; i++) {
-    score = await scoreOf(page, id);
-    if (score === want) break;
-    await loadNow(page);
-    await page.waitForTimeout(1500);
-  }
-  return score;
-}
-
 // The page opened with /api/latest down, so its first ask got nothing. Five
 // minutes on the game's server group answers a body 10 minutes behind (the page
 // keeps the further-along one it has, and sees nothing rise) while /api/latest is

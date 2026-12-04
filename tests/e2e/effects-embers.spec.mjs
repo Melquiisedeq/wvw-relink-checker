@@ -5,8 +5,7 @@
 // stops the looping ones the same way and leaves the run-once ones and the loading
 // indicators playing.
 import { test, expect } from './support/fixtures.mjs';
-import { answer } from './support/faults.mjs';
-import { load, search, recordedJson, serveList, iso, looping, frames, LOADERS } from './support/steps.mjs';
+import { load, search, relinkWorld, looping, frames, LOADERS } from './support/steps.mjs';
 import { HOUR, MIN, hidden, visible } from './support/scenarios.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
@@ -339,15 +338,9 @@ test('the surge brightens the embers as they are painted and only lifts the canv
   expect(late.filter(c => !BASE_CORES.includes(c)), 'embers painted brighter after the surge').toEqual([]);
 });
 
-// The relink bar's timers, in milliseconds from the page's opening (as in notice-bar.spec.mjs).
+// The relink bar's timers, in milliseconds from the page's opening (`relinkWorld`, support/steps.mjs).
 async function bar(page, wvw, { lockout, assign, na }) {
-  const at = ms => iso(wvw.opensAt + ms);
-  const regions = { 1: na, 2: { start: -2 * DAY, end: 3 * DAY } };
-  await serveList(page, recordedJson('https://api.guildwars2.com/v2/wvw/matches?ids=all')
-    .map(m => ({ ...m, start_time: at(regions[m.id[0]].start), end_time: at(regions[m.id[0]].end) })));
-  await answer(page, 'https://api.guildwars2.com/v2/wvw/timers/lockout', { na: at(lockout), eu: at(lockout) });
-  await answer(page, 'https://api.guildwars2.com/v2/wvw/timers/teamAssignment', { na: at(assign.na), eu: at(assign.eu) });
-  await answer(page, '**/api/relink', { window: Math.floor((wvw.opensAt + assign.na) / 1000), published: 0 });
+  await relinkWorld(page, wvw, { lockout, assign, na, eu: { start: -2 * DAY, end: 3 * DAY }, published: 0 });
   await load(page, wvw);
 }
 

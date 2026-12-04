@@ -6,13 +6,12 @@
 import { test, expect } from './support/fixtures.mjs';
 import { answer, fail, stall } from './support/faults.mjs';
 import { hidden, visible } from './support/scenarios.mjs';
-import { check, recordedJson } from './support/steps.mjs';
+import { check, quiet, recordedJson } from './support/steps.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 const GAME = 'https://api.guildwars2.com/v2/';
 
 const DAY = 24 * 3600 * 1000, MIN = 60 * 1000;
-const quiet = () => new Promise(r => setTimeout(r, 300));
 
 // The page opened in the rebuild window (or, `open: false`, a day before the
 // lockout closes), /api/relink counted and answered with `cell.published`.
