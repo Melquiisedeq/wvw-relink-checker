@@ -30,10 +30,9 @@ function lastResetOf(region, now) {
   return t;
 }
 
-function regionResetting(region, now) {
+function regionResetting(region, now, start = region === 'NA' ? resetNA : resetEU) {
   const last = lastResetOf(region, now);
   if (now - last >= RESET_ARRIVAL_MS) return false;
-  const start = region === 'NA' ? resetNA : resetEU;
   return !(start !== null && start >= last - RESET_ARRIVAL_MS);
 }
 
@@ -503,47 +502,65 @@ function updateTeamsNotice(rebuilding) {
   });
 }
 
-function updateRelinkBanner() {
-  const now = Date.now() - steadyClockLead;
-  const hasRelink = relinkNA !== null || relinkEU !== null;
-  const hasLockout = timersLoaded && lockoutTime !== null;
-  relinkBanner.textContent = '';
-  relinkBanner.classList.remove('is-lockout', 'is-urgent', 'is-relink-week', 'is-rebuild');
-  if (!hasRelink && !hasLockout) {
-    relinkBanner.style.display = 'none';
-    updateTeamsNotice(false);
-    return;
-  }
+const LOCKOUT_URGENT_MS = 3 * 24 * 60 * 60 * 1000;
 
-  const assignNaLeft = assignNA !== null ? assignNA - now : null;
-  const assignEuLeft = assignEU !== null ? assignEU - now : null;
-  const lockoutGone = hasLockout && lockoutTime - now <= 0;
+// What the bar shows at `now`, from the timestamps in `t` (relinkNA/EU, assignNA/EU, resetNA/EU,
+// lockoutTime, timersLoaded). Reads no DOM and none of the page's timestamps.
+// kind: 'none' (hide the bar), 'rebuild' (assignNaLeft, assignEuLeft) or 'bar'.
+function decideRelinkBar(now, t) {
+  const hasRelink = t.relinkNA !== null || t.relinkEU !== null;
+  const hasLockout = t.timersLoaded && t.lockoutTime !== null;
+  if (!hasRelink && !hasLockout) return { kind: 'none' };
+
+  const assignNaLeft = t.assignNA !== null ? t.assignNA - now : null;
+  const assignEuLeft = t.assignEU !== null ? t.assignEU - now : null;
+  const lockoutGone = hasLockout && t.lockoutTime - now <= 0;
   // From the lockout closing until NA's teams land; ends on NA, the later region.
   // Reading the future of assignNA stops a stale timer stranding it.
   const rebuilding = lockoutGone && assignNaLeft !== null && assignNaLeft > 0;
-  updateTeamsNotice(rebuilding);
-  if (rebuilding) {
-    buildRebuildBanner(assignNaLeft, assignEuLeft);
-    return;
-  }
+  if (rebuilding) return { kind: 'rebuild', assignNaLeft, assignEuLeft };
 
   // The last week of the season: the bar says Relink only once both regions are in it.
   const ahead = [assignNaLeft, assignEuLeft].filter((v) => v !== null && v > 0);
   const relinkWeek = ahead.length > 0 && Math.max(...ahead) <= RELINK_WEEK_MS;
+  const naUrgent = regionIsUrgent(t.relinkNA, t.resetNA, now);
+  const euUrgent = regionIsUrgent(t.relinkEU, t.resetEU, now);
+  const lockoutLeft = hasLockout ? t.lockoutTime - now : null;
+  const lockoutUrgent = lockoutLeft !== null && lockoutLeft > 0 && lockoutLeft <= LOCKOUT_URGENT_MS;
+  return {
+    kind: 'bar', hasRelink, hasLockout, relinkWeek, naUrgent, euUrgent, lockoutLeft, lockoutUrgent,
+    relinkUrgent: naUrgent || euUrgent,
+    naLeft: hasRelink && t.relinkNA !== null ? t.relinkNA - now : null,
+    euLeft: hasRelink && t.relinkEU !== null ? t.relinkEU - now : null,
+    naResetting: hasRelink && regionResetting('NA', now, t.resetNA),
+    euResetting: hasRelink && regionResetting('EU', now, t.resetEU),
+  };
+}
+
+function updateRelinkBanner() {
+  const now = Date.now() - steadyClockLead;
+  const d = decideRelinkBar(now, { relinkNA, relinkEU, assignNA, assignEU, resetNA, resetEU, lockoutTime, timersLoaded });
+  relinkBanner.textContent = '';
+  relinkBanner.classList.remove('is-lockout', 'is-urgent', 'is-relink-week', 'is-rebuild');
+  if (d.kind === 'none') {
+    relinkBanner.style.display = 'none';
+    updateTeamsNotice(false);
+    return;
+  }
+  updateTeamsNotice(d.kind === 'rebuild');
+  if (d.kind === 'rebuild') {
+    buildRebuildBanner(d.assignNaLeft, d.assignEuLeft);
+    return;
+  }
+  const { hasRelink, hasLockout, relinkWeek, naUrgent, euUrgent, lockoutLeft, lockoutUrgent, relinkUrgent } = d;
 
   const inner = document.createElement('div');
   inner.className = 'relink-inner';
 
-  const naUrgent = regionIsUrgent(relinkNA, resetNA, now);
-  const euUrgent = regionIsUrgent(relinkEU, resetEU, now);
-
   if (hasRelink) {
-    const naLeft = relinkNA !== null ? relinkNA - now : null;
-    const euLeft = relinkEU !== null ? relinkEU - now : null;
     const stat = buildRelinkStat(
       relinkWeek ? 'Next Relink' : 'Next Reset',
-      buildRelinkValue(naLeft, euLeft, naUrgent, euUrgent,
-        regionResetting('NA', now), regionResetting('EU', now)),
+      buildRelinkValue(d.naLeft, d.euLeft, naUrgent, euUrgent, d.naResetting, d.euResetting),
       false,
       relinkWeek
         ? 'The last reset of the season. At this one the teams themselves are rebuilt, not just the matchups.'
@@ -560,11 +577,6 @@ function updateRelinkBanner() {
     divider.className = 'relink-divider';
     inner.appendChild(divider);
   }
-  const LOCKOUT_URGENT_MS = 3 * 24 * 60 * 60 * 1000;
-  const lockoutLeft = hasLockout ? lockoutTime - now : null;
-  const lockoutUrgent = lockoutLeft !== null
-    && lockoutLeft > 0 && lockoutLeft <= LOCKOUT_URGENT_MS;
-
   if (hasLockout) {
     // With the timestamp in the past there is no next value until teams are rebuilt.
     const lockoutValue = lockoutLeft > 0
@@ -578,7 +590,6 @@ function updateRelinkBanner() {
       lockoutUrgent
     ));
   }
-  const relinkUrgent = naUrgent || euUrgent;
 
   // Only one of the two pulses; the lockout wins.
   relinkBanner.classList.toggle('is-lockout', lockoutUrgent);
