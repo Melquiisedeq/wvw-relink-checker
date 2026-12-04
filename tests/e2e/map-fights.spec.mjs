@@ -3,7 +3,7 @@
 // Green BL the busiest (14 kills a minute), EBG (8) and Red BL (6) past the floor of 50 in ten minutes,
 // Blue BL (4) under it. The map is open the whole time, so the page's one-second repaint runs over it.
 import { test, expect } from './support/fixtures.mjs';
-import { load, looping } from './support/steps.mjs';
+import { jump, load, looping } from './support/steps.mjs';
 import { FOCUS, fightOnOne, fightsOnThree } from './support/scenarios.mjs';
 
 test.describe.configure({ timeout: 90 * 1000 });
@@ -13,15 +13,13 @@ const POP = '.info-popover';
 const tab = type => `${POP} .wvw-tab[data-type="${type}"]`;
 const hud = `${POP} .wvw-plot-wrap .wvw-hud-l`;
 
-// The map of the focus tier open, then the fight played out in half-minute steps.
+// The map of the focus tier open, then the fight played out in leaps of 2.5 min: the page's log needs a reading
+// 8 to 15 min back and the score seen rising in the last 3 (js/maps-early.js killView).
 async function fightOn(page, wvw) {
   await load(page, wvw);
   await page.locator(`.tier-map-btn[aria-label*="NA Tier ${FOCUS.split('-')[1]}"]`).click();
   await expect(page.locator(`${POP} .wvw-plot g[role='button']`).first()).toBeVisible();
-  for (let i = 0; i < 50; i++) {
-    await page.clock.fastForward(30 * 1000);
-    await wvw.settle();
-  }
+  await jump(page, wvw, 25 * 60 * 1000, { times: 10 });
   await page.clock.fastForward(1000);
   await expect(page.locator(tab('GreenHome'))).toHaveClass(/is-hot/);
 }

@@ -291,11 +291,7 @@ export async function awayAndBack(page, wvw, ms, { othersSeen = false } = {}) {
   await visible(page);
 }
 
-// A laptop waking after `ms`: the clock jumps and every timer due fires once
-// (page.clock.fastForward). Needs the fixture's clock: 'playwright'.
-export async function wake(page, ms) {
-  await page.clock.fastForward(ms);
-}
+export { wake } from './steps.mjs';
 
 // ---- the push ----------------------------------------------------------
 // The Live object's socket (worker/index.mjs) for a page opened on the site's own

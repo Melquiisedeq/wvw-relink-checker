@@ -1457,7 +1457,6 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
   // keyboard: :focus-visible is false for a click, a tap or the press that starts a drag. Only a focus that
   // reaches a marker anew: the window getting its focus back fires focusin on the one still focused, and the
   // view must stay where the visitor left it.
-  const FOCUS_EDGE = 0.1;
   let focused = null;
   svg.addEventListener('focusout', () => { if (document.hasFocus()) focused = null; });
   svg.addEventListener('focusin', (e) => {
@@ -1468,14 +1467,10 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
     // The browser scrolls the clipped wrapper to a focused marker on its own; the viewBox is the camera.
     wrap.scrollTop = 0;
     wrap.scrollLeft = 0;
-    // The drawn box, badges included, as the view sees it: the marker is scaled by k around its point.
-    const k = Math.pow(view.w / fullW, MARKER_FOLLOW);
-    const box = e.target.getBBox();
-    const m = view.w * FOCUS_EDGE;
-    if (p.x + box.x * k >= view.x + m && p.x + (box.x + box.width) * k <= view.x + view.w - m
-      && p.y + box.y * k >= view.y + m && p.y + (box.y + box.height) * k <= view.y + view.h - m) return;
-    view.x = p.x - view.w / 2;
-    view.y = p.y - view.h / 2;
+    const to = focusViewTarget(p, e.target.getBBox(), view, fullW);
+    if (!to) return;
+    view.x = to.x;
+    view.y = to.y;
     clamp();
     apply();
   });
@@ -1762,6 +1757,58 @@ document.addEventListener('keydown', (e) => {
 function focusMatches(spec, id, owner, type) {
   if (spec.ids) return spec.ids.includes(id);
   return (!spec.color || owner === spec.color) && (!spec.type || type === spec.type);
+}
+
+// How many objectives spec lights on each of the maps in `available` (type -> count), by focusMatches
+// and the owners the markers use, over the newest body.
+function countFocusByMap(spec, available, liveMatch, byType, catalogue) {
+  const n = new Map();
+  const live = matchIsLive(liveMatch);
+  for (const type of available) {
+    const data = (liveMatch.maps || []).find((m) => m.type === type) || byType.get(type);
+    const held = new Map(((live && data && data.objectives) || []).map((o) => [o.id, o]));
+    let c = 0;
+    for (const meta of catalogue.values()) {
+      if (!data || meta.map_id !== data.id || MAP_SKIP_TYPES.has(meta.type)) continue;
+      const ob = held.get(meta.id);
+      if (focusMatches(spec, meta.id, String((ob && ob.owner) || 'neutral').toLowerCase(), meta.type)) c++;
+    }
+    n.set(type, c);
+  }
+  return n;
+}
+
+// The map a board click sends the view to when the current one has none: the one with the most (a tie:
+// the first in `available`), or null; `also` when more than one map has some. A current map with some stays.
+function focusMoveTarget(counts, current, available) {
+  if (counts.get(current) > 0) return { moveTo: null, also: false };
+  const have = available.filter((t) => counts.get(t) > 0);
+  const moveTo = have.reduce((best, t) => (!best || counts.get(t) > counts.get(best) ? t : best), null);
+  return { moveTo, also: have.length > 1 };
+}
+
+// The board's note under a pick: ['None on any map right now'], [[type, count], ...] for the other maps
+// when a click moved the view (`also`), or null for no note.
+function focusNoteParts(counts, also, current, available) {
+  let sum = 0;
+  for (const c of counts.values()) sum += c;
+  if (!sum) return ['None on any map right now'];
+  if (!also) return null;
+  const others = available.filter((t) => t !== current && counts.get(t) > 0);
+  return others.length ? others.map((t) => [t, counts.get(t)]) : null;
+}
+
+const FOCUS_EDGE = 0.1;
+
+// Where the view goes when Tab reaches a marker: null if its drawn box (box, in its own units, scaled
+// around its point p by the zoom) is inside the view with FOCUS_EDGE of the view's width to spare on every
+// side, else the view's new corner, centred on p (the caller clamps it).
+function focusViewTarget(p, box, view, fullW) {
+  const k = Math.pow(view.w / fullW, MARKER_FOLLOW);
+  const m = view.w * FOCUS_EDGE;
+  if (p.x + box.x * k >= view.x + m && p.x + (box.x + box.width) * k <= view.x + view.w - m
+    && p.y + box.y * k >= view.y + m && p.y + (box.y + box.height) * k <= view.y + view.h - m) return null;
+  return { x: p.x - view.w / 2, y: p.y - view.h / 2 };
 }
 
 // "Blue only", "Blue towers", "Towers only".
@@ -2681,24 +2728,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   let focusPick = null;
   let focusSpot = null;     // { spec, el }: el, when given, holds it
   let focusTimer = 0;
-  // How many objectives a spec lights on each map, by the same focusMatches
-  // and the same owners the markers use, over the newest body.
-  const focusCounts = (spec) => {
-    const n = new Map();
-    const live = matchIsLive(liveMatch);
-    for (const type of available) {
-      const data = (liveMatch.maps || []).find((m) => m.type === type) || byType.get(type);
-      const held = new Map(((live && data && data.objectives) || []).map((o) => [o.id, o]));
-      let c = 0;
-      for (const meta of catalogue.values()) {
-        if (!data || meta.map_id !== data.id || MAP_SKIP_TYPES.has(meta.type)) continue;
-        const ob = held.get(meta.id);
-        if (focusMatches(spec, meta.id, String((ob && ob.owner) || 'neutral').toLowerCase(), meta.type)) c++;
-      }
-      n.set(type, c);
-    }
-    return n;
-  };
+  const focusCounts = (spec) => countFocusByMap(spec, available, liveMatch, byType, catalogue);
   const sumOf = (n) => [...n.values()].reduce((a, b) => a + b, 0);
   // Set by a click that sent the view to another map while more maps had some:
   // the board's note then says where the rest are (paintFocusNote).
@@ -2712,12 +2742,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     const head = board.querySelector('.wvw-board-head');
     let parts = null;   // [text] or [type, count] pairs
     if (head && focusPick && !focusSpot) {
-      const n = focusCounts(focusPick);
-      if (!sumOf(n)) parts = ['None on any map right now'];
-      else if (focusAlso) {
-        const others = available.filter((t) => t !== current && n.get(t) > 0);
-        if (others.length) parts = others.map((t) => [t, n.get(t)]);
-      }
+      parts = focusNoteParts(focusCounts(focusPick), focusAlso, current, available);
     }
     const key = JSON.stringify(parts);
     if (!parts) { if (old) old.remove(); return; }
@@ -2770,11 +2795,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     let moveTo = null;
     if (spec && fromClick) {
       const n = focusCounts(spec);
-      if (!n.get(current)) {
-        const have = available.filter((t) => n.get(t) > 0);
-        moveTo = have.reduce((best, t) => (!best || n.get(t) > n.get(best) ? t : best), null);
-        focusAlso = have.length > 1;
-      }
+      ({ moveTo, also: focusAlso } = focusMoveTarget(n, current, available));
       const words = focusWords(spec);
       if (moveTo) focusLive.textContent = `${words}: showing ${MAP_PANEL_NAME[moveTo] || moveTo}`;
       else if (!sumOf(n)) focusLive.textContent = `${words}: none on any map right now`;
