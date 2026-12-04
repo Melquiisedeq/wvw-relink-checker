@@ -4,81 +4,13 @@
 // and the page's own log (map-corners.spec.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matches, MIN, clone, fresh } from './harness.mjs';
+import { MIN, clone, fresh, cornerPage as page, paintCorners as paint } from './harness.mjs';
 import { signHeaders, postSigned } from '../../worker-fakes/signed.mjs';
 import { fakeD1 } from '../../worker-fakes/fake-d1.mjs';
 import worker from '../../../worker/index.mjs';
 
 const TYPES = ['Center', 'RedHome', 'BlueHome', 'GreenHome'];
 const ID = '1-1';
-
-// An element that keeps what the corners write: its text or children, classes, attributes, title, listeners.
-function el(tag) {
-  const set = new Set();
-  const n = {
-    tagName: tag, kids: [], own: null, className: '', hidden: false, title: '', attrs: {}, on: {}, isConnected: false,
-    classList: {
-      toggle(c, on) { if (on === undefined ? !set.has(c) : on) set.add(c); else set.delete(c); },
-      add(c) { set.add(c); }, remove(c) { set.delete(c); }, contains(c) { return set.has(c); },
-    },
-    append(...xs) { for (const x of xs) n.kids.push(typeof x === 'string' ? { textContent: x, kids: [] } : x); n.own = null; },
-    appendChild(x) { n.append(x); return x; },
-    setAttribute(k, v) { n.attrs[k] = String(v); }, getAttribute(k) { return n.attrs[k] ?? null; }, removeAttribute(k) { delete n.attrs[k]; },
-    addEventListener(t, f) { n.on[t] = f; },
-    querySelector: () => null,
-    // Only the class selectors the corners ask of their wrap.
-    querySelectorAll: (sel) => n.kids.flatMap((k) => [...(k.classList && k.className.split(' ').includes(sel.slice(1)) ? [k] : []),
-      ...(k.querySelectorAll ? k.querySelectorAll(sel) : [])]),
-  };
-  Object.defineProperty(n, 'textContent', {
-    get: () => (n.own !== null ? n.own : n.kids.map((k) => k.textContent).join('')),
-    set: (v) => { n.own = String(v); n.kids = []; },
-  });
-  return n;
-}
-// The text a wide screen shows: the short "m" is the phone's (css/maps.css).
-const shown = (n) => (n.className === 'wvw-hud-short' || n.hidden ? '' : n.kids.length ? n.kids.map(shown).join('') : n.textContent);
-
-// A page whose board saw match 1-1 first, then its score one point up `rose` ms ago; the kill history `rows`
-// of [ms before now, kills on top of the body's on Center]; `startAgo`: the week begun that long ago.
-function page({ rose = 0, rows = [], startAgo = 0 } = {}) {
-  const p = fresh();
-  const now = p.clock.now;
-  p.ctx.document = { createElement: el };
-  p.ctx.matchMedia = () => ({ matches: true, addEventListener() {} });
-  const base = clone(matches.find((m) => m.id === ID));
-  if (startAgo) base.start_time = new Date(now - startAgo).toISOString();
-  p.clock.now = now - rose - MIN;
-  p.call('keepNewestMatch', clone(base));
-  const m = clone(base);
-  m.scores.red += 1;
-  p.clock.now = now - rose;
-  p.call('keepNewestMatch', m);
-  p.clock.now = now;
-  const T = TYPES.map((t) => { const k = m.maps.find((x) => x.type === t).kills; return k.red + k.blue + k.green; });
-  p.set('killSheet', new Map(rows.length ? [[ID, rows.map(([age, add]) => ({
-    at: now - age, n: Object.fromEntries(TYPES.map((t, i) => [t, i ? T[i] : T[i] + add])) }))]] : []));
-  p.run(`gameAnsweredAt.set('${ID}', ${now - 20000})`);
-  return { p, now, m, hh: (ago) => p.call('missedHhmm', now - ago) };
-}
-
-// The corners as the open map paints them on Center (js/maps.js, paintCorners): what each line, balloon and tab says.
-function paint({ p, m }, wrap = el('div'), corners = p.call('buildMapCorners', wrap, ID)) {
-  const view = p.call('hotMapOf', p.call('newestBodyOf', m), TYPES).view;
-  corners.paint(view, 'Center', p.call('matchScoreRoseAt', ID));
-  const [left, right] = wrap.kids;
-  const btn = left.kids[0];
-  const [line1, line2] = btn.kids[1].kids;
-  const rbtn = right.kids[0];
-  return {
-    read: {
-      big: shown(line1.kids[0]), small: shown(line1.kids[1]), line2: line2.hidden ? '' : shown(line2),
-      dim: left.classList.contains('is-dim'), swords: view.lit.includes('Center'),
-    },
-    tip: btn.title, right: shown(rbtn), rightTip: rbtn.title, live: shown(right.kids[1]),
-    stale: rbtn.kids[0].classList.contains('is-stale'), view, wrap, corners, btn,
-  };
-}
 
 // The scenarios of the corners by the data clock, in ms before now: `top`, when the kills reached their newest
 // total (+`add` on Center); `base`, how far before that the other reading is; `still`, a reading between the two

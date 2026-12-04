@@ -169,3 +169,94 @@ export function happened() {
   const lastOffer = (agoMs) => p.run(`missedLastOffer.set('${id}', ${now - agoMs})`);
   return { p, id, now, reset, after, offer, sample, history, lastOffer, M0: openMatch };
 }
+
+// ---- A DOM that keeps what the page writes ----------------------------------
+// Text or children, classes, attributes, title, dataset, style and listeners, so a rule that draws can be read
+// back as the visitor gets it. `instanceof Node` holds once stubDom has installed StubNode as the page's Node.
+export class StubNode {}
+export function stubEl(tag) {
+  const set = new Set();
+  const n = Object.assign(Object.create(StubNode.prototype), {
+    tagName: tag, kids: [], own: null, className: '', hidden: false, title: '', attrs: {}, on: {}, isConnected: false,
+    dataset: {}, style: {}, removed: false,
+    classList: {
+      toggle(c, on) { if (on === undefined ? !set.has(c) : on) set.add(c); else set.delete(c); },
+      add(c) { set.add(c); }, remove(c) { set.delete(c); }, contains(c) { return set.has(c); },
+    },
+    append(...xs) { for (const x of xs) n.kids.push(typeof x === 'string' ? { textContent: x, kids: [] } : x); n.own = null; },
+    appendChild(x) { n.append(x); return x; },
+    remove() { n.removed = true; },
+    select() {}, focus() {},
+    contains: (x) => x === n || n.kids.some((k) => k.contains && k.contains(x)),
+    setAttribute(k, v) { n.attrs[k] = String(v); }, getAttribute(k) { return n.attrs[k] ?? null; }, removeAttribute(k) { delete n.attrs[k]; },
+    addEventListener(t, f) { n.on[t] = f; },
+    querySelector: () => null,
+    // Only class selectors.
+    querySelectorAll: (sel) => n.kids.flatMap((k) => [...(k.classList && k.className.split(' ').includes(sel.slice(1)) ? [k] : []),
+      ...(k.querySelectorAll ? k.querySelectorAll(sel) : [])]),
+  });
+  Object.defineProperty(n, 'textContent', {
+    get: () => (n.own !== null ? n.own : n.kids.map((k) => k.textContent).join('')),
+    set: (v) => { n.own = String(v); n.kids = []; },
+  });
+  return n;
+}
+// Installs the stand-in document on a page of loadPage/fresh and answers it.
+export function stubDom(p) {
+  p.ctx.Node = StubNode;
+  const doc = {
+    createElement: stubEl, createElementNS: (ns, tag) => stubEl(tag),
+    createTextNode: (t) => ({ textContent: String(t), kids: [] }),
+    body: stubEl('body'), activeElement: null,
+    execCommand: () => false,
+  };
+  p.ctx.document = doc;
+  return doc;
+}
+
+// ---- The map's two corners (js/maps.js buildMapCorners) over killView (js/maps-early.js) ------------
+const CORNER_TYPES = ['Center', 'RedHome', 'BlueHome', 'GreenHome'];
+const CORNER_ID = '1-1';
+// The text a wide screen shows: the short "m" is the phone's (css/maps.css).
+const shownWide = (n) => (n.className === 'wvw-hud-short' || n.hidden ? '' : n.kids.length ? n.kids.map(shownWide).join('') : n.textContent);
+
+// A page whose board saw match 1-1 first, then its score one point up `rose` ms ago; the kill history `rows`
+// of [ms before now, kills on top of the body's on Center]; `startAgo`: the week begun that long ago.
+export function cornerPage({ rose = 0, rows = [], startAgo = 0 } = {}) {
+  const p = fresh();
+  const now = p.clock.now;
+  stubDom(p);
+  p.ctx.matchMedia = () => ({ matches: true, addEventListener() {} });
+  const base = clone(matches.find((m) => m.id === CORNER_ID));
+  if (startAgo) base.start_time = new Date(now - startAgo).toISOString();
+  p.clock.now = now - rose - MIN;
+  p.call('keepNewestMatch', clone(base));
+  const m = clone(base);
+  m.scores.red += 1;
+  p.clock.now = now - rose;
+  p.call('keepNewestMatch', m);
+  p.clock.now = now;
+  const T = CORNER_TYPES.map((t) => { const k = m.maps.find((x) => x.type === t).kills; return k.red + k.blue + k.green; });
+  p.set('killSheet', new Map(rows.length ? [[CORNER_ID, rows.map(([age, add]) => ({
+    at: now - age, n: Object.fromEntries(CORNER_TYPES.map((t, i) => [t, i ? T[i] : T[i] + add])) }))]] : []));
+  p.run(`gameAnsweredAt.set('${CORNER_ID}', ${now - 20000})`);
+  return { p, now, m, hh: (ago) => p.call('missedHhmm', now - ago) };
+}
+
+// The corners as the open map paints them on Center (js/maps.js, paintCorners): what each line, balloon and tab says.
+export function paintCorners({ p, m }, wrap = stubEl('div'), corners = p.call('buildMapCorners', wrap, CORNER_ID)) {
+  const view = p.call('hotMapOf', p.call('newestBodyOf', m), CORNER_TYPES).view;
+  corners.paint(view, 'Center', p.call('matchScoreRoseAt', CORNER_ID));
+  const [left, right] = wrap.kids;
+  const btn = left.kids[0];
+  const [line1, line2] = btn.kids[1].kids;
+  const rbtn = right.kids[0];
+  return {
+    read: {
+      big: shownWide(line1.kids[0]), small: shownWide(line1.kids[1]), line2: line2.hidden ? '' : shownWide(line2),
+      dim: left.classList.contains('is-dim'), swords: view.lit.includes('Center'),
+    },
+    tip: btn.title, right: shownWide(rbtn), rightTip: rbtn.title, live: shownWide(right.kids[1]),
+    stale: rbtn.kids[0].classList.contains('is-stale'), view, wrap, corners, btn,
+  };
+}
