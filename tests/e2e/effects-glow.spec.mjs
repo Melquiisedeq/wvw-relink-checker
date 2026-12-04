@@ -6,11 +6,9 @@
 // one exception). perf-paint.spec.mjs holds the looping ones at rest;
 // this one reaches the states it never sees.
 import { test, expect } from './support/fixtures.mjs';
-import { answer } from './support/faults.mjs';
 import { FOCUS, HOUR, MIN, hidden, visible } from './support/scenarios.mjs';
-import { board, load, recordedJson, search, serveList, iso } from './support/steps.mjs';
+import { board, load, relinkWorld, search, serveList } from './support/steps.mjs';
 
-const GAME = 'https://api.guildwars2.com/v2/';
 const DAY = 24 * HOUR;
 const S = 45 * 1000;
 const COMPOSITABLE = ['opacity', 'transform', 'translate', 'rotate', 'scale', 'filter', 'backdropFilter'];
@@ -34,11 +32,8 @@ const look = page => page.evaluate(([ok, skip]) => {
 
 // A relink bar inside its window: `lockout` and `na` are milliseconds from the page's opening.
 async function bar(page, wvw, { lockout, na }) {
-  const at = ms => iso(wvw.opensAt + ms);
-  const list = recordedJson(GAME + 'wvw/matches?ids=all').map(m => ({ ...m, start_time: at(-2 * DAY), end_time: at(na) }));
-  await serveList(page, list);
-  await answer(page, GAME + 'wvw/timers/lockout', { na: at(lockout), eu: at(lockout) });
-  await answer(page, GAME + 'wvw/timers/teamAssignment', { na: at(10 * DAY), eu: at(10 * DAY) });
+  const week = { start: -2 * DAY, end: na };
+  await relinkWorld(page, wvw, { lockout, assign: { na: 10 * DAY, eu: 10 * DAY }, na: week, eu: week });
   await page.goto(wvw.url);
   await expect(page.locator('#relinkBanner')).toBeVisible();
   await wvw.settle();

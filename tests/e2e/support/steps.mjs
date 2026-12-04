@@ -2,7 +2,8 @@
 // own beyond "the thing a visitor waits for appeared".
 import { expect } from '@playwright/test';
 import { recording } from './recordings.mjs';
-import { boardBodies } from './page.mjs';
+import { boardBodies, loadNow, scoreOf } from './page.mjs';
+import { answer } from './faults.mjs';
 
 // A phone's screen at `width`, with the protocol's device override, mobile on.
 // A page wider than the screen makes the layout widen to fit and innerWidth then differs: `exact` (default) says so, for the steps that
@@ -136,6 +137,41 @@ export async function play(page, ms, { using = false, push = null } = {}) {
   }
 }
 
+// A laptop waking after `ms`: the clock jumps and every timer due fires once
+// (page.clock.fastForward). Needs the fixture's clock: 'playwright'.
+export async function wake(page, ms) {
+  await page.clock.fastForward(ms);
+}
+
+// `wake` in `times` equal leaps, the page settled after each. No answer lands inside a leap (a hold that outlasts
+// it is `stall`, faults.mjs); a timer shorter than a leap fires once per leap, so `times` is the finest period
+// seen. `play` is for a test whose subject is the sequence of ticks itself.
+export async function jump(page, wvw, ms, { times = 1 } = {}) {
+  for (let i = 0; i < times; i++) {
+    await wake(page, ms / times);
+    await wvw.settle();
+  }
+}
+
+// A real pause after a clock step, for what `wvw.settle` cannot wait on: a request held on purpose (`stall`), or
+// the absence of a read that would come late.
+export const quiet = () => new Promise(r => setTimeout(r, 300));
+
+// The score of `id` once the page has painted what /api/latest gave. The page
+// holds its paint LATEST_WAIT_MS (1.2 s, js/api.js) for the read; an answer that
+// comes later is kept for the next paint. The rule under test is "the newest body wins", not the 1.2 s (the hung
+// test times that), so a missed window asks the page for its next paint.
+export async function settledScore(page, id, want) {
+  let score;
+  for (let i = 0; i < 4; i++) {
+    score = await scoreOf(page, id);
+    if (score === want) break;
+    await loadNow(page);
+    await page.waitForTimeout(1500);
+  }
+  return score;
+}
+
 // Every body on show, as copies, and the colours of `id` by rank: victory points,
 // then score, then red, blue, green. Worked out here, not asked of the page, so
 // a wrong rule on the page cannot agree with itself.
@@ -204,3 +240,23 @@ export function looping(page, { ms = 400, loaders = false } = {}) {
   }, [ms, loaders, LOADERS]);
 }
 
+
+// The relink bar's world, in milliseconds from the page's opening. A region is { start, end } of its matches' week,
+// or null for none (default: a week 2 days in, 5 to go); `lockout` and `assign` are the timers'; `published` is
+// what /api/relink counts for the NA assignment's window (null: not answered).
+export async function relinkWorld(page, wvw, { lockout = null, assign = {}, na, eu, published = null, window = null }) {
+  const GAME = 'https://api.guildwars2.com/v2/';
+  const at = ms => iso(wvw.opensAt + ms);
+  const week = { start: -2 * 24 * 3600 * 1000, end: 5 * 24 * 3600 * 1000 };
+  const regions = { 1: na === undefined ? week : na, 2: eu === undefined ? week : eu };
+  const list = recordedJson(GAME + 'wvw/matches?ids=all').filter(m => regions[m.id[0]])
+    .map(m => ({ ...m, start_time: at(regions[m.id[0]].start), end_time: at(regions[m.id[0]].end) }));
+  await serveList(page, list);
+  await answer(page, GAME + 'wvw/timers/lockout', lockout === null ? {} : { na: at(lockout), eu: at(lockout) });
+  await answer(page, GAME + 'wvw/timers/teamAssignment', {
+    ...(assign.na === undefined ? {} : { na: at(assign.na) }), ...(assign.eu === undefined ? {} : { eu: at(assign.eu) }),
+  });
+  const windowId = window ?? Math.floor((wvw.opensAt + (assign.na ?? 0)) / 1000);
+  if (published !== null) await answer(page, '**/api/relink', { window: windowId, published });
+  return { at, windowId };
+}
