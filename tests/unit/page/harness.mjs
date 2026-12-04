@@ -37,13 +37,14 @@ export function scriptFiles() {
   return [...listed, ...new Set(late.filter((s) => !listed.includes(s)))];
 }
 
-export function loadPage(startAt = 0) {
+// `storage`: what localStorage already holds when the scripts load. `performance.now()` is the time since startAt.
+export function loadPage(startAt = 0, { storage = {} } = {}) {
   const clock = { now: startAt };
   class ClockDate extends Date {
     constructor(...a) { if (a.length) super(...a); else super(clock.now); }
     static now() { return clock.now; }
   }
-  const store = new Map();
+  const store = new Map(Object.entries(storage).map(([k, v]) => [k, String(v)]));
   const g = {
     console, URL, Date: ClockDate, document: dummy(),
     setTimeout: () => 0, setInterval: () => 0, clearTimeout() {}, clearInterval() {},
@@ -53,6 +54,7 @@ export function loadPage(startAt = 0) {
     },
     navigator: { userAgent: 'test', language: 'en' },
     location: { search: '', href: 'http://localhost/', hash: '' },
+    performance: { now: () => clock.now - startAt },
     __mediaQueries: 0,
     matchMedia: () => { g.__mediaQueries++; return { matches: false, addEventListener() {} }; },
     fetch: () => new Promise(() => {}),

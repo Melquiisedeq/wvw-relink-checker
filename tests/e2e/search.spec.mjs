@@ -2,7 +2,7 @@
 // lookup answered; the standings tick.
 import { test, expect } from './support/fixtures.mjs';
 import { fail, answer } from './support/faults.mjs';
-import { check, firstTier, load, matchReads, openMap, play, search } from './support/steps.mjs';
+import { check, firstTier, jump, load, matchReads, openMap, search } from './support/steps.mjs';
 import { MIN, visible } from './support/scenarios.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 } });
@@ -52,8 +52,7 @@ test.describe('the standings tick', () => {
     const { button } = await firstTier(page);
     await openMap(page, wvw, button);
     const asked = matchReads(page);
-    await play(page, 5 * MIN + 3000);
-    await wvw.settle();
+    await jump(page, wvw, 5 * MIN + 3000, { times: 5 });
     expect(asked.filter(u => LIST.test(u)), 'list reads over a tick with a map open').toEqual([]);
     await page.keyboard.press('Escape');
     await expect(page.locator('.info-popover')).toHaveCount(0);
@@ -65,8 +64,7 @@ test.describe('the standings tick', () => {
   test('a refresh that ran is counted: the focus return right after reads nothing', async ({ page, wvw }) => {
     await load(page, wvw);
     const asked = matchReads(page);
-    await play(page, 5 * MIN + 3000);
-    await wvw.settle();
+    await jump(page, wvw, 5 * MIN + 3000, { times: 5 });
     expect(asked.filter(u => LIST.test(u)).length, 'list reads over a tick').toBe(1);
     await visible(page);
     await wvw.settle();

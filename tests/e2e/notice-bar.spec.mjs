@@ -4,7 +4,7 @@
 // that the states stay where they are as the recording ages.
 import { test, expect } from './support/fixtures.mjs';
 import { answer, fail } from './support/faults.mjs';
-import { recordedJson, serveList, iso } from './support/steps.mjs';
+import { recordedJson, relinkWorld, serveList, iso } from './support/steps.mjs';
 import { HOUR, MIN } from './support/scenarios.mjs';
 
 const GAME = 'https://api.guildwars2.com/v2/';
@@ -20,27 +20,8 @@ const banner = page => page.locator('#relinkBanner');
 const titles = page => banner(page).locator('.relink-stat-title');
 const alertLine = page => banner(page).locator('.relink-alert');
 
-// The world, in milliseconds from the page's opening. A region is { start, end }
-// of its matches' week, or null for none; lockout and assign are the timers'.
-// `published` is what /api/relink counts for the NA assignment's window.
-async function world(page, wvw, { lockout = null, assign = {}, na, eu, published = null, window = null }) {
-  const at = ms => iso(wvw.opensAt + ms);
-  const week = { start: -2 * DAY, end: 5 * DAY };
-  const regions = { 1: na === undefined ? week : na, 2: eu === undefined ? week : eu };
-  const list = recordedJson(GAME + 'wvw/matches?ids=all').filter(m => regions[m.id[0]])
-    .map(m => ({ ...m, start_time: at(regions[m.id[0]].start), end_time: at(regions[m.id[0]].end) }));
-  await serveList(page, list);
-  await answer(page, GAME + 'wvw/timers/lockout', lockout === null ? {} : { na: at(lockout), eu: at(lockout) });
-  await answer(page, GAME + 'wvw/timers/teamAssignment', {
-    ...(assign.na === undefined ? {} : { na: at(assign.na) }), ...(assign.eu === undefined ? {} : { eu: at(assign.eu) }),
-  });
-  const windowId = window ?? Math.floor((wvw.opensAt + (assign.na ?? 0)) / 1000);
-  if (published !== null) await answer(page, '**/api/relink', { window: windowId, published });
-  return { at, windowId };
-}
-
 async function open(page, wvw, state) {
-  const made = await world(page, wvw, state);
+  const made = await relinkWorld(page, wvw, state);
   await page.goto(wvw.url);
   await expect(banner(page)).toBeVisible();
   await wvw.settle();
@@ -212,7 +193,7 @@ test('a region with no clock says unknown and the other counts', async ({ page, 
 });
 
 test('no clock anywhere: no bar', async ({ page, wvw }) => {
-  await world(page, wvw, { na: null, eu: null });
+  await relinkWorld(page, wvw, { na: null, eu: null });
   await answer(page, GAME + 'wvw/matches', []);
   await page.goto(wvw.url);
   await wvw.settle();
