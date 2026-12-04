@@ -1,5 +1,6 @@
 // The first map's terrain picture is asked for when the mouse reaches a map
-// button (or it takes focus), once per picture; a touch asks for nothing.
+// button (or it takes focus), once per picture; a touch asks for nothing. Save-Data and a 2g connection
+// ask for none: maps-early.test.mjs (askFirstMapPicture).
 import { test, expect } from './support/fixtures.mjs';
 import { load } from './support/steps.mjs';
 
@@ -46,20 +47,9 @@ test('a touch pointerover on a map button asks for nothing', async ({ page, wvw 
   await page.locator('.tier-map-btn').first().evaluate((b) => {
     b.dispatchEvent(new PointerEvent('pointerover', { pointerType: 'touch', bubbles: true }));
   });
-  await page.waitForTimeout(500);
-  expect(asked, 'a touch asks for no picture').toEqual([]);
-});
-
-test('with Save-Data on, hover and focus ask for nothing before the click', async ({ page, wvw }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'connection', { value: { saveData: true, effectiveType: '4g' }, configurable: true });
-  });
-  const asked = await watch(page);
-  await load(page, wvw);
   await wvw.settle();
-  const btn = page.locator('.tier-map-btn').first();
-  await btn.hover();
-  await btn.focus();
-  await page.waitForTimeout(500);
-  expect(asked, 'Save-Data: no picture before the click').toEqual([]);
+  expect(asked, 'a touch asks for no picture').toEqual([]);
+  // The control: the same button reached by the mouse asks.
+  await page.locator('.tier-map-btn').first().hover();
+  await expect.poll(() => asked.length, { message: 'the mouse, after the touch' }).toBe(1);
 });

@@ -137,6 +137,10 @@ export async function play(page, ms, { using = false, push = null } = {}) {
   }
 }
 
+// The kills per 10 min that `kills` over `mins` may stand for, `mins` being a span rounded to whole minutes
+// (js/maps.js fightCount): a figure per 10 min beside the corner's count is checked within this.
+export const paceRange = (kills, mins) => [Math.floor(kills * 10 / (mins + 0.5)), Math.ceil(kills * 10 / (mins - 0.5))];
+
 // A laptop waking after `ms`: the clock jumps and every timer due fires once
 // (page.clock.fastForward). Needs the fixture's clock: 'playwright'.
 export async function wake(page, ms) {
