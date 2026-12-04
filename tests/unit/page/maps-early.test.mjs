@@ -763,3 +763,131 @@ test('getKillSheet: with /api/kills down a body already dated before the equal s
   const age = await sheetDated([[30, -5], [20, 0], [1, 0]], 25);
   assert.equal(age, 25 * MIN);
 });
+
+// ---- When the kill history is read again (js/maps-early.js) ----------------------------------------------
+// A page whose reads of the history are counted: our /api/kills answers `rows` (none: it fails), the sheet nothing.
+function historyReads(rows = null) {
+  const p = fresh();
+  const reads = { own: 0, sheet: 0 };
+  p.ctx.AbortController = AbortController;
+  p.ctx.fetch = async () => { reads.sheet++; return { ok: true, text: async () => '' }; };
+  p.set('fetchOwnApi', async () => { reads.own++; if (!rows) throw new Error('down'); return { rows }; });
+  p.ctx.document = { visibilityState: 'visible', addEventListener() {} };
+  return { p, reads, ask: () => p.run('keepKillSheet()'), asks: () => reads.own };
+}
+
+test('keepKillSheet: visible, the history is asked again once the last ask is 5 min old, answered or not; hidden, never (js/maps-early.js)', async () => {
+  const { p, ask, asks } = historyReads([[recordedAt, OPEN_ID, 1, 2, 3, 4]]);
+  const ttl = p.run('KILLS_SHEET_TTL_MS');
+  assert.equal(ttl, 5 * MIN);
+  await ask();
+  assert.equal(asks(), 1, 'the first ask reads');
+  p.clock.now += ttl - 1000;
+  assert.equal(ask(), null, 'under 5 min: no ask');
+  p.clock.now += 1000;
+  await ask();
+  assert.equal(asks(), 2, 'at 5 min: asked again');
+  p.ctx.document.visibilityState = 'hidden';
+  p.clock.now += 60 * MIN;
+  assert.equal(ask(), null, 'hidden: never');
+  assert.equal(asks(), 2);
+  // An ask that fails leaves the copy as old as it was: the wait still counts from the ask.
+  const out = historyReads(null);
+  await out.ask();
+  out.p.clock.now += 4 * MIN;
+  assert.equal(out.ask(), null, 'a failed ask 4 min ago: no ask');
+  out.p.clock.now += MIN;
+  await out.ask();
+  assert.equal(out.asks(), 2, 'a failed ask 5 min ago: asked again');
+});
+
+test('getKillSheet: an open map counting from its own readings asks again by the minute, not the 5 min of the cache (js/maps.js KILLS_ASK_AGAIN_MS)', async () => {
+  const { p, asks } = historyReads([[recordedAt, OPEN_ID, 1, 2, 3, 4]]);
+  await p.run('getKillSheet()');
+  p.clock.now += MIN - 1000;
+  await p.run('getKillSheet(KILLS_ASK_AGAIN_MS)');
+  assert.equal(asks(), 1, 'a copy 59 s old is kept');
+  p.clock.now += 1000;
+  await p.run('getKillSheet(KILLS_ASK_AGAIN_MS)');
+  assert.equal(asks(), 2, 'a copy a minute old is read again');
+  await p.run('getKillSheet()');
+  assert.equal(asks(), 2, 'the default keeps it 5 min');
+});
+
+test('getKillSheet: /api/kills down, the sheet is read instead (js/maps-early.js)', async () => {
+  const { p, reads } = historyReads(null);
+  await p.run('getKillSheet()');
+  assert.deepEqual({ ...reads }, { own: 1, sheet: 1 });
+});
+
+test('getKillSheet: a sheet that never answers ends empty at REQUEST_TIMEOUT_MS, and the next ask reads it again (js/maps-early.js)', async () => {
+  const { p, reads } = historyReads(null);
+  const timers = [];
+  p.ctx.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
+  p.ctx.fetch = (url, { signal }) => { reads.sheet++; return new Promise((_, no) => signal.addEventListener('abort', () => no(new Error('aborted')))); };
+  let size = null;
+  p.run('getKillSheet()').then((m) => { size = m.size; });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(reads.sheet, 1, 'the sheet read went out');
+  assert.equal(size, null, 'no answer yet');
+  const deadline = timers.find((t) => t.ms === p.run('REQUEST_TIMEOUT_MS'));
+  assert.ok(deadline, `a deadline of REQUEST_TIMEOUT_MS among ${timers.map((t) => t.ms)}`);
+  deadline.fn();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(size, 0, 'the ask settles empty once the deadline passed');
+  p.run('getKillSheet()');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(reads.sheet, 2, 'the next ask reads the sheet again');
+});
+
+test('ageFromHistory: a newest line 7 min old dates a first sight back; lines all 30 min old are not trusted (js/maps-early.js)', () => {
+  for (const [age, others, moved] of [[7, 1, true], [30, 30, false]]) {
+    const p = fresh();
+    const now = p.clock.now;
+    const kept = matches.filter((m) => Date.parse(m.end_time) > now);
+    for (const m of kept) p.call('keepNewestMatch', clone(m));
+    p.run('for (const k of newestMatches.values()) { k.rose = false; k.at = Date.now(); }');
+    const rows = new Map(kept.map((m) => [m.id, [{ at: now - (m.id === OPEN_ID ? age : others) * MIN, n: p.call('fightTotals', m) }]]));
+    p.ctx.__rows = rows;
+    p.run('ageFromHistory(__rows)');
+    const quiet = now - p.run(`newestMatches.get('${OPEN_ID}').at`);
+    if (moved) assert.ok(quiet >= 6 * MIN, `backdated by a live history: ${quiet / MIN} min`);
+    else assert.ok(quiet <= MIN, `a history with every line old moved the match's time: ${quiet / MIN} min`);
+  }
+});
+
+// ---- The retry of the return (js/maps-early.js) ---------------------------------------------------------
+test('returnRetryTake: one retry per return; a body ahead spends it, our copy no further along does not (js/maps-early.js)', () => {
+  const { p, M0 } = happened();
+  p.ctx.document = { visibilityState: 'visible', addEventListener() {} };
+  assert.equal(p.call('returnRetryTake'), false, 'no return, no retry');
+  p.call('missedOnVisibility');
+  assert.equal(p.call('returnRetryTake'), true, 'the first failed read of the return');
+  assert.equal(p.call('returnRetryTake'), false, 'only once');
+  p.call('missedOnVisibility');
+  p.call('missedMatchOffered', clone(M0), { match: clone(M0), at: p.clock.now });
+  assert.equal(p.call('returnRetryTake'), true, 'the same body again is no answer');
+  p.call('missedOnVisibility');
+  const up = clone(M0);
+  up.scores.red += 10;
+  p.call('missedMatchOffered', up, { match: clone(M0), at: p.clock.now });
+  assert.equal(p.call('returnRetryTake'), false, 'a body ahead landed: nothing owed');
+});
+
+// ---- The first map's picture on hover (js/maps-early.js) -------------------------------------------------
+test('askFirstMapPicture: asks once per picture; Save-Data or a 2g connection asks for none (js/maps-early.js)', () => {
+  for (const [conn, want] of [[undefined, 1], [{ saveData: false, effectiveType: '4g' }, 1], [{ saveData: true, effectiveType: '4g' }, 0],
+    [{ saveData: false, effectiveType: '2g' }, 0], [{ saveData: false, effectiveType: 'slow-2g' }, 0], [{ saveData: false, effectiveType: '3g' }, 1]]) {
+    const p = fresh();
+    const asked = [];
+    p.ctx.Image = class { set src(v) { asked.push(v); } };
+    p.ctx.navigator = { ...p.ctx.navigator, connection: conn };
+    const btn = {};
+    p.ctx.__btn = btn;
+    p.ctx.__m = clone(openMatch);
+    p.run('tierMapButtons.set(__btn, { match: __m })');
+    p.call('askFirstMapPicture', btn);
+    p.call('askFirstMapPicture', btn);
+    assert.equal(asked.length, want, JSON.stringify(conn));
+  }
+});
