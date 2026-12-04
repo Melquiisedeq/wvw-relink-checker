@@ -168,17 +168,19 @@ function ageFromHistory(byMatch) {
 // (js/maps.js, pullFresh), and a failed read leaves killSheetAt where it was.
 let killSheetAskedAt = 0;
 
-// `maxAge`: how old the copy in hand may be.
+// `maxAge`: how old the copy in hand may be. A copy is as old as its ask: an answer held by a frozen tab or a
+// sleeping computer arrives old, and `killSheetAt` must not make it new.
 async function getKillSheet(maxAge = KILLS_SHEET_TTL_MS) {
   if (killSheet && Date.now() - killSheetAt < maxAge) return killSheet;
   if (killSheetInFlight) return killSheetInFlight;
-  killSheetAskedAt = Date.now();
+  const askedAt = Date.now();
+  killSheetAskedAt = askedAt;
 
   killSheetInFlight = (async () => {
     try {
       let fromSheet = false;
       killSheet = await readOwnKills().catch(() => { fromSheet = true; return readKillSheet(); });
-      killSheetAt = Date.now();
+      killSheetAt = askedAt;
       ageFromHistory(killSheet);
       if (fromSheet) ageByScoreSum(killSheet);
     } catch {
