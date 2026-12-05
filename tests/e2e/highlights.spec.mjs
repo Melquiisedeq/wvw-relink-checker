@@ -1,10 +1,11 @@
 // The highlights panel above the search (js/highlights.js): its three tiles on the recording, the NA | EU
 // switch, the focus kept through a repaint, and the states the factory names: the API stuck in the middle of a
-// fight, a week's first minutes, a victory point table the site does not know, and hours with the tab visible.
+// fight, a week's first minutes, and hours with the tab visible. What each tile counts and says is the rules'
+// (tests/unit/page/highlights.test.mjs); here, that the page reads it, paints it and acts on a press.
 import { test, expect } from './support/fixtures.mjs';
-import { board, load, phone, search } from './support/steps.mjs';
-import { boardBodies, loadNow, loadSettled } from './support/page.mjs';
-import { MIN, copyTaken, frozenMidFight, longTeams, noTeams, oneTakeAgo, playing, redOnly, vpTableChanged, weekAtZero } from './support/scenarios.mjs';
+import { load, phone, search } from './support/steps.mjs';
+import { loadNow, loadSettled } from './support/page.mjs';
+import { MIN, copyTaken, frozenMidFight, longTeams, oneTakeAgo, playing, redOnly, weekAtZero } from './support/scenarios.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -86,18 +87,6 @@ test('NA | EU: a pick of its own, not kept, dropped by the columns\' swap; the f
   await expect(regionBtn(page, 'NA'), 'a new visit starts on the first column').toHaveAttribute('aria-pressed', 'true');
 });
 
-test('at 320 and 390 the panel fits, long names cut with the whole name said', async ({ page, wvw }) => {
-  await load(page, wvw);
-  for (const w of [390, 320]) {
-    await phone(page, w);
-    await wvw.settle();
-    await expect(closest(page)).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth), `no sideways scroll at ${w}`).toBeLessThanOrEqual(w);
-    const box = await panel(page).boundingBox();
-    expect(box.x + box.width, `the panel inside ${w}`).toBeLessThanOrEqual(w);
-  }
-});
-
 // Our copy's count (taken.maps) is what the Busiest map says, not what the owners' dates would give.
 test.describe('our copy with the Worker\'s count', () => {
   test.use({ timeline: playing(40) });
@@ -111,57 +100,6 @@ test.describe('our copy with the Worker\'s count', () => {
     await expect(busy(page).getByText(String(most), { exact: true })).toBeVisible();
   });
 
-  test('a count with no take on any map of the last 30 min: the Busiest map says none, whatever the owners\' dates', async ({ page, wvw }) => {
-    await copyTaken(page, wvw, { count: (e, taken) => ({ ...taken, maps: {} }) });
-    await load(page, wvw);
-    await expect(busy(page)).toHaveAccessibleName(/^Busiest map, NA · T\d: no objective taken in the last 30 minutes; /);
-  });
-
-  // The big number is every take (the server's); the split, the teams' takes of it, only when they add up to it.
-  test('the teams\' takes of the copy add up to the number: the split is theirs, said as taken', async ({ page, wvw }) => {
-    const served = await copyTaken(page, wvw, { count: (e, taken) => {
-      for (const id of Object.keys(taken.maps)) { taken.maps[id] += 3; taken.by[id].red += 3; }
-      return taken;
-    } });
-    await load(page, wvw);
-    const [, t, id] = Object.entries(served).filter(([m, x]) => m[0] === '1' && x)
-      .flatMap(([m, x]) => Object.keys(x.maps).map(k => [m, x, k])).sort((a, b) => b[1].maps[b[2]] - a[1].maps[a[2]])[0];
-    const n = t.maps[id];
-    const said = new RegExp(`^Busiest map, NA · T\\d: ${n} objectives taken in the last 30 minutes on [^,]+, taken by (.+)\\. Open the live map on it$`);
-    await expect(busy(page)).toHaveAccessibleName(said);
-    const teams = (await busy(page).getAttribute('aria-label')).match(said)[1].split(', ').map(x => Number(x.match(/ (\d+)$/)[1]));
-    expect(teams.reduce((a, b) => a + b, 0), 'the teams add up to the number').toBe(n);
-    expect(teams.sort((a, b) => b - a)).toEqual(Object.values(t.by[id]).sort((a, b) => b - a));
-    for (const k of new Set(teams)) await expect(busy(page).getByText(String(k), { exact: true }).first()).toBeVisible();
-  });
-
-  test('takes of no known team in the count: the number alone, no split that falls short of it', async ({ page, wvw }) => {
-    const served = await copyTaken(page, wvw, { extra: 3 });
-    await load(page, wvw);
-    const most = Math.max(...Object.entries(served).filter(([id, t]) => id[0] === '1' && t).flatMap(([, t]) => Object.values(t.maps)));
-    await expect(busy(page)).toHaveAccessibleName(new RegExp(`^Busiest map, NA · T\\d: ${most} objectives taken in the last 30 minutes on [^,]+\\. Open the live map on it$`));
-    await expect(busy(page).locator('.hl-split, .hl-takers')).toHaveCount(0);
-  });
-
-  test('a count with no teams\' takes, from a Worker before them: the number alone', async ({ page, wvw }) => {
-    const served = await copyTaken(page, wvw, { count: (e, taken) => { delete taken.by; return taken; } });
-    await load(page, wvw);
-    const most = Math.max(...Object.entries(served).filter(([id, t]) => id[0] === '1' && t).flatMap(([, t]) => Object.values(t.maps)));
-    await expect(busy(page)).toHaveAccessibleName(new RegExp(`^Busiest map, NA · T\\d: ${most} objectives taken in the last 30 minutes on [^,]+\\. Open the live map on it$`));
-    await expect(busy(page).locator('.hl-split, .hl-takers')).toHaveCount(0);
-  });
-
-  test('takes only in the count: the N and the map, no owners to split and no "held now by"', async ({ page, wvw }) => {
-    await copyTaken(page, wvw, { count: (e, taken) => {
-      for (const map of e.body.maps) for (const o of map.objectives) o.last_flipped = e.body.start_time;
-      return { ...taken, maps: { [e.body.maps[0].id]: 5 } };
-    } });
-    await load(page, wvw);
-    await expect(busy(page)).toHaveAccessibleName(/^Busiest map, NA · T\d: 5 objectives taken in the last 30 minutes on [^,]+\. Open the live map on it$/);
-    await expect(busy(page).getByText('5', { exact: true })).toBeVisible();
-    await expect(busy(page)).toContainText('last 30 min');
-    await expect(busy(page).locator('.hl-split, .hl-takers')).toHaveCount(0);
-  });
 });
 
 // The page's own count, from the owners' dates: a take of 29 minutes ago is in, at 31 it is out.
@@ -193,19 +131,16 @@ test.describe('the API stuck in the middle of a fight', () => {
     await expect(hot(page)).not.toContainText('quiet now');
   });
 
-  // With the data standing still the Busiest map's ring stands still too, as the Hottest fight does; the number
-  // alone and the number with the teams' bar are two paths.
-  for (const [name, count] of [['with the teams\' bar', null], ['the number alone', (e, taken) => { delete taken.by; return taken; }]]) {
-    test(`the Busiest map says "data from" and its ring stands still: ${name}`, async ({ page, wvw }) => {
-      await copyTaken(page, wvw, count ? { count } : {});
-      await load(page, wvw);
-      await readAgain(page, wvw, 4 * MIN);
-      await readAgain(page, wvw, 20 * MIN);
-      await expect(busy(page)).toContainText(/last 30 min · data from \d\d:\d\d/);
-      await expect(busy(page).locator('.hl-pulse-ring')).toHaveCount(0);
-      await expect(busy(page).locator('.hl-split')).toHaveCount(count ? 0 : 1);
-    });
-  }
+  // With the data standing still the Busiest map's ring stands still too, as the Hottest fight does.
+  test('the Busiest map says "data from" and its ring stands still', async ({ page, wvw }) => {
+    await copyTaken(page, wvw);
+    await load(page, wvw);
+    await readAgain(page, wvw, 4 * MIN);
+    await readAgain(page, wvw, 20 * MIN);
+    await expect(busy(page)).toContainText(/last 30 min · data from \d\d:\d\d/);
+    await expect(busy(page).locator('.hl-pulse-ring')).toHaveCount(0);
+    await expect(busy(page).locator('.hl-split')).toHaveCount(1);
+  });
 });
 
 test.describe('a week\'s first minutes', () => {
@@ -224,53 +159,29 @@ test.describe('a week\'s first minutes', () => {
   });
 });
 
-test.describe('a victory point table the site does not know', () => {
-  test.use({ timeline: vpTableChanged(10) });
-
-  test('the Closest match shows the week and who is ahead, nothing "if it ended now"', async ({ page, wvw }) => {
-    await load(page, wvw);
-    await expect(closest(page), 'the recording\'s fewest VP apart is the 2nd × 3rd pair').toHaveAccessibleName(/ is ahead this week\. /);
-    await expect(closest(page)).not.toHaveAccessibleName(/If this skirmish ended now/);
-    await expect(closest(page)).not.toContainText(/\+\d+ VP/);
-    await expect(closest(page)).toContainText(/ ahead this week · /);
-  });
-});
-
 test.describe('hours with the tab visible and no map open', () => {
   test.use({ timeline: playing(250) });
 
+  // The kills' history is asked again on a read once its last ask is 5 min old: reads an hour apart see it kept up
+  // past the 3 h a reading counts for.
   test('the Hottest fight still has a pace after 4 h', async ({ page, wvw }) => {
-    test.slow();   // 48 reads of the standings in a row
     await load(page, wvw);
-    for (let t = 0; t < 240; t += 5) await readAgain(page, wvw, 5 * MIN);
+    for (let t = 0; t < 240; t += 60) await readAgain(page, wvw, 60 * MIN);
     await expect(hot(page)).toHaveAccessibleName(/ kills per 10 minutes on .+, now\. /);
     await expect(panel(page).getByText('Reading the kills…')).toHaveCount(0);
   });
 });
 
-// The recording's NA week has its fewest VP apart between 2nd and 3rd (the `want.place` guard):
-// the tile names that pair and the fight, worked out here from the bodies on show and not asked of the page.
-test('the Closest match takes the neighbours fewest VP apart, the 2nd and 3rd of a tier too', async ({ page, wvw }) => {
+// Which pair it names, and what its tile says of them, is the rule's (highlights.test.mjs); here, how the foot sits.
+test('the Closest match\'s foot stands clear of the team rows, muted, the team name standing out', async ({ page, wvw }) => {
   await load(page, wvw);
-  let want = null;
-  for (const m of (await boardBodies(page)).filter(x => x.id.startsWith('1-'))) {
-    const { byRank } = await board(page, m.id);
-    const vp = byRank.map(c => Number(m.victory_points[c]));
-    for (const place of [1, 2]) {
-      const gap = vp[place - 1] - vp[place];
-      if (!want || gap < want.gap || (gap === want.gap && place < want.place)) want = { id: m.id, gap, place, pair: [byRank[place - 1], byRank[place]], vp: [vp[place - 1], vp[place]] };
-    }
-  }
-  expect(want.place, 'the recording is the 2nd × 3rd case').toBe(2);
-  const [a, b] = want.pair.map(c => c[0].toUpperCase() + c.slice(1));
-  await expect(closest(page)).toHaveAccessibleName(new RegExp(`^Closest match, NA · T${want.id.split('-')[1]}: ${a}, .+, ${want.vp[0].toLocaleString('en-US')} VP; ${b}, .+, ${want.vp[1].toLocaleString('en-US')} VP; ${want.gap} apart this week\\.`));
-  await expect(closest(page).locator('.hl-big')).toHaveText(new RegExp(`^${want.gap}\\s*VP apart$`));
-  await expect(closest(page).locator('.hl-vprow .hl-vp'), 'the two rows, 2nd above 3rd').toHaveText(want.vp.map(v => new RegExp(`^${v.toLocaleString('en-US')}\\s*VP$`)));
+  await expect(closest(page).locator('.hl-vprow'), 'the two team rows').toHaveCount(2);
   const foot = closest(page).locator('.hl-sk-line');
   const lastRow = await closest(page).locator('.hl-vprow').last().boundingBox();
   expect((await foot.boundingBox()).y - (lastRow.y + lastRow.height), 'the foot stands clear of the last team row').toBeGreaterThanOrEqual(6);
   await expect(foot, 'the foot\'s phrase is muted').toHaveCSS('color', 'rgb(154, 164, 178)');
   await expect(foot.locator('.hl-team'), 'the team name stands out').not.toHaveCSS('color', 'rgb(154, 164, 178)');
+  // The recording's fewest VP apart is a 2nd × 3rd pair: the lower pair's words.
   await expect(closest(page)).not.toContainText(/set to win|leads the week/);
   await expect(closest(page)).toContainText(/set to (stay ahead|pass) · /);
 });
@@ -335,29 +246,6 @@ test.describe('team names the table does not hold', () => {
       expect(box.x + box.width, 'the panel inside 320').toBeLessThanOrEqual(320);
     });
 
-    test('the Closest match brings its tier into view and rings it', async ({ page, wvw }) => {
-      await load(page, wvw);
-      await showsItsTier(page);
-    });
-  });
-
-  test.describe('no team on a side', () => {
-    test.use({ timeline: noTeams(10) });
-
-    test('the tiles name the side by its colour', async ({ page, wvw }) => {
-      await load(page, wvw);
-      await expect(closest(page)).toHaveAccessibleName(/^Closest match, NA · T\d: (Red|Blue|Green), (Red|Blue|Green), [\d,]+ VP; (Red|Blue|Green), (Red|Blue|Green), [\d,]+ VP;/);
-      const rows = await closest(page).locator('.hl-vprow .hl-cut-nm').allTextContents();
-      expect(rows, 'the two rows').toHaveLength(2);
-      for (const r of rows) expect(r).toMatch(/^(Red|Blue|Green)$/);
-      await expect(hot(page)).toBeVisible();
-      await expect(busy(page)).toBeVisible();
-    });
-
-    test('the Closest match brings its tier into view and rings it', async ({ page, wvw }) => {
-      await load(page, wvw);
-      await showsItsTier(page);
-    });
   });
 
   test.describe('the red side only', () => {

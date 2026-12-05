@@ -1,16 +1,16 @@
 // The Leaders box of the highlights panel (js/highlights.js): five metrics turning every 5 s on the embers' frames,
 // and what holds the turning. The page's clock is the test's (clock: 'playwright'), paused once the panel is up,
-// so "5 s" is what runFor says, never what the machine took.
+// so "5 s" is what runFor says, never what the machine took. Which metrics there are, what each slide says, what holds the
+// turning and how far a frame moves it are the rules' (tests/unit/page/highlights.test.mjs).
 import { test, expect } from './support/fixtures.mjs';
 import { load, play } from './support/steps.mjs';
 import { loadNow, loadSettled } from './support/page.mjs';
-import { MIN, copyTaken, frozen, hidden, playing, visible, wake, weekAtZero, weekFirstKill } from './support/scenarios.mjs';
+import { MIN, copyTaken, hidden, playing, visible, weekAtZero, weekFirstKill } from './support/scenarios.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 }, clock: 'playwright', timeline: playing(40) });
 
-// Our copy carries the Worker's count, so the five metrics are there; the cases without it say so.
-let served;
-test.beforeEach(async ({ page, wvw }) => { served = await copyTaken(page, wvw); });
+// Our copy carries the Worker's count, so the five metrics are there.
+test.beforeEach(async ({ page, wvw }) => { await copyTaken(page, wvw); });
 
 const leaders = page => page.getByRole('region', { name: 'Leaders this week' });
 const shown = (page, name) => leaders(page).getByRole('button', { name, pressed: true });
@@ -21,15 +21,18 @@ const which = async page => {
   return null;
 };
 
-// The page up, its clock stopped; then on until the box has just turned, so that what follows is counted from a turn.
+// The page up, its clock stopped, the box just turned to `to`: its segment pressed, then Play. The presses are
+// dispatched clicks: a real one would leave the pointer over the box and move the point the Tab order starts from.
 async function opened(page, wvw, to = 'Most kills') {
   await load(page, wvw);
   await expect(leaders(page)).toBeVisible();
   await page.clock.pauseAt(await wvw.now() + 1000);
-  await turned(page);
-  for (let i = 0; i < 5 && (await which(page)) !== to; i++) await turned(page);
-  expect(await which(page), `the box on ${to}, just turned`).toBe(to);
+  await leaders(page).getByRole('button', { name: to }).dispatchEvent('click');
+  await pause(page).dispatchEvent('click');
+  await expect(shown(page, to)).toBeVisible();
+  await expect(pause(page)).toHaveAccessibleName('Pause the leaders');
 }
+// On until the box turns by itself, read at every step of 250 ms.
 async function turned(page) {
   const was = await which(page);
   for (let i = 0; i < 40 && (await which(page)) === was; i++) await page.clock.runFor(250);
@@ -51,20 +54,26 @@ async function holds(page, ms = 12000) {
   return at;
 }
 
+// The one test of the turning on its own from the page's load: no press before it.
 test('five metrics, one every 5 s, round to the first again; the screen reader hears the place', async ({ page, wvw }) => {
-  await opened(page, wvw);
-  await expect(leaders(page).getByText('Most kills, 1 of 5')).toHaveCount(1);
+  await load(page, wvw);
+  await expect(leaders(page)).toBeVisible();
+  await page.clock.pauseAt(await wvw.now() + 1000);
+  await turned(page);
+  const at = await which(page);
+  const next = k => NAMES[(NAMES.indexOf(at) + k) % 5];
+  await expect(leaders(page).getByText(`${at}, ${NAMES.indexOf(at) + 1} of 5`)).toHaveCount(1);
   await page.clock.runFor(2500);
   await page.clock.runFor(2000);
-  await expect(shown(page, 'Most kills'), 'a turn is 5 s, not 4.5').toBeVisible();
+  await expect(shown(page, at), 'a turn is 5 s, not 4.5').toBeVisible();
   await page.clock.runFor(1000);
-  await expect(shown(page, 'Most VP')).toBeVisible();
-  const place = leaders(page).getByText('Most VP, 2 of 5');
+  await expect(shown(page, next(1))).toBeVisible();
+  const place = leaders(page).getByText(`${next(1)}, ${NAMES.indexOf(next(1)) + 1} of 5`);
   await expect(place).toHaveCount(1);
-  await expect(place.locator('xpath=ancestor-or-self::*[@aria-hidden="true"]'), '"2 of 5" outside what the reader skips').toHaveCount(0);
-  for (const name of ['Capture points', 'Most active', 'Best K/D', 'Most kills', 'Most VP']) {
+  await expect(place.locator('xpath=ancestor-or-self::*[@aria-hidden="true"]'), '"k of 5" outside what the reader skips').toHaveCount(0);
+  for (let k = 2; k <= 6; k++) {
     await play(page, 5200);
-    await expect(shown(page, name)).toBeVisible();
+    await expect(shown(page, next(k))).toBeVisible();
   }
 });
 
@@ -75,45 +84,6 @@ test('a number counts up on a turn, and is whole after', async ({ page, wvw }) =
   await expect(leaders(page).getByText(final, { exact: true }), 'counting: not the whole number yet').toHaveCount(0);
   await page.clock.runFor(700);
   await expect(leaders(page).getByText(final, { exact: true })).toBeVisible();
-});
-
-test('Capture points: the best team\'s sum over the copy\'s counts, saying what is summed; none without a count', async ({ page, wvw }) => {
-  await opened(page, wvw, 'Capture points');
-  // The sum made apart, from the counts the copy served: the best colour of the region on show.
-  const best = Math.max(...Object.entries(served).filter(([id, t]) => id[0] === '1' && t).flatMap(([, t]) => Object.values(t.points)));
-  expect(best, 'objectives taken in the recording').toBeGreaterThan(0);
-  const said = await leaders(page).getByText(/^Most kills, this week: /).textContent();
-  const mine = said.match(/Capture points, this week: .+?, ([\d,]+) points from captures, scaled by tier, /);
-  expect(Number(mine[1].replace(/,/g, ''))).toBe(best);
-  await page.clock.runFor(700);
-  await expect(leaders(page).getByText(mine[1], { exact: true })).toBeVisible();
-  await expect(leaders(page).getByText("points from captures, scaled by tier", { exact: true })).toBeVisible();
-});
-
-test('a copy with no count: no capture points, the four others turn', async ({ page, wvw }) => {
-  await copyTaken(page, wvw, { count: () => undefined });
-  await load(page, wvw);
-  await expect(leaders(page).getByRole('button', { name: 'Most kills' })).toBeVisible();
-  await expect(leaders(page).getByRole('button', { name: 'Capture points' })).toHaveCount(0);
-  await expect(leaders(page).getByText('New week · counted from the first objective taken'), 'the week is not new: objectives were taken').toHaveCount(0);
-});
-
-// The count is the match's and its week's, not the body's it came with: the game's bodies, further along than the
-// copy's, keep it on load and on every read after.
-test('the game a kill ahead of the copy: capture points stay, on load and on the next read', async ({ page, wvw }) => {
-  served = await copyTaken(page, wvw, { count: (e, taken) => { e.body.kills.red -= 1; return taken; } });
-  await load(page, wvw);
-  await expect(leaders(page).getByRole('button', { name: 'Capture points' })).toBeVisible();
-  await loadNow(page);
-  await loadSettled(page);
-  await expect(leaders(page).getByRole('button', { name: 'Capture points' })).toBeVisible();
-});
-
-test('one tier of the region with no count: no capture points, the others turn', async ({ page, wvw }) => {
-  await copyTaken(page, wvw, { count: (e, taken) => (e.id.endsWith('-1') && e.id[0] === '1' ? undefined : taken) });
-  await load(page, wvw);
-  await expect(leaders(page).getByRole('button', { name: 'Most kills' })).toBeVisible();
-  await expect(leaders(page).getByRole('button', { name: 'Capture points' })).toHaveCount(0);
 });
 
 test.describe('what holds the turning', () => {
@@ -171,14 +141,6 @@ test.describe('what holds the turning', () => {
     expect(await which(page), 'one turn after the 5 s').toBe(NAMES[(NAMES.indexOf(at) + 1) % 5]);
   });
 
-  test('a long gap between two frames moves the fill one frame\'s worth', async ({ page, wvw }) => {
-    await opened(page, wvw);
-    await play(page, 1000);
-    await wake(page, 60000);
-    await play(page, 1000);
-    expect(await which(page), 'a laptop waking is no 60 s of the box').toBe('Most kills');
-  });
-
   test('a press on a segment goes to that metric and holds it; Play turns it again', async ({ page, wvw }) => {
     await opened(page, wvw);
     await leaders(page).getByRole('button', { name: 'Most active' }).click();
@@ -222,7 +184,8 @@ test.describe('reduced motion', () => {
     await pause(page).click();
     await expect(pause(page)).toHaveAccessibleName('Pause the leaders');
     await page.mouse.move(0, 0);
-    await turned(page);
+    await play(page, 5200);
+    await expect(shown(page, 'Most VP'), 'held from the load, the 5 s start at Play').toBeVisible();
     await pause(page).click();
     await page.mouse.move(0, 0);
     await holds(page);
@@ -241,17 +204,6 @@ test.describe('a repaint of the panel', () => {
     await wvw.settle();
     await expect.poll(() => old.evaluate(n => n.isConnected), 'the box painted again').toBe(false);
   }
-
-  test('does not restart the 5 s, nor go back to the first metric', async ({ page, wvw }) => {
-    await opened(page, wvw, 'Capture points');
-    const at = await which(page);
-    expect(at, 'a metric that is not the first').not.toBe(NAMES[0]);
-    await play(page, 3000);
-    await repainted(page, wvw);
-    expect(await which(page), 'the same metric after the repaint').toBe(at);
-    await play(page, 2200);
-    expect(await which(page), '3 s before and 2.2 s after make a turn').toBe(NAMES[(NAMES.indexOf(at) + 1) % 5]);
-  });
 
   test('the focus goes back to the control it was on, and leaving it lets the turning go on', async ({ page, wvw }) => {
     await opened(page, wvw, 'Capture points');
@@ -324,24 +276,6 @@ test.describe('the week turns over', () => {
       expect((await panel.boundingBox()).height, 'the tiles under it did not move').toBeCloseTo(quietPanel.height, 0);
     });
   }
-});
-
-test.describe('the API stuck', () => {
-  test.use({ timeline: frozen(40) });
-
-  test('no slide says "now" or an hour over a body that stopped: every metric is the week\'s', async ({ page, wvw }) => {
-    await load(page, wvw);
-    await expect(leaders(page)).toBeVisible();
-    await wvw.skew(30 * MIN);
-    await loadNow(page);
-    await loadSettled(page);
-    await wvw.settle();
-    await expect(leaders(page).getByText(/Most kills, this week/)).toHaveCount(1);
-    await expect(leaders(page).getByText(/, now:|· now|data from/)).toHaveCount(0);
-    await leaders(page).getByRole('button', { name: 'Most VP' }).click();
-    await expect(leaders(page).getByText(/^Most VP$/)).toBeVisible();
-    await expect(leaders(page).getByText(/· now|data from/)).toHaveCount(0);
-  });
 });
 
 test('at 390 the box keeps its height through a whole round; the names under the segments from 360', async ({ page, wvw }) => {

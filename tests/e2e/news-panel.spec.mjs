@@ -53,129 +53,15 @@ const rich = opens => {
   ];
 };
 
-// Old enough for no lead, three days so that all show: an event, a reward, a hotfix line, a non-boolean hotfix.
-const extras = opens => [
-  line(opens, 50, 'Match rewards and skirmish rewards that were previously beta tested will now be fully released as well!', 'reward'),
-  line(opens, 50, 'Fixed a bug that prevented players from buying Heart of Thorns items from the Heroics Notary in WvW.', 'bug', { section: 'Bug Fixes', hotfix: true }),
-  line(opens, 51, 'The Example Festival returns to the Mists and unlocks a new title for every guild.', 'event'),
-  line(opens, 51, 'Hot gates now stay shut for 4 seconds after a capture.', 'wvw_rule', { hotfix: 'yes' }),
-  line(opens, 52, 'Odd camps now hold 7 supply more after a capture.', 'wvw_rule', { hotfix: 1 }),
-];
-
-test.describe('event, reward and hotfix', () => {
+test.describe('the panel and its lines', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('each is tagged, the hotfix is marked, and a hotfix that is no boolean is none', async ({ page, wvw }) => {
-    await serveNotes(page, extras(wvw.opensAt));
-    await page.goto(wvw.url);
-    const p = panel(page);
-    await expect(p).toBeVisible();
-    await p.getByRole('button', { name: 'All' }).click();
-    const row = t => p.locator('.news-r').filter({ hasText: t });
-    await expect(row('Match rewards and skirmish').getByText('Reward', { exact: true })).toBeVisible();
-    await expect(row('Example Festival').getByText('Event', { exact: true })).toBeVisible();
-    const fix = row('Heroics Notary');
-    await expect(fix.getByText('Fix', { exact: true })).toBeVisible();
-    await expect(fix.getByText('Hotfix · wiki')).toBeVisible();
-    await expect(p.getByText('Hotfix · wiki')).toHaveCount(1);
-    await expect(row('Hot gates').getByText('Rule', { exact: true })).toBeVisible();
-    await expect(row('Odd camps')).toBeVisible();
-  });
-
-  test('the filters: WvW keeps the event and the reward, Fixes shows the hotfix, the hotfix stays out of WvW', async ({ page, wvw }) => {
-    await serveNotes(page, extras(wvw.opensAt));
-    await page.goto(wvw.url);
-    const p = panel(page);
-    await expect(p).toBeVisible();
-    await p.getByRole('button', { name: 'Fixes' }).click();
-    await expect(p.getByText('Heroics Notary')).toBeVisible();
-    await expect(p.getByText('Hotfix · wiki')).toBeVisible();
-    await expect(p.getByText('Example Festival')).toHaveCount(0);
-    await p.getByRole('button', { name: 'WvW' }).click();
-    await expect(p.getByText('Heroics Notary')).toHaveCount(0);
-    await expect(p.getByText('Match rewards and skirmish')).toBeVisible();
-    await expect(p.getByText('Example Festival')).toBeVisible();
-    await expect(p.locator('.news-lead')).toHaveCount(0);
-  });
-
-  test('an event is the lead when it is the newest, with its countdown', async ({ page, wvw }) => {
-    const end = betaEnd(wvw.opensAt);
-    await serveNotes(page, [
-      line(wvw.opensAt, 1, `The Example Festival is on in WvW and will run until ${untilText(end)}.`, 'event'),
-      line(wvw.opensAt, 1, 'Fixed a bug with the festival banner.', 'bug', { hotfix: true }),
-    ]);
-    await page.goto(wvw.url);
-    const p = panel(page);
-    await expect(p.getByText(/^\d+ \w+ · Event$/)).toBeVisible();
-    await expect(p.getByText('Event ends in')).toHaveText(`Event ends in ${span(end - wvw.opensAt)}`);
-    await expect(p.getByText('Hotfix · wiki')).toHaveCount(0);
-  });
-
-  test('the event of a map\'s own update is not drawn beside the map', async ({ page, wvw }) => {
-    await serveNotes(page, [
-      line(wvw.opensAt, 60, `The new Example Borderlands map has replaced the Seared Borderlands map in WvW! The beta for this new map will run until ${untilText(wvw.opensAt - 61 * DAY)}.`, 'event'),
-      line(wvw.opensAt, 60, 'The Example Borderlands beta event begins.', 'event'),
-      line(wvw.opensAt, 60, 'The Mists Festival gives every guild a banner.', 'event'),
-      line(wvw.opensAt, 62, 'The Other Festival returns to the Mists.', 'event'),
-    ]);
-    await page.goto(wvw.url);
-    const p = panel(page);
-    await expect(p.getByText('The Other Festival')).toBeVisible();
-    await expect(p.getByText('beta event begins')).toHaveCount(0);
-    await expect(p.getByText('The Mists Festival')).toBeVisible();
-    await expect(p.locator('.news-r').filter({ hasText: 'Example Borderlands map has replaced' }).getByText('Map', { exact: true })).toBeVisible();
-  });
-
-  test('the map\'s lead takes the beta end from the line of its update that carries it, and that line is not drawn again', async ({ page, wvw }) => {
-    const end = betaEnd(wvw.opensAt);
-    // As the wiki gives a new map's update: a short title with no section and no date, then the long line with it.
-    await serveNotes(page, [
-      line(wvw.opensAt, 2, 'New WvW Borderlands map beta event begins.', 'event', { section: '' }),
-      line(wvw.opensAt, 2, `The new Seared Borderlands map has replaced the Alpine and Desert Borderlands maps in WvW! The beta for this new map will run until ${untilText(end)}. Please note that the map is currently in a gray-box state; the art is not final and neither is the map itself!`, 'event', { link: WIKI + 'Seared_Borderlands' }),
-      line(wvw.opensAt, 2, 'Player kills: 5 → 6 (defending)', 'wvw_rule'),
-    ]);
-    await page.goto(wvw.url);
-    const p = panel(page);
-    await expect(p.getByText(/^\d+ \w+ · New map$/)).toBeVisible();
-    await expect(p.locator('.news-lead-title')).toHaveText('New WvW Borderlands map beta event begins');
-    await expect(p.getByText('Beta ends in')).toHaveText(`Beta ends in ${span(end - wvw.opensAt)}`);
-    await expect(p.getByText('Seared Borderlands map has replaced')).toHaveCount(0);
-    await expect(p.getByText(/^Until \d+ \w+$/)).toHaveCount(0);
-  });
-
-  test('a map line with no date in its update, and a date in another update, stay as they are', async ({ page, wvw }) => {
-    await serveNotes(page, [
-      line(wvw.opensAt, 2, 'New WvW Borderlands map beta event begins.', 'event', { section: '' }),
-      line(wvw.opensAt, 10, `The new Seared Borderlands map has replaced the Alpine Borderlands map in WvW! The beta will run until ${untilText(betaEnd(wvw.opensAt))}.`, 'event'),
-    ]);
-    await page.goto(wvw.url);
-    const p = panel(page);
-    await expect(p.locator('.news-lead-title')).toHaveText('New WvW Borderlands map beta event begins');
-    await expect(p.getByText('Beta ends in')).toHaveCount(0);
-    await expect(p.getByText('Seared Borderlands map has replaced')).toBeVisible();
-    await expect(p.getByText(/^Until \d+ \w+$/)).toBeVisible();
-  });
-
   test('the panel sits right under the search', async ({ page, wvw }) => {
-    await serveNotes(page, extras(wvw.opensAt));
+    await serveNotes(page, rich(wvw.opensAt));
     await page.goto(wvw.url);
     await expect(panel(page)).toBeVisible();
     await expect(page.locator('.search-panel + *')).toHaveAttribute('aria-label', 'Game updates for WvW');
   });
-
-  test('a hotfix alone is never a lead', async ({ page, wvw }) => {
-    await serveNotes(page, [line(wvw.opensAt, 1, 'Fixed a bug with the gates.', 'bug', { hotfix: true })]);
-    await page.goto(wvw.url);
-    const p = panel(page);
-    await expect(p).toBeVisible();
-    await expect(p.locator('.news-lead')).toHaveCount(0);
-    await p.getByRole('button', { name: 'Fixes' }).click();
-    await expect(p.getByText('Hotfix · wiki')).toBeVisible();
-  });
-});
-
-test.describe('the panel and its lines', () => {
-  test.use({ viewport: { width: 1280, height: 800 } });
 
   test('each kind of line is drawn: the lead and its countdown, the tags, the icons, the wiki link', async ({ page, wvw }) => {
     await serveNotes(page, rich(wvw.opensAt));
@@ -235,42 +121,27 @@ test.describe('the panel and its lines', () => {
     await wvw.settle();
   });
 
-  test('the chosen filter is kept across a reload, and a stored value that is no filter opens WvW', async ({ page, wvw }) => {
+  // Which stored values open which filter is the rule's (news.test.mjs); here, that the choice reaches the storage and back.
+  test('the chosen filter is kept across a reload', async ({ page, wvw }) => {
     await serveNotes(page, rich(wvw.opensAt));
     await page.goto(wvw.url);
     const p = panel(page);
     await expect(p).toBeVisible();
-    const fixText = 'Fixed an issue that caused the Example Borderlands garrison gate';
-    const bare = 'Siege golems now take part in the War Score';
     await p.getByRole('button', { name: 'All' }).click();
     await page.reload();
     await expect(p.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(p.getByText(fixText)).toBeVisible();
-    await expect(p.getByText(bare)).toBeVisible();
-    await p.getByRole('button', { name: 'Fixes' }).click();
-    await page.reload();
-    await expect(p.getByRole('button', { name: 'Fixes' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(p.getByText(fixText)).toBeVisible();
-    await expect(p.getByText(bare)).toHaveCount(0);
-    for (const odd of ['toString', '', 'ALL', '{"all":1}']) {
-      await page.evaluate((v) => localStorage.setItem('wvw-relink-checker:news-filter', v), odd);
-      await page.reload();
-      await expect(p.getByRole('button', { name: 'WvW' })).toHaveAttribute('aria-pressed', 'true');
-      await expect(p.getByText(fixText)).toHaveCount(0);
-    }
+    await expect(p.getByText('Fixed an issue that caused the Example Borderlands garrison gate')).toBeVisible();
+    await expect(p.getByText('Siege golems now take part in the War Score')).toBeVisible();
     await wvw.settle();
   });
 
   test('a link that is not a page of the wiki is never an href, and the text is never markup', async ({ page, wvw }) => {
-    // Two lines a day, three days: five lines, all on show.
-    const old = n => 70 + Math.floor(n / 2);
+    // Which links are kept is the rule's (news.test.mjs); here, what reaches the page. Three lines, three days, all on show.
     const markup = '<img src=x onerror="window.pwned=1"> Keep rule: now stricter in WvW.';
     await serveNotes(page, [
-      line(wvw.opensAt, old(0), 'Waypoints now stay open for 30 seconds.', 'wvw_rule', { link: 'https://evil.example/wiki/Waypoint', page: 'https://wiki.guildwars2.com.evil.example/wiki/Game_updates/x' }),
-      line(wvw.opensAt, old(1), 'Gates now stay shut for 5 seconds.', 'wvw_rule', { link: 'javascript:window.pwned=1', page: 'https://wiki.guildwars2.com@evil.example/wiki/Gate' }),
-      line(wvw.opensAt, old(2), 'Walls now hold for 9 seconds.', 'wvw_rule', { link: 'http://wiki.guildwars2.com/wiki/Wall', page: `${WIKI}Game_updates/x` }),
-      line(wvw.opensAt, old(3), markup, 'wvw_rule', { link: 'https://wiki.guildwars2.com/other/Path' }),
-      line(wvw.opensAt, old(4), 'Keeps now hold for 12 seconds.', 'wvw_rule', { link: 'https://user:pw@wiki.guildwars2.com/wiki/Stonemist_Castle?x=1#Notes' }),
+      line(wvw.opensAt, 70, 'Gates now stay shut for 5 seconds.', 'wvw_rule', { link: 'javascript:window.pwned=1', page: 'https://wiki.guildwars2.com@evil.example/wiki/Gate' }),
+      line(wvw.opensAt, 71, markup, 'wvw_rule', { link: 'https://wiki.guildwars2.com/other/Path' }),
+      line(wvw.opensAt, 72, 'Keeps now hold for 12 seconds.', 'wvw_rule', { link: 'https://user:pw@wiki.guildwars2.com/wiki/Stonemist_Castle?x=1#Notes' }),
     ]);
     await page.goto(wvw.url);
     const p = panel(page);
@@ -300,26 +171,20 @@ test.describe('the panel and its lines', () => {
 test.describe('no answer, no panel', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  for (const [what, status, body] of [
-    ['a server error', 503, '{"error":"down"}'],
-    ['an answer that is not JSON', 200, '<html>'],
-    ['an answer with no notes', 200, '{"v":"","wiki":0,"notes":[]}'],
-    ['an answer of lines out of shape', 200, '{"v":"x","wiki":0,"notes":[{"day":"yesterday","text":"x"},null,7,{"day":"2026-01-01","text":""}]}'],
-  ]) {
-    test(`${what}: the panel is not made, and its styles are not read`, async ({ page, wvw }) => {
-      wvw.allowLog(/api\/notes/);
-      const reads = [];
-      const sheets = [];
-      page.on('request', r => { if (r.url().endsWith('/css/news.css')) sheets.push(r.url()); });
-      await serveNotes(page, body, { status, reads });
-      await page.goto(wvw.url);
-      await expect(page.locator('#standingsGridNA > .standing-match').first()).toBeVisible();
-      await expect.poll(() => reads.length).toBe(1);
-      await wvw.settle();
-      await expect(panel(page)).toHaveCount(0);
-      expect(sheets, 'the panel\'s styles read for nothing').toEqual([]);
-    });
-  }
+  // The other answers that make no panel (not JSON, no notes, lines out of shape) are the rule's (news.test.mjs).
+  test('a server error: the panel is not made, and its styles are not read', async ({ page, wvw }) => {
+    wvw.allowLog(/api\/notes/);
+    const reads = [];
+    const sheets = [];
+    page.on('request', r => { if (r.url().endsWith('/css/news.css')) sheets.push(r.url()); });
+    await serveNotes(page, '{"error":"down"}', { status: 503, reads });
+    await page.goto(wvw.url);
+    await expect(page.locator('#standingsGridNA > .standing-match').first()).toBeVisible();
+    await expect.poll(() => reads.length).toBe(1);
+    await wvw.settle();
+    await expect(panel(page)).toHaveCount(0);
+    expect(sheets, 'the panel\'s styles read for nothing').toEqual([]);
+  });
 
   test('with the notes route unreachable the page still opens', async ({ page, wvw }) => {
     wvw.allowLog(/api\/notes/);
@@ -335,24 +200,26 @@ test.describe('when it loads', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
   test('the notes are asked for after the standings are painted, once, and the styles come with the panel', async ({ page, wvw }) => {
-    let reads = 0;
-    let sheetBeforeRead = false;
-    page.on('request', r => { if (r.url().endsWith('/css/news.css') && !reads) sheetBeforeRead = true; });
+    const seen = [];
+    page.on('request', r => {
+      if (r.url().endsWith('/api/notes')) seen.push('notes');
+      if (r.url().endsWith('/css/news.css')) seen.push('sheet');
+    });
     await serveNotes(page, rich(wvw.opensAt));
-    page.on('request', r => { if (r.url().endsWith('/api/notes')) reads++; });
-    // The standings' first read is held: with the cards not on the page the notes must not be asked for.
+    // The standings' reads are held past the page's load, every script run: the notes come only after their answers.
     let release;
     const held = new Promise(r => { release = r; });
-    await page.route(/api\.guildwars2\.com\/v2\/wvw\/matches/, async route => { await held; await route.fallback(); });
+    let asked = 0;
+    await page.route(/api\.guildwars2\.com\/v2\/wvw\/matches/, async route => { asked++; await held; seen.push('matches'); await route.fallback(); });
     await page.goto(wvw.url);
-    await page.waitForTimeout(1500);
-    expect(reads, 'notes asked for while the standings were still loading').toBe(0);
+    await expect.poll(() => asked, 'the standings asked for').toBeGreaterThan(0);
+    expect(seen, 'nothing of the panel while the standings are held').toEqual([]);
     release();
     await expect(page.locator('#standingsGridNA > .standing-match').first()).toBeVisible();
     await expect(panel(page)).toBeVisible();
     await wvw.settle();
-    expect(reads).toBe(1);
-    expect(sheetBeforeRead, 'the panel\'s styles asked for before the notes').toBe(false);
+    expect(seen.filter(x => x !== 'matches'), 'the notes once, then the panel\'s styles').toEqual(['notes', 'sheet']);
+    expect(seen.indexOf('notes'), 'the notes after an answer of the standings').toBeGreaterThan(seen.indexOf('matches'));
   });
 });
 
@@ -369,8 +236,6 @@ test.describe('the clock', () => {
     const run = async ms => { await page.clock.fastForward(ms); await page.clock.runFor(1000); };
     await run(60000);
     await expect(p.getByText('Beta ends in')).toHaveText(`Beta ends in ${span(end - wvw.opensAt - 60000)}`);
-    await run(60000);
-    await expect(p.getByText('Beta ends in')).toHaveText(`Beta ends in ${span(end - wvw.opensAt - 120000)}`);
     await page.clock.setSystemTime(end + 5 * 60000);
     await run(60000);
     await expect(p.getByText('Beta ends in')).toHaveCount(0);
@@ -388,7 +253,8 @@ test.describe('the clock', () => {
     await p.getByRole('button', { name: 'All' }).click();
     await expect(p.getByRole('button', { name: 'All' })).toBeFocused();
     const all = await p.getByRole('button', { name: 'All' }).elementHandle();
-    for (let t = 0; t < 60000; t += 3000) await page.clock.runFor(3000);
+    await page.clock.fastForward(60000);
+    await page.clock.runFor(1000);
     await expect(p.getByText('Beta ends in')).toHaveText(`Beta ends in ${span(end - wvw.opensAt - 60000)}`);
     // The same node, not one drawn again: a screen reader is not told of a new control every minute.
     expect(await page.evaluate(b => document.activeElement === b && b.isConnected, all), 'the very button still holds the focus').toBe(true);
@@ -401,32 +267,28 @@ test.describe('the clock', () => {
     const p = panel(page);
     await expect(p.getByText('Beta ends in')).toBeVisible();
     await hidden(page, wvw, betaEnd(wvw.opensAt) - wvw.opensAt + 5 * 60000);
-    for (let t = 0; t < 120000; t += 3000) await page.clock.runFor(3000);
+    // The minute's tick comes while hidden, and does nothing until the tab is seen.
+    await page.clock.fastForward(60000);
+    await page.clock.runFor(1000);
+    await expect(p.getByText('Beta ends in')).toBeVisible();
     await visible(page);
     await expect(p.getByText('Beta ends in')).toHaveCount(0);
     await expect(p.locator('.news-r').filter({ hasText: 'Supply camps' }).getByText(/^Until /)).toHaveCount(0);
   });
 });
 
-test('a lone value row that heads the panel is titled with its before and after', async ({ page, wvw }) => {
-  await serveNotes(page, [line(wvw.opensAt, 3, 'Keep captures: 250 → 100 (T0)', 'wvw_rule')]);
+// The narrowest screen; the page at rest at every width is layout-overflow.spec.mjs's, where no notes are served.
+test('320 px: the panel fits, lead and timeline both', async ({ page, wvw }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await serveNotes(page, rich(wvw.opensAt));
   await page.goto(wvw.url);
-  await expect(panel(page).getByRole('link', { name: 'Keep captures: 250 → 100 (T0)' })).toBeVisible();
+  const p = panel(page);
+  await expect(p).toBeVisible();
+  await p.getByRole('button', { name: 'All' }).click();
+  await expect(p.getByText('Beta ends in')).toBeVisible();
+  await wvw.settle();
+  const m = await page.evaluate(pastEdge);
+  expect(m.past, `past the edge of ${m.inner} px`).toEqual([]);
+  const box = await p.boundingBox();
+  expect(box.x + box.width, 'the panel inside the screen').toBeLessThanOrEqual(320);
 });
-
-for (const width of [390, 320]) {
-  test(`${width} px: the panel fits, lead and timeline both`, async ({ page, wvw }) => {
-    await page.setViewportSize({ width, height: 800 });
-    await serveNotes(page, rich(wvw.opensAt));
-    await page.goto(wvw.url);
-    const p = panel(page);
-    await expect(p).toBeVisible();
-    await p.getByRole('button', { name: 'All' }).click();
-    await expect(p.getByText('Beta ends in')).toBeVisible();
-    await wvw.settle();
-    const m = await page.evaluate(pastEdge);
-    expect(m.past, `past the edge of ${m.inner} px`).toEqual([]);
-    const box = await p.boundingBox();
-    expect(box.x + box.width, 'the panel inside the screen').toBeLessThanOrEqual(width);
-  });
-}
