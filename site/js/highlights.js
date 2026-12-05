@@ -46,7 +46,7 @@ function hlOldAt(m) {
 // ---- the Hottest fight ----
 // The live map's own pick (hotMapOf) on every running match: the map with its swords lit and the most kills per
 // 10 min; with none lit in the region, the map with the most kills per 10 min all the same, calm. With no rate
-// anywhere, { wait } holds the first match's view: why there is none.
+// anywhere, { wait } holds the first match's view: why there is none. A tie: the first match, then the first map.
 function hlHot() {
   let best = null;
   let calm = null;
@@ -179,8 +179,8 @@ function hlSkirmishNow(m) {
   return { sc, left, vp: hlVpHolds(m) ? hlSkirmishVp(m, sk, sc) : null };
 }
 // The fewest VP apart between two neighbours (1st and 2nd, or 2nd and 3rd) over the running matches; a tie goes to
-// the pair at the top, then to the match first in order. `place` is 1 or 2, the place the pair holds. Null with
-// no running match, { fresh } while every running match is still on 0 VP (a new week).
+// the pair at the top, then to the match first in order. `place` is 1 or 2, the place the pair holds. { fresh }
+// while every running match is on 0 VP or a kept week is over; else null.
 function hlClosest() {
   let best = null;
   let any = false;
