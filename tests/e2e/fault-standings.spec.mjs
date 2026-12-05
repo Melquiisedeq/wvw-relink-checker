@@ -83,7 +83,8 @@ const alertOf = (page, region) => page.locator(`#standingsAlert${region}`);
 const stopClock = (page, wvw) => page.clock.pauseAt(wvw.opensAt + 1000);
 
 test.describe('the game answering badly', () => {
-  // The page's own retry, a 503 or the connection dropping once: tests/unit/page/fetch-json.test.mjs.
+  // The page's own wait and count of tries, for a 503 or the connection dropping once:
+  // tests/unit/page/fetch-json.test.mjs.
   test('a 503 once on every address and a 200 after: the tables paint, nothing is said', async ({ page, wvw }) => {
     const down = await fail(page, wvw, GAME, 503, { first: 1 });
     await page.goto(wvw.url);
