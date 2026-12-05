@@ -33,6 +33,15 @@ const offCompositor = page => page.evaluate(([ok, skip]) => [...new Set(document
     && a.effect.getKeyframes().some(k => Object.keys(k).some(p => !skip.includes(p) && !ok.includes(p))))
   .map(a => a.animationName))].sort(), [COMPOSITABLE, NOT_PROPERTIES]);
 
+// The load's run-once effects over (no animation with an end still playing) and the embers drawing: what
+// the counts below are taken against.
+async function warmed(page, drawing) {
+  await expect.poll(() => page.evaluate(() => document.getAnimations()
+    .filter(a => a.playState === 'running' && Number.isFinite(a.effect && a.effect.getComputedTiming().endTime)).length),
+  { message: 'run-once animations still playing', timeout: 15000 }).toBe(0);
+  await expect.poll(() => page.evaluate(drawing), { message: 'the embers drawing' }).toBeGreaterThan(0);
+}
+
 test('standing still and watched, the layers and the animations stay inside the budget', async ({ page, wvw, context, browser }) => {
   await page.addInitScript(() => {
     window.__emberDraws = 0;
@@ -43,7 +52,7 @@ test('standing still and watched, the layers and the animations stay inside the 
     };
   });
   await load(page, wvw);
-  await page.waitForTimeout(3000);
+  await warmed(page, () => window.__emberDraws);
 
   const cdp = await context.newCDPSession(page);
   let layers = [];

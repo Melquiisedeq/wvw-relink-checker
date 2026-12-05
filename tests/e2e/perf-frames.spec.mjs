@@ -45,10 +45,19 @@ const countEmberFrames = page => page.addInitScript(() => {
   };
 });
 
+// The load's run-once effects over (no animation with an end still playing) and the embers drawing: what
+// the counts below are taken against.
+async function warmed(page, drawing) {
+  await expect.poll(() => page.evaluate(() => document.getAnimations()
+    .filter(a => a.playState === 'running' && Number.isFinite(a.effect && a.effect.getComputedTiming().endTime)).length),
+  { message: 'run-once animations still playing', timeout: 15000 }).toBe(0);
+  await expect.poll(() => page.evaluate(drawing), { message: 'the embers drawing' }).toBeGreaterThan(0);
+}
+
 test('standing still and watched, the page draws only when the embers do', { tag: '@timing' }, async ({ page, wvw }) => {
   await countEmberFrames(page);
   await load(page, wvw);
-  await page.waitForTimeout(1500);
+  await warmed(page, () => window.__emberFrames);
 
   const running = await count(page, 3000);
   const line = `${running.drawn} frames drawn for ${running.embers} ember frames in 3 s`;
@@ -62,6 +71,7 @@ test('standing still and watched, the page draws only when the embers do', { tag
   // The clock stopped by hiding the tab (only its visibilityState: the browser still
   // draws): whatever still draws is moving on its own.
   await hidden(page, wvw, 0);
+  // The frames already on their way to the screen when the loops stopped: nothing on the page tells of them.
   await page.waitForTimeout(300);
   const still = await count(page, 2000);
   console.log(`perf-frames.spec: ${still.drawn} frames drawn in 2 s with the clock stopped`);
@@ -71,7 +81,7 @@ test('standing still and watched, the page draws only when the embers do', { tag
 test('a click draws only when the embers do: switching a map, opening and closing a popover', { tag: '@timing' }, async ({ page, wvw }) => {
   await countEmberFrames(page);
   await load(page, wvw);
-  await page.waitForTimeout(1500);
+  await warmed(page, () => window.__emberFrames);
   const popover = page.locator('.info-popover');
   const clicks = {
     'opening a map': () => page.locator('.tier-map-btn').first().click(),
@@ -92,7 +102,7 @@ test('a click draws only when the embers do: switching a map, opening and closin
     expect.soft(r.drawn - r.embers, `${line}: frames beyond the embers'`).toBeLessThan(20);
     if (what === 'opening a map') await expect(popover.locator(".wvw-plot g[role='button']").first()).toBeAttached();
     await wvw.settle();
-    await page.waitForTimeout(500);
+    await warmed(page, () => window.__emberFrames);
   }
   await expect(popover).toHaveCount(0);
 });

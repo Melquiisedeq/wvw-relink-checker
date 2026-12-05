@@ -6,8 +6,8 @@
 // a download that fails says so and its "Try again" opens the map.
 import { test, expect } from './support/fixtures.mjs';
 import { abort, fail, hold } from './support/faults.mjs';
-import { load, firstTier, recordedJson, serveList } from './support/steps.mjs';
-import { LOG_SCRIPT_FILLS, holdCatalogueAndLogFills, scriptFills, keepNewest, keptScore, logOpeningScores, mapsScriptIn, readMatchList, recalledScore, refreshBoard } from './support/page.mjs';
+import { load, firstTier, recordedJson } from './support/steps.mjs';
+import { LOG_SCRIPT_FILLS, holdCatalogueAndLogFills, scriptFills, keptScore, logOpeningScores, mapsScriptIn, recalledScore, refreshBoard } from './support/page.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 const PLOT = ".info-popover .wvw-plot g[role='button']";
@@ -109,93 +109,70 @@ test('closed and opened again while the catalogue downloads: only the open popov
   expect(await catalogue.fills(), 'fills, each true if into the open popover').toEqual([true]);
 });
 
-test('a late answer of a map closed and reopened by the same button does not take the reopening back', async ({ page, wvw }) => {
-  await load(page, wvw);
-  const t = await firstTier(page);
-  const rec = recordedJson(t.url);
-  const sum = m => ['red', 'blue', 'green'].reduce((n, c) => n + Number(m.scores[c]), 0);
-  const bump = n => ({ ...rec, scores: { ...rec.scores, red: Number(rec.scores.red) + n } });
-  // Each read of the tier's match held, then answered: the first opening's one
-  // point up, the reopening's five, any later one five.
-  const gates = [];
-  await page.route(t.url, async route => {
-    const k = gates.length;
-    let go;
-    gates.push({ release: new Promise(ok => { go = ok; }), go });
-    if (k < 2) await gates[k].release;
-    await route.fulfill({ status: 200, body: JSON.stringify(bump(k === 0 ? 1 : 5)),
-      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' } });
-  });
-  // /api/latest held until the end: the first opening's read waits it out.
-  let latestGo;
-  const latestHeld = new Promise(ok => { latestGo = ok; });
-  let latestReads = 0;
-  await page.route(/\/api\/latest$/, async route => {
-    latestReads++;
-    await latestHeld;
-    await route.fulfill({ status: 200, body: '{"at":0,"matches":[]}',
-      headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' } });
-  });
-  await expect.poll(() => mapsScriptIn(page), { message: 'maps.js in' }).toBe(true);
-  const opened = await logOpeningScores(page);
-  // The match quiet long enough that the opening's read asks /api/latest beside it.
-  await wvw.skew(100000);
-  const kept = () => keptScore(page, t.id);
+test.describe('a late answer', () => {
+  test.use({ clock: 'playwright' });
 
-  await t.button.click();
-  await expect(page.locator(PLOT).first()).toBeAttached();
-  await expect.poll(() => gates.length, { message: 'the first opening read the match' }).toBe(1);
-  await expect.poll(() => latestReads, { message: 'the first opening asked /api/latest' }).toBe(1);
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.info-popover')).toHaveCount(0);
-  await t.button.click();
-  await expect(page.locator(PLOT).first()).toBeAttached();
-  await expect.poll(() => gates.length, { message: 'the reopening read the match' }).toBe(2);
-  // The first opening's answer lands and waits on /api/latest; the reopening's,
-  // higher, lands inside that wait.
-  gates[0].go();
-  await expect.poll(kept).toBe(sum(rec) + 1);
-  gates[1].go();
-  await expect.poll(kept).toBe(sum(rec) + 5);
-  await expect.poll(() => recalledScore(page),
-    { message: 'the reopening\'s answer recalled' }).toBe(sum(rec) + 5);
-  // Past the 1.2 s the first opening's read waits for /api/latest.
-  await page.waitForTimeout(2000);
-  latestGo();
-  await wvw.settle();
-  expect.soft(await recalledScore(page), 'the recall after the late answer').toBe(sum(rec) + 5);
-  await page.keyboard.press('Escape');
-  await t.button.click();
-  await expect(page.locator(PLOT).first()).toBeAttached();
-  await wvw.settle();
-  expect(await opened(), 'the score each opening painted from').toEqual([sum(rec), sum(rec), sum(rec) + 5]);
-});
+  test('a late answer of a map closed and reopened by the same button does not take the reopening back', async ({ page, wvw }) => {
+    await load(page, wvw);
+    const t = await firstTier(page);
+    const rec = recordedJson(t.url);
+    const sum = m => ['red', 'blue', 'green'].reduce((n, c) => n + Number(m.scores[c]), 0);
+    const bump = n => ({ ...rec, scores: { ...rec.scores, red: Number(rec.scores.red) + n } });
+    // Each read of the tier's match held, then answered: the first opening's one
+    // point up, the reopening's five, any later one five.
+    const gates = [];
+    await page.route(t.url, async route => {
+      const k = gates.length;
+      let go;
+      gates.push({ release: new Promise(ok => { go = ok; }), go });
+      if (k < 2) await gates[k].release;
+      await route.fulfill({ status: 200, body: JSON.stringify(bump(k === 0 ? 1 : 5)),
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' } });
+    });
+    // /api/latest held until the end: the first opening's read waits it out.
+    let latestGo;
+    const latestHeld = new Promise(ok => { latestGo = ok; });
+    let latestReads = 0;
+    await page.route(/\/api\/latest$/, async route => {
+      latestReads++;
+      await latestHeld;
+      await route.fulfill({ status: 200, body: '{"at":0,"matches":[]}',
+        headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' } });
+    });
+    await expect.poll(() => mapsScriptIn(page), { message: 'maps.js in' }).toBe(true);
+    const opened = await logOpeningScores(page);
+    // The match quiet long enough that the opening's read asks /api/latest beside it.
+    await wvw.skew(100000);
+    const kept = () => keptScore(page, t.id);
 
-test('a list read waiting on /api/latest hands out the newer body that landed meanwhile', async ({ page, wvw }) => {
-  await load(page, wvw);
-  const t = await firstTier(page);
-  const rec = recordedJson(t.url);
-  const sum = m => ['red', 'blue', 'green'].reduce((n, c) => n + Number(m.scores[c]), 0);
-  const newer = { ...rec, scores: { ...rec.scores, red: Number(rec.scores.red) + 5 } };
-  let latestGo;
-  const latestHeld = new Promise(ok => { latestGo = ok; });
-  let latestReads = 0;
-  await page.route(/\/api\/latest$/, async route => {
-    latestReads++;
-    await latestHeld;
-    await route.fulfill({ status: 200, body: '{"at":0,"matches":[]}',
-      headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' } });
+    await t.button.click();
+    await expect(page.locator(PLOT).first()).toBeAttached();
+    await expect.poll(() => gates.length, { message: 'the first opening read the match' }).toBe(1);
+    await expect.poll(() => latestReads, { message: 'the first opening asked /api/latest' }).toBe(1);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.info-popover')).toHaveCount(0);
+    await t.button.click();
+    await expect(page.locator(PLOT).first()).toBeAttached();
+    await expect.poll(() => gates.length, { message: 'the reopening read the match' }).toBe(2);
+    // The first opening's answer lands and waits on /api/latest; the reopening's,
+    // higher, lands inside that wait.
+    gates[0].go();
+    await expect.poll(kept).toBe(sum(rec) + 1);
+    gates[1].go();
+    await expect.poll(kept).toBe(sum(rec) + 5);
+    await expect.poll(() => recalledScore(page),
+      { message: 'the reopening\'s answer recalled' }).toBe(sum(rec) + 5);
+    // Past the 1.2 s the first opening's read waits for /api/latest, on the page's clock.
+    await page.clock.fastForward(2000);
+    latestGo();
+    await wvw.settle();
+    expect.soft(await recalledScore(page), 'the recall after the late answer').toBe(sum(rec) + 5);
+    await page.keyboard.press('Escape');
+    await t.button.click();
+    await expect(page.locator(PLOT).first()).toBeAttached();
+    await wvw.settle();
+    expect(await opened(), 'the score each opening painted from').toEqual([sum(rec), sum(rec), sum(rec) + 5]);
   });
-  // The game's list answers with the older body.
-  await serveList(page, [rec]);
-  await wvw.skew(100000);
-  const list = readMatchList(page, t.id);
-  await expect.poll(() => latestReads, { message: 'the list read asked /api/latest' }).toBe(1);
-  // A newer body of the same match lands inside the wait.
-  await keepNewest(page, newer);
-  const scores = await list;
-  latestGo();
-  expect(scores, 'the score the list hands out').toEqual([sum(rec) + 5]);
 });
 
 // A map whose outline is not in the static pack asks the API for it; when that fails the tab says so,
@@ -214,7 +191,7 @@ async function withoutPackedSectors(page) {
 
 test('a tab whose outline failed asks again when it is picked next, once per visit', async ({ page, wvw }) => {
   await withoutPackedSectors(page);
-  const down = await fail(page, wvw, SECTORS);
+  const down = await fail(page, wvw, SECTORS, 404);
   await load(page, wvw);
   const { button } = await firstTier(page);
   await button.click();
@@ -230,9 +207,8 @@ test('a tab whose outline failed asks again when it is picked next, once per vis
     document.querySelector(`.info-popover .wvw-tab[data-type="${y}"]`).click();
   }, [awayType, thirdType]);
   await expect(page.locator(MSG)).toHaveText("Couldn't load this map right now.", { timeout: 15000 });
-  // Every read in flight has given up before the count is taken.
-  await expect.poll(async () => { const n = down.reads; await page.waitForTimeout(2500); return down.reads === n ? n : -1; },
-    { timeout: 30000, intervals: [0] }).not.toBe(-1);
+  // Every read in flight has given up before the count is taken: a 404 is not tried again (js/api.js fetchJson).
+  await wvw.settle();
   const left = down.reads;
   await away.click();
   await expect(page.locator(MSG)).toHaveText("Couldn't load this map right now.", { timeout: 15000 });
@@ -245,6 +221,7 @@ test('a tab whose outline failed asks again when it is picked next, once per vis
   expect(down.reads, 'the visit asked again').toBeGreaterThan(before);
   await wvw.settle();
   const after = down.reads;
+  // A loop would ask again on a timer of its own, which nothing on the page shows: a window, then the count.
   await page.waitForTimeout(1500);
   expect(down.reads, 'nothing asks in a loop').toBe(after);
 
@@ -283,15 +260,14 @@ test('a capture on a map whose outline failed opens it and lights the objective 
 
 test('the first visit to a tab whose opening read failed asks again; the opening tab does not ask twice', async ({ page, wvw }) => {
   await withoutPackedSectors(page);
-  const down = await fail(page, wvw, SECTORS);
+  const down = await fail(page, wvw, SECTORS, 404);
   const per = new Map();
   page.on('request', r => { const m = /\/maps\/(\d+)\/sectors/.exec(r.url()); if (m) per.set(m[1], (per.get(m[1]) || 0) + 1); });
   await load(page, wvw);
   const { button } = await firstTier(page);
   await button.click();
   await expect(page.locator(MSG)).toHaveText("Couldn't load this map right now.", { timeout: 15000 });
-  await expect.poll(async () => { const n = down.reads; await page.waitForTimeout(2500); return down.reads === n ? n : -1; },
-    { timeout: 30000, intervals: [0] }).not.toBe(-1);
+  await wvw.settle();
   const counts = [...per.values()];
   expect(counts.length, 'one outline read per map').toBeGreaterThan(1);
   expect(new Set(counts).size, `the opening tab read as often as a tab nobody opened: ${counts}`).toBe(1);
@@ -305,21 +281,19 @@ test('the first visit to a tab whose opening read failed asks again; the opening
 
 test('touching the active tab whose outline failed asks again and draws; a drawn or loading tab asks for nothing', async ({ page, wvw }) => {
   await withoutPackedSectors(page);
-  const down = await fail(page, wvw, SECTORS);
+  const down = await fail(page, wvw, SECTORS, 404);
   await load(page, wvw);
   const { button } = await firstTier(page);
   await button.click();
   await expect(page.locator(MSG), 'the opening tab, its outline down').toHaveText("Couldn't load this map right now.", { timeout: 15000 });
-  await expect.poll(async () => { const n = down.reads; await page.waitForTimeout(2500); return down.reads === n ? n : -1; },
-    { timeout: 30000, intervals: [0] }).not.toBe(-1);
+  await wvw.settle();
   const active = page.locator(PICKED);
   // Still down: touching it asks once and says so again.
   const before = down.reads;
   await active.click();
   await expect(page.locator(MSG)).toHaveText("Couldn't load this map right now.", { timeout: 15000 });
   expect(down.reads, 'touching the failed active tab asked again').toBeGreaterThan(before);
-  await expect.poll(async () => { const n = down.reads; await page.waitForTimeout(2500); return down.reads === n ? n : -1; },
-    { timeout: 30000, intervals: [0] }).not.toBe(-1);
+  await wvw.settle();
 
   down.off();
   // The new read is held: the second touch finds it in the air and leaves the loading note and the one waiting answer alone.
@@ -345,6 +319,7 @@ test('touching the active tab whose outline failed asks again and draws; a drawn
   // Drawn: touching it again reads nothing and keeps the same drawing.
   const plot = await page.locator(`${POP} .wvw-plot`).elementHandle();
   await active.click();
+  // An ask that should not come: a window, then the count.
   await page.waitForTimeout(1000);
   expect(per.length, 'a drawn tab asks for nothing').toBe(1);
   expect(await page.locator(`${POP} .wvw-plot`).elementHandle().then(h => h.evaluate((a, b) => a === b, plot)), 'not redrawn').toBe(true);

@@ -3,7 +3,7 @@
 // alliances popover back at a wide width, the result table inside its card, and
 // the Activity popover through a pinch zoom.
 import { test, expect } from './support/fixtures.mjs';
-import { load, phone, search } from './support/steps.mjs';
+import { frame, load, phone, search } from './support/steps.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -66,7 +66,7 @@ async function zoomedActivityPopover(page, wvw) {
   await expect(page.locator('.info-popover')).toHaveCount(1);
   await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2 });
   await expect.poll(() => page.evaluate(() => visualViewport.width)).toBe(180);
-  await page.waitForTimeout(300);
+  await frame(page);
   return cdp;
 }
 
@@ -75,11 +75,11 @@ test('the activity popover stays open through a pinch zoom', async ({ page, wvw 
   await expect(page.locator('.info-popover')).toHaveCount(1);
   await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1.5 });
   await expect.poll(() => page.evaluate(() => visualViewport.scale)).toBe(1.5);
-  await page.waitForTimeout(300);
+  await frame(page);
   await expect(page.locator('.info-popover')).toHaveCount(1);
   // An event with nothing changed (the size must have been stored at the zoom).
   await page.evaluate(() => window.dispatchEvent(new Event('resize')));
-  await page.waitForTimeout(100);
+  await frame(page);
   await expect(page.locator('.info-popover')).toHaveCount(1);
 });
 
@@ -105,7 +105,7 @@ test('the activity popover stays open when only the visual viewport shrinks at a
     Object.defineProperty(visualViewport, 'height', { get: () => 300 });
     visualViewport.dispatchEvent(new Event('resize'));
   });
-  await page.waitForTimeout(100);
+  await frame(page);
   await expect(page.locator('.info-popover')).toHaveCount(1);
 });
 
@@ -130,7 +130,7 @@ test('the activity popover stays open, inside the screen, when the visible heigh
     Object.defineProperty(visualViewport, 'height', { get: () => 640 });
     visualViewport.dispatchEvent(new Event('resize'));
   });
-  await page.waitForTimeout(300);
+  await frame(page);
   await expect(page.locator('.info-popover'), 'a height change leaves it open').toHaveCount(1);
   const r = await page.evaluate(() => { const b = document.querySelector('.info-popover').getBoundingClientRect(); return { top: b.top, bottom: b.bottom, vh: visualViewport.height }; });
   expect(r.top).toBeGreaterThanOrEqual(0);
