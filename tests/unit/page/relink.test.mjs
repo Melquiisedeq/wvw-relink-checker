@@ -1,12 +1,440 @@
 // The page's rules in js/relink.js, run in Node without a browser: the scripts load into a node:vm and the rules are fed
 // bodies from the e2e recording, mutated by a fixed-seed PRNG where a test says so (page/harness.mjs).
+// What the browser still shows of them (the bar's states on screen, the notice and the tab's title and icons) is
+// tests/e2e/notice-bar.spec.mjs and notice-teams-check.spec.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fresh } from './harness.mjs';
+import vm from 'node:vm';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { fresh, scriptFiles, stubEl, MIN } from './harness.mjs';
+
+const siteDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'site');
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+// A Thursday at noon, UTC: neither region's reset is near.
+const NOW = Date.UTC(2026, 9, 15, 12, 0, 0);
 
 test('fetchTimers: a lockout date that does not parse is no lockout (js/relink.js)', async () => {
   const page = fresh();
   page.ctx.fetchJson = async () => [{ na: 'not a date', eu: 'also not' }];
   await page.run('fetchTimers()');
   assert.equal(page.run('lockoutTime'), null);
+});
+
+// ---- A page whose #relinkBanner and #teamsNotice keep what is drawn into them ----------------------------------------
+// harness.mjs's loadPage hands every script one inert document, so js/dom.js's relinkBanner and teamsNotice are that
+// too; this loads the scripts with those two as stand-in elements, and createElement answering stand-ins once loaded.
+function inert() {
+  const f = function () { return p; };
+  const p = new Proxy(f, {
+    get: (t, k) => (k === Symbol.toPrimitive ? () => '' : k === 'length' ? 0 : p),
+    apply: () => p, construct: () => p, set: () => true,
+  });
+  return p;
+}
+// harness.mjs's stubEl, plus what the bar draws with: several classes removed at once, prepend, insertAdjacentHTML
+// and querySelector by one class.
+function el(tag) {
+  const n = stubEl(tag);
+  const remove = n.classList.remove;
+  n.classList.remove = (...cs) => cs.forEach((c) => remove(c));
+  n.prepend = (...xs) => {
+    if (n.own !== null) n.kids = [{ textContent: n.own, kids: [] }];
+    n.own = null;
+    n.kids.unshift(...xs);
+  };
+  n.insertAdjacentHTML = (where, html) => { n.html = html; };
+  n.querySelector = (sel) => n.querySelectorAll(sel)[0] || null;
+  return n;
+}
+
+function relinkPage(now = NOW) {
+  const clock = { now };
+  class ClockDate extends Date {
+    constructor(...a) { if (a.length) super(...a); else super(clock.now); }
+    static now() { return clock.now; }
+  }
+  const els = { relinkBanner: el('div'), teamsNotice: el('div') };
+  const shown = { hidden: false, loaded: false };
+  const rest = inert();
+  const document = new Proxy({}, {
+    get(t, k) {
+      if (k === 'getElementById') return (id) => els[id] || rest;
+      if (k === 'visibilityState') return shown.hidden ? 'hidden' : 'visible';
+      if (shown.loaded && k === 'createElement') return el;
+      if (shown.loaded && k === 'createDocumentFragment') return () => el('#fragment');
+      return rest[k];
+    },
+    set: () => true,
+  });
+  const store = new Map();
+  const g = {
+    console, URL, Date: ClockDate, document,
+    setTimeout: () => 0, setInterval: () => 0, clearTimeout() {}, clearInterval() {},
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); }, removeItem: (k) => { store.delete(k); },
+    },
+    navigator: { userAgent: 'test', language: 'en' },
+    location: { search: '', href: 'http://localhost/', hash: '' },
+    performance: { now: () => clock.now - now },
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
+    fetch: () => new Promise(() => {}),
+    addEventListener() {}, requestAnimationFrame() {},
+    IntersectionObserver: class { observe() {} }, ResizeObserver: class { observe() {} },
+  };
+  g.window = g;
+  const ctx = vm.createContext(g);
+  for (const f of scriptFiles()) {
+    const file = path.join(siteDir, f);
+    vm.runInContext(fs.readFileSync(file, 'utf8'), ctx, { filename: file });
+  }
+  shown.loaded = true;
+  const run = (code) => vm.runInContext(code, ctx);
+  const set = (code, value) => { ctx.__v = value; run(`${code} = __v`); };
+  return { clock, ctx, run, set, shown, store, banner: els.relinkBanner, notice: els.teamsNotice };
+}
+
+// ---- formatCountdown and the "resetting" word ------------------------------------------------------------------------
+
+test('formatCountdown: unknown, any moment now at zero and past, then days and hours, hours and minutes, minutes', () => {
+  const p = fresh();
+  const f = (ms) => p.call('formatCountdown', ms);
+  assert.equal(f(null), 'unknown', 'a region with no clock');
+  assert.equal(f(0), 'any moment now', 'the instant itself');
+  assert.equal(f(-5 * MIN), 'any moment now', 'past it');
+  assert.equal(f(59999), '0m', 'under a minute');
+  assert.equal(f(MIN), '1m');
+  assert.equal(f(HOUR - 1), '59m');
+  assert.equal(f(HOUR), '1h 0m');
+  assert.equal(f(7 * HOUR + 59 * MIN + 59999), '7h 59m', 'minutes round down');
+  assert.equal(f(DAY - 1), '23h 59m');
+  assert.equal(f(DAY), '1d 0h');
+  assert.equal(f(3 * DAY + 3 * HOUR + 45000), '3d 3h', 'days drop the minutes');
+  assert.equal(p.call('countdownText', null, true), 'resetting', 'no clock in the reset minutes');
+  assert.equal(p.call('countdownText', -MIN, true), 'resetting', 'past the reset in its minutes');
+  assert.equal(p.call('countdownText', 5 * MIN, true), '5m', 'a clock ahead counts, resetting or not');
+  assert.equal(p.call('countdownText', -MIN, false), 'any moment now');
+});
+
+// ---- What the bar decides (decideRelinkBar) and draws (updateRelinkBanner) -------------------------------------------
+// The figures as js/relink.js keeps them, `ms` from NOW: relink* is the newest end_time of a region's matches, reset*
+// the newest start_time, assign* the teamAssignment timer.
+const at = (ms) => (ms == null ? null : NOW + ms);
+const figures = ({ lockout = null, assign = {}, na = null, eu = null, timersLoaded = true }) => ({
+  relinkNA: at(na && na.end), resetNA: at(na && na.start), relinkEU: at(eu && eu.end), resetEU: at(eu && eu.start),
+  assignNA: at(assign.na), assignEU: at(assign.eu), lockoutTime: at(lockout), timersLoaded,
+});
+const decide = (state, now = NOW) => JSON.parse(JSON.stringify(fresh().call('decideRelinkBar', now, figures(state))));
+const S = 45000;
+const week = { start: -2 * DAY, end: 3 * DAY + 3 * HOUR + S };
+const far = { lockout: 6 * DAY, assign: { na: 10 * DAY, eu: 10 * DAY } };
+
+// The bar a visitor reads: the stat titles, the values, the classes that pulse, the line under it.
+function drawn(state, now = NOW) {
+  const p = relinkPage(now);
+  for (const [k, v] of Object.entries(figures(state))) p.set(k, v);
+  p.run('updateRelinkBanner()');
+  return read(p);
+}
+function read(p) {
+  const b = p.banner;
+  const alert = b.querySelectorAll('.relink-alert')[0];
+  return {
+    shown: b.style.display,
+    titles: b.querySelectorAll('.relink-stat-title').map((n) => n.textContent),
+    values: b.querySelectorAll('.relink-stat-value').map((n) => n.textContent),
+    lit: b.querySelectorAll('.time').filter((n) => n.className === 'time is-now').map((n) => n.textContent),
+    classes: ['is-lockout', 'is-urgent', 'is-relink-week', 'is-rebuild'].filter((c) => b.classList.contains(c)),
+    alert: alert ? alert.textContent : null,
+  };
+}
+
+test('decideRelinkBar: a normal month, nothing urgent, and the bar that says Next Reset', () => {
+  const s = { lockout: 6 * DAY + 6 * HOUR + S, assign: { na: 10 * DAY + S, eu: 10 * DAY - 8 * HOUR + S }, na: week, eu: week };
+  assert.deepEqual(decide(s), {
+    kind: 'bar', hasRelink: true, hasLockout: true, relinkWeek: false, naUrgent: false, euUrgent: false,
+    lockoutLeft: 6 * DAY + 6 * HOUR + S, lockoutUrgent: false, relinkUrgent: false,
+    naLeft: week.end, euLeft: week.end, naResetting: false, euResetting: false,
+  });
+  assert.deepEqual(drawn(s), { shown: 'block', titles: ['Next Reset', 'Season Lockout'], values: ['NA 3d 3h · EU 3d 3h', '6d 6h'],
+    lit: [], classes: [], alert: null });
+});
+
+test('the last week of the season: Next Relink once both regions are inside it, never on one alone', () => {
+  const lockout = 3 * DAY + 10 * HOUR + S;
+  const both = { lockout, assign: { na: 6 * DAY + 20 * HOUR + S, eu: 6 * DAY + 12 * HOUR + S }, na: week, eu: week };
+  assert.equal(decide(both).relinkWeek, true);
+  assert.deepEqual(drawn(both), { shown: 'block', titles: ['Next Relink', 'Season Lockout'], values: ['NA 3d 3h · EU 3d 3h', '3d 10h'],
+    lit: [], classes: ['is-relink-week'], alert: 'Last week of the season. New teams at the next reset.' });
+  // EU inside, NA's own relink 7 d 4 h away: nothing may say NA's teams are rebuilt at its next reset.
+  const euOnly = { lockout, assign: { na: 7 * DAY + 4 * HOUR + S, eu: 6 * DAY + 20 * HOUR + S }, na: week, eu: week };
+  assert.equal(decide(euOnly).relinkWeek, false, 'EU inside, NA beyond');
+  assert.equal(decide({ ...euOnly, assign: { na: 6 * DAY, eu: 7 * DAY + HOUR } }).relinkWeek, false, 'NA inside, EU beyond');
+  assert.deepEqual(drawn(euOnly), { shown: 'block', titles: ['Next Reset', 'Season Lockout'], values: ['NA 3d 3h · EU 3d 3h', '3d 10h'],
+    lit: [], classes: [], alert: null });
+  assert.equal(decide({ ...both, assign: { na: 7 * DAY, eu: 7 * DAY } }).relinkWeek, true, 'exactly one week ahead is inside');
+  assert.equal(decide({ ...both, assign: { na: 6 * DAY } }).relinkWeek, true, 'one region with no timer: the other decides');
+  assert.equal(decide({ ...both, assign: {} }).relinkWeek, false, 'no timer at all');
+});
+
+test('the lockout inside 3 days wins over a reset night: is-lockout, not is-urgent', () => {
+  const s = { lockout: 2 * DAY + 5 * HOUR + S, assign: { na: 6 * DAY + S, eu: 5 * DAY + 16 * HOUR + S },
+    na: { start: -2 * DAY, end: 90 * MIN + S }, eu: { start: -2 * DAY, end: 3 * DAY } };
+  const d = decide(s);
+  assert.deepEqual([d.lockoutUrgent, d.naUrgent, d.relinkUrgent], [true, true, true]);
+  const b = drawn(s);
+  assert.deepEqual(b.classes, ['is-lockout', 'is-relink-week'], 'pulsing for the lockout, in the last week');
+  assert.equal(b.values[1], '2d 5h');
+  assert.match(b.alert, /^Set your WvW guild before the lockout — or pick a team/);
+  assert.equal(decide({ ...s, lockout: 3 * DAY }).lockoutUrgent, true, 'exactly 3 days');
+  assert.equal(decide({ ...s, lockout: 3 * DAY + 1 }).lockoutUrgent, false, 'past 3 days');
+});
+
+test('reset night: the region whose reset is near is named and lit, NA, EU or both', () => {
+  const near = { start: -2 * DAY, end: 1 * HOUR + 50 * MIN + S };
+  const later = { start: -2 * DAY, end: 2 * HOUR + 10 * MIN + S };
+  const na = drawn({ ...far, na: near, eu: later });
+  assert.deepEqual([na.classes, na.alert, na.lit], [['is-urgent'], 'NA reset night. Big fight, and the queue that comes with it.', ['1h 50m']]);
+  const eu = drawn({ ...far, na: later, eu: near });
+  assert.deepEqual([eu.classes, eu.alert, eu.lit], [['is-urgent'], 'EU reset night. Big fight, and the queue that comes with it.', ['1h 50m']]);
+  const both = drawn({ ...far, na: { start: -2 * DAY, end: HOUR + S }, eu: { start: -2 * DAY, end: HOUR + S } });
+  assert.deepEqual([both.alert, both.lit], ['NA and EU reset night. Big fight, and the queue that comes with it.', ['1h 0m', '1h 0m']]);
+});
+
+test('the reset under way, every tier still on the old week: any moment now, and still reset night', () => {
+  const s = { ...far, na: { start: -7 * DAY - 5 * MIN, end: -5 * MIN }, eu: week };
+  const b = drawn(s);
+  assert.equal(b.values[0], 'NA any moment now · EU 3d 3h');
+  assert.deepEqual([b.classes, b.alert], [['is-urgent'], 'NA reset night. Big fight, and the queue that comes with it.']);
+});
+
+test('a region with no clock says unknown and the other counts; no clock anywhere, no bar until a lockout turns up', () => {
+  const b = drawn({ lockout: 6 * DAY, assign: { na: 10 * DAY }, na: { start: -2 * DAY, end: 3 * DAY + S }, eu: null });
+  assert.deepEqual([b.values[0], b.alert], ['NA 3d 0h · EU unknown', null]);
+  assert.deepEqual(decide({}), { kind: 'none' });
+  assert.equal(drawn({}).shown, 'none');
+  assert.deepEqual(decide({ lockout: 6 * DAY, timersLoaded: false }), { kind: 'none' }, 'a lockout the timers never loaded');
+  assert.deepEqual(drawn({ lockout: 6 * DAY }).titles, ['Season Lockout']);
+});
+
+test('the Relink bar: from the lockout closing until NA lands, EU counted down to done', () => {
+  const s = { lockout: -HOUR, assign: { na: 2 * DAY + S, eu: 2 * DAY - 8 * HOUR + S } };
+  assert.deepEqual(decide(s), { kind: 'rebuild', assignNaLeft: 2 * DAY + S, assignEuLeft: 2 * DAY - 8 * HOUR + S });
+  const b = drawn(s);
+  assert.deepEqual([b.classes, b.titles, b.values, b.alert],
+    [['is-rebuild'], [], ['NA 2d 0h · EU 1d 16h'], 'New link, new enemies, and a month of good fights ahead.']);
+  assert.deepEqual(drawn(s, NOW + DAY + 17 * HOUR).values, ['NA 7h 0m · EU done']);
+  assert.equal(decide(s, NOW + 2 * DAY + S).kind, 'bar', 'NA landed');
+  assert.equal(decide({ ...s, lockout: MIN }).kind, 'bar', 'the lockout still ahead');
+  assert.equal(decide({ ...s, lockout: 0 }).kind, 'rebuild', 'the lockout at its instant');
+  assert.equal(decide({ ...s, assign: { eu: DAY } }).kind, 'bar', 'no NA timer: nothing to wait for');
+});
+
+test('updateRelinkFromMatches: a region that failed (null) keeps its figures, the other takes its newest week', () => {
+  const p = relinkPage();
+  const body = (start, end) => ({ start_time: new Date(NOW + start).toISOString(), end_time: new Date(NOW + end).toISOString() });
+  const both = { lockout: 6 * DAY, assign: { na: 10 * DAY, eu: 10 * DAY } };
+  for (const [k, v] of Object.entries(figures(both))) p.set(k, v);
+  p.set('__na', [body(-2 * DAY, 5 * HOUR + S), body(-2 * DAY - HOUR, 4 * HOUR)]);
+  p.set('__eu', [body(-2 * DAY, 3 * HOUR + S)]);
+  p.run('updateRelinkFromMatches(__na, __eu); updateRelinkBanner()');
+  assert.equal(read(p).values[0], 'NA 5h 0m · EU 3h 0m', 'the furthest end_time of each region');
+  for (const [failing, args] of [['EU', '__na, null'], ['NA', 'null, __eu']]) {
+    p.clock.now = NOW + 12 * MIN;
+    p.run(`updateRelinkFromMatches(${args}); updateRelinkBanner()`);
+    assert.equal(read(p).values[0], 'NA 4h 48m · EU 2h 48m', `${failing} failing keeps its countdown going, the other its own`);
+  }
+});
+
+// ---- When the teams notice asks (getRelinkState, updateTeamsNotice) --------------------------------------------------
+// In the rebuild window: the page's one-minute tick calls updateTeamsNotice(true) through updateRelinkBanner.
+// `own` is /api/relink, `sheet` the spreadsheet's cell; each answers `cell` or fails, and counts its reads.
+function noticePage({ hidden = false } = {}) {
+  const p = relinkPage();
+  const windowId = Math.floor((NOW + 2 * DAY) / 1000);
+  p.set('assignNA', NOW + 2 * DAY);
+  p.shown.hidden = hidden;
+  const source = () => {
+    const s = { reads: 0, down: false, cell: { window: windowId, published: 0 }, minutes: [] };
+    s.read = async () => {
+      s.reads++;
+      s.minutes.push((p.clock.now - NOW) / MIN);
+      if (s.down) throw new Error('down');
+      return { ...s.cell };
+    };
+    return s;
+  };
+  const own = source();
+  const sheet = source();
+  p.ctx.readOwnRelink = own.read;
+  p.ctx.readRelinkSheet = sheet.read;
+  const flush = () => new Promise((r) => setImmediate(r));
+  const ask = async (rebuilding = true) => { p.run(`updateTeamsNotice(${rebuilding})`); await flush(); await flush(); };
+  // `n` one-minute ticks.
+  const ticks = async (n, rebuilding = true) => { for (let i = 0; i < n; i++) { p.clock.now += MIN; await ask(rebuilding); } };
+  const up = () => p.notice.dataset.window === String(windowId);
+  return { p, windowId, own, sheet, ask, ticks, up };
+}
+const gaps = (minutes) => minutes.slice(1).map((m, i) => m - minutes[i]);
+
+test('getRelinkState: an answer holds for RELINK_OWN_TTL_MS, so a shown tab asks on every second tick', async () => {
+  const n = noticePage();
+  await n.ask();
+  assert.equal(n.own.reads, 1, 'asked on opening');
+  n.p.clock.now = NOW + n.p.run('RELINK_OWN_TTL_MS') - 1;
+  await n.ask();
+  assert.equal(n.own.reads, 1, 'a millisecond short of the TTL: the kept answer');
+  n.p.clock.now = NOW + n.p.run('RELINK_OWN_TTL_MS');
+  await n.ask();
+  assert.equal(n.own.reads, 2, 'at the TTL: asked again');
+
+  // On the one-minute tick, as the page runs it.
+  const t = noticePage();
+  await t.ask();
+  await t.ticks(1);
+  assert.equal(t.own.reads, 1, 'tick 1: the kept answer');
+  await t.ticks(1);
+  assert.equal(t.own.reads, 2, 'tick 2: asks again');
+  t.own.cell.published = 5;
+  await t.ticks(1);
+  assert.deepEqual([t.own.reads, t.up()], [2, false], 'tick 3: the kept answer, no notice');
+  await t.ticks(1);
+  assert.deepEqual([t.own.reads, t.up()], [3, true], 'tick 4: the new cell, and the notice');
+  assert.equal(t.sheet.reads + n.sheet.reads, 0, 'the sheet is never read while /api/relink answers');
+});
+
+test('getRelinkState: two asks while one read is out share it', async () => {
+  const n = noticePage();
+  let answer;
+  n.p.ctx.readOwnRelink = () => { n.own.reads++; return new Promise((r) => { answer = r; }); };
+  const a = n.p.run('getRelinkState()');
+  const b = n.p.run('getRelinkState()');
+  assert.equal(n.own.reads, 1);
+  answer({ window: n.windowId, published: 3 });
+  assert.deepEqual(JSON.parse(JSON.stringify([await a, await b])), [{ window: n.windowId, published: 3 }, { window: n.windowId, published: 3 }]);
+});
+
+test('getRelinkState: /api/relink down, the sheet stands in and is read at most once in RELINK_SHEET_TTL_MS; up again, the notice within two ticks', async () => {
+  const n = noticePage();
+  n.own.cell.published = 5;
+  n.own.down = true;
+  await n.ask();
+  await n.ticks(5);
+  assert.ok(n.own.reads >= 3, `/api/relink asked again while down (${n.own.reads})`);
+  assert.equal(n.sheet.reads, 1, 'the sheet read once');
+  assert.equal(n.up(), false, 'the sheet says nothing published');
+  await n.ticks(5);
+  assert.equal(n.sheet.reads, 2, 'and again once its read is RELINK_SHEET_TTL_MS old');
+  n.own.down = false;
+  await n.ticks(2);
+  assert.equal(n.up(), true, 'two ticks after /api/relink answers');
+});
+
+test('getRelinkState: both down, nothing is asked for RELINK_SHEET_RETRY_MS after the failure, the sheet once per failed ask', async () => {
+  const n = noticePage();
+  n.own.down = true;
+  n.sheet.down = true;
+  await n.ask();
+  assert.deepEqual([n.own.reads, n.sheet.reads], [1, 1]);
+  n.p.clock.now = NOW + n.p.run('RELINK_SHEET_RETRY_MS') - 1;
+  await n.ask();
+  assert.equal(n.own.reads, 1, 'inside the wait');
+  n.p.clock.now = NOW + n.p.run('RELINK_SHEET_RETRY_MS');
+  await n.ask();
+  assert.deepEqual([n.own.reads, n.sheet.reads], [2, 2], 'the wait over: one more of each');
+  n.sheet.down = false;
+  n.sheet.cell.published = 5;
+  n.p.clock.now += n.p.run('RELINK_SHEET_RETRY_MS');
+  await n.ask();
+  assert.equal(n.up(), true, 'the sheet answering raises the notice');
+});
+
+test('updateTeamsNotice: a hidden tab asks at most once in RELINK_HIDDEN_ASK_MS, answered or failing', async () => {
+  const answered = noticePage({ hidden: true });
+  await answered.ask();
+  await answered.ticks(40);
+  assert.ok(answered.own.minutes.length >= 4, `asks at minutes ${answered.own.minutes}: the hidden tab still asks`);
+  assert.ok(gaps(answered.own.minutes).every((g) => g >= 10), `asks at minutes ${answered.own.minutes}: never two inside ten minutes`);
+  assert.equal(answered.up(), false);
+
+  const failing = noticePage({ hidden: true });
+  failing.own.down = true;
+  failing.sheet.down = true;
+  await failing.ask();
+  await failing.ticks(40);
+  assert.ok(failing.own.minutes.length >= 4, `asks at minutes ${failing.own.minutes}: the hidden tab still asks`);
+  assert.ok(gaps(failing.own.minutes).every((g) => g >= 10), `asks at minutes ${failing.own.minutes}: never two inside ten minutes`);
+  assert.equal(failing.sheet.reads, failing.own.reads, 'the sheet asked after each failed ask, no more');
+  assert.equal(failing.up(), false);
+
+  // A failure since the last answer counts too: the newer of the two spaces the next ask.
+  const mixed = noticePage({ hidden: true });
+  mixed.p.set('relinkState', { window: mixed.windowId, published: 0 });
+  mixed.p.set('relinkStateAt', NOW - 20 * MIN);
+  mixed.p.set('relinkStateFailedAt', NOW - 5 * MIN);
+  await mixed.ask();
+  assert.equal(mixed.own.reads, 0, 'failed 5 minutes ago, answered 20: not yet');
+  mixed.p.set('relinkStateAt', NOW - 5 * MIN);
+  mixed.p.set('relinkStateFailedAt', NOW - 20 * MIN);
+  await mixed.ask();
+  assert.equal(mixed.own.reads, 0, 'answered 5 minutes ago, failed 20: not yet');
+});
+
+test('updateTeamsNotice: a notice up, or the window shut, asks nothing', async () => {
+  const n = noticePage({ hidden: true });
+  n.own.cell.published = 5;
+  await n.ask();
+  assert.equal(n.up(), true, 'up in the hidden tab');
+  const reads = n.own.reads;
+  await n.ticks(12);
+  assert.equal(n.own.reads, reads, 'the notice up: no asks');
+
+  const outside = noticePage({ hidden: true });
+  await outside.ticks(30, false);
+  assert.equal(outside.own.reads, 0, 'thirty minutes hidden outside the window');
+  const shown = noticePage();
+  await shown.ticks(5, false);
+  assert.equal(shown.own.reads, 0, 'shown, outside the window');
+  const noTimer = noticePage();
+  noTimer.p.set('assignNA', null);
+  await noTimer.ticks(5);
+  assert.equal(noTimer.own.reads, 0, 'no NA assignment: no window to ask about');
+});
+
+test('updateTeamsNotice: the notice goes up only for this window\'s count, published, not dismissed, and comes down with the window', async () => {
+  const other = noticePage();
+  other.own.cell = { window: other.windowId - 30 * 24 * 3600, published: 7 };
+  await other.ask();
+  assert.equal(other.up(), false, 'another window\'s count');
+  const none = noticePage();
+  await none.ask();
+  assert.equal(none.up(), false, 'nothing published yet');
+
+  const dismissed = noticePage();
+  dismissed.own.cell.published = 7;
+  dismissed.p.store.set('wvw-relink-checker:teams-notice', String(dismissed.windowId));
+  await dismissed.ask();
+  assert.deepEqual([dismissed.up(), dismissed.own.reads], [false, 0], 'dismissed for this window: not even asked');
+
+  // Decided again on arrival: the window may move or the strip be dismissed while the read is out.
+  const late = noticePage();
+  late.own.cell.published = 7;
+  let answer;
+  late.p.ctx.readOwnRelink = () => new Promise((r) => { answer = r; });
+  late.p.run('updateTeamsNotice(true)');
+  late.p.store.set('wvw-relink-checker:teams-notice', String(late.windowId));
+  answer({ ...late.own.cell });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(late.up(), false, 'dismissed while the read was out');
+
+  const shown = noticePage();
+  shown.own.cell.published = 3;
+  await shown.ask();
+  assert.equal(shown.up(), true);
+  assert.match(shown.p.notice.textContent, /^The new teams are out\. Type your guild and hit Check/);
+  await shown.ask(false);
+  assert.deepEqual([shown.up(), shown.p.notice.textContent], [false, ''], 'down with the Relink bar');
 });

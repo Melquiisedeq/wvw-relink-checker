@@ -254,8 +254,9 @@ test.describe('the zoomed map follows the keyboard focus', () => {
     await page.keyboard.press('Tab');
   };
 
-  // Every map of the tier: the borderlands draw bigger markers against a smaller view than the eternal one.
-  for (const tab of [0, 1, 2, 3]) {
+  // The eternal map and a borderland: the borderlands draw bigger markers against a smaller view. Where the view
+  // goes for each marker's box is tests/unit/page/map-focus.test.mjs (focusViewTarget).
+  for (const tab of [0, 1]) {
     test(`Tab to a marker out of sight or cut by the edge brings it whole into the map, map ${tab + 1}`, async ({ page, wvw }) => {
       await boardOpen(page, wvw);
       await page.locator(`${POP} .wvw-tab`).nth(tab).click();
