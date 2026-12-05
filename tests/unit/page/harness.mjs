@@ -206,7 +206,9 @@ export function stubEl(tag) {
     },
     append(...xs) { for (const x of xs) n.kids.push(typeof x === 'string' ? { textContent: x, kids: [] } : x); n.own = null; },
     appendChild(x) { n.append(x); return x; },
+    insertBefore(x, ref) { const i = n.kids.indexOf(ref); n.kids.splice(i < 0 ? n.kids.length : i, 0, x); n.own = null; return x; },
     remove() { n.removed = true; },
+    matches: () => false,
     select() {}, focus() {},
     contains: (x) => x === n || n.kids.some((k) => k.contains && k.contains(x)),
     setAttribute(k, v) { n.attrs[k] = String(v); }, getAttribute(k) { return n.attrs[k] ?? null; }, removeAttribute(k) { delete n.attrs[k]; },
@@ -216,6 +218,7 @@ export function stubEl(tag) {
     querySelectorAll: (sel) => n.kids.flatMap((k) => [...(k.classList && k.className.split(' ').includes(sel.slice(1)) ? [k] : []),
       ...(k.querySelectorAll ? k.querySelectorAll(sel) : [])]),
   });
+  Object.defineProperty(n, 'firstChild', { get: () => n.kids[0] || null });
   Object.defineProperty(n, 'textContent', {
     get: () => (n.own !== null ? n.own : n.kids.map((k) => k.textContent).join('')),
     set: (v) => { n.own = String(v); n.kids = []; },
