@@ -1,8 +1,9 @@
 // The column beside the map: three tabs, Board,
 // Captures and Objective, over one pane that keeps its size. The board stands
 // still for 6 s and its box hugs its rows; a marker opens the Objective tab
-// without the popover or the map moving on any frame; the captures are the
-// body's own, in the 30 min up to its newest, and a row lights its objective on
+// without the popover or the map moving on any frame; the Captures tab lists as
+// many rows as it counts (which captures, and in what order, is recentCaptures'
+// rule: tests/unit/page/maps.test.mjs), and a row lights its objective on
 // its map; beside the map every box ends above the map's bottom, stacked under
 // it every tab ends on the same line, the map on top and still; fifteen
 // switches change nothing. A map tab change keeps the board on the freshest
@@ -37,12 +38,18 @@ const state = page => page.evaluate(() => {
     lit: [...p.querySelectorAll('.wvw-marker.is-lit')].map(g => g.dataset.obj).join(),
     selected: p.querySelector('.wvw-marker.is-selected')?.dataset.obj || '' };
 });
-// n readings 'every' ms apart, of one field.
-async function samples(page, n, every, pick) {
-  const v = [];
-  for (let i = 0; i < n; i++) { if (i) await page.waitForTimeout(every); v.push(pick(await state(page))); }
-  return v;
-}
+// One measure of the pane read on every frame for `ms`, as its distinct values: one value, it stood still.
+// board: the board's height and the popover's; box: the shown box's and the popover's; boardH, boxH: one height.
+const watch = (page, ms, what) => page.evaluate(([ms, what]) => new Promise(done => {
+  const p = document.querySelector('.info-popover');
+  const h = e => (e ? Math.round(e.getBoundingClientRect().height) : null);
+  const box = () => [...p.querySelectorAll('.wvw-pane > *')].find(e => getComputedStyle(e).display !== 'none');
+  const board = () => { const b = p.querySelector('.wvw-board'); return b.offsetParent ? h(b) : 0; };
+  const read = { board: () => `${board()}/${h(p)}`, box: () => `${h(box())}/${h(p)}`, boardH: board, boxH: () => h(box()) }[what];
+  const seen = new Set(), t0 = performance.now();
+  const look = () => { seen.add(read()); if (performance.now() - t0 < ms) requestAnimationFrame(look); else done([...seen]); };
+  requestAnimationFrame(look);
+}), [ms, what]);
 const activeText = st => (st.tabs.find(x => x.on) || {}).text || '';
 
 // The centre of the nth marker on the open map whose centre takes the click
@@ -73,19 +80,20 @@ async function markerAt(page, n) {
 async function pressMarker(page, n) {
   const at = await markerAt(page, n);
   await page.evaluate(() => {
-    window.__paneSeen = new Set(); const t0 = performance.now();
-    const look = () => {
-      const p = document.querySelector('.info-popover'); const a = p.getBoundingClientRect(), m = p.querySelector('.wvw-plot-wrap').getBoundingClientRect();
-      __paneSeen.add(Math.round(a.top) + ',' + Math.round(a.height) + ',' + Math.round(m.top));
-      if (performance.now() - t0 < 1500) requestAnimationFrame(look);
-    };
-    requestAnimationFrame(look);
+    const seen = new Set(), t0 = performance.now();
+    window.__paneSeen = new Promise(done => {
+      const look = () => {
+        const p = document.querySelector('.info-popover'); const a = p.getBoundingClientRect(), m = p.querySelector('.wvw-plot-wrap').getBoundingClientRect();
+        seen.add(Math.round(a.top) + ',' + Math.round(a.height) + ',' + Math.round(m.top));
+        if (performance.now() - t0 < 1500) requestAnimationFrame(look); else done([...seen]);
+      };
+      requestAnimationFrame(look);
+    });
   });
   await page.mouse.move(at.x, at.y);
   await page.mouse.down();
   await page.mouse.up();
-  await page.waitForTimeout(1600);
-  return page.evaluate(() => [...window.__paneSeen]);
+  return page.evaluate(() => window.__paneSeen);
 }
 
 for (const width of [1280, 360]) {
@@ -104,26 +112,14 @@ for (const width of [1280, 360]) {
       await frame(page);
       return tier;
     }
-    // The captures the list must show, worked out here from the same body.
-    async function captures(page, tier) {
-      const before = await keptMatch(page, tier.id);
-      const flips = before.maps.flatMap(m => m.objectives.map(o => ({ id: o.id, type: o.type, owner: o.owner, map: m.type, at: Date.parse(o.last_flipped) })));
-      const newest = Math.max(...flips.map(o => o.at).filter(Number.isFinite));
-      const want = flips.filter(o => ['Camp', 'Tower', 'Keep', 'Castle'].includes(o.type) && OWNERS.includes(o.owner)
-        && o.at <= newest && newest - o.at <= 30 * 60000).sort((a, b) => (b.at - a.at) || a.id.localeCompare(b.id));
-      expect(want.length, 'the recording has a capture in its last 30 min to list').toBeGreaterThan(0);
-      return want;
-    }
-
     test('three tabs in order, the objective off until one is picked; the board stands still for 6 s and hugs its rows', async ({ page, wvw }) => {
-      const tier = await opened(page, wvw);
-      const want = await captures(page, tier);
+      await opened(page, wvw);
       let st = await state(page);
       expect(st.tabs.map(x => x.text.replace(/ \(\d+\)$/, '')).join(), 'the tabs').toBe('Board,Captures,Objective');
       expect(activeText(st) === 'Board' && st.tabs[2].off && !st.tabs[0].off && !st.tabs[1].off, `on opening ${JSON.stringify(st.tabs)}`).toBe(true);
-      expect(st.tabs[1].text, 'the Captures tab').toBe(`Captures (${want.length})`);
+      expect(st.tabs[1].text, 'the Captures tab counts the recording\'s recent captures').toMatch(/^Captures \([1-9]\d*\)$/);
       // Standing still: the page sizes the board once; sized again, it grows.
-      const boardH = await samples(page, 6, 1000, x => `${x.board}/${x.pop.height}`);
+      const boardH = await watch(page, 5000, 'board');
       expect(new Set(boardH).size, `the board (height/popover) moved over 6 s: ${boardH.join(' ')}`).toBe(1);
       st = await state(page);
       expect(st.board - st.rows, `the board is ${st.board} px for ${st.rows} px of rows`).toBeLessThan(40);
@@ -132,8 +128,7 @@ for (const width of [1280, 360]) {
     });
 
     test('a marker opens the Objective tab and nothing moves; back to the board; the captures; where each tab ends', async ({ page, wvw }) => {
-      const tier = await opened(page, wvw);
-      const want = await captures(page, tier);
+      await opened(page, wvw);
       const home = (await state(page)).map;
       let st = await state(page);
       const popH = st.pop.height, board0 = st.board, ends = { board: st.box && st.box.bottom };
@@ -143,7 +138,7 @@ for (const width of [1280, 360]) {
       const seen = await pressMarker(page, 3);
       expect(seen.length, `picking an objective moved the popover or the map: ${seen.join(' ; ')}`).toBe(1);
       await expect(activePane(page), 'the Objective tab opened by the marker').toHaveAttribute('data-pane', 'objective');
-      const det = await samples(page, 4, 500, x => `${x.box && x.box.height}/${x.pop.height}`);
+      const det = await watch(page, 1500, 'box');
       expect(new Set(det).size, `the objective (height/popover) moved: ${det.join(' ')}`).toBe(1);
       st = await state(page);
       expect(JSON.stringify(st.shown) === '["wvw-detail"]' && !st.tabs[2].off, `on Objective the pane shows ${JSON.stringify(st.shown)}`).toBe(true);
@@ -153,16 +148,17 @@ for (const width of [1280, 360]) {
       // Back to the board: the same board.
       await tab(page, 'board').click();
       await frame(page);
-      const back = await samples(page, 3, 500, x => x.board);
+      const back = await watch(page, 1000, 'boardH');
       expect(new Set(back).size === 1 && Math.abs(back[0] - board0) <= 2, `the board came back ${back.join(',')} px, was ${board0}`).toBe(true);
 
-      // Captures: the body's own, still.
+      // Captures: as many rows as the tab counts, still.
       await tab(page, 'captures').click();
       await frame(page);
       st = await state(page);
-      const ids = want.slice(0, 40).map(o => o.id);
-      expect(st.caps, `the captures listed ${st.caps.length}, wanted ${ids.length}`).toEqual(ids);
-      const capsH = await samples(page, 3, 500, x => x.box && x.box.height);
+      const counted = Number(/\((\d+)\)/.exec(st.tabs[1].text)[1]);
+      expect(st.caps.length, `the captures listed for a tab reading "${st.tabs[1].text}"`).toBe(Math.min(counted, 40));
+      const want = await page.locator(`${POP} .wvw-caps .wvw-cap`).evaluateAll(rows => rows.map(r => ({ id: r.dataset.obj, map: r.dataset.map })));
+      const capsH = await watch(page, 1000, 'boxH');
       expect(new Set(capsH).size, `the captures moved: ${capsH.join(',')}`).toBe(1);
       ends.captures = (await state(page)).box?.bottom;
       // A capture on this map lights its objective, the list staying.
@@ -200,53 +196,7 @@ for (const width of [1280, 360]) {
       }
     });
 
-    if (!stacked) test('the opening stamp the game puts on a whole map is no capture, per map; an empty body lists none and logs nothing', async ({ page, wvw }) => {
-      const tier = await opened(page, wvw);
-      const kept = await keptMatch(page, tier.id);
-      const route = await answer(page, tier.url, kept);
-      const CAP = ['Camp', 'Tower', 'Keep', 'Castle'];
-      const base = await page.evaluate(() => Date.now()) - 60000;
-      const at = ms => new Date(base - ms).toISOString();
-      const [m0, m1, m2, m3] = kept.maps;
-      expect(kept.maps.length, 'maps in the body').toBeGreaterThanOrEqual(4);
-      const split = m => ({ cap: m.objectives.filter(o => CAP.includes(o.type)), non: m.objectives.filter(o => !CAP.includes(o.type)) });
-      const S = [m0, m1, m2, m3].map(split);
-      for (const g of S) { expect(g.cap.length, 'capturable').toBeGreaterThanOrEqual(6); expect(g.non.length, 'the rest').toBeGreaterThanOrEqual(3); }
-      const H = 3600000, M = 60000;
-      const want = [];
-      // Every objective of the map on one second, the newest of all: the opening, nothing to list.
-      for (const o of m0.objectives) { o.last_flipped = at(M); if (CAP.includes(o.type)) o.owner = 'Red'; }
-      // The stamp older than the newest capture and inside its 30 min: the rest of the map's
-      // objectives, and two owned capturables, carry it; five real captures come after it.
-      S[1].non.forEach(o => { o.last_flipped = at(2 * H + 20 * M); });
-      S[1].cap.forEach((o, k) => {
-        o.owner = k < 7 ? 'Red' : 'Neutral';
-        o.last_flipped = at(k < 5 ? 2 * H - k * 20000 : k < 7 ? 2 * H + 20 * M : 2 * H - 100000 - k * 1000);
-        if (k < 5) want.push(o.id);
-      });
-      // Two captures on the oldest second are real: under three they are no stamp.
-      S[2].non.forEach((o, j) => { o.last_flipped = at(2 * H - 120000 - j * 1000); });
-      S[2].cap.forEach((o, k) => { o.owner = k < 3 ? 'Red' : 'Neutral'; o.last_flipped = at(k < 2 ? 2 * H + 10 * M : k === 2 ? 2 * H + 5 * M : 2 * H - 130000 - k * 1000); if (k < 3) want.push(o.id); });
-      // The map's stamp on its other objectives is older than three captures that share a second: those are captures.
-      S[3].non.forEach(o => { o.last_flipped = at(2 * H + 20 * M); });
-      S[3].cap.forEach((o, k) => { o.owner = k < 3 ? 'Red' : 'Neutral'; o.last_flipped = at(k < 3 ? 2 * H + 9 * M : 2 * H + 5 * M - k * 1000); if (k < 3) want.push(o.id); });
-      for (const m of kept.maps.slice(4)) for (const o of m.objectives) o.last_flipped = at(9 * H);
-      await wvw.skew(31000);
-      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-      await tab(page, 'captures').click();
-      await expect(tab(page, 'captures')).toHaveText(`Captures (${want.length})`);
-      expect(want.length).toBe(11);
-      expect((await state(page)).caps.slice().sort(), 'only the real captures').toEqual(want.slice().sort());
-      // The same match with no objectives yet.
-      for (const m of kept.maps) m.objectives = [];
-      await wvw.skew(31000);
-      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-      await expect(tab(page, 'captures')).toHaveText('Captures (0)');
-      await expect(page.locator(`${POP} .wvw-caps .wvw-caps-none`)).toHaveText('No recent captures.');
-      expect(route, 'the route is still ours').toBeTruthy();
-    });
-
-    test('the week over: the tab counts none and the list holds no old line, and the new week brings its captures back', async ({ page, wvw }) => {
+    if (!stacked) test('the week over: the tab counts none and the list holds no old line, and the new week brings its captures back', async ({ page, wvw }) => {
       const tier = await opened(page, wvw);
       const kept = await keptMatch(page, tier.id);
       const route = await answer(page, tier.url, kept);
@@ -267,55 +217,18 @@ for (const width of [1280, 360]) {
       await expect(tab(page, 'captures')).toHaveText('Captures (0)');
       await expect(page.locator(`${POP} .wvw-caps .wvw-cap`)).toHaveCount(0);
       await expect(page.locator(`${POP} .wvw-caps .wvw-caps-none`)).toHaveText('No captures yet this week.');
-      // The new week's body comes with no objectives yet: the plain empty line, not the ended week's.
-      const bare = JSON.parse(JSON.stringify(kept));
-      bare.start_time = new Date(end).toISOString();
-      bare.end_time = new Date(end + WEEK).toISOString();
-      for (const m of bare.maps) m.objectives = [];
-      route.off();
-      const bareRoute = await answer(page, tier.url, bare);
-      await later(page, wvw, 31000);
-      await expect(page.locator(`${POP} .wvw-caps .wvw-caps-none`)).toHaveText('No recent captures.');
-      // Then its first captures.
+      // The new week's first captures.
       const now = await wvw.now();
       const next = JSON.parse(JSON.stringify(kept));
       next.start_time = new Date(end).toISOString();
       next.end_time = new Date(end + WEEK).toISOString();
       let j = 0;
       for (const o of next.maps.flatMap(m => m.objectives)) { if (CAP.includes(o.type) && OWNERS.includes(o.owner) && j < 3) o.last_flipped = new Date(now - 30000 - 1000 * j++).toISOString(); else o.last_flipped = new Date(now - 9 * 3600000).toISOString(); }
-      bareRoute.off();
+      route.off();
       await answer(page, tier.url, next);
       await later(page, wvw, 31000);
       await expect(tab(page, 'captures')).toHaveText('Captures (3)');
       await expect(page.locator(`${POP} .wvw-caps .wvw-cap`)).toHaveCount(3);
-    });
-
-    test('over 40 captures the list ends with how many older ones it leaves out, and no line at 40 or fewer', async ({ page, wvw }) => {
-      const tier = await opened(page, wvw);
-      const kept = await keptMatch(page, tier.id);
-      const pool = kept.maps.flatMap(m => m.objectives).filter(o => ['Camp', 'Tower', 'Keep', 'Castle'].includes(o.type) && OWNERS.includes(o.owner));
-      expect(pool.length, 'the recording has at least 43 capturable objectives').toBeGreaterThan(42);
-      const route = await answer(page, tier.url, kept);
-      // The newest `n` objectives flipped 30 s apart, the rest long before.
-      // The same instants every time, so only the count outside differs between two lists.
-      let base = null;
-      const setTo = async n => {
-        await wvw.skew(31000);
-        base ??= await page.evaluate(() => Date.now()) - 60000;
-        for (const o of kept.maps.flatMap(m => m.objectives)) if (!pool.includes(o)) o.last_flipped = new Date(base - 5 * 3600000).toISOString();
-        pool.forEach((o, i) => { o.last_flipped = new Date(base - (i < n ? i * 30000 : 3 * 3600000 + i * 1000)).toISOString(); });
-        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-        await expect(tab(page, 'captures')).toHaveText(`Captures (${n})`);
-      };
-      const more = page.locator(`${POP} .wvw-caps .wvw-caps-more`);
-      await tab(page, 'captures').click();
-      for (const [n, text] of [[40, null], [43, '3 older captures not listed.'], [41, '1 older capture not listed.'], [40, null]]) {
-        await setTo(n);
-        await expect(page.locator(`${POP} .wvw-caps .wvw-cap`), `${n} captures: rows`).toHaveCount(Math.min(n, 40));
-        if (text) await expect(more, `${n} captures: the last line`).toHaveText(text);
-        else await expect(more, `${n} captures: no last line`).toHaveCount(0);
-      }
-      route.off();
     });
 
     test('a map tab change with an objective picked puts the pane back on the board and switches the Objective tab off', async ({ page, wvw }) => {

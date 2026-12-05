@@ -2,7 +2,7 @@
 // bodies from the e2e recording, mutated by a fixed-seed PRNG where a test says so (page/harness.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matches, MIN, fresh } from './harness.mjs';
+import { matches, MIN, fresh, openMatch, clone, stubDom, stubEl, cornerPage, paintCorners } from './harness.mjs';
 
 const SEC = 1000;
 
@@ -137,3 +137,260 @@ for (const lead of [5 * MIN, -5 * MIN]) {
     assert.notEqual(c.view.box.dataset.key, before);
   });
 }
+
+// ---- The waypoint's chat link to the clipboard (js/maps.js copyChatLink, legacyCopy) ----------------------
+// writeText fine, refused or absent; execCommand('copy') copying, declining or throwing. What the old way was
+// asked to copy is the text of the field it selected, read when it runs; the field leaves the page after.
+const CODE = '[&BAEAAAA=]';
+async function copied(write, exec) {
+  const p = fresh();
+  const doc = stubDom(p);
+  const tried = { exec: 0, text: null, written: [] };
+  doc.execCommand = (cmd) => {
+    if (cmd !== 'copy') return false;
+    tried.exec++;
+    tried.text = doc.body.kids.at(-1).value;
+    if (exec === 'throw') throw new Error('refused');
+    return exec === 'ok';
+  };
+  const clip = { ok: { writeText: (t) => { tried.written.push(t); return Promise.resolve(); } },
+    reject: { writeText: () => Promise.reject(new Error('NotAllowedError')) }, absent: undefined }[write];
+  p.ctx.navigator = { ...p.ctx.navigator, clipboard: clip };
+  const ok = await p.call('copyChatLink', CODE);
+  return { ok, ...tried, left: doc.body.kids.every((k) => k.removed) };
+}
+
+test('copyChatLink: the clipboard first, the old way behind it, false only when both fail (js/maps.js)', async () => {
+  const fine = await copied('ok', 'ok');
+  assert.deepEqual([fine.ok, fine.written, fine.exec], [true, [CODE], 0], 'writeText takes it: the old way is not tried');
+  for (const [write, exec, ok] of [
+    ['reject', 'ok', true], ['absent', 'ok', true],
+    ['reject', 'no', false], ['absent', 'no', false], ['reject', 'throw', false], ['absent', 'throw', false],
+  ]) {
+    const c = await copied(write, exec);
+    const how = `writeText ${write}, execCommand ${exec}`;
+    assert.equal(c.ok, ok, `${how}: copied`);
+    assert.equal(c.exec, 1, `${how}: times the old way was tried`);
+    assert.equal(c.text, CODE, `${how}: the text the old way was asked to copy`);
+    assert.equal(c.left, true, `${how}: the field it copied from left the page`);
+  }
+});
+
+// ---- The Captures tab (js/maps.js recentCaptures, paintCapturesNow) -------------------------------------
+// A body of four maps, every objective flipped long ago unless a test says so; `of(mi, type)`: the objectives of
+// that type on map `mi`; `flip(o, ago, owner = 'Red')`: objective `o` taken by `owner`, `ago` ms before the page's now.
+function capturesBody(p) {
+  const m = clone(openMatch);
+  const now = p.clock.now;
+  // Long ago, each on its own second, so no map carries an opening stamp unless a test puts one.
+  m.maps.forEach((map, i) => map.objectives.forEach((o, j) => { o.last_flipped = new Date(now - 9 * 3600e3 - (i * 100 + j) * 1000).toISOString(); }));
+  const of = (mi, type) => m.maps[mi].objectives.filter((o) => o.type === type);
+  const flip = (o, ago, owner = 'Red') => { o.last_flipped = new Date(now - ago).toISOString(); o.owner = owner; return o; };
+  const list = () => [...p.call('recentCaptures', m)].map((c) => ({ ...c }));
+  return { m, now, of, flip, list };
+}
+
+test('recentCaptures: camps to castles held by a side, in the 30 min up to the newest flip, newest first (js/maps.js)', () => {
+  const p = fresh();
+  const b = capturesBody(p);
+  const [c0, c1, c2] = b.of(0, 'Camp');
+  const [t0] = b.of(1, 'Tower');
+  const [k0] = b.of(2, 'Keep');
+  b.flip(c0, 60e3);
+  // Exactly 30 min before the newest: still in; a millisecond more: out.
+  b.flip(t0, 60e3 + 30 * MIN);
+  b.flip(k0, 60e3 + 30 * MIN + 1);
+  // Two on one instant: by id.
+  b.flip(c1, 5 * MIN, 'Blue');
+  b.flip(c2, 5 * MIN, 'Green');
+  const tie = [c1, c2].sort((x, y) => x.id.localeCompare(y.id)).map((o) => o.id);
+  const got = b.list();
+  assert.deepEqual(got.map((c) => c.id), [c0.id, ...tie, t0.id]);
+  assert.deepEqual(got[0], { at: b.now - 60e3, id: c0.id, type: 'Camp', owner: 'red', map: b.m.maps[0].type }, 'one line');
+  // Neutral, and the types the game does not count as a capture, never listed.
+  const ruins = b.m.maps[1].objectives.find((o) => !['Camp', 'Tower', 'Keep', 'Castle'].includes(o.type));
+  b.flip(ruins, 2 * MIN);
+  b.flip(b.of(1, 'Camp')[0], 3 * MIN, 'Neutral');
+  assert.deepEqual(b.list().map((c) => c.id), [c0.id, ...tie, t0.id], 'a neutral camp and a non-capture type');
+  // A flip stamped past the page's minute ahead sets no window and is not listed; within it, it is.
+  b.flip(b.of(3, 'Camp')[0], -2 * MIN);
+  assert.deepEqual(b.list().map((c) => c.id), [c0.id, ...tie, t0.id], 'two minutes ahead of the page');
+  const soon = b.flip(b.of(3, 'Camp')[1], -30e3);
+  assert.deepEqual(b.list().map((c) => c.id), [soon.id, c0.id, ...tie], 'half a minute ahead: the newest, and the window moves with it');
+});
+
+test('recentCaptures: the opening stamp the game puts on a whole map is no capture; an empty body lists none (js/maps.js)', () => {
+  const p = fresh();
+  const b = capturesBody(p);
+  // Map 0: every objective on one second, the newest of all: the opening, nothing listed, no window set by it.
+  for (const o of b.m.maps[0].objectives) b.flip(o, MIN);
+  const [r1, r2] = b.of(1, 'Camp');
+  b.flip(r1, 2 * 3600e3);
+  b.flip(r2, 2 * 3600e3 + 20e3);
+  assert.deepEqual(b.list().map((c) => c.id), [r1.id, r2.id], 'map 0 opening: the window is the real captures\'');
+  // Map 2: two captures on its oldest second are no stamp (it takes three); the rest of the map, neutral, after them.
+  const [a, z] = b.of(2, 'Tower');
+  for (const [j, o] of b.m.maps[2].objectives.entries()) b.flip(o, 2 * 3600e3 + 10 * MIN - (j + 1) * 1000, 'Neutral');
+  b.flip(a, 2 * 3600e3 + 10 * MIN);
+  b.flip(z, 2 * 3600e3 + 10 * MIN);
+  assert.deepEqual(b.list().map((c) => c.id).sort(), [r1.id, r2.id, a.id, z.id].sort(), 'two on the oldest second');
+  // Map 3: three captures on one second newer than the map's stamp are captures; the stamp's own are not.
+  const caps = b.of(3, 'Camp').slice(0, 3);
+  for (const o of b.m.maps[3].objectives) b.flip(o, 2 * 3600e3 + 20 * MIN, o.owner);
+  const stamped = b.of(3, 'Tower')[0];
+  for (const o of caps) b.flip(o, 2 * 3600e3 + 9 * MIN);
+  const ids = b.list().map((c) => c.id);
+  for (const o of caps) assert.ok(ids.includes(o.id), `three on a second past the stamp: ${o.id}`);
+  assert.ok(!ids.includes(stamped.id), 'the stamp is no capture');
+  for (const map of b.m.maps) map.objectives = [];
+  assert.deepEqual(b.list(), [], 'no objectives yet');
+  assert.deepEqual([...p.call('recentCaptures', null)], [], 'no body');
+});
+
+// The list as paintCapturesNow draws it into the stand-in DOM: its rows, and the line under them.
+function capturesPane(over = false) {
+  const p = fresh();
+  stubDom(p);
+  for (const [name, f] of [['markerIcon', () => null], ['missedShortName', () => 'x'], ['missedFullName', () => 'x'],
+    ['matchTeamId', () => 0], ['watchCaptureFit', () => {}]]) p.set(name, f);
+  const view = { box: stubEl('div'), match: {}, over, goTo() {}, spot() {} };
+  const items = (n) => Array.from({ length: n }, (_, i) => ({ id: `o${i}`, map: 'Center', type: 'Camp', owner: 'red', at: p.clock.now - i * 30e3 }));
+  const paint = (list) => {
+    p.call('paintCapturesNow', view, list);
+    const kids = view.box.kids;
+    return { rows: kids.filter((k) => k.className === 'wvw-cap').map((k) => k.dataset.obj),
+      lines: kids.filter((k) => k.className !== 'wvw-cap').map((k) => [k.className, k.textContent]), kids };
+  };
+  return { p, view, items, paint };
+}
+
+test('paintCapturesNow: forty rows at most, then how many older ones it leaves out; the empty list says why (js/maps.js)', () => {
+  const c = capturesPane();
+  for (const [n, line] of [[40, null], [43, '3 older captures not listed.'], [41, '1 older capture not listed.'], [1, null]]) {
+    const got = c.paint(c.items(n));
+    assert.deepEqual(got.rows, c.items(Math.min(n, 40)).map((x) => x.id), `${n} captures: the rows, in the order given`);
+    assert.deepEqual(got.lines, line ? [['wvw-caps-none wvw-caps-more', line]] : [], `${n} captures: the last line`);
+  }
+  assert.deepEqual(c.paint([]).lines, [['wvw-caps-none', 'No recent captures.']], 'none in a live week');
+  const ended = capturesPane(true);
+  assert.deepEqual(ended.paint([]).lines, [['wvw-caps-none', 'No captures yet this week.']], 'none, the week over');
+  // The same list again keeps its rows; the week ending redraws it.
+  const same = c.paint(c.items(3)).kids[0];
+  assert.equal(c.paint(c.items(3)).kids[0], same, 'nothing moved: the rows stay');
+  c.view.over = true;
+  assert.notEqual(c.paint(c.items(3)).kids[0], same, 'the week over: drawn again');
+});
+
+// ---- What a map's objectives are worth (js/maps.js buildScoreBar, tallyMaps, renderObjectiveDetail) --------
+const ob = (id, type, owner, extra = {}) => ({ id, type, owner, points_tick: 0, points_capture: 0, ...extra });
+
+test('buildScoreBar: each side as wide as its share of what its objectives paid before the War Score; a side on zero is not drawn (js/maps.js)', () => {
+  const p = fresh();
+  stubDom(p);
+  // Red: a camp at T3 (capture 25, tick 5) and a keep at T0 (capture 100, tick 8) = 13. Blue: a tower at T3
+  // (capture 250, tick 10) and a castle whose capture is outside the table, read as T0 (tick 12) = 22. Green: a
+  // ruin and a neutral camp, nothing.
+  const map = { objectives: [ob('a', 'Camp', 'Red', { points_capture: 25 }), ob('b', 'Keep', 'Red', { points_capture: 100 }),
+    ob('c', 'Tower', 'Blue', { points_capture: 250 }), ob('d', 'Castle', 'Blue', { points_capture: 999 }),
+    ob('e', 'Ruins', 'Green'), ob('f', 'Camp', 'Neutral', { points_capture: 25 })] };
+  const bar = p.call('buildScoreBar', map, true);
+  assert.deepEqual(bar.kids.map((s) => [s.className, s.style.width]),
+    [['wvw-scorebar-seg own-red', `${(13 / 35) * 100}%`], ['wvw-scorebar-seg own-blue', `${(22 / 35) * 100}%`]]);
+  assert.equal(p.call('buildScoreBar', map, false), null, 'a week over draws no bar');
+  assert.equal(p.call('buildScoreBar', { objectives: [ob('f', 'Camp', 'Neutral')] }, true), null, 'nothing held');
+});
+
+test('tallyMaps: what each side holds across the maps, by type, and its points per tick (js/maps.js)', () => {
+  const p = fresh();
+  const maps = [
+    { objectives: [ob('a', 'Camp', 'Red', { points_tick: 2 }), ob('b', 'Camp', 'Red', { points_tick: 2 }), ob('c', 'Keep', 'Blue', { points_tick: 10 }),
+      ob('d', 'Ruins', 'Green', { points_tick: 1 }), ob('e', 'Tower', 'Neutral')] },
+    { objectives: [ob('f', 'Camp', 'Red', { points_tick: 2 }), ob('g', 'Tower', 'Green', { points_tick: 6 })] },
+  ];
+  const t = p.call('tallyMaps', maps, true);
+  const side = (c) => { const r = t.by.get(c); return { ppt: r.ppt, counts: Object.fromEntries(r.counts) }; };
+  assert.deepEqual(side('red'), { ppt: 6, counts: { Camp: 3 } });
+  assert.deepEqual(side('blue'), { ppt: 10, counts: { Keep: 1 } });
+  assert.deepEqual(side('green'), { ppt: 7, counts: { Tower: 1 } }, 'a ruin ticks but is not counted');
+  assert.deepEqual([...t.types], ['Camp', 'Tower', 'Keep'], 'the types in play, in the game\'s order; no castle on these maps');
+  const over = p.call('tallyMaps', maps, false);
+  assert.deepEqual([[...over.types], over.by.get('red').ppt], [[], 0], 'a week over counts nothing');
+});
+
+test('renderObjectiveDetail: "Per tick" only where it ticks, "On capture" always (js/maps.js)', () => {
+  const p = fresh();
+  stubDom(p);
+  p.set('markerIcon', () => null);
+  const rows = (o) => {
+    const panel = stubEl('div');
+    p.call('renderObjectiveDetail', panel, { ob: o, meta: { name: 'Somewhere' } }, clone(openMatch));
+    const dl = panel.kids.find((k) => k.tagName === 'dl');
+    return Object.fromEntries(dl.kids.filter((k) => k.kids.length === 2).map((k) => [k.kids[0].textContent, k.kids[1].textContent]));
+  };
+  const keep = rows(ob('1-1', 'Keep', 'Red', { points_tick: 10, points_capture: 500 }));
+  assert.deepEqual([keep['Per tick'], keep['On capture']], ['+10', '500'], 'a keep at T3');
+  const camp = rows(ob('1-2', 'Camp', 'Red', { points_capture: 2 }));
+  assert.deepEqual(['Per tick' in camp, camp['On capture']], [false, '2'], 'a camp at T0');
+  const taken = rows(ob('1-3', 'Keep', 'Blue', { points_capture: 100 }));
+  assert.deepEqual(['Per tick' in taken, taken['On capture']], [false, '100'], 'a keep just taken, back at T0');
+});
+
+// ---- Righteous Indignation (js/maps.js riValid, riClock) ------------------------------------------------
+test('riValid: a remainder above zero and at most five minutes and the margin; anything else is a wrong clock (js/maps.js)', () => {
+  const p = fresh();
+  const RI = 5 * MIN, SLACK = 10e3;
+  for (const [left, ok] of [[-1, false], [0, false], [1, true], [RI, true], [RI + SLACK, true], [RI + SLACK + 1, false], [2 * 24 * 60 * MIN, false]]) {
+    assert.equal(p.call('riValid', left), ok, `${left} ms left`);
+  }
+});
+
+test('riClock: minutes and seconds, rounded up, never past 5:00 (js/maps.js)', () => {
+  const p = fresh();
+  for (const [ms, text] of [[1, '0:01'], [1000, '0:01'], [59001, '1:00'], [61000, '1:01'], [5 * MIN, '5:00'], [5 * MIN + 9000, '5:00']]) {
+    assert.equal(p.call('riClock', ms), text, `${ms} ms`);
+  }
+});
+
+// ---- The catalogues a failure must not blank for the session (js/maps.js) --------------------------------
+// The reads under fetchJsonCached answer by `net.up` (the list for that URL, or a failed read), each one counted.
+function catalogues(lists) {
+  const p = fresh();
+  const asked = [];
+  const net = { up: false };
+  p.set('fetchJson', (url) => {
+    asked.push(url);
+    const hit = Object.keys(lists).find((k) => url.includes(k));
+    return net.up ? Promise.resolve(clone(lists[hit])) : Promise.reject(new Error('down'));
+  });
+  return { p, asked, net };
+}
+
+test('getUpgradeCatalogue: a failure is not kept, the next ask reads again; a success is kept (js/maps.js)', async () => {
+  const c = catalogues({ '/wvw/upgrades': [{ id: 7, tiers: [] }] });
+  assert.equal((await c.p.call('getUpgradeCatalogue')).size, 0, 'down: the map draws without upgrades');
+  c.net.up = true;
+  assert.deepEqual([...(await c.p.call('getUpgradeCatalogue')).keys()], [7], 'asked again, it comes');
+  await c.p.call('getUpgradeCatalogue');
+  assert.equal(c.asked.length, 2, 'once it came, never asked again');
+});
+
+test('guildEmblem: an emblem asked while the catalogue was down is drawn on the next ask; the catalogue is read once it came (js/maps.js)', async () => {
+  const c = catalogues({ '/emblem/backgrounds': [{ id: 1, layers: ['b.png'] }], '/emblem/foregrounds': [{ id: 2, layers: ['f0.png', 'f1.png'] }] });
+  const emblem = { background: { id: 1, colors: [1] }, foreground: { id: 2, colors: [1, 1] }, flags: [] };
+  c.p.set('getGuildInfo', (id) => Promise.resolve({ id, name: 'Emblem Guild', tag: 'EMB', emblem }));
+  const layers = async (id) => (await c.p.call('guildEmblem', id)).layers.length;
+  assert.equal(await layers('G'), 0, 'layers while the catalogue is down');
+  c.net.up = true;
+  assert.equal(await layers('G'), 2, 'the same guild once the catalogue is back');
+  const reads = c.asked.length;
+  assert.equal(await layers('H'), 2, 'another guild');
+  assert.equal(c.asked.length, reads, 'the catalogue that came is not read again');
+});
+
+// ---- The age corner turns stale past 6 min, not at it (js/maps.js buildMapCorners) ----------------------------------
+test('corners: the score exactly 6 min old is not yet stale; a millisecond more is (js/maps.js)', () => {
+  assert.equal(paintCorners(cornerPage({ rose: 6 * MIN })).stale, false, '6 min');
+  const late = paintCorners(cornerPage({ rose: 6 * MIN + 1 }));
+  assert.equal(late.stale, true, '6 min and 1 ms');
+  assert.match(late.right, /^⚠ data from /, 'past the limit the sign says it');
+});
