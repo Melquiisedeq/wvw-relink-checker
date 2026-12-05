@@ -1759,6 +1759,12 @@ function focusMatches(spec, id, owner, type) {
   return (!spec.color || owner === spec.color) && (!spec.type || type === spec.type);
 }
 
+// Whether a read may paint: one older than what is painted does not, unless its body is from our copy and
+// is further along than the match on screen.
+function readMayPaint(seq, paintedSeq, body, liveMatch) {
+  return seq >= paintedSeq || (latestBodyAt.has(body) && matchIsBehind(liveMatch, body));
+}
+
 // How many objectives spec lights on each of the maps in `available` (type -> count), by focusMatches
 // and the owners the markers use, over the newest body.
 function countFocusByMap(spec, available, liveMatch, byType, catalogue) {
@@ -3132,7 +3138,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
       });
     }
     if (replaced || activeTrigger !== triggerEl || !fresh || !Array.isArray(fresh.maps)) return;
-    if (seq < paintedSeq && !(latestBodyAt.has(fresh) && matchIsBehind(liveMatch, fresh))) return;
+    if (!readMayPaint(seq, paintedSeq, fresh, liveMatch)) return;
     paintedSeq = Math.max(paintedSeq, seq);
     // A week can bring other maps under the same tabs: the outlines, the pictures and every stage were
     // built for the old ids, so the opening is done again on this body, on the tab that was open.
