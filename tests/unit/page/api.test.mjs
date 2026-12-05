@@ -1370,3 +1370,173 @@ test('latestRead: a newer body over the size cap does not pass (js/api.js)', asy
   assert.equal((await readLatest(p, { at: 0, matches: [latestEntry({ ...bumped(a, 5000), pad: ' '.repeat(pad) })] })).length, 0);
   assert.equal((await readLatest(p, { at: 0, matches: [latestEntry({ ...bumped(a, 5000), pad: ' '.repeat(1000) })] })).length, 1, 'control: the body under the cap');
 });
+
+// ---- The history of format 2 (js/api.js, latestJoin over latestNeeds and latestHistoryRead) ------------
+// A body of /api/latest holds only its running skirmish; the finished ones come from /api/history/<region>?v=<n>.
+const historyOf = (m) => m.skirmishes.slice(0, -1);
+const liveOf = (m) => ({ ...clone(m), skirmishes: m.skirmishes.slice(-1) });
+const HISTORY_RE = /\/api\/history\/([12])\?v=(\d+)$/;
+
+// A page whose /api/latest answers `copy.matches` and whose /api/history answers `history(region, v)`:
+// a value, a text as it is, or null for the Worker's 404. `asked`: each history read, as "region?v".
+function historyPage() {
+  const p = fresh();
+  const s = { p, asked: [], matches: [], history: () => null };
+  p.ctx.__fetch = async (url) => {
+    const h = HISTORY_RE.exec(url);
+    if (!h) return JSON.stringify({ at: 0, matches: s.matches });
+    s.asked.push(h[1] + '?' + h[2]);
+    const out = s.history(h[1], Number(h[2]));
+    if (out == null) throw new Error('HTTP 404');
+    return typeof out === 'string' ? out : JSON.stringify(out);
+  };
+  p.run('fetchOwnApi = (url) => __fetch(url)');
+  s.read = async () => clone(await p.run('latestRead()'));
+  s.byId = async (id) => (await s.read()).find((b) => b.id === id) || null;
+  return s;
+}
+
+// What the Worker answers for the region at version v: the matches of `ms` whose history is that long.
+const historyVersion = (region, v, ms) => {
+  const held = ms.filter((x) => x.id[0] === region && historyOf(x).length === v);
+  return held.length ? { v, start: Date.parse(held[0].start_time), matches: Object.fromEntries(held.map((x) => [x.id, historyOf(x)])) } : null;
+};
+const versionOf = (m) => m.id[0] + '?' + historyOf(m).length;
+
+test('latestJoin: the history is read once per version and joined in front; the next skirmish is a new version, read once (js/api.js)', async () => {
+  const s = historyPage();
+  let world = liveTwo;
+  s.history = (region, v) => historyVersion(region, v, world);
+  s.matches = liveTwo.map((m) => latestEntry(liveOf(bumped(m, 5000))));
+  const got = await s.read();
+  assert.deepEqual(got.map((b) => b.skirmishes), liveTwo.map((m) => m.skirmishes), 'the history and the running skirmish, as the game gives them');
+  const versions = [...new Set(liveTwo.map(versionOf))].sort();
+  assert.deepEqual([...s.asked].sort(), versions);
+  for (const n of [6000, 7000, 8000]) {
+    s.matches = liveTwo.map((m) => latestEntry(liveOf(bumped(m, n))));
+    assert.equal(scoreSum(await s.byId(liveTwo[0].id)), scoreSum(liveTwo[0]) + n);
+  }
+  assert.deepEqual([...s.asked].sort(), versions, 'after three more reads at the same version');
+  const [a] = liveTwo;
+  const last = a.skirmishes.at(-1);
+  const turned = { ...bumped(a, 9000), skirmishes: [...a.skirmishes, { ...last, id: last.id + 1 }] };
+  world = [turned];
+  s.matches = [latestEntry(liveOf(turned))];
+  await s.read();
+  assert.deepEqual((await s.byId(a.id)).skirmishes, turned.skirmishes);
+  assert.deepEqual(s.asked.filter((x) => x === versionOf(turned)), [versionOf(turned)], 'the next version, read once');
+});
+
+test('latestJoin: a body whose history is not there is left out, and the version asked again only LATEST_HISTORY_RETRY_MS on (js/api.js)', async () => {
+  const s = historyPage();
+  const [a] = liveTwo;
+  let there = false;
+  s.history = (region, v) => (there ? historyVersion(region, v, [a]) : null);
+  s.matches = [latestEntry(liveOf(bumped(a, 5000)))];
+  assert.deepEqual(await s.read(), [], 'its history a 404');
+  assert.equal(s.asked.length, 1);
+  there = true;
+  s.p.clock.now += s.p.run('LATEST_HISTORY_RETRY_MS') - 1;
+  assert.deepEqual(await s.read(), [], 'within the minute');
+  assert.equal(s.asked.length, 1, 'not asked again within the minute');
+  s.p.clock.now += 1;
+  assert.deepEqual((await s.byId(a.id)).skirmishes, a.skirmishes, 'its history there a minute on');
+  assert.equal(s.asked.length, 2);
+});
+
+test('latestNeeds: a body that began before its region\'s last reset (less RESET_ARRIVAL_MS) asks no history and is left out; one that began at it asks; a whole body beside either passes (js/api.js)', async () => {
+  const pick = (region) => matches.find((m) => m.id[0] === region && historyOf(m).length > 0);
+  for (const m of [pick('1'), pick('2')]) {
+    const whole = matches.find((x) => x.id !== m.id && Date.parse(x.end_time) > recordedAt);
+    for (const before of [1, 0]) {
+      const s = historyPage();
+      const cut = s.p.run(`lastResetOf(REGION_NAMES['${m.id[0]}'], steadyNow()) - RESET_ARRIVAL_MS`);
+      const start = cut - before;
+      const shift = start - Date.parse(m.start_time);
+      const began = { ...liveOf(bumped(m, 5000)), start_time: new Date(start).toISOString(), end_time: new Date(Date.parse(m.end_time) + shift).toISOString() };
+      s.matches = [latestEntry(began), latestEntry(bumped(whole, 1000))];
+      const got = await s.read();
+      assert.deepEqual(s.asked, before ? [] : [versionOf(m)], `${m.id}, began ${before} ms before the cut`);
+      assert.deepEqual(got.map((b) => b.id), [whole.id], `${m.id} left out, ${whole.id} whole beside it`);
+    }
+  }
+});
+
+test('latestHistoryRead: a history that is not the version asked, not its start, or not the match\'s list is not joined (js/api.js)', async () => {
+  const [a] = liveTwo;
+  const n = historyOf(a).length;
+  const right = historyVersion(a.id[0], n, [a]);
+  const list = historyOf(a);
+  const wrong = {
+    'another version': { ...right, v: n + 1 },
+    'another start': { ...right, start: right.start + 1 },
+    'one skirmish short': { ...right, matches: { [a.id]: list.slice(1) } },
+    'one skirmish too many': { ...right, matches: { [a.id]: [...list, { ...list.at(-1), id: n + 1 }] } },
+    'ids not 1 to n': { ...right, matches: { [a.id]: list.map((x, i) => ({ ...x, id: i })) } },
+    'over the size cap': { ...right, matches: { [a.id]: [...list.slice(0, -1), { ...list.at(-1), pad: ' '.repeat(300 * 1024) }] } },
+    'not JSON': '{not JSON',
+  };
+  for (const [what, answer] of Object.entries({ ...wrong, 'control: the right one': right })) {
+    const s = historyPage();
+    s.history = () => answer;
+    s.matches = [latestEntry(liveOf(bumped(a, 5000)))];
+    assert.deepEqual((await s.read()).map((b) => b.skirmishes), answer === right ? [a.skirmishes] : [], what);
+  }
+});
+
+// ---- The periodic refresh guard on two clocks (js/api.js, schedulePeriodicRefresh) ------------------
+// performance.now() stands still while some devices sleep; Date.now() jumps back when the device clock is
+// set back. The run the guard hands back is called as the tab's return calls it.
+function guarded(step = 5 * MIN) {
+  const p = fresh();
+  let perf = 0;
+  p.ctx.performance = { now: () => perf };
+  p.ctx.document = { visibilityState: 'visible', addEventListener() {} };
+  const s = { reads: 0, answer: undefined, date: (ms) => { p.clock.now += ms; }, perf: (ms) => { perf += ms; } };
+  const run = p.call('schedulePeriodicRefresh', () => { s.reads++; return s.answer; }, step);
+  s.back = async () => { await run(); return s.reads; };
+  return s;
+}
+
+test('schedulePeriodicRefresh: the device asleep, the date 2 h on and performance.now() still, the return reads (js/api.js)', async () => {
+  const g = guarded();
+  g.date(120 * MIN);
+  assert.equal(await g.back(), 1);
+});
+
+test('schedulePeriodicRefresh: 1 s short of the interval is enough, 1.5 s short is not (js/api.js)', async () => {
+  const g = guarded();
+  g.date(5 * MIN - 1500);
+  assert.equal(await g.back(), 0, 'the date 298.5 s on');
+  g.date(1000);
+  assert.equal(await g.back(), 1, 'the date 299.5 s on');
+});
+
+test('schedulePeriodicRefresh: performance.now() alone is enough with the date set back; the date set back alone never reads (js/api.js)', async () => {
+  const g = guarded();
+  g.perf(5 * MIN - 1500);
+  g.date(-120 * MIN);
+  assert.equal(await g.back(), 0, 'performance.now() 298.5 s on, the date 2 h behind');
+  g.perf(1000);
+  assert.equal(await g.back(), 1, 'performance.now() 299.5 s on');
+  const back = guarded();
+  back.date(-120 * MIN);
+  assert.equal(await back.back(), 0, 'the date 2 h behind, performance.now() still');
+});
+
+test('schedulePeriodicRefresh: a skipped run hands back both clocks, or the one that let it through (js/api.js)', async () => {
+  const g = guarded();
+  g.date(120 * MIN);
+  g.answer = false;
+  assert.equal(await g.back(), 1, 'the return, the work skipped');
+  assert.equal(await g.back(), 2, 'tried again at once: the date stamp went back');
+  g.answer = undefined;
+  assert.equal(await g.back(), 3, 'the work done this time');
+  assert.equal(await g.back(), 3, 'and counted: nothing more at once');
+  const perf = guarded();
+  perf.perf(5 * MIN - 500);
+  perf.date(-120 * MIN);
+  perf.answer = false;
+  assert.equal(await perf.back(), 1, 'performance.now() past the interval, the work skipped');
+  assert.equal(await perf.back(), 2, 'tried again at once: the performance.now() stamp went back');
+});

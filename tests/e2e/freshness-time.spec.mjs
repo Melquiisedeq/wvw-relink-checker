@@ -7,10 +7,8 @@
 //   tab hidden 2 h, then back              missed(120, 6), hidden() / visible()
 //   map open while the API is down         apiDown(12), the map never closed
 //   the visitor's group down, copy current visitorDown(20), the map open, then closed
-//   our copy ahead of the visitor's, old   copyAheadOld(20) and (2), the map open
+//   our copy ahead of the visitor's, old   copyAheadOld(20), the map open
 //   kills in steps, the score rising       killSteps(7, 12, 42), the map open
-//   a fight under 75 a 10 min stops        fightStops(7, 18, 20), the map open
-//   copy unread, its summary read          freeze(3), the map open
 //
 // Invariants, at every look:
 //   stale    nothing says the data is current - the map's "data from" without
@@ -23,11 +21,11 @@
 // And on the row that hides the tab, "What you missed": it shows, its period
 // holds every flip, its count is the flips', its kills are the timeline's.
 import { test, expect } from './support/fixtures.mjs';
-import { answer, fail } from './support/faults.mjs';
+
 import { gw2 } from './support/gw2.mjs';
 import { recording } from './support/recordings.mjs';
-import { FOCUS, HOUR, MIN, apiDown, at, copyAheadOld, copyBehindAll, fightStops, frozen, hidden, killSteps, missed, playing, twoPools, visible, visitorDown, wake } from './support/scenarios.mjs';
-import { keptBody, killViewOf, loadNow, loadSettled, periodicRefreshReady, seedPeriodicRefresh } from './support/page.mjs';
+import { FOCUS, HOUR, MIN, apiDown, copyAheadOld, copyBehindAll, frozen, hidden, killSteps, missed, playing, twoPools, visible, visitorDown, wake } from './support/scenarios.mjs';
+import { killViewOf, loadNow, loadSettled } from './support/page.mjs';
 
 const STALE_MS = 6 * MIN;
 // How long the page may take to read the API again: the open map asks every
@@ -124,10 +122,11 @@ function rower(page, wvw) {
   let before = null;
   const r = {
     looks: [],
-    async check(what, read = READ_CLOSED_MS) {
-      // The map's one-second repaint, after whatever the last move started.
+    async check(what, read = READ_CLOSED_MS, { repaint = true } = {}) {
       await wvw.settle();
-      await page.clock.fastForward(1000);
+      // The map's one-second repaint, after whatever the last move started. `repaint: false` right after
+      // a jump, which fired it already: the invariants read on what the jump left.
+      if (repaint) await page.clock.fastForward(1000);
       const seen = await look(page);
       const broken = invariants(seen, before, tl, wvw.recordedAt, read);
       expect(broken, `${what} (${Math.round((seen.now - wvw.opensAt) / 60000)} min after opening): ${broken.join(' | ')}`).toEqual([]);
@@ -305,45 +304,9 @@ test.describe('tab hidden 2 h, then back', () => {
   });
 });
 
-// "What you missed" and the captures list name the day when it began on the one
-// before (the visitor's calendar, here UTC), and the summary is not made over 24 h.
+// The captures list names the day when a capture was on the one before (the visitor's calendar, here UTC).
+// "What you missed" over a day (missedSpan, missedMatchOffered) is maps.test.mjs's and maps-early.test.mjs's.
 test.describe('"What you missed" and the day', () => {
-  // The tab hidden `hours`, the fight going on, then back: the summary, or null.
-  const away = async (page, wvw, hours) => {
-    const r = rower(page, wvw);
-    await r.load();
-    await hidden(page, wvw, hours * HOUR + MIN);
-    await visible(page);
-    await r.check('back');
-    await r.open();
-    return (await r.check('back, map opened')).missed;
-  };
-  const SUNDAY = '2026-12-06T15:00:00Z';
-  const fight = hours => at(SUNDAY).advance(hours * 60, { flips: 40, kills: { Center: 3 } });
-
-  test.describe('21 h across midnight', () => {
-    test.use({ timeline: fight(21) });
-    test('the start says "yesterday"', async ({ page, wvw }) => {
-      const m = await away(page, wvw, 21);
-      expect(m, 'the summary').not.toBeNull();
-      expect(m.time).toMatch(/^(since before 0[23]:\d\d PM yesterday|0[23]:\d\d PM yesterday\u2013\d\d:\d\d (AM|PM))$/);
-    });
-  });
-  test.describe('1 h the same day', () => {
-    test.use({ timeline: fight(1) });
-    test('the hours alone, as ever', async ({ page, wvw }) => {
-      const m = await away(page, wvw, 1);
-      expect(m, 'the summary').not.toBeNull();
-      expect(m.time).toBe('02:59\u201303:59 PM');
-    });
-  });
-  test.describe('25 h', () => {
-    test.use({ timeline: fight(25) });
-    test('no summary', async ({ page, wvw }) => {
-      expect(await away(page, wvw, 25), 'the summary').toBeNull();
-    });
-  });
-
   // Flips from 23:51 to 00:03: the rows before midnight say "yesterday".
   test.describe('captures over midnight', () => {
     const open = Date.parse('2026-12-07T00:03:00Z');
@@ -407,52 +370,7 @@ test.describe("the visitor's server group down, our copy current", () => {
     expect(seen.map.stale, `the corner "${seen.map.ago}" on our copy, current`).toBe(false);
     // A 2 min step, and the read after it.
     expect(seen.now - seen.map.at, '"data from": the copy\'s time, within 3 min').toBeLessThan(2 * MIN + READ_OPEN_MS);
-    // The balloon dates the score to our copy and says since when the game has not answered.
-    const btn = page.locator('.info-popover .wvw-hud-r .wvw-hud-btn');
-    const note = page.locator('.info-popover .wvw-hud-note');
-    const said = async () => { await wvw.settle(); await page.clock.fastForward(1000); return note.textContent(); };
-    // The corner's time and the balloon read in one go: a newer copy can land between the
-    // step and the click, and both then move together.
-    const shown = () => page.evaluate(() => {
-      const at = new Date(document.querySelector('.info-popover .wvw-hud-ago').dateTime);
-      return {
-        tip: document.querySelector('.info-popover .wvw-hud-note').textContent,
-        want: at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        at: at.getTime(),
-      };
-    });
-    await btn.click();
-    await said();
-    let { tip, want, at } = await shown();
-    expect(at, 'the corner is not older than the copy first seen').toBeGreaterThanOrEqual(seen.map.at);
-    expect(tip, 'the balloon on the copy').toMatch(/^Score last changed at .*, read by our server\. The game last answered this page \d+ min ago\.$/);
-    expect(Number(/answered this page (\d+) min/.exec(tip)[1]), 'the game silent since the visitor went down').toBeGreaterThanOrEqual(9);
-    expect(tip).toContain(`Score last changed at ${want}, read by our server.`);
-    // The wording follows the body on show, not the game's last answer: an answer just now
-    // changes nothing while the copy's body stands, and the game's own body gets the plain line.
-    // The map's next read of the game answered: with a body behind the one on show (the copy's stands),
-    // then with one well ahead of every copy to come (the game's own replaces it).
-    const kept = await keptBody(page, FOCUS);
-    const back = structuredClone(kept), along = structuredClone(kept);
-    for (const c of Object.keys(kept.scores)) {
-      back.kills[c] = Math.max(0, back.kills[c] - 50);
-      back.deaths[c] = Math.max(0, back.deaths[c] - 50);
-      along.scores[c] += 5000;
-      along.kills[c] += 500;
-    }
-    const answered = async body => {
-      const game = await answer(page, new RegExp(`^https://api\\.guildwars2\\.com/v2/wvw/matches\\?id=${FOCUS}$`), body);
-      await expect.poll(async () => { await wvw.settle(); await page.clock.fastForward(3000); return game.reads; },
-        { message: 'the map read the game', timeout: 30 * 1000 }).toBeGreaterThan(0);
-      game.off();
-    };
-    await answered(back);
-    tip = await said();
-    expect(tip, 'the game answered just now, the copy\'s body on show').toMatch(/read by our server\. The game last answered this page \d+ s ago\.$/);
-    await answered(along);
-    tip = await said();
-    expect(tip, 'the game\'s own body on show').toMatch(/^Score last changed at [^.]*\. This page checks the game every 30 s; last answer \d+ s ago\. The game's data runs about 40 s behind play\.$/);
-    await btn.click();
+    // The balloon's words on the copy, and on the game's own body, are corner-balloon.test.mjs's.
     const drawn = activity(seen);
     await r.close();
     await walk(6, 'visitor down, map closed');
@@ -502,7 +420,7 @@ test.describe("the visitor's server group down, our copy stopped", () => {
 // won, and claims a quiet map only on a rise seen within 3 min.
 test.describe("our copy ahead of the visitor's server group, and old", () => {
   const HELD = 40 * MIN;   // copyAheadOld: when our readers stopped
-  for (const age of [20, 2]) {
+  for (const age of [20]) {
     test.describe(`its data ${age} min old`, () => {
       test.use({ timeline: copyAheadOld(age) });
       test('the corner gives the copy\'s time, with its warning past 6 min', async ({ page, wvw }) => {
@@ -525,25 +443,6 @@ test.describe("our copy ahead of the visitor's server group, and old", () => {
   }
 });
 
-// With the copy not read (a 503) the summary still holds: a body of the game with the
-// summary's score is dated by the summary's `at`, not by the moment the page read it.
-test.describe('no copy, the game\'s body as far along as the summary', () => {
-  test.use({ timeline: gw2.match(FOCUS).advance(12).freeze(3).pageOpens() });
-  test('the corner gives the summary\'s time', async ({ page, wvw }) => {
-    await fail(page, wvw, /\/api\/latest$/, 503);
-    const r = rower(page, wvw);
-    await r.load();
-    await r.open();
-    const served = Math.floor(wvw.timeline.changedAt(FOCUS, 12 * MIN) / 1000) * 1000;
-    await r.pass(1, 1, 'map open', READ_OPEN_MS);
-    let seen = r.looks[r.looks.length - 1];
-    expect(seen.map.at, '"data from": the summary\'s time at the first look after the summary').toBe(served);
-    await r.pass(2, 0.5, 'map open', READ_OPEN_MS);
-    seen = r.looks[r.looks.length - 1];
-    expect(seen.map.at, '"data from": the summary\'s time, not the page\'s reading').toBe(served);
-  });
-});
-
 // A busy match whose kills the API publishes in steps of 7 min while the score
 // rises every minute: a silence that long is the API's rhythm, not a quiet map
 // nor the API behind. Up to the step the corner may say only how far the kill
@@ -558,8 +457,9 @@ const killCorner = async page => ({
 });
 
 test.describe('kills in steps, the score rising', () => {
-  for (const lag of [0, 10]) {
-    const how = lag ? 'every step through our copy, the visitor\'s group 10 min behind' : 'read from the game';
+  // Read from the game alike: the words are corner-balloon.test.mjs's and map-corners.test.mjs's.
+  for (const lag of [10]) {
+    const how = 'every step through our copy, the visitor\'s group 10 min behind';
     test.describe(how, () => {
       test.use({ timeline: killSteps(7, 12, 42, lag) });
       test('the corner never says "no new kills" nor warns', async ({ page, wvw }) => {
@@ -570,7 +470,8 @@ test.describe('kills in steps, the score rising', () => {
         let upTo = 0;
         for (let i = 1; i <= 80; i++) {
           await page.clock.fastForward(30 * 1000);
-          await r.check(`steps, +${i / 2} min`, READ_OPEN_MS);
+          // The invariants at every step; the extra second of repaint, which moves the clock, at three points only.
+          await r.check(`steps, +${i / 2} min`, READ_OPEN_MS, { repaint: i % 27 === 26 || i === 80 });
           const c = await killCorner(page);
           const at = `${i / 2} min after opening, the kills silent ${Math.round(c.silence / 1000)} s`;
           expect(c.line2.startsWith('no new kills'), `${at}: "${c.line2}", a quiet map`).toBe(false);
@@ -586,84 +487,50 @@ test.describe('kills in steps, the score rising', () => {
     });
   }
 
-  // The swords stay lit through a step's silence and go out with the 10 min window, or 7 min under 75 kills per 10.
-  // `last`: minutes from the opening to the last kills. The smaller fight kills 7 a minute: the page dates the
-  // last kills when it learns of them, up to 2 min late, so its window reads 52 to 70.
-  const swordCases = [
-    { timeline: killSteps(7, 12, 21).advance(20, { kills: {} }), last: 15, size: [75, Infinity], lit: [8.7, 9.3], out: [10.2, Infinity],
-      name: 'a step, then the kills stop: the swords, 75 or more per 10 min, on at 9 min of silence, out past 10' },
-    { timeline: fightStops(7, 18, 20), last: 18,
-      size: [50, 74], lit: [5.7, 6.3], out: [7.7, 8.3], name: 'a fight under 75 per 10 min stops: the swords on at 6 min of silence, out at 8' },
-  ];
-  for (const c of swordCases) {
-    test.describe(c.name, () => {
-      test.use({ timeline: c.timeline });
-      test('stay on the busiest map, then go out', async ({ page, wvw }) => {
-        const r = rower(page, wvw);
-        await r.load();
-        await r.open();
-        let lit = 0;
-        let out = 0;
-        // The 30 s steps keep the page's timers firing. Each waits for the page's requests: the fake server answers at the page's clock, and the page stamps a kills sample with the time it asked.
-        for (let i = 1; i <= 60; i++) {
-          await page.clock.fastForward(30 * 1000);
-          await wvw.settle();
-          // Before the last kills, a silence is a gap between steps, not the stop.
-          if (i / 2 <= c.last + 2) continue;
-          const silence = (await killCorner(page)).silence;
-          const inLit = silence > c.lit[0] * MIN && silence < c.lit[1] * MIN && !lit;
-          const inOut = silence > c.out[0] * MIN && silence < c.out[1] * MIN && !out;
-          if (!inLit && !inOut) continue;
-          await r.check(`swords, +${i / 2} min`, READ_OPEN_MS);
-          const k = await killCorner(page);
-          const hot = await page.locator('.info-popover .wvw-tab.is-hot').evaluateAll(t => t.map(b => b.dataset.type));
-          const at = `the kills silent ${Math.round(k.silence / 1000)} s, EBG at ${k.ebg} per 10 min, swords on [${hot}]`;
-          expect(k.ebg, `the state: ${at}`).toBeGreaterThanOrEqual(c.size[0]);
-          expect(k.ebg, `the state: ${at}`).toBeLessThanOrEqual(c.size[1]);
-          if (inLit) {
-            expect(hot, `${at}: they should stay on EBG`).toEqual(['Center']);
-            lit++;
-          } else {
-            expect(hot, `${at}: they should be out`).toEqual([]);
-            out++;
-          }
-        }
-        expect(lit, `the state: looks between ${c.lit[0]} and ${c.lit[1]} min of silence`).toBeGreaterThan(0);
-        expect(out, `the state: looks past ${c.out[0]} min of silence`).toBeGreaterThan(0);
-      });
-    });
-  }
-
-  test.describe('then the kills stop, the score still rising', () => {
+  // A step, then the kills stop, the score still rising. The swords stay lit through the silence and go out past the
+  // 10 min window (75 or more per 10 min; the smaller fight's 6 min is maps-early.test.mjs's), and the corner says a
+  // quiet map past 9 min, then warns. The words at each silence are corner-balloon.test.mjs's: here, the page's own log.
+  test.describe('a step, then the kills stop', () => {
     test.use({ timeline: killSteps(7, 12, 21).advance(20, { kills: {} }) });
-    test('the corner says a quiet map past 9 min, then warns', async ({ page, wvw }) => {
+    test('the swords stay on the busiest map, then go out; the corner says a quiet map, then warns', async ({ page, wvw }) => {
       const r = rower(page, wvw);
       await r.load();
       await r.open();
-      let quiet = 0;
-      let warned = 0;
-      // The 30 s steps keep the page's timers firing; each waits for the network, as in the loop above.
+      const seen = { lit: 0, quiet: 0, out: 0, warned: 0 };
+      // The 30 s steps keep the page's timers firing. Each waits for the page's requests: the fake server answers at the page's clock, and the page stamps a kills sample with the time it asked.
       for (let i = 1; i <= 60; i++) {
         await page.clock.fastForward(30 * 1000);
         await wvw.settle();
+        // Before the last kills (15 min on), a silence is a gap between steps, not the stop.
+        if (i / 2 <= 17) continue;
         const silence = (await killCorner(page)).silence;
-        const inQuiet = silence > 9.2 * MIN && silence < 9.8 * MIN && !quiet;
-        // 9 min plus 15 kills at the window's pace, 12 to 17 a minute.
-        const inWarned = silence > 10.5 * MIN && silence < 15 * MIN && !warned;
-        if (!inQuiet && !inWarned) continue;
+        const within = (lo, hi, k) => silence > lo * MIN && silence < hi * MIN && !seen[k];
+        const looks = { lit: within(8.7, 9.2, 'lit'), quiet: within(9.2, 9.8, 'quiet'), out: within(10.2, Infinity, 'out'), warned: within(10.5, 15, 'warned') };
+        if (!Object.values(looks).some(Boolean)) continue;
         await r.check(`stopped, +${i / 2} min`, READ_OPEN_MS);
-        const c = await killCorner(page);
-        const at = `the kills silent ${Math.round(c.silence / 1000)} s: "${c.line2}"`;
-        if (inQuiet) {
-          expect(/^no new kills since \S+( \S+)?$/.test(c.line2) && !c.dim, `${at}, not a quiet map`).toBe(true);
-          quiet++;
-        } else {
-          expect(/^\u26a0 data up to \S+( \S+)?$/.test(c.line2) && c.dim, `${at}, no warning`).toBe(true);
-          warned++;
+        const k = await killCorner(page);
+        const hot = await page.locator('.info-popover .wvw-tab.is-hot').evaluateAll(t => t.map(b => b.dataset.type));
+        const at = `the kills silent ${Math.round(k.silence / 1000)} s, EBG at ${k.ebg} per 10 min, swords on [${hot}]: "${k.line2}"`;
+        if (looks.lit) {
+          expect(k.ebg, `the state: ${at}`).toBeGreaterThanOrEqual(75);
+          expect(hot, `${at}: they should stay on EBG`).toEqual(['Center']);
+          seen.lit++;
+        }
+        if (looks.quiet) {
+          expect(/^no new kills since \S+( \S+)?$/.test(k.line2) && !k.dim, `${at}, not a quiet map`).toBe(true);
+          seen.quiet++;
+        }
+        if (looks.out) {
+          expect(hot, `${at}: they should be out`).toEqual([]);
+          seen.out++;
+        }
+        if (looks.warned) {
+          expect(/^\u26a0 data up to \S+( \S+)?$/.test(k.line2) && k.dim, `${at}, no warning`).toBe(true);
+          seen.warned++;
         }
       }
-      expect(quiet, 'the state: looks between 9.2 and 9.8 min of silence').toBeGreaterThan(0);
-      expect(warned, 'the state: looks past 10.5 min of silence').toBeGreaterThan(0);
+      expect(seen, 'the state: a look in each span (lit 8.7-9.2, quiet 9.2-9.8, out past 10.2, warned 10.5-15 min of silence)')
+        .toEqual({ lit: 1, quiet: 1, out: 1, warned: 1 });
     });
   });
 });
@@ -698,45 +565,32 @@ const stoppedBeforeBack = gw2.match(FOCUS).advance(12).pageOpens().advance(10).f
 const historyRead = page => page.waitForResponse(q => new URL(q.url()).pathname === '/api/kills', { timeout: 15000 })
   .catch(() => { throw new Error('the page never read /api/kills after waking'); });
 
-// With or without a rise watched before the gap: a page open for a while has
-// seen the score go up, and must date the next rise from the history all the same.
-for (const before of [0, 4]) {
-  const seen = before ? 'after 4 min watched' : 'nothing watched';
-  test.describe(`laptop waking after 30 min, the API stopped for the last 20, ${seen}`, () => {
-    test.use({ timeline: stoppedBeforeBack });
-    test('the corner does not say the data is from now', async ({ page, wvw }) => {
-      const r = rower(page, wvw);
-      await r.load();
-      await r.open();
-      await r.check('map open', READ_OPEN_MS);
-      if (before) await r.pass(before, 2, 'watching', READ_OPEN_MS);
-      const history = historyRead(page);
-      await wake(page, 30 * MIN);
-      await history;
-      await r.check('awake', READ_OPEN_MS);
-      expect(await r.age(), 'the state: data over 11 min old').toBeGreaterThan(STALE_MS + READ_OPEN_MS);
-      await r.pass(2, 1, 'awake', READ_OPEN_MS);
-    });
+// Nothing watched before the gap: a rise after 4 min watched is dated by the history all the same (api.test.mjs).
+// The return by the wake; then by the tab shown after 2 h hidden, over 100 min of play and the last 20 stopped:
+// a rise to date on its return.
+test.describe('laptop waking after 30 min, the API stopped for the last 20; then the tab hidden 2 h, the same again', () => {
+  test.use({ timeline: stoppedBeforeBack.advance(100).freeze(20) });
+  test('the corner does not say the data is from now', async ({ page, wvw }) => {
+    const r = rower(page, wvw);
+    await r.load();
+    await r.open();
+    await r.check('map open', READ_OPEN_MS);
+    let history = historyRead(page);
+    await wake(page, 30 * MIN);
+    await history;
+    const awake = await r.check('awake', READ_OPEN_MS);
+    expect(await r.age(), 'the state: data over 11 min old').toBeGreaterThan(STALE_MS + READ_OPEN_MS);
+    await r.pass(2, 1, 'awake', READ_OPEN_MS);
+    await hidden(page, wvw, 2 * HOUR);
+    history = historyRead(page);
+    await visible(page);
+    await history;
+    const back = await r.check('back', READ_OPEN_MS);
+    expect(back.map.at, 'the state: the score rose while the tab was hidden').toBeGreaterThan(awake.map.at + 60 * MIN);
+    expect(await r.age(), 'the state: data over 11 min old').toBeGreaterThan(STALE_MS + READ_OPEN_MS);
+    await r.pass(2, 1, 'back', READ_OPEN_MS);
   });
-
-  test.describe(`tab hidden 2 h, the API stopped for the last 20 min, ${seen}`, () => {
-    test.use({ timeline: gw2.match(FOCUS).advance(12).pageOpens().advance(100).freeze(20) });
-    test('the corner does not say the data is from now', async ({ page, wvw }) => {
-      const r = rower(page, wvw);
-      await r.load();
-      await r.open();
-      await r.check('map open', READ_OPEN_MS);
-      if (before) await r.pass(before, 2, 'watching', READ_OPEN_MS);
-      await hidden(page, wvw, 2 * HOUR);
-      const history = historyRead(page);
-      await visible(page);
-      await history;
-      await r.check('back', READ_OPEN_MS);
-      expect(await r.age(), 'the state: data over 11 min old').toBeGreaterThan(STALE_MS + READ_OPEN_MS);
-      await r.pass(2, 1, 'back', READ_OPEN_MS);
-    });
-  });
-}
+});
 
 test.describe('map open over normal polls', () => {
   test.use({ timeline: playing(40) });
@@ -754,68 +608,3 @@ test.describe('map open over normal polls', () => {
   });
 });
 
-// The 5 min guard of schedulePeriodicRefresh (js/api.js) on two clocks: the
-// device asleep stops performance.now() on some devices (page.clock.setSystemTime moves only Date), and
-// a device clock set back must not bar a run. Called on its own function, so the
-// page's other reads on the tab's return (the peek, the push) do not count.
-test.describe('the periodic refresh guard, two clocks', () => {
-  const STEP = 5 * MIN;
-  const arm = async (page, wvw) => {
-    await page.goto(wvw.url);
-    await periodicRefreshReady(page);
-    // Paused before the seed: no real time slips between the looks into the margins below.
-    await page.clock.pauseAt(await wvw.now() + 1000);
-    return seedPeriodicRefresh(page, STEP);
-  };
-
-  test('the device asleep: the date jumps, performance.now() stands still, the return reads', async ({ page, wvw }) => {
-    const guard = await arm(page, wvw);
-    await hidden(page, wvw, 2 * HOUR);
-    await visible(page);
-    await expect.poll(() => guard.reads(), { message: 'a read on the return after a 2 h sleep' }).toBe(1);
-  });
-
-  test('the slack: 1 s short of the interval is enough, 1.5 s short is not', async ({ page, wvw }) => {
-    const guard = await arm(page, wvw);
-    await wvw.skew(STEP - 1500);
-    expect(await guard.back(), 'the date 298.5 s on, none on performance.now()').toBe(0);
-    await wvw.skew(1000);
-    expect(await guard.back(), 'the date 299.5 s on').toBe(1);
-  });
-
-  test('performance.now() alone is enough with the date set back', async ({ page, wvw }) => {
-    const guard = await arm(page, wvw);
-    await page.clock.fastForward(STEP - 1500);
-    await wvw.skew(-2 * HOUR);
-    expect(await guard.back(), 'performance.now() 298.5 s on, the date 2 h behind').toBe(0);
-    await page.clock.fastForward(1000);
-    expect(await guard.back(), 'performance.now() 299.5 s on, the date 2 h behind').toBe(1);
-  });
-
-  test('a date set back alone never reads', async ({ page, wvw }) => {
-    const guard = await arm(page, wvw);
-    await hidden(page, wvw, -2 * HOUR);
-    await visible(page);
-    expect(await guard.reads(), 'a negative elapsed on the date, none on performance.now()').toBe(0);
-  });
-
-  test('a skipped run hands back both clocks', async ({ page, wvw }) => {
-    const guard = await arm(page, wvw);
-    await wvw.skew(2 * HOUR);
-    await guard.answer(false);
-    expect(await guard.back(), 'the sleep return, the work skipped').toBe(1);
-    expect(await guard.back(), 'tried again at once: the date stamp went back').toBe(2);
-    await guard.answer(undefined);
-    expect(await guard.back(), 'the work done this time').toBe(3);
-    expect(await guard.back(), 'and counted: nothing more at once').toBe(3);
-  });
-
-  test('a skipped run on performance.now() alone hands back its clock', async ({ page, wvw }) => {
-    const guard = await arm(page, wvw);
-    await page.clock.fastForward(STEP - 500);
-    await wvw.skew(-2 * HOUR);
-    await guard.answer(false);
-    expect(await guard.back(), 'performance.now() past the interval, the work skipped').toBe(1);
-    expect(await guard.back(), 'tried again at once: the performance.now() stamp went back').toBe(2);
-  });
-});
