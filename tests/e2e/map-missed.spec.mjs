@@ -1,34 +1,40 @@
-// "What happened" over a tier's map: the block a visitor sees after a gap (the rules
-// of when one is raised are in tests/unit/page/maps-early.test.mjs).
+// "What happened" over a tier's map: the block a visitor sees after a gap. When one is raised and goes is in
+// tests/unit/page/maps-early.test.mjs and missed-note.test.mjs; what the block says, in missed-block.test.mjs.
 //
 // Block: a match answered with the same body for over 10 min while the page
 // kept asking, then a body with two objectives taken (one on the open map, one
 // on another) and a known number of kills more.
 import { test, expect } from './support/fixtures.mjs';
 import { answer } from './support/faults.mjs';
-import { phone, load, firstTier, openMap, later, iso, play } from './support/steps.mjs';
-import { FOCUS, MIN, hidden, missed, missedBehind, missedFrozenAtTurn, missedStopped, missedWeekTurn, visible } from './support/scenarios.mjs';
-import { countMissedPaints, forgetKillHistory, keptLive, keptMatch, logTitlesAtKillReads, missedAgainstHistory, missedFromOlderWeek, missedHeld, missedNoted, missedOverdue, missedWeekLive, scoreRoseAt, unholdMissed, weekOf } from './support/page.mjs';
+import { phone, load, firstTier, openMap, later, iso, jump } from './support/steps.mjs';
+import { FOCUS, MIN, hidden, missed, missedFrozenAtTurn, missedStopped, missedWeekTurn, visible } from './support/scenarios.mjs';
+import { countMissedPaints, keptLive, keptMatch, logTitlesAtKillReads, missedHeld, missedNoted, missedOverdue, missedWeekLive, unholdMissed, weekOf } from './support/page.mjs';
 
 test.use({ viewport: { width: 1280, height: 900 }, locale: 'en-US' });
 
 // ---- The block ------------------------------------------------------------
 
-const TABS = ['Center', 'RedHome', 'BlueHome', 'GreenHome'];
-const NAMES = { Center: 'EBG', RedHome: 'Red BL', BlueHome: 'Blue BL', GreenHome: 'Green BL' };
 const OWNERS = ['Red', 'Blue', 'Green'];
 const BLOCK = '.info-popover .wvw-missed:not(.is-leaving)';
 // The block on show, or a note of it the page holds for `id`.
 const blockOrNote = async (page, id) => await page.locator(BLOCK).count() > 0 || missedNoted(page, id);
 const LIT = ".info-popover .wvw-marker.is-lit";
+// `ms` of the page's clock in `times` leaps, a scroll before each: a visitor at the page, so the list peeks at its
+// fastest pace and its bodies reach the summary as often as the map's do.
+async function usedLeaps(page, wvw, ms, times) {
+  for (let i = 0; i < times; i++) {
+    await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
+    await jump(page, wvw, ms / times);
+  }
+}
 // The block's title as words, without the count badges riding at its end.
 const titleText = (page, sel = BLOCK) => page.evaluate(s => {
   const t = document.querySelector(`${s} .wvw-missed-title`);
   return t ? [...t.childNodes].filter(n => !(n.classList && n.classList.contains('wvw-missed-counts'))).map(n => n.textContent).join('').trim() : null;
 }, sel);
 
-// The map opened on the first tier, the same body served for 700 s (over the
-// 10 min a summary needs; the block must not show), then the body with an
+// The map opened on the first tier, the same body served and read again 650 s on (over the
+// 10 min a summary needs), then the body with an
 // objective taken here and one on another map 30 min ago, and kills on both,
 // served and pulled 31 s on.
 async function gap(page, wvw) {
@@ -37,7 +43,7 @@ async function gap(page, wvw) {
   const before = await keptMatch(page, tier.id);
   const same = await answer(page, tier.url, before);
   await openMap(page, wvw, tier.button);
-  for (let i = 0; i < 7; i++) await later(page, wvw, 100000);
+  await later(page, wvw, 650000);
   const here = await page.locator('.info-popover .wvw-tab.is-active').getAttribute('data-type');
   const other = before.maps.map(m => m.type).find(type => type !== here);
   const takeable = m => (m?.objectives || []).filter(o => ['Camp', 'Tower', 'Keep'].includes(o.type) && OWNERS.includes(o.owner) && /^\d+-\d+$/.test(o.id));
@@ -59,20 +65,16 @@ async function gap(page, wvw) {
 }
 
 test.describe('what happened', () => {
-  test('after the gap: both chips, the open map first, exactly those kills; markers, chips', async ({ page, wvw }) => {
+  test('after the gap: open at the top of the column, both chips, the ring on the open map\'s objective alone', async ({ page, wvw }) => {
     const g = await gap(page, wvw);
     await g.afterTheGap();
     await expect(page.locator(BLOCK)).toBeAttached();
     const seen = await page.evaluate(sel => { const b = document.querySelector(sel);
       return { open: b.classList.contains('is-open'),
         top: b === b.parentElement.firstElementChild && b.parentElement.classList.contains('wvw-side'),
-        chips: [...b.querySelectorAll('.wvw-chip[data-obj]')].map(c => c.dataset.obj + ' ' + c.dataset.map),
-        kills: [...b.querySelectorAll('.wvw-missed-row')].map(r => r.querySelector('.wvw-missed-mapname').textContent + ' ' + (r.querySelector('.wvw-missed-kills')?.textContent || '')),
+        chips: [...b.querySelectorAll('.wvw-chip[data-obj]')].map(c => c.dataset.obj).sort(),
         rings: [...document.querySelectorAll('.info-popover .wvw-marker')].filter(g => g.querySelector('.wvw-ring')).map(g => g.dataset.obj) }; }, BLOCK);
-    const want = {
-      chips: [[g.a.id, g.here], [g.b.id, g.other]].sort((x, y) => TABS.indexOf(x[1]) - TABS.indexOf(y[1])).map(([id, ty]) => `${id} ${ty}`),
-      kills: TABS.filter(ty => g.KILLS[ty]).map(ty => `${NAMES[ty]} ${g.KILLS[ty][1]} kills`), rings: [g.a.id],
-    };
+    const want = { chips: [g.a.id, g.b.id].sort(), rings: [g.a.id] };
     seen.title = await titleText(page);
     expect(seen.title, 'the block title').toMatch(/^What happened · \S/);
     expect(seen.open && seen.top, `the block reads "${seen.title}", open ${seen.open}, at the top of the column ${seen.top}`).toBe(true);
@@ -87,7 +89,9 @@ test.describe('what happened', () => {
       return Math.round(p.querySelector('.wvw-board').getBoundingClientRect().height) + '/' + Math.round(p.getBoundingClientRect().height)
         + '/' + (document.querySelector(sel).getBoundingClientRect().bottom <= p.querySelector('.wvw-subtabs').getBoundingClientRect().top); }, BLOCK);
     const one = await read();
-    await page.waitForTimeout(2500);
+    // Two repaints of the page's own one-second timer, counted at the summary's painter.
+    const paints = await countMissedPaints(page);
+    await expect.poll(paints, { timeout: 10000 }).toBeGreaterThanOrEqual(2);
     const two = await read();
     expect(one.endsWith('/true'), `the board/popover/block-over-tabs read ${one}`).toBe(true);
     expect(two, 'the board stood still').toBe(one);
@@ -107,21 +111,6 @@ test.describe('what happened', () => {
     await expect(page.locator(`.info-popover .wvw-marker.is-selected[data-obj="${g.b.id}"]`)).toBeAttached();
     await expect(page.locator('.info-popover .wvw-subtab.is-active')).toHaveAttribute('data-pane', 'objective');
     await expect.poll(lit, { message: `${g.b.id} lit a moment after its chip is pressed` }).toBe(g.b.id);
-  });
-
-  test('two badges after the title: the kills first, then the objectives, each with its icon and words', async ({ page, wvw }) => {
-    const g = await gap(page, wvw);
-    await g.afterTheGap();
-    await expect(page.locator(BLOCK)).toBeAttached();
-    const badges = await page.evaluate(sel => [...document.querySelectorAll(`${sel} .wvw-missed-title .wvw-missed-counts > *`)].map(b => ({
-      cls: b.className, text: b.textContent, label: b.getAttribute('aria-label'),
-      icon: b.querySelector('img') ? b.querySelector('img').getAttribute('src') : b.querySelector('svg') ? 'svg' : null })), BLOCK);
-    const kills = g.KILLS[g.here][1] + g.KILLS[g.other][1];
-    expect(badges).toEqual([
-      { cls: 'wvw-missed-count is-kills', text: String(kills), label: `${kills} kills`, icon: 'assets/icons/Event_Swords.webp' },
-      { cls: 'wvw-missed-count is-objectives', text: '2', label: '2 objectives changed hands', icon: 'svg' },
-    ]);
-    await expect(page.locator(`${BLOCK} .wvw-missed-head`), 'no tooltip on the title').not.toHaveAttribute('title', /./);
   });
 
   test('a chip leaves the block open; a click on an objective of the map folds it', async ({ page, wvw }) => {
@@ -188,19 +177,14 @@ test.describe('what happened', () => {
     await expect(block.locator('.wvw-chip[data-obj]')).toHaveCount(2);
   });
 
-  test('ten minutes on it is gone, and a body with only the score up raises none', async ({ page, wvw }) => {
+  test('ten minutes on it is gone', async ({ page, wvw }) => {
     const g = await gap(page, wvw);
     await g.afterTheGap();
     await expect(page.locator(BLOCK)).toBeAttached();
-    for (let i = 0; i < 7; i++) await later(page, wvw, 100000);
-    await expect(page.locator(BLOCK), 'the block ten minutes after the data came back').toHaveCount(0);
-    const scoreOnly = JSON.parse(JSON.stringify(g.after));
-    scoreOnly.scores.red += 1;
-    await g.serve(scoreOnly);
-    await later(page, wvw, 31000);
-    await page.waitForTimeout(1500); // the popover's one-second repaint
-    expect(await blockOrNote(page, g.tier.id),
-      'a body with only the score up raised the block').toBe(false);
+    await later(page, wvw, 9 * MIN);
+    await expect(page.locator(BLOCK), 'the block nine minutes after the data came back').toBeAttached();
+    await later(page, wvw, 2 * MIN);
+    await expect(page.locator(BLOCK), 'the block eleven minutes after the data came back').toHaveCount(0);
   });
 
   // The ten minutes wait for a reader who has the mouse on the block or the keyboard focus in it; a focus left
@@ -212,14 +196,14 @@ test.describe('what happened', () => {
       const g = await gap(page, wvw);
       await g.afterTheGap();
       await expect(page.locator(BLOCK)).toBeAttached();
-      for (let i = 0; i < 5; i++) await later(page, wvw, 100000);
+      await later(page, wvw, 500000);
       if (how === 'mouse') await page.locator(BLOCK).hover();
       else {
         await page.keyboard.press('Shift');
         await page.locator(`${BLOCK} .wvw-chip[data-obj]`).first().focus();
       }
       await isHeld(page, g.tier.id, true);
-      for (let i = 0; i < 3; i++) await later(page, wvw, 100000);
+      await later(page, wvw, 300000);
       expect(await overdue(page, g.tier.id), 'the ten minutes are over').toBe(true);
       await expect(page.locator(BLOCK), `the block 14 min on, the ${how} on it`).toBeAttached();
       if (how === 'mouse') await page.mouse.move(2, 2);
@@ -231,45 +215,30 @@ test.describe('what happened', () => {
   test('a focus left by a mouse click on a chip does not hold the block once the mouse is away', async ({ page, wvw }) => {
     const g = await gap(page, wvw);
     await g.afterTheGap();
-    for (let i = 0; i < 5; i++) await later(page, wvw, 100000);
+    await later(page, wvw, 500000);
     await page.locator(`${BLOCK} .wvw-chip[data-obj]`).first().click();
     await page.mouse.move(2, 2);
     expect(await page.evaluate(() => document.activeElement.matches('.wvw-missed *')), 'the state: the click left the focus in the block').toBe(true);
     await unholdMissed(page, g.tier.id);   // only a repaint writes it again
     await isHeld(page, g.tier.id, false);
-    for (let i = 0; i < 3; i++) await later(page, wvw, 100000);
+    await later(page, wvw, 300000);
     await expect(page.locator(BLOCK), 'the block 14 min on, only a click focus in it').toHaveCount(0);
   });
 
-  test('a week that turned takes the block at once, the mouse on it or not', async ({ page, wvw }) => {
-    const g = await gap(page, wvw);
-    await g.afterTheGap();
-    await page.locator(BLOCK).hover();
-    await isHeld(page, g.tier.id, true);
-    await missedFromOlderWeek(page, g.tier.id);
-    await later(page, wvw, 2000);
-    await expect(page.locator(BLOCK), 'the block of an older week, the mouse on it').toHaveCount(0);
-  });
-
   // The week of the summary ends minutes after it came, well inside the ten: the game has not published the next one,
-  // so no body turns it, and the Captures tab is already empty. The block goes with the week, held or not.
-  for (const mouse of [false, true]) {
-    test(`a week that ended takes the block, no new week up${mouse ? ', the mouse on it' : ''}`, async ({ page, wvw }) => {
-      const g = await gap(page, wvw);
-      g.after.end_time = iso(await wvw.now() + 3 * MIN);
-      await g.afterTheGap();
-      await expect(page.locator(BLOCK), 'the summary at the return').toBeAttached();
-      if (mouse) {
-        await page.locator(BLOCK).hover();
-        await isHeld(page, g.tier.id, true);
-      }
-      await later(page, wvw, 100000);
-      expect(await missedWeekLive(page, g.tier.id), 'the state: the week still runs, the block stays').toBe(true);
-      await later(page, wvw, 100000);
-      expect(await keptLive(page, g.tier.id), 'the state: the week is over').toBe(false);
-      await expect(page.locator(BLOCK), 'the block of a week that ended').toHaveCount(0);
-    });
-  }
+  // so no body turns it, and the Captures tab is already empty. The block goes with the week.
+  test('a week that ended takes the block, no new week up', async ({ page, wvw }) => {
+    const g = await gap(page, wvw);
+    g.after.end_time = iso(await wvw.now() + 3 * MIN);
+    await g.afterTheGap();
+    await expect(page.locator(BLOCK), 'the summary at the return').toBeAttached();
+    await later(page, wvw, 100000);
+    expect(await missedWeekLive(page, g.tier.id), 'the state: the week still runs').toBe(true);
+    await expect(page.locator(BLOCK), 'the block while the week runs').toBeAttached();
+    await later(page, wvw, 100000);
+    expect(await keptLive(page, g.tier.id), 'the state: the week is over').toBe(false);
+    await expect(page.locator(BLOCK), 'the block of a week that ended').toHaveCount(0);
+  });
 
   // The keyboard focus inside the block when it goes would fall to <body>: it moves to the Captures tab. A focus
   // outside the block stays where it was.
@@ -306,105 +275,43 @@ test.describe('what happened', () => {
   });
 });
 
-// ---- The block, other shapes ------------------------------------------------
-// The same gap as above, made of what the test says: `flips` objectives taken
-// on the open map (the first one from nobody when `fromNeutral`), `kills` more
-// kills on it. The flips are stamped 30 min ago, before the gap, or 31 s from now with
-// `stampNow` (the page then sees them as just made); `noHistory` clears the kept readings
-// of the old total before the new body is served.
-async function scene(page, wvw, { flips = 1, kills = 0, fromNeutral = false, stampNow = false, noHistory = false }) {
+// ---- More chips than a row shows --------------------------------------------
+// The same gap, made of five objectives taken on the open map 30 min ago.
+async function fiveTaken(page, wvw) {
   await load(page, wvw);
   const tier = await firstTier(page);
   const before = await keptMatch(page, tier.id);
   await openMap(page, wvw, tier.button);
   const here = await page.locator('.info-popover .wvw-tab.is-active').getAttribute('data-type');
   const drawn = await page.evaluate(() => [...document.querySelectorAll('.info-popover .wvw-marker')].map(g => g.dataset.obj));
-  const held = (before.maps.find(m => m.type === here).objectives)
-    .filter(o => ['Camp', 'Tower', 'Keep'].includes(o.type) && OWNERS.includes(o.owner) && /^\d+-\d+$/.test(o.id) && drawn.includes(o.id));
-  expect(held.length, `objectives held and drawn on ${here}`).toBeGreaterThanOrEqual(flips);
-  const taken = held.slice(0, flips).map(o => o.id);
-  if (fromNeutral) for (const o of before.maps.find(m => m.type === here).objectives) if (o.id === taken[0]) o.owner = 'Neutral';
+  const taken = (before.maps.find(m => m.type === here).objectives)
+    .filter(o => ['Camp', 'Tower', 'Keep'].includes(o.type) && OWNERS.includes(o.owner) && /^\d+-\d+$/.test(o.id) && drawn.includes(o.id))
+    .slice(0, 5).map(o => o.id);
+  expect(taken.length, `objectives held and drawn on ${here}`).toBe(5);
   const same = await answer(page, tier.url, before);
-  for (let i = 0; i < 7; i++) await later(page, wvw, 100000);
+  await later(page, wvw, 650000);
   const after = JSON.parse(JSON.stringify(before));
-  const at = stampNow ? iso(await wvw.now() + 31000) : iso(await wvw.now() - 30 * MIN);
-  const map = after.maps.find(m => m.type === here);
-  for (const o of map.objectives) if (taken.includes(o.id)) {
-    o.owner = fromNeutral && o.id === taken[0] ? 'Red' : OWNERS[(OWNERS.indexOf(o.owner) + 1) % 3];
+  const at = iso(await wvw.now() - 30 * MIN);
+  for (const o of after.maps.find(m => m.type === here).objectives) if (taken.includes(o.id)) {
+    o.owner = OWNERS[(OWNERS.indexOf(o.owner) + 1) % 3];
     o.last_flipped = at;
   }
-  if (kills) { map.kills.red += kills; after.kills.red += kills; }
   after.scores.red += 1;
   same.off();
-  // No reading of the old total kept: the period's start can only be bounded.
-  if (noHistory) await forgetKillHistory(page);
   await answer(page, tier.url, after);
   await later(page, wvw, 31000);
   await expect(page.locator(BLOCK)).toBeAttached();
-  return { here, taken, tier };
 }
 
-test.describe('what happened, other shapes', () => {
-  const kills = page => page.locator(`${BLOCK} .wvw-missed-kills`);
-
-  test('objectives taken and no kills: the block shows the chip and no kills line', async ({ page, wvw }) => {
-    const s = await scene(page, wvw, { flips: 1 });
-    await expect(page.locator(`${BLOCK} .wvw-chip[data-obj="${s.taken[0]}"]`)).toBeAttached();
-    await expect(kills(page)).toHaveCount(0);
-    await expect(page.locator(`${BLOCK} .wvw-missed-count.is-objectives`)).toHaveText('1');
-    await expect(page.locator(`${BLOCK} .wvw-missed-count.is-objectives`)).toHaveAttribute('aria-label', '1 objective changed hands');
-    await expect(page.locator(`${BLOCK} .wvw-missed-count.is-kills`)).toHaveCount(0);
-  });
-
-  test('one kill and nothing taken: the block says "1 kill", singular', async ({ page, wvw }) => {
-    await scene(page, wvw, { flips: 0, kills: 1 });
-    await expect(kills(page)).toHaveCount(1);
-    await expect(kills(page)).toHaveText('1 kill');
-    await expect(kills(page)).toHaveAttribute('aria-label', /^1 kill on /);
-    await expect(page.locator(`${BLOCK} .wvw-chip`)).toHaveCount(0);
-    await expect(page.locator(`${BLOCK} .wvw-missed-count.is-objectives`)).toHaveCount(0);
-    await expect(page.locator(`${BLOCK} .wvw-missed-count.is-kills`)).toHaveAttribute('aria-label', '1 kill');
-  });
-
-  test('two kills: "2 kills", plural', async ({ page, wvw }) => {
-    await scene(page, wvw, { flips: 1, kills: 2 });
-    await expect(kills(page)).toHaveText('2 kills');
-    await expect(kills(page)).toHaveAttribute('aria-label', /^2 kills on /);
-    await expect(page.locator(`${BLOCK} .wvw-missed-count.is-kills`)).toHaveAttribute('aria-label', '2 kills');
-  });
-
-  for (const [flips, shown, more] of [[4, 4, 0], [5, 4, 1], [6, 4, 2]]) {
-    test(`${flips} objectives taken on one map: ${shown} chips${more ? `, a +${more} button` : ', no button'}`, async ({ page, wvw }) => {
-      await scene(page, wvw, { flips });
-      await expect(page.locator(`${BLOCK} .wvw-chip[data-obj]`)).toHaveCount(shown);
-      const button = page.locator(`${BLOCK} .wvw-chip-more`);
-      if (!more) { await expect(button).toHaveCount(0); return; }
-      await expect(button).toHaveText(`+${more}`);
-      await expect(button).toHaveAttribute('aria-label', new RegExp(`^Show ${more} more on `));
-      await button.click();
-      await expect(page.locator(`${BLOCK} .wvw-chip[data-obj]`)).toHaveCount(flips);
-      await expect(button).toHaveCount(0);
-    });
-  }
-
-  test('taken from nobody: the chip names Neutral as who held it', async ({ page, wvw }) => {
-    const s = await scene(page, wvw, { flips: 2, fromNeutral: true });
-    const chip = page.locator(`${BLOCK} .wvw-chip[data-obj="${s.taken[0]}"]`);
-    await expect(chip).toHaveAttribute('title', /: taken by .+ from Neutral$/);
-    await expect(chip).toHaveAttribute('aria-label', /from Neutral$/);
-    await expect(page.locator(`${BLOCK} .wvw-chip[data-obj="${s.taken[1]}"]`)).not.toHaveAttribute('title', /from Neutral$/);
-  });
-
-  test('flips only just made, no reading of the old total kept: "since before HH:MM"', async ({ page, wvw }) => {
-    await scene(page, wvw, { flips: 1, kills: 5, stampNow: true, noHistory: true });
-    await expect(page.locator(`${BLOCK} .wvw-missed-time`)).toHaveText(/^since before \d{1,2}:\d{2}/);
-  });
-
-  test('flips from before the gap: the period is a range, never "since before"', async ({ page, wvw }) => {
-    await scene(page, wvw, { flips: 1, kills: 5 });
-    const time = await page.locator(`${BLOCK} .wvw-missed-time`).textContent();
-    expect(time, 'the period').toMatch(/^\d{1,2}:\d{2}.*–.*\d{1,2}:\d{2}/);
-  });
+test('5 objectives taken on one map: 4 chips and a +1 button that shows the fifth', async ({ page, wvw }) => {
+  await fiveTaken(page, wvw);
+  await expect(page.locator(`${BLOCK} .wvw-chip[data-obj]`)).toHaveCount(4);
+  const button = page.locator(`${BLOCK} .wvw-chip-more`);
+  await expect(button).toHaveText('+1');
+  await expect(button).toHaveAttribute('aria-label', /^Show 1 more on /);
+  await button.click();
+  await expect(page.locator(`${BLOCK} .wvw-chip[data-obj]`)).toHaveCount(5);
+  await expect(button).toHaveCount(0);
 });
 
 // ---- The period's end -------------------------------------------------------
@@ -430,31 +337,11 @@ test.describe('what you missed, the API stopped at the end of the absence', () =
   });
 });
 
-// The same absence, the API back with a higher score and nothing else new, and
-// the same absence with the map already open when the tab comes back: the title
-// reads the data's end as soon as it is painted and keeps it.
+// The same absence with the map already open when the tab comes back: the title
+// reads the data's end as soon as it is painted.
 test.describe('what you missed, the end once the data is dated', () => {
   const TIER_BUTTON = page => page.locator(`.tier-map-btn[aria-label*="NA Tier ${FOCUS.split('-')[1]}"]`);
   const hhmm = t => new Date(t).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
-  const titleOf = page => titleText(page);
-
-  test.describe('the score rises after the return', () => {
-    test.use({ timeline: missedStopped().advance(5, { kills: {} }) });
-    test('the end does not move later', async ({ page, wvw }) => {
-    test.slow();
-      await load(page, wvw);
-      const openedAt = await wvw.now();
-      await hidden(page, wvw, 90 * MIN);
-      await visible(page);
-      await openMap(page, wvw, TIER_BUTTON(page));
-      await expect(page.locator(BLOCK)).toBeAttached();
-      await expect.poll(() => titleOf(page), { message: 'the title at the return', timeout: 60000 }).toContain(`–${hhmm(openedAt + 67 * MIN)}`);
-      await later(page, wvw, 4 * MIN);
-      await page.waitForTimeout(1500);
-      expect(await scoreRoseAt(page, '1-1'), 'the state: the score rose after the return').toBeGreaterThan(openedAt + 90 * MIN);
-      expect(await titleOf(page), 'the title after the score rose').toContain(`–${hhmm(openedAt + 67 * MIN)}`);
-    });
-  });
 
   test.describe('the map is open at the return', () => {
     test.use({ timeline: missedStopped() });
@@ -476,57 +363,13 @@ test.describe('what you missed, the end once the data is dated', () => {
   });
 });
 
-// ---- The same end as the map's corner -------------------------------------
-// The visitor's group a minute behind (two kills on EBG a minute), the tab
-// hidden 12 min: the body it comes back to is two kills behind the shared kill
-// history. The summary counts to the corner's end, the newest data, whichever
-// body brought it.
-test.describe('what you missed, the body behind the kill history', () => {
-  test.use({ timeline: missedBehind() });
-  test('the summary counts to the corner\'s end, not to the body', async ({ page, wvw }) => {
-    await load(page, wvw);
-    await later(page, wvw, 2 * MIN);
-    await hidden(page, wvw, 12 * MIN);
-    await visible(page);
-    await openMap(page, wvw, page.locator(`.tier-map-btn[aria-label*="NA Tier ${FOCUS.split('-')[1]}"]`));
-    await expect(page.locator(BLOCK)).toBeAttached();
-    await later(page, wvw, 0);
-    await page.waitForTimeout(1500); // the popover's one-second repaint
-    const seen = {
-      ...await missedAgainstHistory(page, FOCUS),
-      ...await page.locator(BLOCK).evaluate(box => ({
-        kills: [...box.querySelectorAll('.wvw-missed-killn')].reduce((n, b) => n + Number(b.textContent), 0),
-        title: [...box.querySelector('.wvw-missed-title').childNodes].filter(n => !(n.classList && n.classList.contains('wvw-missed-counts'))).map(n => n.textContent).join(''),
-      })),
-    };
-    expect(seen.behind, 'the state: the body kept is behind the kill history').toBeGreaterThan(0);
-    expect(seen.kills, 'the kills from the body before up to the newest data').toBe(seen.want);
-    expect(seen.title, 'the title ends at the corner\'s time').toContain(`–${seen.end}`);
-  });
-});
-
 // ---- How long an absence -----------------------------------------------------
-// Play with objectives changing hands from the opening; the tab away for 9 min
-// (the corner's ten minutes already cover it: nothing), for 25 min coming back
-// without the focus (the block fades in all the same), or for over 2 h (the
-// block comes folded, its two badges in the title, and opens on a tap).
+// Play with objectives changing hands from the opening; the tab away for 25 min coming back
+// without the focus: the block fades in all the same. Over 2 h, it comes folded:
+// freshness-time.spec.mjs's "tab hidden 2 h".
 test.describe('what you missed, by how long the tab was away', () => {
   test.use({ timeline: missed(150, 30) });
   const TIER_BUTTON = page => page.locator(`.tier-map-btn[aria-label*="NA Tier ${FOCUS.split('-')[1]}"]`);
-
-  test('away 9 min: no block, though objectives changed hands', async ({ page, wvw }) => {
-    await load(page, wvw);
-    const from = await wvw.now();
-    await hidden(page, wvw, 9 * MIN);
-    await visible(page);
-    const to = await wvw.now();
-    expect(wvw.timeline.flipsBetween(FOCUS, from - wvw.recordedAt, to - wvw.recordedAt).length, 'the state: flips while away').toBeGreaterThan(0);
-    await openMap(page, wvw, TIER_BUTTON(page));
-    await later(page, wvw, 0);
-    await page.waitForTimeout(1500); // the popover's one-second repaint
-    expect(await blockOrNote(page, FOCUS),
-      'a summary after 9 min away').toBe(false);
-  });
 
   test('away 25 min with an objective open, back without the focus: the block shows and the objective stays', async ({ page, wvw }) => {
     await load(page, wvw);
@@ -546,23 +389,6 @@ test.describe('what you missed, by how long the tab was away', () => {
     await expect(page.locator('.info-popover .wvw-subtab.is-active')).toHaveAttribute('data-pane', 'objective');
   });
 
-  test('away over 2 h: the block comes folded with both badges, and opens on a tap', async ({ page, wvw }) => {
-    test.slow();
-    await load(page, wvw);
-    await hidden(page, wvw, 2 * 60 * MIN + 10 * MIN);
-    await visible(page);
-    await openMap(page, wvw, TIER_BUTTON(page));
-    const block = page.locator(BLOCK);
-    await expect(block).toBeAttached();
-    await expect(block).not.toHaveClass(/is-open/);
-    await expect(block.locator('.wvw-missed-head')).toHaveAttribute('aria-expanded', 'false');
-    await expect(block.locator('.wvw-chip')).toHaveCount(0);
-    await expect(block.locator('.wvw-missed-count.is-kills')).toHaveAttribute('aria-label', /^\d+ kills$/);
-    await expect(block.locator('.wvw-missed-count.is-objectives')).toHaveAttribute('aria-label', /^\d+ objectives changed hands$/);
-    await block.locator('.wvw-missed-head').click();
-    await expect(block).toHaveClass(/is-open/);
-    await expect(block.locator('.wvw-chip[data-obj]').first()).toBeAttached();
-  });
 });
 
 // ---- The week turns while the tab is away -----------------------------------
@@ -571,8 +397,7 @@ test.describe('what you missed, by how long the tab was away', () => {
 // new week and nothing is said of the old. Hidden again for 20 min of the new
 // week, the summary counts those 20 min alone, and the list is on the new week.
 test.describe('what you missed, the week turned while the tab was away', () => {
-  // The embers stand still: drawn on every step of play(), they push this test into its slow() ceiling.
-  test.use({ timeline: missedWeekTurn(20, 40), clock: 'playwright', reducedMotion: 'reduce' });
+  test.use({ timeline: missedWeekTurn(20, 40), clock: 'playwright' });
   const TIER_BUTTON = page => page.locator(`.tier-map-btn[aria-label*="NA Tier ${FOCUS.split('-')[1]}"]`);
 
   test('the week on show is the new one, and the summary counts from the turn', async ({ page, wvw }) => {
@@ -585,15 +410,16 @@ test.describe('what you missed, the week turned while the tab was away', () => {
     const end = wvw.timeline.end;
     await hidden(page, wvw, wvw.recordedAt + end - 38 * MIN - await wvw.now());
     await visible(page);
+    const paints = await countMissedPaints(page);
     await later(page, wvw, 0);
-    await page.waitForTimeout(1500);
+    await expect.poll(paints, { message: 'the popover\'s one-second repaint after the return' }).toBeGreaterThanOrEqual(1);
     const start = wvw.timeline.body(FOCUS, end).start_time;
     expect(start, 'the state: the week turned').not.toBe(old);
     expect((await week()).map, 'the map\'s week after the return').toBe(start);
     expect(await noted(), 'a summary after the week turned').toBe(false);
 
-    // The map's next reads, inside the 2 min the return waits for a body, still say nothing.
-    await play(page, 75 * 1000, { using: true });
+    // The map's next reads (every 30 s), inside the 2 min the return waits for a body, still say nothing.
+    await usedLeaps(page, wvw, 75 * 1000, 3);
     expect(await noted(), 'a summary on the reads after the return').toBe(false);
     const from = await wvw.now() - wvw.recordedAt;
     await hidden(page, wvw, 20 * MIN);
@@ -612,21 +438,22 @@ test.describe('what you missed, the week turned while the tab was away', () => {
     expect(seen.chips, 'objectives in the summary').toEqual(flips);
     // The list waits behind the open map by design; closed, it reads what it owes.
     await page.keyboard.press('Escape');
-    for (let i = 0; i < 6 && (await week()).list !== start; i++) {
-      await play(page, 30 * 1000, { using: true });
-      await wvw.settle();
-    }
+    await usedLeaps(page, wvw, 3 * MIN, 6);
     expect((await week()).list, 'the list\'s week within 3 min of the map closing').toBe(start);
   });
 });
 
 // ---- A summary up when the week turns ---------------------------------------
 // What the tab missed belongs to the week it was raised in: once the week turns
-// it goes, though its ten minutes are not over.
+// it goes, though its ten minutes are not over. The clock leaps a minute at a time: the map reads at each, and the
+// windows the summary depends on (the three minutes of play before the turn, a read under three minutes old) hold three.
 test.describe('what you missed, the summary is gone once the week turns', () => {
-  test.use({ clock: 'playwright', reducedMotion: 'reduce' });
+  test.use({ clock: 'playwright' });
   const TIER_BUTTON = page => page.locator(`.tier-map-btn[aria-label*="NA Tier ${FOCUS.split('-')[1]}"]`);
   const noted = async page => ({ block: await page.locator(BLOCK).count() > 0, note: await missedNoted(page, FOCUS) });
+  const turnOf = wvw => Date.parse(wvw.timeline.body(FOCUS, wvw.timeline.end).start_time);
+  // The clock to `at`, a minute or less a leap.
+  const leapTo = async (page, wvw, at) => { const ms = at - await wvw.now(); await usedLeaps(page, wvw, ms, Math.ceil(ms / MIN)); };
 
   test.describe('a return 3 min before the turn', () => {
     test.use({ timeline: missedWeekTurn(14, 40) });
@@ -639,12 +466,9 @@ test.describe('what you missed, the summary is gone once the week turns', () => 
       await later(page, wvw, 0);
       await expect(page.locator(BLOCK), 'the summary at the return').toBeAttached();
       const old = await weekOf(page, FOCUS).then(w => w.map);
-      for (let i = 0; i < 10 && (await weekOf(page, FOCUS).then(w => w.map)) === old; i++) {
-        await play(page, 30 * 1000, { using: true });
-        await wvw.settle();
-      }
+      await leapTo(page, wvw, turnOf(wvw) + 2 * MIN);
       expect(await weekOf(page, FOCUS).then(w => w.map), 'the state: the map is on the new week').not.toBe(old);
-      await play(page, 15 * 1000, { using: true });
+      await usedLeaps(page, wvw, 3000, 1);
       expect(await noted(page), 'a summary of the old week in the new one').toEqual({ block: false, note: false });
     });
   });
@@ -657,11 +481,11 @@ test.describe('what you missed, the summary is gone once the week turns', () => 
       await openMap(page, wvw, TIER_BUTTON(page));
       const week = () => weekOf(page, FOCUS).then(w => w.map);
       const old = await week();
-      for (let i = 0; i < 40 && !(await noted(page)).note; i++) await play(page, 30 * 1000, { using: true });
+      await leapTo(page, wvw, turnOf(wvw) - 30 * 1000);
       expect((await noted(page)).note, 'the state: a summary raised before the turn').toBe(true);
-      for (let i = 0; i < 20 && (await week()) === old; i++) await play(page, 30 * 1000, { using: true });
+      await leapTo(page, wvw, turnOf(wvw) + 2 * MIN);
       expect(await week(), 'the state: the map is on the new week').not.toBe(old);
-      await play(page, 15 * 1000, { using: true });
+      await usedLeaps(page, wvw, 3000, 1);
       expect(await noted(page), 'a summary of the old week in the new one').toEqual({ block: false, note: false });
     });
   });
