@@ -1,15 +1,15 @@
 import { test, expect } from './support/fixtures.mjs';
 import { answer } from './support/faults.mjs';
 import { FOCUS, MIN, awayAndBack, playing, skirmishAway } from './support/scenarios.mjs';
-import { load } from './support/steps.mjs';
+import { compositorLookWith, load } from './support/steps.mjs';
 import { loadNow } from './support/page.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
 
 // A refresh that moves one side's VP pulses the edge of that side's card and no
-// other. Nothing removes the class (js/standings.js), so it is read right after
-// the refresh, with no clock to race. The match is the playing one:
-// the recording's own week is over, and its cards show last week's line-up.
+// other, and the flash and the pulse run on the compositor. The class goes when the
+// pulse ends (js/standings.js), so the sides are taken as each pulse starts. The match
+// is the playing one: the recording's own week is over, and its cards show last week's line-up.
 test.describe('a side\'s VP moves on a refresh', () => {
   test.use({ timeline: playing(10) });
   test('that side\'s card pulses and the others do not', async ({ page, wvw }) => {
@@ -29,10 +29,19 @@ test.describe('a side\'s VP moves on a refresh', () => {
       return list.filter(m => !ids || ids.includes(m.id));
     }, { contentType: 'application/json' });
     expect(await pulsing(), 'cards pulsing before the refresh').toEqual([]);
+    await page.evaluate(id => {
+      window.__pulsed = [];
+      document.addEventListener('animationstart', e => {
+        if (e.animationName !== 'side-pulse' || !e.target.closest(`.standing-match[data-match-id="${id}"]`)) return;
+        window.__pulsed.push(['red', 'blue', 'green'].find(c => e.target.classList.contains('side-' + c)));
+      });
+    }, FOCUS);
     await loadNow(page, 'manual');
+    const { off } = await compositorLookWith(page, ['value-flash', 'side-pulse']);
+    expect(off, 'the flash and the pulse move only what the compositor runs alone').toEqual({});
     await expect(page.locator(`.standing-match[data-match-id="${FOCUS}"] .side-red .standing-vp .stat-value`),
       'red VP after the refresh').toHaveText(mine.victory_points.red.toLocaleString('en-US'));
-    expect(await pulsing(), 'the sides whose card pulsed after red VP moved').toEqual(['red']);
+    await expect.poll(() => page.evaluate(() => window.__pulsed), { message: 'the sides whose card pulsed after red VP moved' }).toEqual(['red']);
   });
 });
 
