@@ -178,11 +178,9 @@ test.describe('the skirmish bar percentage', () => {
     const last = list.find(m => m.id === FOCUS).skirmishes.at(-1);
     [last.scores.red, last.scores.blue, last.scores.green] = scores;
   };
+  // The rule's cases are in tests/unit/page/panels.test.mjs (skirmishPctText); this one shows "100.0%", the widest text.
   const cases = [
     ['a point short of the leader', [1789, 1788, 1000], ['100.0%', '99.9%', '55.8%']],
-    ['an exact tie', [500, 500, 250], ['100.0%', '100.0%', '50.0%']],
-    ['a tenth the float product would drop', [100, 29, 1], ['100.0%', '29.0%', '1.0%']],
-    ['no score at all', [0, 0, 0], ['0.0%', '0.0%', '0.0%']],
   ];
   // Red, blue and green sit in this order inside the card only when no score moves them; the
   // text is read per colour.

@@ -49,3 +49,13 @@ test('getStatLeaders: a side with no deaths has no K/D and cannot lead it (js/pa
   p.ctx.__m.deaths = { red: 0, blue: 0, green: 0 };
   assert.equal(p.run('getStatLeaders(__m)').kd, null, 'nobody has a ratio, nobody leads');
 });
+
+test('skirmishPctText: one decimal, truncated, so a point short of the leader never reads 100.0% (js/panels.js)', () => {
+  const p = fresh();
+  const pct = (scores) => scores.map((s) => p.call('skirmishPctText', s, Math.max(...scores)));
+  assert.deepEqual(pct([1789, 1788, 1000]), ['100.0%', '99.9%', '55.8%'], 'a point short of the leader');
+  assert.deepEqual(pct([2000, 1999, 1000]), ['100.0%', '99.9%', '50.0%'], 'a point short, past the half tenth');
+  assert.deepEqual(pct([500, 500, 250]), ['100.0%', '100.0%', '50.0%'], 'an exact tie');
+  assert.deepEqual(pct([100, 29, 1]), ['100.0%', '29.0%', '1.0%'], 'a tenth the float product would drop');
+  assert.deepEqual(pct([0, 0, 0]), ['0.0%', '0.0%', '0.0%'], 'no score at all');
+});
