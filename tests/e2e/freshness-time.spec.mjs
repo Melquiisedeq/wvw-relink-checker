@@ -4,7 +4,7 @@
 //   API frozen 40 min, then back           frozen(40), the map opened four times
 //   two server groups alternating          twoPools(10, 30)
 //   reload, one group behind               copyBehindAll(10, 30) and twoPools(10, 30), reload()
-//   tab hidden 2 h, then back              missed(120, 6), hidden() / visible()
+//   tab hidden 2 h, then back              missed(150, 6), hidden() / visible()
 //   map open while the API is down         apiDown(12), the map never closed
 //   the visitor's group down, copy current visitorDown(20), the map open, then closed
 //   our copy ahead of the visitor's, old   copyAheadOld(20), the map open
@@ -263,19 +263,26 @@ test.describe('reload while one server group is behind', () => {
 });
 
 test.describe('tab hidden 2 h, then back', () => {
-  test.use({ timeline: missed(120, 6) });
+  test.use({ timeline: missed(150, 6) });
   test('"What you missed" holds every flip and the kills', async ({ page, wvw }) => {
     const r = rower(page, wvw);
     await r.load();
     const hiddenAt = await wvw.now();
-    await hidden(page, wvw, 2 * HOUR + MIN);
+    await hidden(page, wvw, 2 * HOUR + 11 * MIN);
     await visible(page);
     const backAt = await wvw.now();
     await r.check('back');
-    // A period over 2 h comes folded: opened to read its chips and kills.
+    // A period over 2 h comes folded, its two badges in the title, and opens on a tap.
     await r.open();
-    const head = page.locator('.info-popover .wvw-missed:not(.is-leaving) .wvw-missed-head');
-    if (await head.getAttribute('aria-expanded') === 'false') await head.click();
+    const block = page.locator('.info-popover .wvw-missed:not(.is-leaving)');
+    const head = block.locator('.wvw-missed-head');
+    await expect(head, 'over 2 h, folded').toHaveAttribute('aria-expanded', 'false');
+    await expect(block).not.toHaveClass(/is-open/);
+    await expect(block.locator('.wvw-chip'), 'folded: no chips').toHaveCount(0);
+    await expect(block.locator('.wvw-missed-count.is-kills')).toHaveAttribute('aria-label', /^\d+ kills$/);
+    await expect(block.locator('.wvw-missed-count.is-objectives')).toHaveAttribute('aria-label', /^\d+ objectives changed hands$/);
+    await head.click();
+    await expect(block).toHaveClass(/is-open/);
     const seen = await r.check('back, map opened');
     await r.close();
     const tl = wvw.timeline;
@@ -285,6 +292,7 @@ test.describe('tab hidden 2 h, then back', () => {
     expect(seen.missed, 'the "What you missed" block').not.toBeNull();
     expect(seen.missed.title).toMatch(/^What you missed/);
     expect(seen.missed.count, 'objectives that changed hands').toBe(flips.length);
+    expect(seen.missed.chips.length, 'chips once opened').toBeGreaterThan(0);
     for (const id of seen.missed.chips) expect(flips.map(f => f.id), `chip ${id}`).toContain(id);
     // "04:27–06:28 PM", "04:27 PM–06:28 PM" or "since before 04:27 PM", in minutes of the day.
     const minute = (h, mm, ap) => ((Number(h) % 12) + (ap === 'PM' ? 12 : 0)) * 60 + Number(mm);
