@@ -6,7 +6,7 @@
 // a download that fails says so and its "Try again" opens the map.
 import { test, expect } from './support/fixtures.mjs';
 import { abort, fail, hold } from './support/faults.mjs';
-import { load, firstTier, recordedJson } from './support/steps.mjs';
+import { load, firstTier, frames, recordedJson } from './support/steps.mjs';
 import { LOG_SCRIPT_FILLS, holdCatalogueAndLogFills, scriptFills, keptScore, logOpeningScores, mapsScriptIn, recalledScore, refreshBoard } from './support/page.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 } });
@@ -319,8 +319,12 @@ test('touching the active tab whose outline failed asks again and draws; a drawn
   // Drawn: touching it again reads nothing and keeps the same drawing.
   const plot = await page.locator(`${POP} .wvw-plot`).elementHandle();
   await active.click();
-  // An ask that should not come: a window, then the count.
-  await page.waitForTimeout(1000);
-  expect(per.length, 'a drawn tab asks for nothing').toBe(1);
+  await frames(page, 3);
   expect(await page.locator(`${POP} .wvw-plot`).elementHandle().then(h => h.evaluate((a, b) => a === b, plot)), 'not redrawn').toBe(true);
+  // Every outline failed at the opening, so another tab asks on its first visit, from its click as the touch above
+  // would have: one ask more means the touch asked for nothing.
+  await page.locator(`${POP} .wvw-tab:not(.is-active)`).first().click();
+  await expect.poll(() => per.length, { message: 'the first visit to another tab asked' }).toBeGreaterThan(1);
+  await expect(page.locator(`${POP} .wvw-plot g[role='button']`).first(), 'the other tab drawn').toBeAttached();
+  expect(per.length, 'a drawn tab asks for nothing').toBe(2);
 });
