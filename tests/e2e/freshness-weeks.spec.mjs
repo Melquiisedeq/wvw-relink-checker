@@ -8,8 +8,8 @@
 import { test, expect } from './support/fixtures.mjs';
 import { answer } from './support/faults.mjs';
 import { gw2 } from './support/gw2.mjs';
-import { check, firstTier, iso, later, load, openMap, play, recordedJson, matchReads, serveList } from './support/steps.mjs';
-import { lineupFrom, keptWeekAndRed, loadNow, loadSettled, matchForTeam, mapHandlers, countFailedLoads, teamMatchKept, teamMatchRemembered, teamName, teamNames, weekOf } from './support/page.mjs';
+import { check, firstTier, iso, jump, later, load, openMap, recordedJson, matchReads, serveList } from './support/steps.mjs';
+import { keptWeekAndRed, loadNow, loadSettled, matchForTeam, mapHandlers, countFailedLoads, teamMatchKept, teamMatchRemembered, teamName, teamNames, weekOf } from './support/page.mjs';
 import { MIN, FOCUS, copyAheadAtTurn, copyAltered, hidden, plainReset, searedWeekTurn, visible } from './support/scenarios.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 }, timezoneId: 'UTC', locale: 'en-US' });
@@ -156,44 +156,6 @@ test.describe('partial lists', () => {
     expect(back.cards.map(c => c.sides)).toEqual([3, 3, 3, 3]);
   });
 
-  // The rule itself, on the recorded bodies. Only one late tier and a count
-  // that closes give a line-up: two late tiers leave 6 teams with 10 ways to
-  // split them, three leave 9 with 280, and a table with a team too many or
-  // too few breaks the count.
-  test('the line-up deduced: one late tier whose count closes, nothing else', async ({ page, wvw }) => {
-    await load(page, wvw);
-    const eu = all.filter(m => m.id.startsWith('2-')).sort((x, y) => x.id.localeCompare(y.id));
-    expect(eu).toHaveLength(5);
-    const na = ['1-1', '1-2', '1-3', '1-4'].map(i => rec.get(i));
-    const lateOf = (list, late) => list.map(m => {
-      if (!late.includes(m.id)) return m;
-      const live = list.find(x => !late.includes(x.id));
-      return oldOf(m, m.id === late[0] ? live : m).body;
-    });
-    const cases = [
-      ['NA, 1-2 late', lateOf(na, ['1-2']), '1', 4, '1-2'],
-      ['NA, 1-2 live but on last week', lateOf(na, ['1-2']).map(m => (m.id === '1-2' ? { ...m, end_time: iso(Date.now() + WEEK) } : m)), '1', 4, '1-2'],
-      ['NA, 1-2 and 1-4 late', lateOf(na, ['1-2', '1-4']), '1', 4, null],
-      ['NA, three late', lateOf(na, ['1-2', '1-3', '1-4']), '1', 4, null],
-      ['NA, all on this week', na, '1', 4, null],
-      ['NA, a team too many', lateOf(na, ['1-2']), '1+', 4, null],
-      ['NA, a team too few', lateOf(na, ['1-2']), '1-', 4, null],
-      ['EU, 2-3 late', lateOf(eu, ['2-3']), '2', 5, '2-3'],
-    ];
-    for (const [what, list, set, tiers, want] of cases) {
-      const teams = new Set(all.filter(m => m.id.startsWith(set[0] + '-')).flatMap(team));
-      if (set[1] === '+') teams.add('1' + set[0] + '999');
-      if (set[1] === '-') {
-        const taken = new Set(list.filter(m => m.id !== '1-2').flatMap(team));
-        teams.delete([...teams].find(id => !taken.has(id)));
-      }
-      const line = await lineupFrom(page, list, [...teams], tiers);
-      const got = line && { id: line.id, teams: team(line).sort() };
-      const real = want && rec.get(want);
-      const expected = want && { id: want, teams: TEAMS.map(c => String(real.all_worlds[c].find(n => n >= 10000))).sort() };
-      expect(got, what).toEqual(expected || null);
-    }
-  });
 });
 
 // ---- a fresh week ---------------------------------------------------------
@@ -297,15 +259,16 @@ test('relink day Check: this week\'s match wins; a team the API lacks gets no ti
   await expect(card(page).locator('.search-tier b')).toHaveText(`Tier ${other.id.split('-')[1]}`);
 });
 
-// A team the API holds no match for: its answer has the team and region, no tier, no rivals,
-// no arrow; a team that has one, all of them.
-test('a team whose match is not in the game data: the answer has no tier', async ({ page, wvw }) => {
+// A team the API holds no match for, or one whose match has ended: its answer has the team and region, no tier,
+// no rivals, no arrow; a team that has a live one, all of them.
+test('a team whose match is not in the game data, or has ended: the answer has no tier', async ({ page, wvw }) => {
   const all = recordedJson(ALL);
   const live = all.find(m => m.id.startsWith('1-'));
   const T = Number(live.all_worlds.red.find(n => n >= 10000)), MISSING = 99999;
-  const [G1, G2] = ['AAAAAAAA-0000-4000-8000-000000000001', 'AAAAAAAA-0000-4000-8000-000000000002'];
+  const [G1, G2, G3] = ['AAAAAAAA-0000-4000-8000-000000000001', 'AAAAAAAA-0000-4000-8000-000000000002', 'AAAAAAAA-0000-4000-8000-000000000003'];
+  const ENDED = 99998;
   await load(page, wvw);
-  await answer(page, GAME + 'wvw/guilds/na', { [G1]: T, [G2]: MISSING });
+  await answer(page, GAME + 'wvw/guilds/na', { [G1]: T, [G2]: MISSING, [G3]: ENDED });
   await answer(page, `${GAME}guild/${G1}`, { id: G1, name: 'Placed Guild', tag: 'PLC' });
   await answer(page, `${GAME}guild/${G2}`, { id: G2, name: 'Early Guild', tag: 'ERL' });
   await answer(page, `${GAME}wvw/matches?world=${MISSING}`, live);
@@ -318,19 +281,12 @@ test('a team whose match is not in the game data: the answer has no tier', async
   expect(await sideOf(page), 'the team with a match').toBe(colorOf(live, T));
   await expect(card(page).locator('.search-tier b')).toHaveText(`Tier ${live.id.split('-')[1]}`);
   await expect(card(page).locator('.search-rival')).toHaveCount(2);
-});
-
-// A week that is over says nothing about the tier or the rivals: the team and its region stay.
-test('a team whose match has ended: the answer has no tier', async ({ page, wvw }) => {
-  const live = recordedJson(ALL).find(m => m.id.startsWith('1-'));
-  const ENDED = 99998, G = 'AAAAAAAA-0000-4000-8000-000000000003';
-  await load(page, wvw);
-  await answer(page, GAME + 'wvw/guilds/na', { [G]: ENDED });
-  await answer(page, `${GAME}guild/${G}`, { id: G, name: 'Late Guild', tag: 'LTE' });
-  // An id of its own: under the live tier's id the newer body in hand would take its place.
+  // A week that is over: the team and its region stay. An id of its own: under the live tier's id the newer body
+  // in hand would take its place.
+  await answer(page, `${GAME}guild/${G3}`, { id: G3, name: 'Late Guild', tag: 'LTE' });
   const ended = await answer(page, `${GAME}wvw/matches?world=${ENDED}`, { ...live, id: '1-9', all_worlds: { ...live.all_worlds, red: [ENDED] },
     start_time: iso(wvw.opensAt - 2 * WEEK), end_time: iso(wvw.opensAt - WEEK) });
-  await check(page, wvw, G);
+  await check(page, wvw, G3);
   expect(ended.reads, 'the ended match was read').toBeGreaterThanOrEqual(1);
   await expect(card(page).locator('.search-team')).toHaveText(`Unknown team (ID ${ENDED})`);
   await expect(card(page).locator('.search-tier b')).toHaveText('NA');
@@ -343,9 +299,8 @@ test('a team whose match has ended: the answer has no tier', async ({ page, wvw 
 // served last week's 1-2 and 1-3 everywhere: their cards show the new line-up
 // by name with "This week's line-up · scores not in yet", no score, no map,
 // and the Check gets that line-up for one of its teams, never cached. Two
-// hours after that week began the API has the last word again. A corrupt
-// memory is ignored with nothing logged (the fixture fails on any log). With
-// one late tier, the line-up deduced from the API wins over the memory.
+// hours after that week began the API has the last word again. Which entries
+// are read back, and the deduced line-up over the memory: tests/unit/page/week-store.test.mjs.
 test.describe('week memory', () => {
   const KEY = 'wvw-weeks-v1';
   const all = recordedJson(ALL);
@@ -405,16 +360,6 @@ test.describe('week memory', () => {
     expect(c.waiting.join('|')).toBe(LAST);
   });
 
-  test('one late tier: the line-up deduced from the API wins over the memory', async ({ page, wvw }) => {
-    const start = startOf(wvw.recordedAt);
-    const good = Object.fromEntries(TEAMS.map((c, i) => [c, Number(team(t3)[i])]));
-    await serveList(page, all.map(m => (m.id === '1-2' ? old(t2) : m)));
-    await page.addInitScript(([k, v]) => localStorage.setItem(k, v), [KEY, JSON.stringify({ '1-2': { s: start, e: start + WEEK, t: good, v: start } })]);
-    await load(page, wvw);
-    const c = await card(page, '1-2');
-    expect({ ...c, names: [...c.names].sort() }).toEqual({ sides: 0, map: false, vp: false, names: [...await names(page, t2)].sort(), waiting: [LINE] });
-  });
-
   // A line-up from the memory is this week's: no "→ Tier N" beside a team, even one the page also holds live in a later tier.
   test('a remembered line-up shows the teams alone, none marked with another tier', async ({ page, wvw }) => {
     const start = startOf(wvw.recordedAt);
@@ -428,28 +373,6 @@ test.describe('week memory', () => {
     expect(await page.locator(`${NA}[data-match-id="1-2"] .standing-moved`).count(), 'marks on the remembered line-up').toBe(0);
   });
 
-  // Two late tiers: nothing to deduce, so a corrupt memory is the only thing
-  // that could change 1-2 - each would-be winner otherwise well formed.
-  test('a corrupt memory is ignored quietly and cannot reach Object.prototype', async ({ page, wvw }) => {
-    const start = startOf(wvw.recordedAt);
-    const entry = (t, s = start) => ({ s, e: s + WEEK, t, v: start });
-    const good = Object.fromEntries(TEAMS.map((c, i) => [c, Number(team(t3)[i])]));
-    const corrupt = {
-      'not JSON': '{"1-2": {"s": ',
-      'team 99999 and __proto__': `{"__proto__": ${JSON.stringify(entry(good))}, "1-2": ${JSON.stringify(entry({ ...good, green: 99999 }))}}`,
-      '10 KB': JSON.stringify({ '1-2': entry(good), pad: 'x'.repeat(10240) }),
-      'a week 20 h ahead': JSON.stringify({ '1-2': entry(good, start + 20 * 3600000) }),
-      'a start past any date': JSON.stringify({ '1-2': entry(good, 8.7e15) }),
-    };
-    await serveList(page, all.map(m => (m.id === '1-2' ? old(t2) : m.id === '1-4' ? old(t4) : m)));
-    await page.goto(wvw.url);   // a document to hold the storage
-    for (const [what, text] of Object.entries(corrupt)) {
-      await page.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, text]);
-      await load(page, wvw);
-      expect((await card(page, '1-2')).waiting.join('|'), `1-2 with a memory of ${what}`).toBe(LAST);
-      expect(await page.evaluate(() => Object.prototype.s !== undefined || ({}).t !== undefined), `${what} reached Object.prototype`).toBe(false);
-    }
-  });
 });
 
 // ---- a map opened before the week turned -------------------------------------
@@ -613,24 +536,19 @@ test.describe('our copy ahead at the turn', () => {
     const was = await namesAt(page, wvw, turnOf(wvw) - MIN);
     return Object.fromEntries(NA_IDS.map(id => [id, { names: was[id], week: wvw.timeline.body(id, turnOf(wvw) - MIN - wvw.recordedAt).start_time }]));
   };
-  // The page open before the turn, then `ms` past it with the visitor at the page (the peek's pace).
+  // `ms` with the visitor at the page (an input keeps the peek at its fastest for PEEK_ACTIVE_MS, 2 min), in leaps
+  // of 10 s, the peek's retry, the shortest period it has.
+  const using = async (page, wvw, ms) => {
+    await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
+    await jump(page, wvw, ms, { times: ms / (10 * 1000) });
+  };
+  // The page open before the turn, then `ms` past it with the visitor at the page.
   const pastTurn = async (page, wvw, ms) => {
     await load(page, wvw);
     await page.clock.setSystemTime(turnOf(wvw) + 15 * 1000);
-    await play(page, ms, { using: true });
-    await wvw.settle();
+    await using(page, wvw, ms);
   };
-  // From the turn on, the copy's body of `id` as the week that ended left it, every skirmish in it.
-  const lastWeekIn = (wvw, id) => (data, now) => {
-    if (now < turnOf(wvw)) return data;
-    const old = wvw.timeline.body(id, turnOf(wvw) - MIN - wvw.recordedAt);
-    const e = data.matches.find(m => m.id === id);
-    Object.assign(e, { start: Date.parse(old.start_time), at: Math.floor(now / 1000) - 5, body: old });
-    return data;
-  };
-
   test('a plain reset: the board takes the new week from the copy, and keeps it', async ({ page, wvw }) => {
-    test.setTimeout(120 * 1000);   // 1 min 45 s of the page's clock in 3 s steps
     await plainReset(page);
     await pastTurn(page, wvw, 45 * 1000);
     const now = await wvw.now();
@@ -643,35 +561,15 @@ test.describe('our copy ahead at the turn', () => {
     await loadNow(page);
     await loadSettled(page);
     await wvw.settle();
-    await play(page, 60 * 1000, { using: true });
+    await using(page, wvw, 60 * 1000);
     expect(await naBoard(page), 'the NA board after a read of the game').toEqual(want);
     // Each team found by ?world= is in its new tier.
     const team = wvw.timeline.body('1-2', now - wvw.recordedAt).all_worlds.red.find(n => n >= 10000);
     expect((await matchForTeam(page, String(team))).id, "a moved team's match").toBe('1-2');
   });
 
-  test.describe('a tier the copy holds on the week that ended', () => {
-    test.use({ timeline: copyAheadAtTurn({ moves: false }) });
-    test('the board stays on what the game gives', async ({ page, wvw }) => {
-      await plainReset(page);
-      await copyAltered(page, wvw, lastWeekIn(wvw, '1-4'));
-      await pastTurn(page, wvw, 45 * 1000);
-      expect(await shown(page), 'the NA board').toEqual(await lastWeek(page, wvw));
-    });
-  });
-
-  test('a team from outside the region in the copy: the board stays on what the game gives', async ({ page, wvw }) => {
-    await plainReset(page);
-    await copyAltered(page, wvw, (data, now) => {
-      if (now < turnOf(wvw)) return data;
-      const four = data.matches.find(m => m.id === '1-4').body;
-      four.all_worlds = { ...four.all_worlds, red: [12001] };
-      return data;
-    });
-    await pastTurn(page, wvw, 45 * 1000);
-    expect(await shown(page), 'the NA board').toEqual(await lastWeek(page, wvw));
-  });
-
+  // Which copies turn the region (a tier on the old week, a team from outside or short, a relink, a copy 3 min
+  // old): tests/unit/page/standings.test.mjs. Here the page that gets none: no load fails, the board stays.
   test('a tier missing from the copy: the board stays on what the game gives', async ({ page, wvw }) => {
     await plainReset(page);
     await copyAltered(page, wvw, (data, now) => {
@@ -685,18 +583,6 @@ test.describe('our copy ahead at the turn', () => {
     expect(await failedLoads(), 'failed loads').toBe(0);
   });
 
-  test('a team short in the copy: the board stays on what the game gives', async ({ page, wvw }) => {
-    await plainReset(page);
-    await copyAltered(page, wvw, (data, now) => {
-      if (now < turnOf(wvw)) return data;
-      const [one, four] = ['1-1', '1-4'].map(id => data.matches.find(m => m.id === id).body);
-      four.all_worlds = { ...four.all_worlds, red: one.all_worlds.red };
-      return data;
-    });
-    await pastTurn(page, wvw, 45 * 1000);
-    expect(await shown(page), 'the NA board').toEqual(await lastWeek(page, wvw));
-  });
-
   // Away over the turn, back 30 s past it: the read on its return asks the copy.
   const awayOverTurn = async (page, wvw, back) => {
     await load(page, wvw);
@@ -705,29 +591,13 @@ test.describe('our copy ahead at the turn', () => {
     page.on('request', r => { if (/\/api\/latest(\?|$)/.test(r.url())) copies.push(r.url()); });
     await visible(page);
     await wvw.settle();
-    await play(page, 60 * 1000, { using: true });
-    await wvw.settle();
+    await using(page, wvw, 60 * 1000);
     expect(await shown(page), 'the NA board').toEqual(await lastWeek(page, wvw));
     expect(copies.length, 'reads of the copy after the return').toBe(1);
   };
 
   test('a relink: the board stays on what the game gives, and the peek reads no copy', async ({ page, wvw }) => {
     await awayOverTurn(page, wvw, 30 * 1000);
-  });
-
-  test('a relink named only by /api/relink: the board stays on what the game gives', async ({ page, wvw }) => {
-    await plainReset(page, { ownRelink: true });
-    await awayOverTurn(page, wvw, 30 * 1000);
-  });
-
-  test('the assignment timer unread: the board stays on what the game gives', async ({ page, wvw }) => {
-    await plainReset(page, { timer: false, wvw });
-    await awayOverTurn(page, wvw, 30 * 1000);
-  });
-
-  test('a copy 3 min old: the board stays on what the game gives, and the peek reads no copy', async ({ page, wvw }) => {
-    await plainReset(page);
-    await awayOverTurn(page, wvw, 3 * MIN);
   });
 });
 

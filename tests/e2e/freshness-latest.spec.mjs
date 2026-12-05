@@ -7,7 +7,7 @@ import { answer, fail } from './support/faults.mjs';
 import { gw2 } from './support/gw2.mjs';
 import { load, settledScore } from './support/steps.mjs';
 import { FOCUS, MIN, hidden, playing, visible } from './support/scenarios.mjs';
-import { countPeekTimers, countRegionDraws, forgetSkippedTick, keepNewest, liveOnBoard, loadSettled,
+import { countPeekTimers, forgetSkippedTick, keepNewest, liveOnBoard, loadSettled,
   nextPeekIn, scoreOf, tickSkipped } from './support/page.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 } });
@@ -105,57 +105,25 @@ test.describe('the tab hides during a peek', () => {
 // A body newer than the one the list draws (the open map put it in newestMatches,
 // or /api/latest answered after the paint's wait) reaches the list at the next
 // peek from what is in hand: with a summary that says nothing newer, /api/latest
-// is not read; with one that says the match is further still and /api/latest
-// down, the body in hand is drawn all the same; with nothing in hand and
-// /api/latest down, the list is not touched.
+// is not read. With /api/latest down, the body in hand or nothing: tests/unit/page/standings.test.mjs.
 test.describe('a newer body in hand', () => {
   test.use({ timeline: playing(), clock: 'playwright' });
 
-  for (const copyDown of [false, true]) {
-    test(copyDown ? 'the next peek reloads the list with /api/latest down' : 'the next peek reloads the list without reading /api/latest', async ({ page, wvw }) => {
-      let summary = '{}';
-      await answer(page, /\/api\/latest\/summary$/, () => summary, { contentType: 'application/json' });
-      if (copyDown) await fail(page, wvw, /\/api\/latest$/, 503);
-      await load(page, wvw);
-      let copies = 0;
-      page.on('request', r => { if (/\/api\/latest$/.test(r.url())) copies++; });
-      const { id, start, body } = await liveOnBoard(page);
-      await keepNewest(page, { ...body, scores: { ...body.scores, red: body.scores.red + 500 } });
-      const drawn = await scoreOf(page, id);
-      if (copyDown) summary = JSON.stringify({ [id]: { start, score: drawn + 1000, at: 0, by: 'a' } });
-      // Three peeks' time, well inside the five minutes of the standings' own tick.
-      for (let i = 0; i < 3 && await scoreOf(page, id) !== drawn + 500; i++) {
-        await page.clock.fastForward(31 * 1000);
-        await wvw.settle();
-      }
-      expect(await scoreOf(page, id), 'the peek reloaded the list, which draws the newer body').toBe(drawn + 500);
-      if (copyDown) expect(copies, 'reads of /api/latest, the summary ahead').toBeGreaterThan(0);
-      else expect(copies, 'reads of /api/latest, the summary saying nothing newer').toBe(0);
-    });
-  }
-
-  test('a peek with the summary ahead, /api/latest down and nothing in hand leaves the list as it is', async ({ page, wvw }) => {
-    let summary = '{}';
-    await answer(page, /\/api\/latest\/summary$/, () => summary, { contentType: 'application/json' });
-    await fail(page, wvw, /\/api\/latest$/, 503);
+  test('the next peek reloads the list without reading /api/latest', async ({ page, wvw }) => {
+    await answer(page, /\/api\/latest\/summary$/, () => '{}', { contentType: 'application/json' });
     await load(page, wvw);
-    let copies = 0, game = 0;
-    page.on('request', r => {
-      if (/\/api\/latest$/.test(r.url())) copies++;
-      if (/\/v2\/wvw\/matches/.test(r.url())) game++;
-    });
-    const { id, start } = await liveOnBoard(page);
-    const shown = await countRegionDraws(page);
+    let copies = 0;
+    page.on('request', r => { if (/\/api\/latest$/.test(r.url())) copies++; });
+    const { id, body } = await liveOnBoard(page);
+    await keepNewest(page, { ...body, scores: { ...body.scores, red: body.scores.red + 500 } });
     const drawn = await scoreOf(page, id);
-    summary = JSON.stringify({ [id]: { start, score: drawn + 1000, at: 0, by: 'a' } });
-    // The reload the peek asks for reads the copy first: it is out once the copy is asked for.
-    await expect.poll(async () => { await page.clock.fastForward(31 * 1000); return copies; },
-      'the peek reloaded the list: the copy was asked for, and gave nothing').toBeGreaterThan(0);
-    await loadSettled(page);
-    await wvw.settle();
-    expect(game, 'reads of the game: a peek with nothing to draw reads none').toBe(0);
-    expect(await shown(), 'regions redrawn (and the Synced time restamped) by that peek').toBe(0);
-    expect(await scoreOf(page, id), 'the score the list draws').toBe(drawn);
+    // Three peeks' time, well inside the five minutes of the standings' own tick.
+    for (let i = 0; i < 3 && await scoreOf(page, id) !== drawn + 500; i++) {
+      await page.clock.fastForward(31 * 1000);
+      await wvw.settle();
+    }
+    expect(await scoreOf(page, id), 'the peek reloaded the list, which draws the newer body').toBe(drawn + 500);
+    expect(copies, 'reads of /api/latest, the summary saying nothing newer').toBe(0);
   });
 });
 

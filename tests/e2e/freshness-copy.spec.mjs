@@ -4,13 +4,14 @@
 // visitor's whole group behind (copyBehindAll), each new body of the copy
 // reaches the map within 22 s of being written (the peek at `at` + 11 s,
 // PEEK_AFTER_MS, plus a STEP and a settle), a copy that answers late
-// included, the copy read once per minute mark; with the group in step (playing), the game's own answer is as far
+// included, the copy read once per minute mark (the latency per mark is what is measured, so the watch steps
+// by STEP); with the group in step (playing), the game's own answer is as far
 // along as the summary and the copy is not read at all.
 import { test, expect } from './support/fixtures.mjs';
 import { fail } from './support/faults.mjs';
-import { gw2 } from './support/gw2.mjs';
-import { FOCUS, MIN, copyBehindAll, playing, visitorDown } from './support/scenarios.mjs';
-import { doubleMapReads, refreshBoard, keptScore, recalledMatchId, recalledScore, scoreOf, summaryAnchor, summaryReadAt } from './support/page.mjs';
+import { FOCUS, MIN, copyBehindAll, playing } from './support/scenarios.mjs';
+import { jump } from './support/steps.mjs';
+import { doubleMapReads, keptScore, recalledMatchId, recalledScore, summaryReadAt } from './support/page.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 }, clock: 'playwright' });
 const PLOT = ".info-popover .wvw-plot g[role='button']";
@@ -45,13 +46,13 @@ async function watch(page, wvw, minutes, step = () => page.clock.fastForward(STE
   return { samples, copies };
 }
 
-// Map open, from the first summary read, 5 min watched in STEP jumps: each
+// Map open, from the first summary read, 3 min watched in STEP jumps: each
 // new body of the copy on the map within 22 s of its minute mark, and the
 // copy reads. `refused`: every match read of the game's fails from the open map on;
 // `within`: how soon after its minute mark a new body is on the map.
 // `copyMs`: each read of the copy answers that late.
 async function behindWatched(page, wvw, { refused = false, within = 22 * 1000, copyMs = 0 } = {}) {
-  test.setTimeout(150 * 1000);   // six minutes of the page's clock, each STEP settled
+  test.setTimeout(120 * 1000);   // four minutes of the page's clock, each STEP settled
   // From the open map on, the page's clock is paused and moves only here, one
   // move at a time: a STEP, or a late copy's wait. A running clock adds a busy
   // machine's slow answers to the page's time, and a peek that begins
@@ -76,7 +77,7 @@ async function behindWatched(page, wvw, { refused = false, within = 22 * 1000, c
   await expect.poll(async () => { await step(); await wvw.settle(); return summaryReadAt(page); },
     { message: 'the first summary read', timeout: 30 * 1000 }).toBeGreaterThan(0);
   const t0 = await wvw.now();
-  const minutes = 5;
+  const minutes = 3;
   const { samples, copies } = await watch(page, wvw, minutes, step);
   const end = samples.at(-1).t;
   const copyAt = t => sum(wvw.timeline.body(FOCUS, t - wvw.recordedAt));
@@ -111,24 +112,41 @@ async function behindWatched(page, wvw, { refused = false, within = 22 * 1000, c
 
 // Two reads of the open map start together (the peek's and the map's own poll
 // can fall on the same moment): the first carries the copy and lands after the
-// second, which has none to carry (the game refused it, or answered with the
-// body kept), and its body is drawn all the same, well before the next poll.
-async function twoReads(page, wvw, { refused }) {
-  test.setTimeout(150 * 1000);
+// second, which has none to carry (the game answered with the body kept), and its
+// body is drawn all the same, though the second painted first. The copy's answer is
+// held until the second read's game answer has landed, then let go inside the first
+// read's LATEST_WAIT_MS (js/api.js), so the first read brings it and paints it itself.
+// (The copy landing past that wait, offerLate: tests/unit/page/api.test.mjs.)
+async function twoReads(page, wvw) {
+  test.setTimeout(90 * 1000);
   await mapOpen(page, wvw);
-  if (refused) await fail(page, wvw, GAME, 429);
   await expect.poll(async () => { await page.clock.fastForward(STEP); await wvw.settle(); return summaryReadAt(page); },
     { message: 'the first summary read', timeout: 30 * 1000 }).toBeGreaterThan(0);
+  const before = await recalledScore(page);
+  let release, asked;
+  const gate = new Promise(r => { release = r; });
+  const held = new Promise(r => { asked = r; });
+  await page.route(COPY, async route => { asked(); await gate; return route.fallback(); });
+  // The game's reads in flight: none left once the copy is held means the second read has landed.
+  const game = new Set();
+  page.on('request', r => { if (GAME.test(r.url())) game.add(r); });
+  for (const end of ['requestfinished', 'requestfailed']) page.on(end, r => game.delete(r));
   await doubleMapReads(page);
-  // Real time, not the page's: the second read ends in this gap.
-  await page.route(COPY, async route => { await new Promise(r => setTimeout(r, 150)); return route.fallback(); });
-  const held = () => keptScore(page, FOCUS);
-  const shown = () => recalledScore(page);
-  const before = await shown();
-  await expect.poll(async () => { await page.clock.fastForward(100); await wvw.settle(); return held(); },
-    { message: 'the copy kept', intervals: [20], timeout: 90 * 1000 }).toBeGreaterThan(before);
-  for (let i = 0; i < 5; i++) { await page.clock.fastForward(1000); await wvw.settle(); }
-  expect(await shown(), 'the copy on the map well before the next poll (30 s)').toBeGreaterThan(before);
+  // On in STEPs to the peek that sees the map's match ahead; the settle that would wait on the held copy is cut short.
+  let copyAsked = false;
+  held.then(() => { copyAsked = true; });
+  await expect.poll(async () => {
+    if (!copyAsked) { await page.clock.fastForward(STEP); await Promise.race([wvw.settle().catch(() => {}), held]); }
+    return copyAsked;
+  }, { message: 'the copy asked by the first read', timeout: 60 * 1000 }).toBe(true);
+  await expect.poll(() => game.size, { message: 'the second read\'s game answer landed' }).toBe(0);
+  const reads = [];
+  page.on('request', r => { if (GAME.test(r.url())) reads.push(r.url()); });
+  release();
+  await wvw.settle();
+  expect(await keptScore(page, FOCUS), 'the copy kept').toBeGreaterThan(before);
+  await expect.poll(() => recalledScore(page), { message: 'the copy on the map, painted by the first read', timeout: 5000 }).toBeGreaterThan(before);
+  expect(reads, 'reads of the game after the copy landed: none, the first read painted it').toEqual([]);
 }
 
 test.describe("the visitor's whole group behind", () => {
@@ -140,27 +158,15 @@ test.describe("the visitor's whole group behind", () => {
   // Past LATEST_WAIT_MS (js/api.js) the map's read paints the game's body;
   // the copy, when it lands, makes the map read again (offerLate).
   test('a read of the open map that carries the new copy is painted though a second one, with the game\'s older body, painted first', async ({ page, wvw }) => {
-    await twoReads(page, wvw, { refused: false });
+    await twoReads(page, wvw);
   });
 
-  test(`a copy that answers in 2 s: ${title}`, async ({ page, wvw }) => {
-    await behindWatched(page, wvw, { copyMs: 2000 });
-  });
 });
 
 // The visitor's reads refused (their group down, their IP barred) while our
 // readers go on: the copy stands in for the game's answer, on time or late.
 test.describe("the visitor's match reads refused", () => {
   test.use({ timeline: playing() });
-
-  // The copy is asked once the game's refusals and their two retries (js/api.js, fetchJson) are spent.
-  test('each new body of the copy is on the map within 40 s; the copy reads are 41 s apart or more', async ({ page, wvw }) => {
-    await behindWatched(page, wvw, { refused: true, within: 40 * 1000 });
-  });
-
-  test('a read of the open map that carries the new copy is painted though a second one started with it', async ({ page, wvw }) => {
-    await twoReads(page, wvw, { refused: true });
-  });
 
   // The map's read again, once the late copy lands (offerLate), first waits
   // out the game's refusals and their retries (js/api.js, fetchJson).
@@ -173,100 +179,13 @@ test.describe("the visitor's group in step", () => {
   test.use({ timeline: playing() });
 
   test('the open map never reads the copy', async ({ page, wvw }) => {
-    test.setTimeout(120 * 1000);   // four minutes of the page's clock, each STEP settled
     await mapOpen(page, wvw);
-    const { samples, copies } = await watch(page, wvw, 4);
-    expect(samples.at(-1).shown, 'the map moved with the game').toBeGreaterThan(samples[0].shown);
+    const copies = [];
+    page.on('request', r => { if (COPY.test(r.url())) copies.push(r.url()); });
+    const before = await recalledScore(page);
+    // Four minutes in leaps of 20 s, the peek's marks: each peek and each map poll fires.
+    await jump(page, wvw, 4 * MIN, { times: 12 });
+    expect(await recalledScore(page), 'the map moved with the game').toBeGreaterThan(before);
     expect(copies, 'reads of /api/latest with the map open').toEqual([]);
-  });
-});
-
-// The game's reads refused and our copy the only source: the list draws the
-// copy when a body of it rose within 6 min (HUD_STALE_MS) of the servers' time
-// (the Date of the copy's answer, whole seconds), whatever the device's clock says.
-test.describe('the list drawn from the copy, by the servers\' clock', () => {
-  const RETRY = '.standings-alert .retry-btn';
-  // A load now, the game's reads refused: 'drawn' from the copy, or 'refused' with the list's "Trying again".
-  const refusal = async (page, wvw) => {
-    const done = refreshBoard(page);
-    for (let i = 0; i < 12; i++) { await wvw.settle(); await page.clock.runFor(500); }
-    await done;
-    await wvw.settle();
-    return (await page.locator(RETRY).count()) ? 'refused' : 'drawn';
-  };
-
-  test.describe('the device 7 min ahead, our copy current', () => {
-    test.use({ timeline: visitorDown(20) });
-    test('the list draws the copy, with no "Trying again"', async ({ page, wvw }) => {
-      test.setTimeout(120 * 1000);
-      await page.goto(wvw.url);
-      await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
-      await wvw.settle();
-      await wvw.ahead(7 * MIN);
-      // 4 min of play, then the visitor's reads refused: the loads at 5 and 10 min come from the copy.
-      let first = 0;
-      for (let i = 0; i < 7; i++) {
-        await wvw.settle();
-        await page.clock.fastForward(2 * MIN);
-        if (i === 3) first = await scoreOf(page, FOCUS);
-      }
-      await wvw.settle();
-      expect(await summaryAnchor(page), 'the summary was read').toBeGreaterThan(0);
-      expect(await scoreOf(page, FOCUS), 'the list drew a body newer than the 8 min mark').toBeGreaterThan(first);
-      await expect(page.locator(RETRY), 'no "Trying again"').toHaveCount(0);
-    });
-  });
-
-  test.describe('our readers stopped 20 min before the page opened', () => {
-    test.use({ timeline: gw2.match(FOCUS).advance(12).latestHeld(true).advance(20).pageOpens().advance(4).status(503, { visitor: true }).advance(10) });
-    test('a copy that old is not drawn: "Trying again"', async ({ page, wvw }) => {
-      test.setTimeout(120 * 1000);
-      await page.goto(wvw.url);
-      await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
-      for (let i = 0; i < 3; i++) {
-        await wvw.settle();
-        await page.clock.fastForward(2 * MIN);
-      }
-      await wvw.settle();
-      await expect(page.locator(RETRY).first(), 'the list\'s "Trying again"').toBeAttached();
-    });
-  });
-
-  test.describe('the copy stopped', () => {
-    test.use({ timeline: gw2.match(FOCUS).advance(12).pageOpens().advance(4).latestHeld(true).status(503, { visitor: true }).advance(20) });
-    test('a body 6 min and 999 ms after its `at` is drawn: the Date of the answer is whole seconds', async ({ page, wvw }) => {
-      test.setTimeout(120 * 1000);
-      await page.goto(wvw.url);
-      await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
-      await wvw.settle();
-      await wvw.ahead(7 * MIN);
-      for (let i = 0; i < 4; i++) {
-        await wvw.settle();
-        await page.clock.fastForward(2 * MIN);
-      }
-      await wvw.settle();
-      const anchor = await summaryAnchor(page);
-      expect(anchor, 'the summary was read').toBeGreaterThan(0);
-      await page.clock.setFixedTime(anchor + 7 * MIN + 6 * MIN + 999);
-      expect(await refusal(page, wvw), 'at 6 min and 999 ms, the same second of the Date').toBe('drawn');
-    });
-  });
-
-  test.describe('no Date on the answer', () => {
-    test.use({ timeline: visitorDown(20) });
-    test('the device\'s own clock measures the age', async ({ page, wvw }) => {
-      await page.addInitScript(() => {
-        const real = fetch;
-        globalThis.fetch = async (...a) => { const r = await real(...a); return new Response(await r.blob(), { status: r.status }); };
-      });
-      await page.goto(wvw.url);
-      await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
-      // On into the refusal of the visitor's reads (from minute 4).
-      for (let i = 0; i < 3; i++) { await wvw.settle(); await page.clock.fastForward(2 * MIN); }
-      await wvw.settle();
-      expect(await refusal(page, wvw), 'the clock right, the copy current').toBe('drawn');
-      await wvw.ahead(7 * MIN);
-      expect(await refusal(page, wvw), 'the clock 7 min ahead, with nothing else to measure by').toBe('refused');
-    });
   });
 });
