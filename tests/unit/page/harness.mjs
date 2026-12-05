@@ -96,6 +96,27 @@ export function fresh() {
   return { ...page, call, set };
 }
 
+// The page's setTimeout captured on the harness's clock: `run(ms)` moves the clock on, firing what falls due
+// in order.
+export function timers(p) {
+  const due = new Map();
+  let next = 0;
+  p.ctx.setTimeout = (fn, ms = 0) => { due.set(++next, { at: p.clock.now + ms, fn }); return next; };
+  p.ctx.clearTimeout = (id) => { due.delete(id); };
+  const run = (ms) => {
+    const end = p.clock.now + ms;
+    for (;;) {
+      const [id, t] = [...due].filter(([, x]) => x.at <= end).sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0] || [];
+      if (!t) break;
+      due.delete(id);
+      p.clock.now = Math.max(p.clock.now, t.at);
+      t.fn();
+    }
+    p.clock.now = end;
+  };
+  return { run };
+}
+
 // A match body of the recording, as it would be `k` steps further into the
 // week: kills, deaths and scores only grow (the invariant matchIsBehind uses).
 export function state(base, k) {

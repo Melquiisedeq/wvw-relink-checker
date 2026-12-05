@@ -3,14 +3,13 @@
 // version, /api/latest?v=<at>.<tag>, after a random wait of up to 3 s, and
 // draws it. While it is live the peek keeps the idle pace; dropped, refused or
 // silent, the peek takes back its own until the socket is back. A hidden tab holds
-// no socket, a page anywhere else opens none, and a message that is not the
-// Worker's changes nothing.
+// no socket and a page anywhere else opens none. The waits between tries, the rest,
+// the pong and which messages are the Worker's are push.test.mjs's (tests/unit/page).
 import { test, expect } from './support/fixtures.mjs';
 import { FOCUS, MIN, connectionDrops, hidden, livePush, plainReset, playing, playingHalfMinutes, pushWeekTurn, visible } from './support/scenarios.mjs';
 import { versionName } from './support/gw2.mjs';
 import { firstTier, load, openMap, play } from './support/steps.mjs';
-import { loadNow, loadSettled, newestVersionKnown, pushHeardAt, pushIsLive,
-  readLatestNow, latestHeldVersion, runPeekNow, scoreOf, serverSecondsNow, weekOf } from './support/page.mjs';
+import { loadNow, loadSettled, newestVersionKnown, pushHeardAt, pushIsLive, scoreOf, weekOf } from './support/page.mjs';
 
 const SITE = 'https://wvwrelink.com';
 const SUMMARY = /\/api\/latest\/summary$/;
@@ -116,29 +115,13 @@ test('an open map whose match a push read moved reads it at once', async ({ page
   await expect.poll(() => pulls, 'map reads after the push read').toBe(1);
 });
 
-test('a read waits its random part of the spread, whatever the version\'s age', async ({ page, wvw }) => {
+test('with the socket live the peek reads one summary in two minutes; dropped, the next comes at its own 30 s', async ({ page, wvw }) => {
   const push = await live(page, wvw);
   const n = reads(page);
-  // A version 40 s old by the clock: the wait is from the message, not from `at`.
-  await page.clock.setSystemTime(await wvw.now() + MIN);
-  const told = await wvw.told();
-  const at = Math.max(...told.matches.map(m => m.at));
-  await page.clock.setSystemTime(Math.max(await wvw.now(), at * 1000 + 40 * 1000));
-  await push.tell(told);
-  // Half of PUSH_SPREAD_MS (3 s): 1.5 s.
-  await page.clock.runFor(1300);
-  expect(n.versions, 'a version read before its wait').toEqual([]);
-  await page.clock.runFor(300);
-  await expect.poll(() => n.versions).toEqual([at]);
-});
-
-test('with the socket live the peek reads one summary in two minutes; without, its own pace', async ({ page, wvw }) => {
-  const push = await live(page, wvw);
-  const n = reads(page);
-  await play(page, 10 * MIN, { using: true, push });
+  await play(page, 4 * MIN, { using: true, push });
   const withSocket = n.summary;
-  expect(withSocket, 'summary reads in 10 min, the socket live').toBeLessThanOrEqual(6);
-  expect(push.pings, 'pings in 10 min (one each 45 s)').toBeGreaterThanOrEqual(12);
+  expect(withSocket, 'summary reads in 4 min, the socket live').toBeLessThanOrEqual(3);
+  expect(push.pings, 'pings in 4 min (one each 45 s)').toBeGreaterThanOrEqual(5);
   // Dropped just after a peek: the next comes at the peek's own floor, not the idle pace.
   for (let i = 0; i < 60 && n.summary === withSocket; i++) await play(page, 3000, { using: true, push });
   const peeked = n.summary;
@@ -150,10 +133,6 @@ test('with the socket live the peek reads one summary in two minutes; without, i
   await play(page, 31 * 1000);
   // The clock holds here: a read the 31 s brought is only waiting for its request to reach the counter.
   await expect.poll(() => n.summary - peeked, 'summary reads in the 31 s after the drop').toBeGreaterThanOrEqual(1);
-  await play(page, 10 * MIN - 31 * 1000, { using: true });
-  const without = n.summary - peeked;
-  expect(without, 'summary reads in 10 min, the socket refused').toBeGreaterThanOrEqual(18);
-  console.log(`e2e push: summary reads in 10 min ${withSocket} with the socket, ${without} without`);
 });
 
 test('a version that is not there gives the peek back its pace until the next push', async ({ page, wvw }) => {
@@ -172,137 +151,17 @@ test('a version that is not there gives the peek back its pace until the next pu
   // The peek's own 30 s from the last one, not the 2 min of a live push.
   await play(page, 70 * 1000, { using: true });
   expect(n.summary, 'summary reads in the 70 s after').toBeGreaterThanOrEqual(2);
-  await relive(page, wvw, push);
 });
 
-test('a socket that fails five times in a row rests 10 min, and the first try after a message is short again', async ({ page, wvw }) => {
-  const push = await live(page, wvw);
-  const before = push.opened;
-  // Closed at once by a server in trouble, not refused by a ceiling.
-  push.refuse = 1011;
-  const dropped = await page.evaluate(() => Date.now());
-  await connectionDrops(push);
-  // Waits of half 1, 2, 4, 8, 16 s: tries at 0.5, 1.5, 3.5, 7.5 and 15.5 s, then 10 min of rest.
-  // Steps of 100 ms: each close reaches the page between steps, so a wait starts late by one at most.
-  for (const [s, tries] of [[4, 3], [8, 4]]) {
-    while (await page.evaluate(() => Date.now()) < dropped + s * 1000) {
-      await page.clock.runFor(100);
-      await page.waitForTimeout(20);
-    }
-    expect(push.opened - before, `tries in the ${s} s after the drop`).toBe(tries);
-  }
-  await play(page, 22 * 1000);
-  expect(push.opened - before, 'tries in the 30 s after the drop').toBe(5);
-  await play(page, 9 * MIN);
-  expect(push.opened - before, 'tries in the 9 min after').toBe(5);
-  push.refuse = false;
-  await play(page, MIN);
-  await expect.poll(() => push.open, 'back after the rest').toBe(1);
-  expect(push.opened - before, 'tries in all').toBe(6);
-  await relive(page, wvw, push);
-  const again = push.opened;
-  await connectionDrops(push);
-  // Half of PUSH_RETRY_MS: the count of failures was zeroed by the message.
-  await page.clock.runFor(600);
-  await expect.poll(() => push.opened, 'the try after a message').toBe(again + 1);
-});
-
-// A socket that never tells a version and only answers 'pong': the pong alone is what zeroes the count.
-test('a socket that only answers pings keeps its tries short: five drops, each after a pong, are tried again in seconds', async ({ page, wvw }) => {
-  await page.addInitScript(HALF);
-  const sockets = new Set();
-  let opened = 0, pongs = 0;
-  await page.routeWebSocket('wss://wvwrelink.com/api/ws', ws => {
-    opened++;
-    sockets.add(ws);
-    ws.onClose(() => sockets.delete(ws));
-    ws.onMessage(m => { if (m === 'ping') { pongs++; ws.send('pong'); } });
-  });
-  await load(page, wvw);
-  await expect.poll(() => opened, 'the socket is open').toBe(1);
-  for (let drop = 1; drop <= 6; drop++) {
-    const before = pongs;
-    // The ping 45 s after the opening (HALF).
-    for (let i = 0; i < 25 && pongs === before; i++) await play(page, 3000);
-    expect(pongs, `a pong before drop ${drop}`).toBe(before + 1);
-    for (const ws of [...sockets]) { sockets.delete(ws); ws.close({ code: 1011, reason: 'internal error' }); }
-    // Half of PUSH_RETRY_MS: the pong zeroed the count of failures.
-    await play(page, 1000);
-    expect(opened, `sockets opened 1 s after drop ${drop}`).toBe(drop + 1);
-  }
-});
-
-// The Worker's ceilings: all its sockets (4013), or those of one address (1013).
-for (const code of [4013, 1013]) {
-  test(`a socket refused with ${code}: two connections at most in 10 min, the peek at its 30 s, and showing the tab tries again, not at each show`, async ({ page, wvw }) => {
-    const push = await live(page, wvw);
-    const n = reads(page);
-    const before = push.opened;
-    push.refuse = code;
-    await connectionDrops(push);
-    await play(page, 10 * MIN, { using: true });
-    expect(push.opened - before, 'connections in 10 min, refused').toBeLessThanOrEqual(2);
-    expect(n.summary, 'summary reads in 10 min, refused').toBeGreaterThanOrEqual(18);
-    // The rest's end, then shown again and again within the minute: no try at once.
-    await play(page, 30 * 1000);
-    const rested = push.opened;
-    expect(rested - before, 'connections after the rest').toBe(2);
-    for (let i = 0; i < 5; i++) {
-      await hidden(page, wvw, 0);
-      await visible(page);
-      await page.evaluate(() => window.dispatchEvent(new Event('online')));
-      await page.clock.runFor(1000);
-    }
-    expect(push.opened, 'tries on five shows and five networks back in 5 s').toBe(rested);
-    // A minute from the last try: one.
-    await play(page, 30 * 1000);
-    expect(push.opened, 'tries a minute after the last').toBe(rested + 1);
-    // Away for two minutes: shown, it tries at once.
-    await hidden(page, wvw, 2 * MIN);
-    await visible(page);
-    await expect.poll(() => push.opened, 'the try when shown').toBe(rested + 2);
-    push.refuse = false;
-    await hidden(page, wvw, 2 * MIN);
-    await visible(page);
-    await expect.poll(() => push.open, 'back when shown').toBe(1);
-  });
-}
-
-test('the rest is drawn between 5 and 15 min', async ({ page, wvw }) => {
-  const push = await live(page, wvw);
-  push.refuse = 4013;
-  for (const [draw, early, late] of [[0, 4.5, 5.5], [0.999, 14.5, 15.5]]) {
-    await page.evaluate(r => { Math.random = () => r; }, draw);
-    const before = push.opened;
-    await hidden(page, wvw, 2 * MIN);
-    await visible(page);
-    await expect.poll(() => push.opened, 'the try when shown').toBe(before + 1);
-    await play(page, early * MIN);
-    expect(push.opened - before, `tries in ${early} min, drawn ${draw}`).toBe(1);
-    await play(page, (late - early) * MIN);
-    expect(push.opened - before, `tries in ${late} min, drawn ${draw}`).toBe(2);
-  }
-});
-
-test('hiding and showing a tab with its socket open, before any pong, is not a failed try', async ({ page, wvw }) => {
-  const push = await live(page, wvw);
-  const before = push.opened;
-  for (let i = 0; i < 6; i++) {
-    await hidden(page, wvw, 0);
-    await expect.poll(() => push.open, 'closed when hidden').toBe(0);
-    await visible(page);
-    await expect.poll(() => push.open, 'open at once when shown').toBe(1);
-  }
-  expect(push.opened - before, 'tries on six shows').toBe(6);
-});
-
+// The tries and the rest are push.test.mjs's: here, the browser's 'online' event ends the rest.
 test('a socket lost with the network rests after its tries, and is tried at once when the network is back', async ({ page, wvw }) => {
   const push = await live(page, wvw);
   const before = push.opened;
   push.refuse = 1011;
   await connectionDrops(push);
-  await play(page, 2 * MIN);
-  expect(push.opened - before, 'tries in 2 min').toBe(5);
+  // Five tries in the first half minute, the last over a minute old: 'online' is not held back by it.
+  await play(page, 100 * 1000);
+  expect(push.opened - before, 'tries in 100 s').toBe(5);
   push.refuse = false;
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect.poll(() => push.open, 'open again when the network is back').toBe(1);
@@ -316,7 +175,6 @@ test('a socket that stops answering is closed after the wait for its pong, and o
   await play(page, 57 * 1000);
   await expect.poll(() => push.opened, 'opened again').toBe(2);
   await expect.poll(() => push.open, 'the new socket open').toBe(1);
-  await relive(page, wvw, push);
 });
 
 test('a hidden tab closes its socket and opens none; shown, it opens one at once', async ({ page, wvw }) => {
@@ -330,39 +188,35 @@ test('a hidden tab closes its socket and opens none; shown, it opens one at once
   expect(push.opened).toBe(2);
 });
 
-test('a message that is not the Worker\'s asks nothing and changes nothing', async ({ page, wvw }) => {
+// The Worker's ceilings (4013 here; 1013 alike, push.test.mjs): the rest itself is push.test.mjs's.
+test('a socket refused: the peek at its 30 s, and showing the tab tries again, not at each show', async ({ page, wvw }) => {
   const push = await live(page, wvw);
   const n = reads(page);
-  await page.clock.setSystemTime(await wvw.now() + MIN);
-  const told = await wvw.told();
-  const m = told.matches.find(x => x.id === FOCUS);
-  const drawn = await scoreOf(page, FOCUS);
-  // The clock held, so the page's server time is what it was when `past` was named:
-  // the first whole second over the page's 70 s past it.
-  await page.clock.pauseAt(await wvw.now() + 1000);
-  const past = await serverSecondsNow(page) + 71;
-  for (const bad of [
-    'not json', '[]', '{"matches":{}}', JSON.stringify({ matches: [{ ...m, id: '9-9' }] }),
-    JSON.stringify({ matches: [{ ...m, at: String(m.at) }] }), JSON.stringify({ matches: [{ ...m, at: m.at + 0.5 }] }),
-    JSON.stringify({ matches: [{ ...m, at: -1 }] }), JSON.stringify({ matches: [m], pad: ' '.repeat(9000) }),
-    '<img src=x onerror=alert(1)>',
-    // An hour past the clock: no version of anyone's.
-    JSON.stringify({ matches: [{ ...m, at: m.at + 3600 }], version: versionName(m.at + 3600) }),
-    JSON.stringify({ matches: [{ ...m, at: past }], version: versionName(past) }),
-    JSON.stringify({ matches: [m], version: versionName(past) }),
-    // A version that is not one, or none: nothing to read.
-    JSON.stringify({ matches: [m] }), JSON.stringify({ matches: [m], version: m.at + '.' + 'Z'.repeat(32) }),
-    JSON.stringify({ matches: [m], version: m.at + '.' + 'a'.repeat(32) + '&x=1' }), JSON.stringify({ matches: [m], version: m.at }),
-    JSON.stringify({ matches: [m], version: versionName(m.at + 3600) }),
-  ]) await push.tell(bad);
-  await play(page, READ_BY);
-  expect(n.versions, 'versions read').toEqual([]);
-  expect(await scoreOf(page, FOCUS)).toBe(drawn);
-  expect(push.open, 'the socket stays open').toBe(1);
-  // Nothing of the above stands in the way of the real version.
-  await push.tell(told);
-  await page.clock.runFor(1600);
-  await expect.poll(() => n.versions, 'the real version read').toEqual([Math.max(...told.matches.map(x => x.at))]);
+  const before = push.opened;
+  push.refuse = 4013;
+  await connectionDrops(push);
+  await play(page, 2 * MIN, { using: true });
+  expect(push.opened - before, 'connections in 2 min, refused').toBe(1);
+  expect(n.summary, 'summary reads in 2 min, refused').toBeGreaterThanOrEqual(3);
+  // Shown two minutes after its last try: at once, and refused again.
+  await hidden(page, wvw, 0);
+  await visible(page);
+  await expect.poll(() => push.opened, 'the try when shown').toBe(before + 2);
+  const rested = push.opened;
+  for (let i = 0; i < 5; i++) {
+    await hidden(page, wvw, 0);
+    await visible(page);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await page.clock.runFor(1000);
+  }
+  expect(push.opened, 'tries on five shows and five networks back in 5 s').toBe(rested);
+  // A minute from the last try: one.
+  await play(page, 57 * 1000);
+  expect(push.opened, 'tries a minute after the last').toBe(rested + 1);
+  push.refuse = false;
+  await hidden(page, wvw, 2 * MIN);
+  await visible(page);
+  await expect.poll(() => push.open, 'back when shown').toBe(1);
 });
 
 test.describe('a game that moves each 30 s', () => {
@@ -377,62 +231,10 @@ test.describe('a game that moves each 30 s', () => {
     await play(page, 3 * MIN, { using: true, push });
     expect(await pushIsLive(page), 'live with versions missed').toBe(false);
     const before = n.summary;
-    await play(page, 3 * MIN, { using: true, push });
-    expect(n.summary - before, 'summary reads in 3 min after').toBeGreaterThanOrEqual(5);
+    await play(page, 2 * MIN, { using: true, push });
+    expect(n.summary - before, 'summary reads in 2 min after').toBeGreaterThanOrEqual(3);
     expect(push.open, 'the socket stays open').toBe(1);
-    // The push comes back with the next version it tells.
-    push.quiet = false;
-    await relive(page, wvw, push);
   });
-
-  test('one write the push missed is 30 s of silence and keeps it live; two give the peek its pace back', async ({ page, wvw }) => {
-    const push = await live(page, wvw);
-    const n = reads(page);
-    const heard = await pushHeardAt(page);
-    await connectionDrops(push, { quiet: true });
-    // Past the next write, 10 s on from the one read, and before the one after.
-    // The peek runs here, and its next is due a minute and more later.
-    await play(page, 22 * 1000);
-    await runPeekNow(page);
-    await play(page, 3000);
-    expect(await pushIsLive(page), 'live with one write missed').toBe(true);
-    expect(n.versions, 'versions read').toEqual([]);
-    // The peek read the copy that write made: that is the newest version known now.
-    const known = await newestVersionKnown(page);
-    expect(known, 'the version the peek\'s copy brought').toBe(heard + 30);
-    // Two writes more, neither pushed: 60 s past it.
-    await play(page, 60 * 1000);
-    await runPeekNow(page);
-    await play(page, 3000);
-    expect(await pushIsLive(page), 'live with two writes missed').toBe(false);
-  });
-});
-
-test('a version another read brought before its push is known: the peek leaves the push live', async ({ page, wvw }) => {
-  const push = await live(page, wvw);
-  const n = reads(page);
-  await connectionDrops(push, { quiet: true });
-  // Past the next write (a minute on), and before its push.
-  await play(page, 55 * 1000);
-  const next = Math.max(...(await wvw.told()).matches.map(m => m.at));
-  await readLatestNow(page);
-  expect(await latestHeldVersion(page), 'the version read').toBe(next);
-  push.quiet = false;
-  await push.sync();
-  await play(page, READ_BY);
-  expect(n.versions, 'versions read for a push of one already read').toEqual([]);
-  await runPeekNow(page);
-  await play(page, 3000);
-  expect(await pushIsLive(page), 'live after the summary shows that version').toBe(true);
-});
-
-test('a server that says hello and hangs up is tried on a doubling wait, not every second', async ({ page, wvw }) => {
-  const push = await live(page, wvw);
-  push.hangUp = true;
-  push.drop();
-  await play(page, 2 * MIN);
-  // The first socket, then five hung up on a doubling wait, then the rest; zeroed by each hello, over 200.
-  expect(push.opened, 'connections in two minutes').toBe(6);
 });
 
 test('a tab hidden before its push read is due reads that version when it comes back', async ({ page, wvw }) => {
