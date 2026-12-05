@@ -5,22 +5,26 @@
 import { test, expect } from './support/fixtures.mjs';
 import { answer, fail } from './support/faults.mjs';
 import { gw2 } from './support/gw2.mjs';
-import { FOCUS, MIN, copyAheadOld, livePush, playingHalfMinutes } from './support/scenarios.mjs';
-import { load, matchReads, play } from './support/steps.mjs';
-import { aheadOfGameAndSummary, boardBodies, loadNow, loadSettled, scoreOf, summaryReadAt, weekOf } from './support/page.mjs';
+import { FOCUS, MIN, livePush, playingHalfMinutes } from './support/scenarios.mjs';
+import { jump, load, matchReads } from './support/steps.mjs';
+import { boardBodies, loadNow, loadSettled, scoreOf, summaryReadAt, weekOf } from './support/page.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 }, clock: 'playwright', reducedMotion: 'reduce' });
 test.describe.configure({ timeout: 120 * 1000 });
 
 const LIST = /\/wvw\/matches\?ids=all$/;
 
-// On until the page reads the copy's summary by itself again; its Date header tells the page its clock's lead.
-async function summaryReadAgain(page) {
+// On, in leaps of the peek's retry, until the page reads the copy's summary by itself again; its Date header tells
+// the page its clock's lead.
+async function summaryReadAgain(page, wvw) {
   const was = await summaryReadAt(page);
-  await expect.poll(async () => { await play(page, 3000); return summaryReadAt(page); },
+  await expect.poll(async () => { await jump(page, wvw, 10 * 1000); return summaryReadAt(page); },
     { message: 'a read of the summary', timeout: 60 * 1000 }).not.toBe(was);
 }
 const SUMMARY = /\/api\/latest\/summary$/;
+// The cycle runs every 5 min. A leap of 30 s, the peek's floor, settles the reads of each before the next; a retry
+// 10 s after a peek (PEEK_RETRY_MS) may share its leap, which only these counts of the game's reads see, not judge.
+const PEEK = 30 * 1000;
 
 test.describe('fresh copy', () => {
   test.use({ timeline: playingHalfMinutes(14) });
@@ -31,8 +35,7 @@ test.describe('fresh copy', () => {
     let summaries = 0;
     page.on('request', r => { if (SUMMARY.test(r.url())) summaries++; });
     const before = await scoreOf(page, FOCUS);
-    await play(page, 10 * MIN);
-    await wvw.settle();
+    await jump(page, wvw, 10 * MIN, { times: 10 * MIN / PEEK });
     expect(asked.filter(u => LIST.test(u)), 'reads of ids=all after the first load').toEqual([]);
     expect(summaries, 'summary reads').toBeGreaterThan(0);
     expect(await scoreOf(page, FOCUS), 'the board follows the copy').toBeGreaterThan(before);
@@ -42,8 +45,7 @@ test.describe('fresh copy', () => {
     await load(page, wvw);
     const asked = matchReads(page);
     await fail(page, wvw, /\/api\/latest/);
-    await play(page, 6 * MIN);
-    await wvw.settle();
+    await jump(page, wvw, 6 * MIN, { times: 6 * MIN / PEEK });
     expect(asked.filter(u => LIST.test(u)).length, 'reads of ids=all in 6 minutes').toBeGreaterThanOrEqual(1);
   });
 });
@@ -61,8 +63,7 @@ test.describe('one match standing still in the copy', () => {
     const asked = matchReads(page);
     const all = (await boardBodies(page)).map(m => m.id).sort();
     const before = await scoreOf(page, FOCUS);
-    await play(page, 6 * MIN);
-    await wvw.settle();
+    await jump(page, wvw, 6 * MIN, { times: 6 * MIN / PEEK });
     const reads = asked.filter(u => OTHERS.test(u));
     expect(reads.length, 'reads by id in 6 minutes').toBe(1);
     expect(idsOf(reads[0]).sort(), 'the stalled matches').toEqual(all.filter(id => id !== FOCUS));
@@ -70,27 +71,12 @@ test.describe('one match standing still in the copy', () => {
     expect(await scoreOf(page, FOCUS), 'the board follows the copy').toBeGreaterThan(before);
   });
 
-  test('one cycle reads the copy exactly once, though the game\'s answer and the summary both ask', async ({ page, wvw }) => {
-    await load(page, wvw);
-    await play(page, 3 * MIN);
-    await wvw.settle();
-    // A kept body further along than the game's own: its answer is behind, which asks the copy by itself.
-    await aheadOfGameAndSummary(page, FOCUS);
-    const copies = [];
-    page.on('request', r => { if (/\/api\/latest$/.test(r.url())) copies.push(r.url()); });
-    await loadNow(page);
-    await loadSettled(page);
-    await wvw.settle();
-    expect(copies.length, 'reads of the copy in one cycle').toBe(1);
-  });
-
   test('that read failing is silence: the copy draws the board', async ({ page, wvw }) => {
     await load(page, wvw);
     const down = await fail(page, wvw, OTHERS);
     const asked = matchReads(page);
     const before = await scoreOf(page, FOCUS);
-    await play(page, 6 * MIN);
-    await wvw.settle();
+    await jump(page, wvw, 6 * MIN, { times: 6 * MIN / PEEK });
     expect(down.reads, 'reads that failed').toBeGreaterThanOrEqual(1);
     expect(await scoreOf(page, FOCUS), 'the board follows the copy').toBeGreaterThan(before);
     expect(asked.filter(u => LIST.test(u)), 'reads of ids=all (a failed load would retry with one)').toEqual([]);
@@ -111,99 +97,9 @@ test.describe('one match standing still in the copy', () => {
     }), { contentType: 'application/json' });
     const asked = matchReads(page);
     const before = await scoreOf(page, moved);
-    await play(page, 6 * MIN);
-    await wvw.settle();
+    await jump(page, wvw, 6 * MIN, { times: 6 * MIN / PEEK });
     expect(await scoreOf(page, moved), 'the game\'s newer body of the stalled match').toBeGreaterThan(before);
     expect(asked.filter(u => LIST.test(u)), 'reads of ids=all').toEqual([]);
-  });
-});
-
-// The summary as the Worker gives it (id -> { start, score, at }), from what the
-// timeline tells now, each `at` made recent on the page's clock and `more` added to
-// the focus match's score.
-async function summaryNow(wvw, more = 0, atMs = undefined) {
-  const told = await wvw.told();
-  const at = Math.floor((atMs ?? await wvw.now()) / 1000) - 5;
-  return Object.fromEntries(told.matches.map(m => [m.id, { start: m.start, score: m.score + (m.id === FOCUS ? more : 0), at }]));
-}
-
-test.describe('fresh summary, the copy not behind it', () => {
-  test.use({ timeline: playingHalfMinutes(14) });
-
-  test('a summary ahead whose copy does not answer: the cycle reads the game', async ({ page, wvw }) => {
-    await load(page, wvw);
-    const asked = matchReads(page);
-    const sum = await summaryNow(wvw, 500);
-    await answer(page, SUMMARY, sum);
-    await fail(page, wvw, /\/api\/latest$/);
-    await loadNow(page);
-    await loadSettled(page);
-    await wvw.settle();
-    expect(asked.filter(u => LIST.test(u)).length, 'reads of ids=all').toBeGreaterThanOrEqual(1);
-  });
-});
-
-// The week turns while the summary, recent, still names the week that ended
-// (the push refused, the copy a region behind): the page reads the game, which has the new one.
-test.describe('the week turns', () => {
-  test.use({ timeline: gw2.match(FOCUS).advance(12).pageOpens().newWeek() });
-
-  test('a recent summary of the old week does not hold the cycle back', async ({ page, wvw }) => {
-    await load(page, wvw);
-    const asked = matchReads(page);
-    const was = (await weekOf(page, FOCUS)).list;
-    const turn = wvw.recordedAt + wvw.timeline.end + 3 * MIN;   // just past the NA reset, which the timeline ends a minute or two before
-    const sum = await summaryNow(wvw, 0, turn);
-    await wvw.skew(turn - await wvw.now());
-    await answer(page, SUMMARY, sum);
-    await loadNow(page);
-    await loadSettled(page);
-    await wvw.settle();
-    expect(asked.filter(u => LIST.test(u)).length, 'reads of ids=all').toBeGreaterThanOrEqual(1);
-    await expect.poll(async () => (await weekOf(page, FOCUS)).list, 'the week on show').not.toBe(was);
-  });
-});
-
-test.describe('old copy', () => {
-  test.use({ timeline: copyAheadOld(20, 30, 8) });
-
-  test('the cycle reads the game', async ({ page, wvw }) => {
-    await load(page, wvw);
-    const asked = matchReads(page);
-    await play(page, 6 * MIN);
-    await wvw.settle();
-    expect(asked.filter(u => LIST.test(u)).length, 'reads of ids=all in 6 minutes').toBeGreaterThanOrEqual(1);
-  });
-});
-
-// The copy 2 min old at the five-minute mark (our readers stopped 3 min after the page
-// opened; the game goes on): past LATEST_SUMMARY_FRESH_MS, so the cycle reads the game.
-test.describe('copy 2 min old', () => {
-  test.use({ timeline: gw2.match(FOCUS).advance(12).pageOpens().advance(3, { every: 0.5 }).latestHeld(true).advance(8, { every: 0.5 }) });
-
-  test('the cycle reads the game', async ({ page, wvw }) => {
-    await load(page, wvw);
-    const asked = matchReads(page);
-    await play(page, 5.5 * MIN);
-    await wvw.settle();
-    expect(asked.filter(u => LIST.test(u)).length, 'reads of ids=all at the five-minute mark').toBeGreaterThanOrEqual(1);
-  });
-});
-
-// The visitor's clock set 3 min back after the load: the tick at 5 min still comes (the timer
-// runs on elapsed time, not the clock), and the copy, 2 min old, reads as fresh by that clock alone.
-test.describe('copy old, the clock behind', () => {
-  test.use({ timeline: gw2.match(FOCUS).advance(12).pageOpens().advance(3, { every: 0.5 }).latestHeld(true).advance(8, { every: 0.5 }) });
-
-  test('the cycle reads the game', async ({ page, wvw }) => {
-    await load(page, wvw);
-    await wvw.ahead(-3 * MIN);
-    // The answer's Date header tells the page how far behind its clock is.
-    await summaryReadAgain(page);
-    const asked = matchReads(page);
-    await play(page, 5.5 * MIN);
-    await wvw.settle();
-    expect(asked.filter(u => LIST.test(u)).length, 'reads of ids=all by the cycle').toBeGreaterThanOrEqual(1);
   });
 });
 
@@ -244,8 +140,8 @@ test.describe('the push live, the summary not answering', () => {
     await expect.poll(() => push.open, 'the socket is open').toBe(1);
     await fail(page, wvw, SUMMARY);
     const asked = matchReads(page);
-    for (let i = 0; i < 20; i++) {
-      await play(page, 30 * 1000);
+    for (let i = 0; i < 10 * MIN / PEEK; i++) {
+      await jump(page, wvw, PEEK);
       const told = await wvw.told();
       await push.tell({ ...told, matches: told.matches.filter(m => m.id === FOCUS) });
     }
@@ -269,7 +165,7 @@ test.describe('the week turned, the copy held', () => {
     expect(wvw.timeline.body(FOCUS, now - wvw.recordedAt).start_time, 'the game has the new week').not.toBe(was);
     await wvw.skew(now - await wvw.now());
     await wvw.ahead(-10 * MIN);
-    await summaryReadAgain(page);
+    await summaryReadAgain(page, wvw);
     const asked = matchReads(page);
     await loadNow(page);
     await loadSettled(page);

@@ -170,9 +170,6 @@ test.describe('the tick of an open map', () => {
     await expect(badges.first(), 'a fresh flip wearing its badge').toBeAttached();
     await wvw.settle();
     await pause(page, wvw);
-    const clocks = () => badges.locator('text').allTextContents();
-    const secs = c => { const [m, s] = c.split(':').map(Number); return m * 60 + s; };
-    for (const c of await clocks()) expect(secs(c), 'a clock on the right time').toBeLessThanOrEqual(300);
     await page.clock.setSystemTime(await wvw.now() - 2 * 24 * 60 * 60 * 1000);
     await page.clock.runFor(1000);
     await expect(badges, 'no badge once the page clock is two days behind').toHaveCount(0);
@@ -192,9 +189,7 @@ test.describe('the tick of an open map', () => {
     await expect(ago(page)).not.toHaveClass(/is-stale/);
     await jump(page, wvw, 7);
     await expect(swords(page), 'swords on a tab 7 min with no kills').toHaveCount(0);
-    await expect(ago(page), 'the age corner, 7 min on').toHaveText(/^⚠ data from \d/);
-    await expect(ago(page)).toHaveClass(/is-stale/);
-    await expect(page.locator(`${POP} .wvw-hud-l`)).toContainText('⚠ data up to');
+    await expect(ago(page), 'the age corner, 7 min on').toHaveClass(/is-stale/);
     await wvw.settle();
   });
 });

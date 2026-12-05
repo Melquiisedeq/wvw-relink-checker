@@ -2,7 +2,7 @@
 // bodies from the e2e recording, mutated by a fixed-seed PRNG where a test says so (page/harness.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MIN, fresh, naTiers, teamsOf, bodyAt } from './harness.mjs';
+import { MIN, fresh, naTiers, teamsOf, bodyAt, clone, matches } from './harness.mjs';
 
 test('deduceLineup: a tier that ended in the week of the others is the late one, and its line-up is deduced (js/standings.js)', () => {
   const p = fresh();
@@ -214,4 +214,248 @@ test('copyBoard: a body of the copy is drawn up to 6 min after its `at` by the s
   p.run(`ownClockLead = ${lead}`);
   p.clock.now = at + lead + MIN;
   await p.run("copyBoard(new Error('refused'))");
+});
+
+test('copyBoard: one body of the copy within 6 min draws the list, the others older (js/standings.js)', async () => {
+  const p = fresh();
+  const at = p.clock.now;
+  p.ctx.__bodies = [{ id: '1-1' }, { id: '1-2' }];
+  p.run(`latestBodyAt.set(__bodies[0], ${at - 20 * MIN}); latestBodyAt.set(__bodies[1], ${at - MIN}); readCopyBodies = async () => __bodies; ownClockLead = 0`);
+  await p.run("copyBoard(new Error('refused'))");
+  p.run(`latestBodyAt.set(__bodies[1], ${at - 7 * MIN})`);
+  await assert.rejects(p.run("copyBoard(new Error('refused'))"), /refused/, 'every body older');
+});
+
+test('copyBoard: the servers\' clock is read from the whole-second Date of an answer, so 6 min and 999 ms still draws (js/api.js, js/standings.js)', async () => {
+  const p = fresh();
+  p.ctx.AbortController = AbortController;
+  const S = Math.floor(p.clock.now / 1000) * 1000, lead = 7 * MIN;
+  p.ctx.__body = { id: '1-1' };
+  p.run(`latestBodyAt.set(__body, ${S}); readCopyBodies = async () => [__body]`);
+  // An answer sent 6 min and 999 ms after the body's `at` on the servers' clock; its Date says the whole second.
+  p.clock.now = S + 6 * MIN + 999 + lead;
+  p.set('fetch', async () => ({ ok: true, headers: { get: (h) => (h === 'Date' ? new Date(S + 6 * MIN).toUTCString() : null) }, json: async () => ({}) }));
+  await p.call('fetchOwnApi', 'https://wvwrelink.com/api/latest/summary', 'no-store');
+  assert.equal(p.run('ownClockLead'), lead + 999);
+  await p.run("copyBoard(new Error('refused'))");
+  p.clock.now += 1000;
+  await assert.rejects(p.run("copyBoard(new Error('refused'))"), /refused/, 'the second after');
+});
+
+// ---- The board in hand (js/standings.js, latestBoard) -------------------------
+test('latestBoard: a body further along in hand is the board though the copy gives nothing; with nothing in hand, null (js/standings.js)', async () => {
+  const p = fresh();
+  const list = naTiers();
+  for (const m of list) p.run(`matchDataCache.set('${m.id}', ${JSON.stringify(m)})`);
+  let copies = 0;
+  p.set('latestRead', async () => { copies++; return []; });
+  assert.equal(await p.call('latestBoard', true), null, 'the copy down, nothing in hand');
+  assert.equal(copies, 1);
+  assert.equal(await p.call('latestBoard', false), null, 'not asked, nothing in hand');
+  assert.equal(copies, 1, 'not asked: not read');
+  const ahead = clone(list[1]);
+  ahead.scores.red += 500; ahead.kills.red += 50;
+  p.call('keepNewestMatch', ahead);
+  const board = await p.call('latestBoard', true);
+  assert.deepEqual([...board.map((m) => m.id)], ['1-1', '1-2', '1-3', '1-4']);
+  assert.equal(board[1].scores.red, ahead.scores.red, 'the body in hand, the copy down');
+  assert.equal((await p.call('latestBoard', false))[1].scores.red, ahead.scores.red, 'the body in hand, the copy not asked');
+});
+
+// ---- The five-minute cycle (js/standings.js, loadStandings) ---------------------
+// A page that has drawn every tier of the recording once; the game, our copy and the summary are
+// counted, the board drawn per region kept. `ages`: each match's `at` in the summary (ms, 10 s by default);
+// `ahead`: ids the summary holds further along than the body on show.
+function cycling({ ages = {}, ahead = [], resetting = false } = {}) {
+  const p = fresh();
+  const all = matches.filter((m) => Date.parse(m.end_time) > p.clock.now);
+  if (resetting) {
+    p.clock.now = p.call('lastResetOf', 'NA', p.clock.now) + 7 * 24 * 60 * MIN + 3 * MIN;
+    p.set('resetNA', null);
+  }
+  const seen = { game: [], copy: 0, drawn: {} };
+  p.set('fetchAllMatches', async () => { seen.game.push('all'); return clone(all); });
+  p.set('fetchMatches', async (url) => { seen.game.push(url); return []; });
+  p.set('latestRead', async () => { seen.copy++; return []; });
+  p.set('fetchOwnApi', async () => { throw new Error('the summary is in hand'); });
+  p.set('showRegion', (grid, status, list, region) => { if (list) seen.drawn[region] = clone(list); });
+  for (const m of all) p.run(`matchDataCache.set('${m.id}', ${JSON.stringify(m)})`);
+  p.set('standingsEverLoaded', true);
+  const server = p.clock.now;
+  p.call('latestSummaryLearn', Object.fromEntries(all.map((m) => [m.id, { start: Date.parse(m.start_time),
+    score: ['red', 'blue', 'green'].reduce((n, c) => n + m.scores[c], 0) + (ahead.includes(m.id) ? 500 : 0),
+    at: (server - (ages[m.id] ?? 10e3)) / 1000 }])));
+  return { p, seen, all, load: (origin = 'cycle') => p.call('loadStandings', origin) };
+}
+
+test('loadStandings: a fresh copy holding every week draws the cycle; the game is asked only for the stalled matches, in one read (js/standings.js)', async () => {
+  const { seen, all, load } = cycling({ ages: { '1-1': 5 * MIN, '2-2': 5 * MIN } });
+  await load();
+  assert.deepEqual(seen.game, [`https://api.guildwars2.com/v2/wvw/matches?ids=1-1,2-2`]);
+  const fresh2 = cycling();
+  await fresh2.load();
+  assert.deepEqual(fresh2.seen.game, [], 'nothing stalled: no read of the game');
+  assert.equal(all.length, 9);
+});
+
+test('loadStandings: one cycle reads the copy once, though the stalled read asked it and the summary is ahead (js/standings.js)', async () => {
+  // The read of the stalled match asks the copy by itself (a body behind the kept one, js/api.js).
+  const asking = cycling({ ages: { '1-1': 5 * MIN }, ahead: ['1-2'] });
+  asking.p.set('fetchMatches', async (url) => { asking.seen.game.push(url); await asking.p.run('startLatest()'); return []; });
+  await asking.load();
+  assert.equal(asking.seen.copy, 1, 'reads of the copy');
+  // Control: the stalled read leaves the copy alone, and the summary ahead asks it once.
+  const quiet = cycling({ ages: { '1-1': 5 * MIN }, ahead: ['1-2'] });
+  await quiet.load();
+  assert.equal(quiet.seen.copy, 1, 'reads of the copy, the summary ahead');
+  const none = cycling({ ages: { '1-1': 5 * MIN } });
+  await none.load();
+  assert.equal(none.seen.copy, 0, 'reads of the copy, nothing ahead');
+});
+
+test('loadStandings: the summary ahead and the copy not answering, the cycle reads the game; nothing ahead, it leaves the board (js/standings.js)', async () => {
+  const ahead = cycling({ ahead: ['1-2'] });
+  await ahead.load();
+  assert.deepEqual(ahead.seen.game, ['all'], 'the game\'s list');
+  assert.deepEqual(Object.keys(ahead.seen.drawn).sort(), ['EU', 'NA']);
+  const still = cycling();
+  await still.load();
+  assert.deepEqual(still.seen.game, [], 'nothing ahead: no read');
+  assert.deepEqual(still.seen.drawn, {}, 'nothing ahead: nothing drawn');
+});
+
+test('loadStandings: a region inside its reset window is the game\'s, however fresh the summary (js/standings.js)', async () => {
+  const { p, seen, load } = cycling({ resetting: true });
+  assert.equal(p.call('regionResetting', 'NA', p.run('steadyNow()')), true, 'control: NA resetting');
+  await load();
+  assert.deepEqual(seen.game, ['all']);
+  assert.equal(seen.copy, 0);
+});
+
+test('loadStandings: a peek with nothing newer in hand and the copy down leaves the board; with a body in hand, draws it (js/standings.js)', async () => {
+  const nothing = cycling({ ahead: ['1-2'] });
+  nothing.p.set('peekCopy', true);
+  await nothing.load('peek');
+  assert.equal(nothing.seen.copy, 1, 'the copy asked');
+  assert.deepEqual(nothing.seen.game, [], 'no read of the game');
+  assert.deepEqual(nothing.seen.drawn, {}, 'no region redrawn');
+  const hand = cycling({ ahead: ['1-2'] });
+  hand.p.set('peekCopy', true);
+  const body = clone(hand.all.find((m) => m.id === '1-2'));
+  body.scores.red += 500; body.kills.red += 50;
+  hand.p.call('keepNewestMatch', body);
+  await hand.load('peek');
+  assert.equal(hand.seen.copy, 1, 'the copy asked');
+  assert.deepEqual(hand.seen.game, [], 'no read of the game');
+  assert.equal(hand.seen.drawn.NA.find((m) => m.id === '1-2').scores.red, body.scores.red, 'the body in hand drawn');
+});
+
+// ---- A line-up deduced on a relink night (js/standings.js, deduceLineup) ---------------
+test('deduceLineup: one late tier whose count closes gives its line-up, alphabetical by name; nothing else does (js/standings.js)', () => {
+  const p = fresh();
+  const WEEK = 7 * 24 * 60 * MIN;
+  const tiers = (r) => matches.filter((m) => m.id[0] === r && Date.parse(m.end_time) > p.clock.now).sort((a, b) => a.id.localeCompare(b.id)).map(clone);
+  const na = tiers('1'), eu = tiers('2');
+  assert.equal(na.length, 4); assert.equal(eu.length, 5);
+  // Last week's body of a late tier: its own teams, or one team taken from a live tier (a tier that is new).
+  const lateOf = (list, late) => list.map((m) => {
+    if (!late.includes(m.id)) return m;
+    const shared = m.id === late[0] ? teamsOf(p, list.find((x) => !late.includes(x.id)))[0] : null;
+    const o = bodyAt(m, Date.parse(m.start_time) - WEEK);
+    if (shared) o.all_worlds.red = o.all_worlds.red.map((n) => (n >= 10000 ? Number(shared) : n));
+    return o;
+  });
+  const teamSet = (list) => new Set(list.flatMap((m) => teamsOf(p, m)));
+  const cases = [
+    ['NA, 1-2 late', lateOf(na, ['1-2']), teamSet(na), 4, '1-2'],
+    ['NA, 1-2 live but on last week', lateOf(na, ['1-2']).map((m) => (m.id === '1-2' ? { ...m, end_time: new Date(p.clock.now + WEEK).toISOString() } : m)), teamSet(na), 4, '1-2'],
+    ['NA, 1-2 and 1-4 late', lateOf(na, ['1-2', '1-4']), teamSet(na), 4, null],
+    ['NA, three late', lateOf(na, ['1-2', '1-3', '1-4']), teamSet(na), 4, null],
+    ['NA, all on this week', na, teamSet(na), 4, null],
+    ['NA, a team too many', lateOf(na, ['1-2']), new Set([...teamSet(na), '11999']), 4, null],
+    ['NA, a team too few', lateOf(na, ['1-2']), new Set([...teamSet(na)].filter((t) => t !== teamsOf(p, na[1])[2])), 4, null],
+    // Short of a live tier's team: the three left over close, the count of the table does not.
+    ['NA, a live team missing from the table', lateOf(na, ['1-2']), new Set([...teamSet(na)].filter((t) => t !== teamsOf(p, na[3])[1])), 4, null],
+    ['EU, 2-3 late', lateOf(eu, ['2-3']), teamSet(eu), 5, '2-3'],
+  ];
+  for (const [what, list, all, count, want] of cases) {
+    const line = p.call('deduceLineup', list, all, count);
+    if (!want) { assert.equal(line, null, what); continue; }
+    assert.equal(line.id, want, what);
+    assert.equal(line.lineupOnly, true, what);
+    const real = (want[0] === '1' ? na : eu).find((m) => m.id === want);
+    assert.deepEqual(teamsOf(p, line).sort(), teamsOf(p, real).sort(), `${what}: the teams left over`);
+    const names = teamsOf(p, line).map((t) => p.call('getTeamName', t));
+    assert.deepEqual(names, [...names].sort((a, b) => a.localeCompare(b)), `${what}: red, blue, green by name`);
+  }
+});
+
+// ---- The copy at the week's turn (js/standings.js, copyTurnsWeek and relinkReset) -------
+// A page holding NA on the week that ended, a minute past the reset; the copy's NA bodies on the new week,
+// teams moved between tiers within the region, each written `age` ago. The assignment timer names a reset
+// a week off unless a case says otherwise; no /api/relink window.
+function atTurn({ age = 30e3 } = {}) {
+  const p = fresh();
+  const turn = p.call('lastResetOf', 'NA', p.clock.now) + p.run('RELINK_WEEK_MS');
+  p.clock.now = turn + MIN;
+  p.set('assignNA', turn - p.run('RELINK_WEEK_MS'));
+  p.set('relinkState', null);
+  const held = naTiers();
+  for (const m of held) p.call('keepNewestMatch', m);
+  const order = [1, 2, 0, 3];   // 1-1 takes 1-2's teams, 1-2 takes 1-3's, 1-3 takes 1-1's
+  const copy = held.map((m, i) => ({ ...bodyAt(m, turn), all_worlds: clone(held[order[i]].all_worlds) }));
+  const turns = (bodies = copy, ages = {}) => {
+    p.ctx.__b = bodies;
+    p.run('__b.forEach((b) => latestBodyAt.delete(b))');
+    bodies.forEach((b, i) => { p.run(`latestBodyAt.set(__b[${i}], ${p.clock.now - (ages[b.id] ?? age)})`); });
+    return p.call('copyTurnsWeek', 'NA', bodies);
+  };
+  return { p, turn, copy, turns };
+}
+
+test('copyTurnsWeek: a plain reset turns NA when every tier is in the copy on the new week, the same teams, freshly written (js/standings.js)', () => {
+  const { turns } = atTurn();
+  assert.equal(turns(), true);
+});
+
+test('copyTurnsWeek: the copy short of the whole region holds the week that ended (js/standings.js)', () => {
+  const { copy, turns } = atTurn();
+  const with4 = (f) => copy.map((b) => (b.id === '1-4' ? f(clone(b)) : b));
+  assert.equal(turns(with4((b) => bodyAt(b, Date.parse(naTiers()[3].start_time)))), false, 'a tier on the week that ended');
+  assert.equal(turns(copy.filter((b) => b.id !== '1-4')), false, 'a tier missing from the copy');
+  assert.equal(turns(with4((b) => ({ ...b, all_worlds: { ...b.all_worlds, red: [12001] } }))), false, 'a team from outside the region');
+  assert.equal(turns(with4((b) => ({ ...b, all_worlds: { ...b.all_worlds, red: copy[0].all_worlds.red } }))), false, 'a team short (one team twice)');
+});
+
+test('copyTurnsWeek: every body written within LATEST_SUMMARY_FRESH_MS, on the servers\' clock (js/standings.js)', () => {
+  const { p, turns } = atTurn();
+  const FRESH = p.run('LATEST_SUMMARY_FRESH_MS');
+  assert.equal(turns(undefined, { '1-3': FRESH }), true, 'one on it');
+  assert.equal(turns(undefined, { '1-3': FRESH + 1 }), false, 'one past it');
+  assert.equal(turns(undefined, { '1-1': 3 * MIN, '1-2': 3 * MIN, '1-3': 3 * MIN, '1-4': 3 * MIN }), false, 'a copy 3 min old');
+  p.set('ownClockLead', 3 * MIN);   // the device 3 min ahead: the copy 1 min old by the servers' clock
+  assert.equal(turns(undefined, { '1-1': 4 * MIN, '1-2': 4 * MIN, '1-3': 4 * MIN, '1-4': 4 * MIN }), true, 'the device ahead');
+});
+
+test('relinkReset and copyTurnsWeek: a relink, named by the game\'s timer or by /api/relink, or a timer unread, is the game\'s to tell (js/standings.js)', () => {
+  const { p, turn, turns } = atTurn();
+  const RESET_ARRIVAL_MS = p.run('RESET_ARRIVAL_MS');
+  assert.equal(p.call('relinkReset', 'NA', turn), false, 'control: the timer a week off');
+  p.set('assignNA', turn + 2 * MIN);
+  assert.equal(p.call('relinkReset', 'NA', turn), true, 'the timer on the reset');
+  assert.equal(turns(), false);
+  p.set('assignNA', turn + RESET_ARRIVAL_MS);
+  assert.equal(p.call('relinkReset', 'NA', turn), false, 'the timer RESET_ARRIVAL_MS off');
+  p.set('assignNA', turn - p.run('RELINK_WEEK_MS'));
+  p.set('relinkState', { window: (turn - MIN) / 1000, published: 0 });
+  assert.equal(p.call('relinkReset', 'NA', turn), true, '/api/relink names it');
+  assert.equal(turns(), false);
+  p.set('relinkState', null);
+  p.set('assignNA', null);
+  assert.equal(p.call('relinkReset', 'NA', turn), true, 'the timer unread');
+  assert.equal(turns(), false);
+  // EU reads its own timer; /api/relink is NA's.
+  p.set('assignEU', turn + 7 * 24 * 60 * MIN);
+  p.set('relinkState', { window: turn / 1000, published: 0 });
+  assert.equal(p.call('relinkReset', 'EU', turn), false, 'EU: /api/relink not read');
 });

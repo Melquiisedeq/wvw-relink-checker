@@ -1,32 +1,26 @@
 // The hours the page writes, in other time zones and languages: "Synced", the
 // map's corner and its note, and the skirmish block.
 //
-// Zones: Berlin and Los Angeles, which change the clock (the two changes of
-// autumn 2026), and Sao Paulo, which does not. Languages: en-US and pt-BR.
+// The page formats every hour with toLocaleTimeString, in js/standings.js
+// and js/maps.js (missedHhmm), so the variants of zone, language and instant
+// are Chrome's, not ours: two looks stay, each a zone ahead of and behind UTC in a language of its own.
 //
-//   static    three instants - the EU reset, the NA reset, and 80 min into the
-//             NA week - each written
-//             as the zone and language say, never "Invalid Date"/"NaN", and the
-//             skirmish block the same everywhere (it counts from the match's
-//             start in UTC, not from the zone's midnight).
-//   crossing  the page open while the zone changes its clock - Berlin's
-//             change (10 s before it: 02:59:50 CEST then 02:00:00 CET) and Los
-//             Angeles' (01:59:50 PDT then 01:00:00 PST) - the map's hours still
-//             those of the zone, "Synced" rewritten after the change on the
-//             new offset, once.
+//   static    Berlin in pt-BR at the EU reset, Los Angeles in en-US 80 min
+//             into the NA week: each hour written as the zone and language
+//             say, never "Invalid Date"/"NaN", and the skirmish block the same
+//             everywhere (it counts from the match's start in UTC, not from
+//             the zone's midnight).
+//   crossing  the page open while Berlin changes its clock (10 s before it:
+//             02:59:50 CEST then 02:00:00 CET), in pt-BR: the map's hours
+//             still those of the zone, "Synced" rewritten after the change on
+//             the new offset, once.
 // What an hour must read is worked out here with Intl, in Node, from the
 // instant the page itself gives (a <time>'s datetime, its Date.now()).
 import { test, expect } from './support/fixtures.mjs';
 import { at, MIN, HOUR } from './support/scenarios.mjs';
 import { recording } from './support/recordings.mjs';
-import { iso, load } from './support/steps.mjs';
+import { iso, jump, load } from './support/steps.mjs';
 
-const ZONES = [
-  { zone: 'Europe/Berlin', city: 'Berlin' },
-  { zone: 'America/Los_Angeles', city: 'Los Angeles' },
-  { zone: 'America/Sao_Paulo', city: 'Sao Paulo' },
-];
-const LOCALES = ['en-US', 'pt-BR'];
 const DAY = 24 * HOUR;
 
 // The instants, from the recording's own, so a new recording moves them.
@@ -53,7 +47,10 @@ const changeAfter = (from, zone) => {
 };
 const euReset = resetAfter(FROM + 13 * DAY, 5, 18);
 const naReset = resetAfter(FROM + 13 * DAY, 6, 2);
-const ANCHORS = [euReset, naReset, naReset + 80 * MIN].map(iso);
+const LOOKS = [
+  { zone: 'Europe/Berlin', city: 'Berlin', locale: 'pt-BR', anchor: iso(euReset) },
+  { zone: 'America/Los_Angeles', city: 'Los Angeles', locale: 'en-US', anchor: iso(naReset + 80 * MIN) },
+];
 const BLOCK = 2 * 60 * MIN;
 
 // Chrome puts a narrow no-break space before AM/PM; Node's ICU may differ.
@@ -113,121 +110,100 @@ function wrong(seen, zone, locale, { synced }) {
   return out;
 }
 
-for (const { zone, city } of ZONES) {
-  for (const locale of LOCALES) {
-    test.describe(`${city}, ${locale}`, () => {
-      test.describe.configure({ timeout: 60 * 1000 });
-      test.use({ clock: 'playwright', timezoneId: zone, locale, viewport: { width: 1280, height: 900 } });
+for (const { zone, city, locale, anchor } of LOOKS) {
+  test.describe(`${city}, ${locale}, ${anchor}`, () => {
+    test.describe.configure({ timeout: 60 * 1000 });
+    test.use({ clock: 'playwright', timezoneId: zone, locale, viewport: { width: 1280, height: 900 }, timeline: at(anchor) });
+    test('the hours and the skirmish block', async ({ page, wvw }) => {
+      await opened(page, wvw, anchor);
+      await openMapNote(page, wvw);
+      const seen = await read(page);
+      expect(seen.ago, 'the map corner').not.toBeNull();
+      const broken = wrong(seen, zone, locale, { synced: [Date.parse(anchor), seen.now] });
+      expect(broken, `${anchor} in ${zone}, ${locale}: ${broken.join(' | ')}`).toEqual([]);
 
-      for (const anchor of ANCHORS) {
-        test.describe(anchor, () => {
-          test.use({ timeline: at(anchor) });
-          test('the hours and the skirmish block', async ({ page, wvw }) => {
-            await opened(page, wvw, anchor);
-            await openMapNote(page, wvw);
-            const seen = await read(page);
-            expect(seen.ago, 'the map corner').not.toBeNull();
-            const broken = wrong(seen, zone, locale, { synced: [Date.parse(anchor), seen.now] });
-            expect(broken, `${anchor} in ${zone}, ${locale}: ${broken.join(' | ')}`).toEqual([]);
-
-            // The block counts from the match's start; the zone has no say.
-            await page.keyboard.press('Escape');
-            await page.keyboard.press('Escape');
-            await expect(page.locator('.info-popover')).toHaveCount(0);
-            const start = Date.parse(wvw.timeline.body('1-1', Date.parse(anchor) - wvw.recordedAt).start_time);
-            await page.locator('.standing-match[data-match-id="1-1"] .activity-btn[aria-label^="Show skirmish score trend"]').first().click();
-            const head = page.locator('.info-popover .trend-live-head');
-            await expect(head, 'the skirmish block being played').toBeVisible();
-            const text = squash(await head.textContent());
-            const after = (await read(page)).now;
-            const block = t => { const h = (t - start) / 3600000; return `Block ${Math.floor(h / 2) + 1} playing · ${Math.round(((h % 2) / 2) * 120)} of 120 min`; };
-            const wanted = [...new Set([Date.parse(anchor), after].map(block))];
-            expect(wanted.includes(text), `the skirmish block reads "${text}", wanted ${wanted.join(' or ')} (start ${new Date(start).toISOString()})`).toBe(true);
-          });
-        });
-      }
+      // The block counts from the match's start; the zone has no say.
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.info-popover')).toHaveCount(0);
+      const start = Date.parse(wvw.timeline.body('1-1', Date.parse(anchor) - wvw.recordedAt).start_time);
+      await page.locator('.standing-match[data-match-id="1-1"] .activity-btn[aria-label^="Show skirmish score trend"]').first().click();
+      const head = page.locator('.info-popover .trend-live-head');
+      await expect(head, 'the skirmish block being played').toBeVisible();
+      const text = squash(await head.textContent());
+      const after = (await read(page)).now;
+      const block = t => { const h = (t - start) / 3600000; return `Block ${Math.floor(h / 2) + 1} playing · ${Math.round(((h % 2) / 2) * 120)} of 120 min`; };
+      const wanted = [...new Set([Date.parse(anchor), after].map(block))];
+      expect(wanted.includes(text), `the skirmish block reads "${text}", wanted ${wanted.join(' or ')} (start ${new Date(start).toISOString()})`).toBe(true);
     });
-  }
+  });
 }
 
 // The zone changes its clock while the page is open.
-const CROSSINGS = [
-  { city: 'Berlin', zone: 'Europe/Berlin' },
-  { city: 'Los Angeles', zone: 'America/Los_Angeles' },
-].map(c => ({ ...c, anchor: iso(changeAfter(FROM, c.zone) - 10 * 1000) }));
+const c = { city: 'Berlin', zone: 'Europe/Berlin', anchor: iso(changeAfter(FROM, 'Europe/Berlin') - 10 * 1000) };
+const locale = 'pt-BR';
 const clock24 = (ms, zone) => new Date(ms).toLocaleTimeString('en-GB', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: zone });
-for (const c of CROSSINGS) {
-  for (const locale of LOCALES) {
-    test.describe(`${c.city} changing its clock, ${locale}`, () => {
-      test.describe.configure({ timeout: 90 * 1000 });
-      test.use({ clock: 'playwright', timezoneId: c.zone, locale, viewport: { width: 1280, height: 900 }, timeline: at(c.anchor) });
-      test('the hours stay the zone\'s across the change', async ({ page, wvw }) => {
-        const clock = () => page.evaluate(() => new Date().toLocaleTimeString('en-GB', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-        await page.clock.setSystemTime(Date.parse(c.anchor));
-        const t0 = Date.parse(c.anchor);
-        expect(await clock(), `the clock of ${c.zone} at ${c.anchor}`).toBe(clock24(t0, c.zone));
-        await opened(page, wvw, c.anchor);
-        await openMapNote(page, wvw);
-        const times = [Date.parse(c.anchor)];
-        const look = async what => {
-          const seen = await read(page);
-          times.push(seen.now);
-          return { seen, what };
-        };
-        const first = await look('before the change');
-        expect(squash(first.seen.synced[0].text), 'Synced before the change').toBe(`Synced ${hhmm(first.seen.now, c.zone, locale)}`);
-        const early = wrong(first.seen, c.zone, locale, { synced: times });
-        expect(early, `${c.zone} ${locale} before the change: ${early.join(' | ')}`).toEqual([]);
+test.describe(`${c.city} changing its clock, ${locale}`, () => {
+  test.describe.configure({ timeout: 90 * 1000 });
+  test.use({ clock: 'playwright', timezoneId: c.zone, locale, viewport: { width: 1280, height: 900 }, timeline: at(c.anchor) });
+  test('the hours stay the zone\'s across the change', async ({ page, wvw }) => {
+    const clock = () => page.evaluate(() => new Date().toLocaleTimeString('en-GB', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    await page.clock.setSystemTime(Date.parse(c.anchor));
+    const t0 = Date.parse(c.anchor);
+    expect(await clock(), `the clock of ${c.zone} at ${c.anchor}`).toBe(clock24(t0, c.zone));
+    await opened(page, wvw, c.anchor);
+    await openMapNote(page, wvw);
+    const times = [Date.parse(c.anchor)];
+    const look = async what => {
+      const seen = await read(page);
+      times.push(seen.now);
+      return { seen, what };
+    };
+    const first = await look('before the change');
+    expect(squash(first.seen.synced[0].text), 'Synced before the change').toBe(`Synced ${hhmm(first.seen.now, c.zone, locale)}`);
+    const early = wrong(first.seen, c.zone, locale, { synced: times });
+    expect(early, `${c.zone} ${locale} before the change: ${early.join(' | ')}`).toEqual([]);
 
-        // Ten seconds, and the clock has gone back an hour.
-        await page.clock.fastForward(10 * 1000);
-        expect(await clock(), `the clock of ${c.zone} ten seconds on`).not.toBe(clock24(t0, c.zone));
-        expect(offsetOf(t0 + 10 * 1000, c.zone), `the offset of ${c.zone} before and after`).not.toBe(offsetOf(t0, c.zone));
-        const crossed = await look('after the change');
-        const mid = wrong(crossed.seen, c.zone, locale, { synced: times });
-        expect(mid, `${c.zone} ${locale} just after the change: ${mid.join(' | ')}`).toEqual([]);
+    // Ten seconds, and the clock has gone back an hour.
+    await page.clock.fastForward(10 * 1000);
+    expect(await clock(), `the clock of ${c.zone} ten seconds on`).not.toBe(clock24(t0, c.zone));
+    expect(offsetOf(t0 + 10 * 1000, c.zone), `the offset of ${c.zone} before and after`).not.toBe(offsetOf(t0, c.zone));
+    const crossed = await look('after the change');
+    const mid = wrong(crossed.seen, c.zone, locale, { synced: times });
+    expect(mid, `${c.zone} ${locale} just after the change: ${mid.join(' | ')}`).toEqual([]);
 
-        // Until the standings are read again (every 5 min; an open popover
-        // skips the tick): Synced follows the new offset.
-        await page.keyboard.press('Escape');
-        await page.keyboard.press('Escape');
-        await expect(page.locator('.info-popover')).toHaveCount(0);
-        const text0 = squash(first.seen.synced[0].text);
-        let seen = crossed.seen;
-        for (let i = 0; i < 12 && squash(seen.synced[0].text) === text0; i++) {
-          await page.clock.fastForward(30 * 1000);
-          await wvw.settle();
-          seen = (await look('reading again')).seen;
-          const broken = wrong(seen, c.zone, locale, { synced: times });
-          expect(broken, `${c.zone} ${locale}, ${Math.round((seen.now - Date.parse(c.anchor)) / 1000)} s after ${c.anchor}: ${broken.join(' | ')}`).toEqual([]);
-        }
-        expect(squash(seen.synced[0].text), 'Synced after the standings were read again past the change').not.toBe(text0);
-        expect([0, 1, 2, 3].map(k => `Synced ${hhmm(seen.now - k * 1000, c.zone, locale)}`), 'Synced is the zone\'s hour of a moment ago, on the new offset').toContain(squash(seen.synced[0].text));
-        expect(squash(seen.synced[1].text), 'both regions say the same').toBe(squash(seen.synced[0].text));
+    // Until the standings are read again (STANDINGS_REFRESH_MS, 5 min; an open popover
+    // skips the tick): Synced follows the new offset.
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.info-popover')).toHaveCount(0);
+    const text0 = squash(first.seen.synced[0].text);
+    await wvw.settle();
+    await jump(page, wvw, 5 * MIN);
+    const seen = (await look('read again')).seen;
+    const broken = wrong(seen, c.zone, locale, { synced: [...times, ...[1, 2, 3].map(k => seen.now - k * 1000)] });
+    expect(broken, `${c.zone} ${locale}, ${Math.round((seen.now - Date.parse(c.anchor)) / 1000)} s after ${c.anchor}: ${broken.join(' | ')}`).toEqual([]);
+    expect(squash(seen.synced[0].text), 'Synced after the standings were read again past the change').not.toBe(text0);
+    expect([0, 1, 2, 3].map(k => `Synced ${hhmm(seen.now - k * 1000, c.zone, locale)}`), 'Synced is the zone\'s hour of a moment ago, on the new offset').toContain(squash(seen.synced[0].text));
+    expect(squash(seen.synced[1].text), 'both regions say the same').toBe(squash(seen.synced[0].text));
 
-        // The map opened now: its hours on the new offset.
-        await openMapNote(page, wvw);
-        const late = (await look('map opened after the change')).seen;
-        expect(late.ago, 'the map corner').not.toBeNull();
-        const last = wrong(late, c.zone, locale, { synced: times });
-        expect(last, `${c.zone} ${locale}, map opened after the change: ${last.join(' | ')}`).toEqual([]);
+    // The map opened now: its hours on the new offset.
+    await openMapNote(page, wvw);
+    const late = (await look('map opened after the change')).seen;
+    expect(late.ago, 'the map corner').not.toBeNull();
+    const last = wrong(late, c.zone, locale, { synced: times });
+    expect(last, `${c.zone} ${locale}, map opened after the change: ${last.join(' | ')}`).toEqual([]);
 
-        // More than an hour past the change, "Synced" is still the zone's hour on the offset it has now,
-        // not on the one the page opened with.
-        await page.keyboard.press('Escape');
-        await page.keyboard.press('Escape');
-        await expect(page.locator('.info-popover')).toHaveCount(0);
-        let later = late;
-        const text1 = squash(later.synced[0].text);
-        await page.clock.fastForward(70 * MIN);
-        for (let i = 0; i < 12 && squash(later.synced[0].text) === text1; i++) {
-          await page.clock.fastForward(30 * 1000);
-          await wvw.settle();
-          later = (await look('over an hour after the change')).seen;
-        }
-        expect(squash(later.synced[0].text), 'Synced was written again').not.toBe(text1);
-        expect([0, 1, 2, 3].map(k => `Synced ${hhmm(later.now - k * 1000, c.zone, locale)}`), 'Synced an hour on, the zone\'s hour of a moment ago').toContain(squash(later.synced[0].text));
-      });
-    });
-  }
-}
+    // More than an hour past the change, "Synced" is still the zone's hour on the offset it has now,
+    // not on the one the page opened with.
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.info-popover')).toHaveCount(0);
+    const text1 = squash(late.synced[0].text);
+    await wvw.settle();
+    await jump(page, wvw, 70 * MIN);
+    const later = (await look('over an hour after the change')).seen;
+    expect(squash(later.synced[0].text), 'Synced was written again').not.toBe(text1);
+    expect([0, 1, 2, 3].map(k => `Synced ${hhmm(later.now - k * 1000, c.zone, locale)}`), 'Synced an hour on, the zone\'s hour of a moment ago').toContain(squash(later.synced[0].text));
+  });
+});

@@ -1,5 +1,6 @@
-// The waypoint's chat link and the summary reach the clipboard exactly,
-// or by the old way, or are put on the screen when neither works.
+// The waypoint's chat link reaches the clipboard exactly, or is put on the
+// screen when no way of copying works. Which way is tried when, and what each
+// answers, is copyChatLink's rule (tests/unit/page/maps.test.mjs).
 import { test, expect } from './support/fixtures.mjs';
 import { boardOpen, search } from './support/steps.mjs';
 import { waypointIdOf } from './support/page.mjs';
@@ -32,12 +33,11 @@ async function badge(page, wvw) {
   return { target, want: code(want), obj };
 }
 
-// What the page sees of the clipboard: writeText rejecting, absent, or fine;
+// What the page sees of the clipboard: none;
 // execCommand('copy') counted, with the text it was asked to copy.
 const rig = (page, { write, exec }) => page.evaluate(({ write, exec }) => {
   window.__copy = { exec: 0, text: null };
   if (write === 'absent') Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
-  if (write === 'reject') Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new DOMException('no', 'NotAllowedError')) }, configurable: true });
   document.execCommand = cmd => {
     if (cmd !== 'copy') return false;
     window.__copy.exec++;
@@ -57,22 +57,15 @@ test.describe('copying the waypoint link', () => {
     expect(await selected(page), 'copying does not pick the objective behind').toEqual([]);
   });
 
-  for (const [write, exec, shown] of [
-    ['reject', 'ok', 'copied'], ['absent', 'ok', 'copied'],
-    ['reject', 'no', 'code'], ['absent', 'no', 'code'], ['reject', 'throw', 'code'], ['absent', 'throw', 'code'],
-  ]) {
-    const how = write === 'reject' ? 'writeText refused' : 'no clipboard';
-    const then = exec === 'ok' ? 'the old way works: "copied"' : exec === 'no' ? 'the old way fails too: the code is shown' : 'the old way throws: the code is shown';
-    test(`${how}, ${then}`, async ({ page, wvw }) => {
-      const { target, want } = await badge(page, wvw);
-      await rig(page, { write, exec });
-      await target.click();
-      const note = page.locator(`${POP} .wvw-wp-note`);
-      await expect(note).toHaveText(shown === 'copied' ? 'copied' : want);
-      const tried = await page.evaluate(() => window.__copy);
-      expect(tried.exec, "times the old way was tried").toBe(1);
-      expect(tried.text, 'the text the old way was asked to copy').toBe(want);
-      await expect(note, 'the note leaves by itself').toHaveCount(0, { timeout: 5000 });
-    });
-  }
+  test('no clipboard and the old way declining: the code is shown, then leaves by itself', async ({ page, wvw }) => {
+    const { target, want } = await badge(page, wvw);
+    await rig(page, { write: 'absent', exec: 'no' });
+    await target.click();
+    const note = page.locator(`${POP} .wvw-wp-note`);
+    await expect(note).toHaveText(want);
+    const tried = await page.evaluate(() => window.__copy);
+    expect(tried.exec, 'times the old way was tried').toBe(1);
+    expect(tried.text, 'the text the old way was asked to copy').toBe(want);
+    await expect(note, 'the note leaves by itself').toHaveCount(0, { timeout: 5000 });
+  });
 });
