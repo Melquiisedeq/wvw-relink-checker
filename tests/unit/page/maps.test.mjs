@@ -394,3 +394,35 @@ test('corners: the score exactly 6 min old is not yet stale; a millisecond more 
   assert.equal(late.stale, true, '6 min and 1 ms');
   assert.match(late.right, /^⚠ data from /, 'past the limit the sign says it');
 });
+
+// ---- A read older than what is painted (js/maps.js readMayPaint, over latestBodyAt and matchIsBehind of js/api.js) ----
+// The body of our copy is taken by the page's own latestRead (it fills latestBodyAt); the answer is the test's.
+async function copyBody(p, body, at) {
+  const entry = { id: body.id, start: Date.parse(body.start_time), score: 0, at, by: 'check-page', v: 2, body };
+  p.ctx.__text = JSON.stringify({ at, matches: [entry] });
+  p.run('fetchOwnApi = async () => __text');
+  const [got] = await p.run('latestRead()');
+  p.ctx.__got = got;
+  assert.equal(p.run('latestBodyAt.has(__got)'), true, 'latestRead marked the body as the copy\'s');
+  return got;
+}
+
+test('readMayPaint: an older read paints only with a copy body that is further along than the match on screen (js/maps.js)', async () => {
+  const p = fresh();
+  const bump = (n) => { const m = clone(openMatch); m.scores.red += n; return m; };
+  const painted = 2;
+  const may = (seq, body, live) => p.call('readMayPaint', seq, painted, body, live);
+  const ahead = bump(5000);
+  const aheadByGame = clone(ahead);
+  const aheadByCopy = await copyBody(p, ahead, 1);
+  // seq < paintedSeq alone: the read is in order, the body neither the copy's nor ahead.
+  assert.equal(may(3, clone(openMatch), bump(9000)), true, 'a newer read paints, the body behind and not the copy\'s');
+  assert.equal(may(2, clone(openMatch), bump(9000)), true, 'the read that painted last paints again');
+  // latestBodyAt alone: older read, the body ahead of the screen, but the game's own.
+  assert.equal(may(1, aheadByGame, clone(openMatch)), false, 'an older read ahead of the screen but not from the copy');
+  // matchIsBehind alone: older read, from the copy, but not ahead of the screen.
+  assert.equal(may(1, aheadByCopy, bump(9000)), false, 'an older read from the copy behind the screen');
+  assert.equal(may(1, aheadByCopy, clone(ahead)), false, 'an older read from the copy level with the screen');
+  // all three: it paints.
+  assert.equal(may(1, aheadByCopy, clone(openMatch)), true, 'an older read from the copy ahead of the screen');
+});
