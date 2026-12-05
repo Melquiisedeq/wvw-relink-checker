@@ -1,10 +1,10 @@
-// Every division the page shows adds up to the total it shows beside it, read off the screen in the factory's states:
+// Every division the page shows adds up to the total it shows beside it, read off the screen:
 // the Busiest map's takers, the Closest match's gap, the Activity and Skirmish popovers, the map's score bar and
 // the Captures tab. Shares are whole percents of the same parts, so they may land one off 100.
 import { test, expect } from './support/fixtures.mjs';
 import { firstTier, load, openMap } from './support/steps.mjs';
 import { loadNow, loadSettled } from './support/page.mjs';
-import { MIN, copyTaken, fightsOnThree, frozen, missed, playing, skirmishAway, twoPools, weekAtZero, weekFirstKill } from './support/scenarios.mjs';
+import { playing } from './support/scenarios.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
 
@@ -151,27 +151,12 @@ async function captureCount(page) {
   const more = page.locator('.info-popover .wvw-caps-more');
   const older = (await more.count()) ? num(/^(\d+) older/.exec(await more.textContent())[1]) : 0;
   expect(listed + older, `Captures: ${listed} listed + ${older} not listed = the ${total} the tab says`).toBe(total);
-  return { total, older };
 }
 
-// Each state, read when the page opens and again at the end of its timeline (`back`: minutes before it). `taken`: the
-// copy's count of takes, as the Worker serves it (support/scenarios.mjs, copyTaken), and what the Busiest map may show of it;
-// with no count, takes in the last minutes, so the Busiest map has takers at the end.
+// The state, read when the page opens and again at the end of its timeline. Every factory state's sums, and the
+// copy's takes by team, are in tests/unit/page/shown-sums.test.mjs and highlights.test.mjs; here the screen shows them.
 const SCENARIOS = {
   playing: { timeline: playing(40).advance(3, { flips: 2 }), shows: { busy: 1, close: 1, skirmish: 1, bars: 1 } },
-  frozen: { timeline: frozen(), shows: { close: 1, skirmish: 1, bars: 1 } },
-  twoPools: { timeline: twoPools(), shows: { close: 1, skirmish: 1, bars: 1 } },
-  weekAtZero: { timeline: weekAtZero(), shows: {} },
-  weekFirstKill: { timeline: weekFirstKill(2, 1), back: 1.5, shows: {} },
-  skirmishAway: { timeline: skirmishAway(), shows: { close: 1, skirmish: 1, bars: 1 } },
-  fightsOnThree: { timeline: fightsOnThree().advance(3, { flips: 2 }), shows: { busy: 1, close: 1, skirmish: 1, bars: 1 } },
-  manyCaptures: { timeline: missed(1, 0).advance(30, { flips: 50, every: 0.5 }), shows: { skirmish: 1, bars: 1, over40: true } },
-  'playing, the copy\'s takes by team add up': { timeline: playing(40), shows: { busy: 1, close: 1, skirmish: 1, bars: 1 },
-    taken: { count: (e, taken) => { for (const id of Object.keys(taken.maps)) { taken.maps[id] += 3; taken.by[id].red += 3; } return taken; } } },
-  'playing, the copy\'s takes by team short of the count': { timeline: playing(40), shows: { close: 1, skirmish: 1, bars: 1 },
-    taken: { extra: 3 }, noSplit: true },
-  'playing, the copy\'s takes with no team': { timeline: playing(40), shows: { close: 1, skirmish: 1, bars: 1 },
-    taken: { count: (e, taken) => { delete taken.by; return taken; } }, noSplit: true },
 };
 
 async function cards(page, wvw) {
@@ -181,29 +166,26 @@ async function cards(page, wvw) {
   return { ...found, activity, skirmish };
 }
 
-for (const [name, { timeline, back = 0, shows, taken, noSplit }] of Object.entries(SCENARIOS)) {
+for (const [name, { timeline, shows }] of Object.entries(SCENARIOS)) {
   test.describe(name, () => {
     test.use({ timeline });
     test(`every division shown adds up to its total, ${name}`, async ({ page, wvw }) => {
-      if (taken) await copyTaken(page, wvw, taken);
       await load(page, wvw);
       const opening = await cards(page, wvw);
-      await wvw.skew(wvw.recordedAt + wvw.timeline.end - back * MIN - await wvw.now());
+      await wvw.skew(wvw.recordedAt + wvw.timeline.end - await wvw.now());
       await loadNow(page);
       await loadSettled(page);
       await wvw.settle();
       const end = await cards(page, wvw);
       const bars = await scoreBars(page, wvw);
-      const caps = await captureCount(page);
+      await captureCount(page);
       for (const [at, found] of [['opening', opening], ['end', end]]) {
         expect(found.activity, `${at}: an Activity popover read`).toBeGreaterThan(0);
         if (shows.busy) expect(found.busy, `${at}: a Busiest map with its takers`).toBeGreaterThan(0);
-        if (noSplit) expect(found.busy, `${at}: a count the teams' takes do not add up to shows no split`).toBe(0);
         if (shows.close) expect(found.close, `${at}: a Closest match with its two VP`).toBeGreaterThan(0);
         if (shows.skirmish) expect(found.skirmish, `${at}: a Skirmish popover with its maps`).toBeGreaterThan(0);
       }
       if (shows.bars) expect(bars.seen, 'a score bar on a tab').toBeGreaterThan(0);
-      if (shows.over40) expect(caps.older, 'captures past the 40 the tab lists').toBeGreaterThan(0);
     });
   });
 }

@@ -231,7 +231,8 @@ test.describe('a side overtakes in a tier', () => {
     expect(await page.locator('.guild-found-strip').evaluate(el => getComputedStyle(el).transform)).toBe('none');
   });
 
-  for (const width of [1280, 390, 320]) {
+  // The card grows by min(3%, 12 px) (js/panels.js): 1280 is the 12 px side, 320 the 3% side; 390 is the same side as 320.
+  for (const width of [1280, 320]) {
     test(`the climber is not cut by the tier at ${width}px`, async ({ page, wvw }) => {
       await page.setViewportSize({ width, height: 900 });
       await load(page, wvw);

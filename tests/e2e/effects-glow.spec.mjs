@@ -1,34 +1,17 @@
 // The glows that flash or beat when something happens (the urgent and lockout
-// bars, a new score, a guild found) are painted once and only their opacity
+// bars, a guild found; a new score's, in standings-vp.spec.mjs) are painted once and only their opacity
 // moves, so no frame repaints them. Each state is brought up and every running
 // CSS animation, one-shot or looping, is read: none may move a property the
 // compositor cannot run alone (the guild strip's clip-path, named in its own test, is the
 // one exception). perf-paint.spec.mjs holds the looping ones at rest;
 // this one reaches the states it never sees.
 import { test, expect } from './support/fixtures.mjs';
-import { FOCUS, HOUR, MIN, hidden, visible } from './support/scenarios.mjs';
-import { board, load, relinkWorld, search, serveList } from './support/steps.mjs';
+import { HOUR, MIN } from './support/scenarios.mjs';
+import { COMPOSITABLE, NOT_PROPERTIES, compositorLook, compositorLookWith, load, relinkWorld, search } from './support/steps.mjs';
 
 const DAY = 24 * HOUR;
 const S = 45 * 1000;
-const COMPOSITABLE = ['opacity', 'transform', 'translate', 'rotate', 'scale', 'filter', 'backdropFilter'];
-const NOT_PROPERTIES = ['offset', 'easing', 'composite', 'computedOffset'];
-
 test.use({ viewport: { width: 1280, height: 900 }, locale: 'en-US', timezoneId: 'UTC' });
-
-// One read of everything running: the names, and name -> the properties off the
-// compositor that its keyframes move. One read, so none can end between two looks.
-const look = page => page.evaluate(([ok, skip]) => {
-  const names = new Set(), off = {};
-  for (const a of document.getAnimations()) {
-    if (!a.animationName || !a.effect) continue;
-    names.add(a.animationName);
-    const bad = new Set();
-    for (const k of a.effect.getKeyframes()) for (const p of Object.keys(k)) if (!skip.includes(p) && !ok.includes(p)) bad.add(p);
-    if (bad.size) off[a.animationName] = [...bad].sort();
-  }
-  return { names: [...names], off };
-}, [COMPOSITABLE, NOT_PROPERTIES]);
 
 // A relink bar inside its window: `lockout` and `na` are milliseconds from the page's opening.
 async function bar(page, wvw, { lockout, na }) {
@@ -42,7 +25,7 @@ async function bar(page, wvw, { lockout, na }) {
 test('the urgent bar beats on the compositor', async ({ page, wvw }) => {
   await bar(page, wvw, { lockout: 6 * DAY, na: HOUR + 50 * MIN + S });
   await expect(page.locator('#relinkBanner')).toHaveClass(/is-urgent/);
-  const { names, off } = await look(page);
+  const { names, off } = await compositorLook(page);
   expect(names, 'the beat is running').toContain('urgent-pulse');
   expect(off).toEqual({});
 });
@@ -50,29 +33,8 @@ test('the urgent bar beats on the compositor', async ({ page, wvw }) => {
 test('the lockout bar beats on the compositor', async ({ page, wvw }) => {
   await bar(page, wvw, { lockout: 2 * DAY + 5 * HOUR + S, na: 3 * DAY });
   await expect(page.locator('#relinkBanner')).toHaveClass(/is-lockout/);
-  const { names, off } = await look(page);
+  const { names, off } = await compositorLook(page);
   expect(names, 'the beat is running').toContain('lockout-pulse');
-  expect(off).toEqual({});
-});
-
-// The first look in which every name in `want` runs.
-async function lookWith(page, want) {
-  let seen = null;
-  await expect.poll(async () => { seen = await look(page); return want.filter(n => !seen.names.includes(n)); },
-    { message: `${want.join(', ')} running`, intervals: [50] }).toEqual([]);
-  return seen;
-}
-
-test('a new score flashes on the compositor', async ({ page, wvw }) => {
-  await load(page, wvw);
-  const { list } = await board(page, FOCUS);
-  const focus = list.find(m => m.id === FOCUS);
-  for (const c of ['red', 'blue', 'green']) focus.victory_points[c] = Number(focus.victory_points[c]) + 1;
-  await serveList(page, list);
-  // Back after 5 min, the tab reads the board again.
-  await hidden(page, wvw, 5 * MIN);
-  await visible(page);
-  const { off } = await lookWith(page, ['value-flash', 'side-pulse']);
   expect(off).toEqual({});
 });
 
@@ -80,7 +42,7 @@ test("a guild found: the spotlight, the card's mark and the answer's sheen run o
   await load(page, wvw);
   await search(page, wvw.guilds[0]);
   await page.locator('#searchAnswer .search-go').click();
-  const { off } = await lookWith(page, ['tier-spot', 'found-mark', 'search-sheen']);
+  const { off } = await compositorLookWith(page, ['tier-spot', 'found-mark', 'search-sheen']);
   // The strip's entrance runs too: its clip-path is the exception, named in its own test.
   expect(off).toEqual({ 'guild-found-in-clip': ['clipPath'] });
 });

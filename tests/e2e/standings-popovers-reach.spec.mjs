@@ -56,14 +56,6 @@ test.describe('desktop', () => {
     expect(await state(page, btn), 'after a click on the page margin').toEqual(CLOSED);
   });
 
-  test('at 1280×800, Escape closes and hands focus back', async ({ page, wvw }) => {
-    const btn = await openGuilds(page, wvw);
-    expect(await state(page, btn)).toEqual(OPEN);
-    await page.keyboard.press('Escape');
-    expect(await state(page, btn), 'Escape').toEqual(CLOSED);
-    expect(await btn.evaluate(b => b === document.activeElement), 'focus back on the icon').toBe(true);
-  });
-
   test('the icon toggles, Escape closes and hands focus back, a reopen is a fresh popover', async ({ page, wvw }) => {
     await page.setViewportSize(ROOM);
     const btn = await openGuilds(page, wvw);
@@ -97,10 +89,9 @@ test.describe('desktop', () => {
     expect(await aria()).toMatch(/^Expand/);
     const after = await page.locator(POP).boundingBox();
     expect(Math.abs(after.width - before.width), 'the width it had').toBeLessThan(2);
-    const rect = await btn.boundingBox();
-    const vw = 1280, vh = 800;
-    const wantLeft = Math.max(12, Math.min(rect.x, vw - after.width - 12));
-    expect(Math.abs(after.x - wantLeft), `left: ${after.x}, wanted ${wantLeft}`).toBeLessThan(2);
+    // Where it stands beside the icon is positionPopover's rule (tests/unit/page/popover.test.mjs): back where it was.
+    expect(Math.abs(after.x - before.x), `left: ${after.x}, before expanding ${before.x}`).toBeLessThan(2);
+    expect(Math.abs(after.y - before.y), `top: ${after.y}, before expanding ${before.y}`).toBeLessThan(2);
     expect(await page.evaluate(() => {
       const hits = new Set();
       for (let x = 2; x < innerWidth; x += 160) for (let y = 2; y < innerHeight; y += 100) hits.add(document.elementFromPoint(x, y)?.className);
@@ -187,32 +178,29 @@ test.describe('phone', () => {
     await wvw.settle();
     await btn.tap();
     await expect(page.locator(`${POP} .info-popover-body`).first()).toBeAttached();
-    // Where the page's rule puts a popover for this icon (below it when it fits,
-    // else above, and never off the screen) against where it is.
-    const beside = () => page.evaluate(() => {
+    // Where it stands for an icon is positionPopover's rule (tests/unit/page/popover.test.mjs); here, that a scroll
+    // places it again: it moves with its icon, and with the icon out of sight it stays open inside the window.
+    const where = () => page.evaluate(() => {
       const p = document.querySelector('.info-popover')?.getBoundingClientRect();
       const t = document.querySelector('.server-guilds-btn.active')?.getBoundingClientRect();
-      if (!p || !t) return null;
-      const vh = window.visualViewport.height;
-      const top = vh - t.bottom >= p.height + 12 ? t.bottom + 6 : t.top - p.height - 6;
-      return { trigger: Math.round(t.top), off: Math.round(Math.abs(p.top - Math.max(12, Math.min(top, vh - p.height - 12)))) };
+      return p && t ? { trigger: Math.round(t.top), under: Math.round(p.top - t.bottom), top: Math.round(p.top), bottom: Math.round(p.bottom),
+        vh: window.visualViewport.height } : null;
     });
-    const first = await beside();
-    expect(first.off, 'placed by the rule when opened').toBeLessThanOrEqual(2);
+    const first = await where();
+    expect(first.under, 'opened just below its icon').toBeGreaterThanOrEqual(0);
+    expect(first.under, 'opened just below its icon').toBeLessThanOrEqual(6);
     const y0 = await page.evaluate(() => scrollY);
     await page.evaluate(() => window.scrollBy(0, 60));
     expect(await page.evaluate(() => scrollY), 'the page scrolled').toBeGreaterThan(y0);
-    // The icon has moved and the popover stands where the rule puts it for the new place.
     await expect.poll(async () => {
-      const now = await beside();
-      return !!now && now.trigger !== first.trigger && now.off <= 2;
-    }, { message: 'the popover following its icon to its new place' }).toBe(true);
+      const now = await where();
+      return !!now && now.trigger < first.trigger && now.top < first.top && now.under >= 0 && now.under <= 6;
+    }, { message: 'the popover moving up with its icon, still just below it' }).toBe(true);
     await page.evaluate(() => window.scrollBy(0, 4000));
-    // The icon out of sight above: the popover stays, clamped to the top edge (the rule gives 12 px).
     await expect.poll(async () => {
-      const now = await beside();
-      return !!now && now.trigger < -40 && now.off <= 2;
-    }, { message: 'the popover held at the edge, the icon out of sight' }).toBe(true);
+      const now = await where();
+      return !!now && now.trigger < -40 && now.top >= 0 && now.bottom <= now.vh;
+    }, { message: 'the popover inside the window, the icon out of sight' }).toBe(true);
     await expect(page.locator(POP), 'the popover stays open').toHaveCount(1);
     expect((await state(page, btn)).active).toBe(true);
   });

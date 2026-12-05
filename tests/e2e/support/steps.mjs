@@ -245,6 +245,32 @@ export function looping(page, { ms = 400, loaders = false } = {}) {
 }
 
 
+// The properties the compositor runs alone, and the keyframe keys that are not properties.
+export const COMPOSITABLE = ['opacity', 'transform', 'translate', 'rotate', 'scale', 'filter', 'backdropFilter'];
+export const NOT_PROPERTIES = ['offset', 'easing', 'composite', 'computedOffset'];
+
+// One read of every CSS animation running: the names, and name -> the properties off the compositor that its
+// keyframes move. One read, so none can end between two looks.
+export const compositorLook = page => page.evaluate(([ok, skip]) => {
+  const names = new Set(), off = {};
+  for (const a of document.getAnimations()) {
+    if (!a.animationName || !a.effect) continue;
+    names.add(a.animationName);
+    const bad = new Set();
+    for (const k of a.effect.getKeyframes()) for (const p of Object.keys(k)) if (!skip.includes(p) && !ok.includes(p)) bad.add(p);
+    if (bad.size) off[a.animationName] = [...bad].sort();
+  }
+  return { names: [...names], off };
+}, [COMPOSITABLE, NOT_PROPERTIES]);
+
+// The first compositorLook in which every name in `want` runs.
+export async function compositorLookWith(page, want) {
+  let seen = null;
+  await expect.poll(async () => { seen = await compositorLook(page); return want.filter(n => !seen.names.includes(n)); },
+    { message: `${want.join(', ')} running`, intervals: [50] }).toEqual([]);
+  return seen;
+}
+
 // The relink bar's world, in milliseconds from the page's opening. A region is { start, end } of its matches' week,
 // or null for none (default: a week 2 days in, 5 to go); `lockout` and `assign` are the timers'; `published` is
 // what /api/relink counts for the NA assignment's window (null: not answered).
