@@ -67,8 +67,12 @@ async function relive(page, wvw, push, { early = false } = {}) {
 async function live(page, wvw) {
   await page.addInitScript(HALF);
   const push = await livePush(page, wvw);
+  // A greeting's read waits on the running clock, and once landed the push is live before relive
+  // can see it is not: relive's message is the first connection's first; the next ones are greeted.
+  push.greet = false;
   await load(page, wvw);
   await expect.poll(() => push.open, 'the socket is open').toBe(1);
+  push.greet = true;
   await relive(page, wvw, push, { early: true });
   return push;
 }

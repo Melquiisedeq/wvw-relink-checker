@@ -305,13 +305,14 @@ export { wake } from './steps.mjs';
 //   await push.sync();             // told only if the world has a version not told yet (each step of a test)
 //   push.refuse = true;            // each new connection closed at once, 1013 (or the code given: 4013, 1011)
 //   push.hangUp = true;            // each new connection gets its first message, then is closed, 1011
+//   push.greet = false;            // a new connection gets no first message: the next push.sync is its first
 //   await connectionDrops(push);   // the connection falls mid-visit (below)
 export async function livePush(page, wvw) {
   const open = new Set();
   let synced = 0;
   const newestOf = msg => Math.max(0, ...msg.matches.map(m => m.at));
   const push = {
-    opened: 0, pings: 0, misuse: 0, refuse: false, mute: false, quiet: false, hangUp: false,
+    opened: 0, pings: 0, misuse: 0, refuse: false, mute: false, quiet: false, hangUp: false, greet: true,
     get open() { return open.size; },
     async tell(msg) {
       const text = typeof msg === 'string' ? msg : JSON.stringify(msg ?? await wvw.told());
@@ -338,7 +339,7 @@ export async function livePush(page, wvw) {
     });
     // No round trip to the page first: a read of the page's own could hold the version before the greeting.
     const known = wvw.toldNow();
-    if (known) { ws.send(JSON.stringify(known)); synced = Math.max(synced, newestOf(known)); }
+    if (known && push.greet) { ws.send(JSON.stringify(known)); synced = Math.max(synced, newestOf(known)); }
     if (push.hangUp) { open.delete(ws); ws.close({ code: 1011, reason: 'internal error' }); }
   });
   return push;
