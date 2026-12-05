@@ -1,10 +1,12 @@
-// The relink bar (js/relink.js), one test per state a
-// player sees, each from a new page whose timers (lockout, teamAssignment),
+// The relink bar (js/relink.js) on the page: a calm state, the lockout's alert, a
+// reset night and the Relink bar on screen, and what the one-minute tick and the
+// refreshes do to them, each from a new page whose timers (lockout, teamAssignment),
 // matches and relink count are answered relative to the page's own clock, so
-// that the states stay where they are as the recording ages.
+// that the states stay where they are as the recording ages. Which state each set
+// of timers is, and the bar each draws, is tests/unit/page/relink.test.mjs.
 import { test, expect } from './support/fixtures.mjs';
 import { answer, fail } from './support/faults.mjs';
-import { recordedJson, relinkWorld, serveList, iso } from './support/steps.mjs';
+import { jump, recordedJson, relinkWorld, serveList, iso } from './support/steps.mjs';
 import { HOUR, MIN } from './support/scenarios.mjs';
 
 const GAME = 'https://api.guildwars2.com/v2/';
@@ -38,26 +40,6 @@ test('a normal month: Next Reset and the lockout counting, nothing shouting', as
   await expect(banner(page)).not.toHaveClass(/is-(lockout|urgent|relink-week|rebuild)/);
 });
 
-test('the last week of the season: Next Relink, and the line that says so', async ({ page, wvw }) => {
-  // Both regions inside the week (EU lands 8 h before NA); the lockout is
-  // still beyond its 3 days.
-  await open(page, wvw, { lockout: 3 * DAY + 10 * HOUR + S, assign: { na: 6 * DAY + 20 * HOUR + S, eu: 6 * DAY + 12 * HOUR + S },
-    na: { start: -2 * DAY, end: 6 * DAY + 20 * HOUR + S }, eu: { start: -2 * DAY, end: 6 * DAY + 12 * HOUR + S } });
-  await expect(titles(page)).toHaveText(['Next Relink', 'Season Lockout']);
-  await expect(banner(page)).toHaveClass(/is-relink-week/);
-  await expect(banner(page)).not.toHaveClass(/is-(lockout|urgent)/);
-  await expect(alertLine(page)).toHaveText('Last week of the season. New teams at the next reset.');
-});
-
-test('EU inside the last week, NA eight hours behind: still Next Reset, no relink claim', async ({ page, wvw }) => {
-  // NA's own relink is 7 d 4 h away, so nothing may say the teams are rebuilt at its next reset.
-  await open(page, wvw, { lockout: 3 * DAY + 10 * HOUR + S, assign: { na: 7 * DAY + 4 * HOUR + S, eu: 6 * DAY + 20 * HOUR + S },
-    na: { start: -2 * DAY, end: 6 * DAY + 20 * HOUR + S }, eu: { start: -2 * DAY, end: 6 * DAY + 20 * HOUR + S } });
-  await expect(titles(page)).toHaveText(['Next Reset', 'Season Lockout']);
-  await expect(banner(page)).not.toHaveClass(/is-(lockout|urgent|relink-week|rebuild)/);
-  await expect(alertLine(page)).toHaveCount(0);
-});
-
 test('the lockout inside 3 days: the alert line, and the relink stands down', async ({ page, wvw }) => {
   await open(page, wvw, { lockout: 2 * DAY + 5 * HOUR + S, assign: { na: 6 * DAY + S, eu: 5 * DAY + 16 * HOUR + S },
     // NA's reset 90 min away would be a reset night on any other bar.
@@ -83,28 +65,6 @@ test('reset night in one region only: its name in the line, its time lit', async
   await expect(banner(page).locator('.time').nth(1)).toHaveText('2h 10m');
 });
 
-test('reset night in the other region only', async ({ page, wvw }) => {
-  await open(page, wvw, { lockout: 6 * DAY, assign: { na: 10 * DAY, eu: 10 * DAY },
-    na: { start: -2 * DAY, end: 2 * HOUR + 10 * MIN + S }, eu: { start: -2 * DAY, end: 1 * HOUR + 50 * MIN + S } });
-  await expect(alertLine(page)).toContainText('EU reset night.');
-  await expect(alertLine(page)).not.toContainText('NA');
-});
-
-test('reset night in both regions names both', async ({ page, wvw }) => {
-  await open(page, wvw, { lockout: 6 * DAY, assign: { na: 10 * DAY, eu: 10 * DAY },
-    na: { start: -2 * DAY, end: 1 * HOUR + S }, eu: { start: -2 * DAY, end: 1 * HOUR + S } });
-  await expect(alertLine(page)).toContainText('NA and EU reset night.');
-  await expect(banner(page).locator('.time.is-now')).toHaveCount(2);
-});
-
-test('the reset under way, every tier still on the old week: still reset night', async ({ page, wvw }) => {
-  await open(page, wvw, { lockout: 6 * DAY, assign: { na: 10 * DAY, eu: 10 * DAY },
-    na: { start: -7 * DAY - 5 * MIN, end: -5 * MIN }, eu: { start: -2 * DAY, end: 3 * DAY } });
-  await expect(banner(page).locator('.relink-stat-value').first()).toContainText('NA any moment now');
-  await expect(banner(page)).toHaveClass(/is-urgent/);
-  await expect(alertLine(page)).toContainText('NA reset night.');
-});
-
 // The refreshes fail from the start, so nothing but the clock moves between the two sides of the
 // instant the old week ends: the line may not depend on a reading that only a refresh renews.
 test('the instant the week ends, with no refresh answering: the line stays lit until the next reading', async ({ page, wvw }) => {
@@ -113,10 +73,9 @@ test('the instant the week ends, with no refresh answering: the line stays lit u
     na: { start: -7 * DAY + 5 * MIN, end: 10 * MIN + S }, eu: { start: -2 * DAY, end: 3 * DAY } });
   await expect(alertLine(page)).toContainText('NA reset night.');
   const matches = await fail(page, wvw, /^https:\/\/api\.guildwars2\.com\/v2\/wvw\/matches/);
-  const to = async minutes => { for (let i = 0; i < minutes; i++) { await page.clock.fastForward(MIN); await wvw.settle(); } };
-  await to(11);
+  await jump(page, wvw, 11 * MIN);
   for (const [past, minutes] of [[1, 1], [4, 3]]) {
-    await to(minutes);
+    await jump(page, wvw, minutes * MIN);
     await expect(banner(page).locator('.relink-stat-value').first()).toContainText('NA any moment now');
     await expect(alertLine(page), `${past} min past the end`).toContainText('NA reset night.');
   }
@@ -163,33 +122,26 @@ test('the Relink bar is not up while the lockout is still ahead', async ({ page,
   await expect(banner(page)).toHaveClass(/is-rebuild/);
 });
 
-for (const failing of ['NA', 'EU']) {
-  test(`${failing} failing a refresh keeps its countdown going`, async ({ page, wvw }) => {
-    await open(page, wvw, { lockout: 6 * DAY, assign: { na: 10 * DAY, eu: 10 * DAY },
-      na: { start: -2 * DAY, end: 5 * HOUR + S }, eu: { start: -2 * DAY, end: 5 * HOUR + S } });
-    const value = banner(page).locator('.relink-stat-value').first();
-    await expect(value).toHaveText('NA 5h 0m · EU 5h 0m');
-    // The next refresh: the whole list does not answer, the list of ids does,
-    // and one region's matches fail.
-    await fail(page, wvw, /^https:\/\/api\.guildwars2\.com\/v2\/wvw\/matches\?ids=all$/);
-    const region = await fail(page, wvw, failing === 'NA' ? /matches\?ids=1-/ : /matches\?ids=2-/);
-    for (const left of ['4h 54m', '4h 48m']) {
-      await wvw.settle();   // what the last jump started (a retry's reads included) answers before this one
-      const had = region.reads;
-      await page.clock.fastForward(5 * MIN);
-      await expect.poll(() => region.reads, { message: `the refresh reading ${failing}'s matches` }).toBeGreaterThan(had);
-      await wvw.settle();
-      // The bar is drawn on the minute: this tick is the first after the refresh answered.
-      await page.clock.fastForward(MIN);
-      await expect(value).toHaveText(`NA ${left} · EU ${left}`);
-    }
-  });
-}
-
-test('a region with no clock says unknown and the other counts', async ({ page, wvw }) => {
-  await open(page, wvw, { lockout: 6 * DAY, assign: { na: 10 * DAY }, na: { start: -2 * DAY, end: 3 * DAY + S }, eu: null });
-  await expect(banner(page).locator('.relink-stat-value').first()).toHaveText('NA 3d 0h · EU unknown');
-  await expect(alertLine(page)).toHaveCount(0);
+// EU failing instead is tests/unit/page/relink.test.mjs (updateRelinkFromMatches).
+test('NA failing a refresh keeps its countdown going', async ({ page, wvw }) => {
+  await open(page, wvw, { lockout: 6 * DAY, assign: { na: 10 * DAY, eu: 10 * DAY },
+    na: { start: -2 * DAY, end: 5 * HOUR + S }, eu: { start: -2 * DAY, end: 5 * HOUR + S } });
+  const value = banner(page).locator('.relink-stat-value').first();
+  await expect(value).toHaveText('NA 5h 0m · EU 5h 0m');
+  // The next refresh: the whole list does not answer, the list of ids does,
+  // and one region's matches fail.
+  await fail(page, wvw, /^https:\/\/api\.guildwars2\.com\/v2\/wvw\/matches\?ids=all$/);
+  const region = await fail(page, wvw, /matches\?ids=1-/);
+  for (const left of ['4h 54m', '4h 48m']) {
+    await wvw.settle();   // what the last jump started (a retry's reads included) answers before this one
+    const had = region.reads;
+    await page.clock.fastForward(5 * MIN);
+    await expect.poll(() => region.reads, { message: "the refresh reading NA's matches" }).toBeGreaterThan(had);
+    await wvw.settle();
+    // The bar is drawn on the minute: this tick is the first after the refresh answered.
+    await page.clock.fastForward(MIN);
+    await expect(value).toHaveText(`NA ${left} · EU ${left}`);
+  }
 });
 
 test('no clock anywhere: no bar', async ({ page, wvw }) => {
