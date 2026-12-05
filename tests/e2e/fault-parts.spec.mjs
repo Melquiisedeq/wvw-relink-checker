@@ -1,20 +1,13 @@
 // A script of the page that does not download, one at a time. Each one the page needs makes it say to reload,
 // where the search's and the standings' statuses go, and Check stays usable; boot.js too, which starts the page.
 // Without js/trebuchet.js (effects only), js/wvw-static.js (the maps read the game instead: map-relink.spec.mjs) or
-// js/region.js (the watcher) the page works, without a word.
+// js/region.js (the watcher) the page works, without a word. That the lists hold every script index.html loads
+// is tests/unit/e2e/parts.test.mjs.
 import { test, expect } from './support/fixtures.mjs';
 import { abort } from './support/faults.mjs';
+import { NEEDED } from './support/parts.mjs';
 
 const RELOAD = "Part of the page didn't load. Reload to fix it.";
-const NEEDED = ['config', 'dom', 'api', 'relink', 'sheet', 'popover', 'guilds-popover', 'popover-parts',
-  'stat-popovers', 'standings', 'maps-early', 'panels', 'search', 'boot'];
-
-test('every script index.html loads in order is in this spec', async ({ page, wvw }) => {
-  await page.goto(wvw.url);
-  const loaded = await page.locator('script[src^="js/"]').evaluateAll(els => els.filter(s => !s.async).map(s => s.getAttribute('src')));
-  expect(loaded.sort()).toEqual([...NEEDED, 'region', 'trebuchet', 'wvw-static'].map(f => `js/${f}.js`).sort());
-});
-
 for (const file of NEEDED) {
   test(`js/${file}.js missing: the page says to reload, and Check is not left off`, async ({ page, wvw }) => {
     // The files after a missing one read its names as they load, and on leaving: those failures are the missing file's.

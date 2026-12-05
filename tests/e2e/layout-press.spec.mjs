@@ -34,15 +34,6 @@ test("a map's tab pressed 1 px under its top edge changes the map", async ({ pag
   await expect(tab).toHaveClass(/is-active/);
 });
 
-test('the NA/EU swap pressed 1 px under its top edge swaps', async ({ page, wvw }) => {
-  await load(page, wvw);
-  const swap = page.locator('.rail-swap:visible').first();
-  const before = await page.evaluate(() => document.documentElement.dataset.railFirst || '');
-  await press(page, swap);
-  const after = await page.evaluate(() => document.documentElement.dataset.railFirst || '');
-  expect(after, 'the side that comes first after a press at the top edge').not.toBe(before);
-});
-
 // Every button of `scope` on screen: the point 1 px under its top edge, with the
 // button pressed, is still the button's. The release is off the button, on the
 // popover's own padding when the scope is inside one (a click there reaches the

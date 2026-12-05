@@ -2,7 +2,7 @@
 // and ours failing in each way a player can meet: what is on screen in each.
 import { test, expect } from './support/fixtures.mjs';
 import { abort, answer, fail } from './support/faults.mjs';
-import { later, load } from './support/steps.mjs';
+import { jump, load } from './support/steps.mjs';
 import { holdSummary, liveOnBoard, loadNow, retryWaiting } from './support/page.mjs';
 import { playing } from './support/scenarios.mjs';
 
@@ -13,55 +13,59 @@ const TIERS = '#standingsGridNA > .standing-match';
 // 503, the page says it will try again and counts down, and once the API
 // answers again the table paints with no reload. Then the guild search fails
 // the same way, and its button repeats it. The page's random is pinned to 0 so
-// the first extra try waits 5 s, the window's start; those 5 s are waited for
-// real, on the page's real clock.
-test('a failed load tries again and paints without a reload', async ({ page, wvw }) => {
-  test.setTimeout(60 * 1000);
-  await page.addInitScript(() => { Math.random = () => 0; });
-  const down = await fail(page, wvw, /^https:\/\/api\.guildwars2\.com\//);
-  await page.goto(wvw.url);
-  const alert = region => page.locator(`#standingsAlert${region}`);
-  await expect(alert('NA'), 'the "Trying again in N s" message under both standings').toContainText(/Trying again in \d+ s/);
-  await expect(alert('EU')).toContainText(/Trying again in \d+ s/);
-  await expect(alert('NA').locator('button.retry-btn'), 'the Try again button').toHaveText('Try again');
-  expect(await page.evaluate(() => !!document.querySelector('.standings-header .retry-btn, .standings-header .sr-only')),
-    "the error message sits in the title's row, not the card's top strip").toBe(false);
-  expect(await page.locator(TIERS).count() + await page.locator('#standingsGridEU > .standing-match').count(),
-    'tiers painted while the API was failing').toBe(0);
-  // The whole API down: no relink bar either, so the columns' tops must still
-  // clear the notice bar. Measured at 1920, where the columns stand beside the
-  // page: the error text's top must be on screen and hit the strip itself.
-  await page.setViewportSize({ width: 1920, height: 1000 });
-  await expect(page.locator('#relinkBanner'), 'the relink bar gone with the API down').toHaveCSS('display', 'none');
-  const seenAt = await page.evaluate(() => {
-    window.scrollTo(0, 0);
-    const box = document.getElementById('standingsAlertNA');
-    const r = document.createRange(); r.selectNodeContents(box.querySelector('.retry-vis'));
-    const b = r.getClientRects()[0], n = document.getElementById('teamsNotice');
-    const hit = document.elementFromPoint(b.left + b.width / 2, b.top + 1);
-    return { top: Math.round(b.top), hit: !!hit && box.contains(hit),
-      under: n && getComputedStyle(n).display !== 'none' ? Math.round(n.getBoundingClientRect().bottom) : 0 };
-  });
-  expect(seenAt.hit && seenAt.top >= seenAt.under,
-    `the error text's top (${seenAt.top}px) is hidden or under the notice bar (${seenAt.under}px) at 1920 px`).toBe(true);
-  await page.evaluate(() => { window.__sameDocument = true; });
-  down.off();
-  await expect(page.locator(TIERS), 'the tables painted by the extra try, without a reload').not.toHaveCount(0, { timeout: 20000 });
-  await expect(page.locator('#standingsGridEU > .standing-match')).not.toHaveCount(0);
-  expect(await page.evaluate(() => window.__sameDocument === true), 'the page was reloaded').toBe(true);
-  await expect(alert('NA').locator('.retry-btn'), 'the message gone once the standings loaded').toHaveCount(0);
-  await wvw.settle();
+// the first extra try waits 5 s, the window's start: the page's clock leaps them.
+test.describe('a failed load', () => {
+  test.use({ clock: 'playwright' });
 
-  const tables = await fail(page, wvw, /^https:\/\/api\.guildwars2\.com\/v2\/wvw\/guilds\/(na|eu)$/);
-  await page.locator('#guildInput').fill(wvw.guilds[0]);
-  await page.locator('#runBtn').click();
-  const again = page.getByRole('button', { name: 'Try again' });
-  await expect(again, 'the guild search message with its Try again button').toBeVisible();
-  await expect(page.locator('#runBtn')).toBeEnabled();
-  tables.off();
-  await again.click();
-  await expect(page.locator('#searchAnswer .search-card'), 'the answer after Try again').toBeVisible({ timeout: 15000 });
-  await wvw.settle();
+  test('a failed load tries again and paints without a reload', async ({ page, wvw }) => {
+    test.setTimeout(60 * 1000);
+    await page.addInitScript(() => { Math.random = () => 0; });
+    const down = await fail(page, wvw, /^https:\/\/api\.guildwars2\.com\//);
+    await page.goto(wvw.url);
+    const alert = region => page.locator(`#standingsAlert${region}`);
+    await expect(alert('NA'), 'the "Trying again in N s" message under both standings').toContainText(/Trying again in \d+ s/);
+    await expect(alert('EU')).toContainText(/Trying again in \d+ s/);
+    await expect(alert('NA').locator('button.retry-btn'), 'the Try again button').toHaveText('Try again');
+    expect(await page.evaluate(() => !!document.querySelector('.standings-header .retry-btn, .standings-header .sr-only')),
+      "the error message sits in the title's row, not the card's top strip").toBe(false);
+    expect(await page.locator(TIERS).count() + await page.locator('#standingsGridEU > .standing-match').count(),
+      'tiers painted while the API was failing').toBe(0);
+    // The whole API down: no relink bar either, so the columns' tops must still
+    // clear the notice bar. Measured at 1920, where the columns stand beside the
+    // page: the error text's top must be on screen and hit the strip itself.
+    await page.setViewportSize({ width: 1920, height: 1000 });
+    await expect(page.locator('#relinkBanner'), 'the relink bar gone with the API down').toHaveCSS('display', 'none');
+    const seenAt = await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      const box = document.getElementById('standingsAlertNA');
+      const r = document.createRange(); r.selectNodeContents(box.querySelector('.retry-vis'));
+      const b = r.getClientRects()[0], n = document.getElementById('teamsNotice');
+      const hit = document.elementFromPoint(b.left + b.width / 2, b.top + 1);
+      return { top: Math.round(b.top), hit: !!hit && box.contains(hit),
+        under: n && getComputedStyle(n).display !== 'none' ? Math.round(n.getBoundingClientRect().bottom) : 0 };
+    });
+    expect(seenAt.hit && seenAt.top >= seenAt.under,
+      `the error text's top (${seenAt.top}px) is hidden or under the notice bar (${seenAt.under}px) at 1920 px`).toBe(true);
+    await page.evaluate(() => { window.__sameDocument = true; });
+    down.off();
+    await page.clock.fastForward(5000);
+    await expect(page.locator(TIERS), 'the tables painted by the extra try, without a reload').not.toHaveCount(0, { timeout: 20000 });
+    await expect(page.locator('#standingsGridEU > .standing-match')).not.toHaveCount(0);
+    expect(await page.evaluate(() => window.__sameDocument === true), 'the page was reloaded').toBe(true);
+    await expect(alert('NA').locator('.retry-btn'), 'the message gone once the standings loaded').toHaveCount(0);
+    await wvw.settle();
+
+    const tables = await fail(page, wvw, /^https:\/\/api\.guildwars2\.com\/v2\/wvw\/guilds\/(na|eu)$/);
+    await page.locator('#guildInput').fill(wvw.guilds[0]);
+    await page.locator('#runBtn').click();
+    const again = page.getByRole('button', { name: 'Try again' });
+    await expect(again, 'the guild search message with its Try again button').toBeVisible();
+    await expect(page.locator('#runBtn')).toBeEnabled();
+    tables.off();
+    await again.click();
+    await expect(page.locator('#searchAnswer .search-card'), 'the answer after Try again').toBeVisible({ timeout: 15000 });
+    await wvw.settle();
+  });
 });
 
 // ---- the game's API failing, state by state ----------------------------------
@@ -79,6 +83,8 @@ const alertOf = (page, region) => page.locator(`#standingsAlert${region}`);
 const stopClock = (page, wvw) => page.clock.pauseAt(wvw.opensAt + 1000);
 
 test.describe('the game answering badly', () => {
+  // The page's own wait and count of tries, for a 503 or the connection dropping once:
+  // tests/unit/page/fetch-json.test.mjs.
   test('a 503 once on every address and a 200 after: the tables paint, nothing is said', async ({ page, wvw }) => {
     const down = await fail(page, wvw, GAME, 503, { first: 1 });
     await page.goto(wvw.url);
@@ -89,13 +95,6 @@ test.describe('the game answering badly', () => {
     await expect(page.locator('.retry-btn'), 'no "Try again": the retry is not something to show').toHaveCount(0);
     await expect(alertOf(page, 'NA')).toBeEmpty();
     await expect(page.locator('#standingsStatusNA')).toContainText('Synced');
-  });
-
-  test('the network dropping once on every address: the same', async ({ page, wvw }) => {
-    const down = await abort(page, wvw, GAME, { first: 1 });
-    await load(page, wvw);
-    expect(down.reads, 'reads cut off').toBeGreaterThan(0);
-    await expect(page.locator('.retry-btn')).toHaveCount(0);
   });
 
   test('the network down: the message, the button, and the button brings the tables', async ({ page, wvw }) => {
@@ -124,11 +123,10 @@ test.describe('the page\'s own waits, on its clock', () => {
     await stopClock(page, wvw);
     const down = await fail(page, wvw, GAME);
     await page.goto(wvw.url);
-    // Two extra tries (js/config.js, STANDINGS_RETRY_WINDOWS_MS), each failing after the
-    // page's own retries; the clock is run in steps until the page has used them.
+    // Each wait (STANDINGS_RETRY_WINDOWS_MS, fetchJson's MAX_RETRIES) starts after the read before it failed: one per leap.
     const spent = /It will try again in a few minutes/;
-    await expect.poll(async () => { await page.clock.runFor(2000); return alertOf(page, 'NA').textContent(); },
-      { message: 'both extra tries used', timeout: 40000, intervals: [100] }).toMatch(spent);
+    await jump(page, wvw, 100 * 1000, { times: 20 });
+    await expect(alertOf(page, 'NA'), 'both extra tries used').toContainText(spent);
     await expect(alertOf(page, 'EU')).toContainText(spent);
     await expect(alertOf(page, 'NA').locator('.retry-btn'), 'the Try again button after the last try').toHaveText('Try again');
     expect(await page.locator(TIERS).count(), 'tiers painted while failing').toBe(0);
@@ -157,9 +155,8 @@ test.describe('the page\'s own waits, on its clock', () => {
     await wvw.settle();
     expect(asked, 'asked again before the 9 s of Retry-After').toBe(1);
     expect(await page.locator(TIERS).count(), 'tiers before the wait is over').toBe(0);
-    await page.clock.runFor(1500);
-    await expect.poll(async () => { await page.clock.runFor(500); return page.locator(TIERS).count(); },
-      { message: 'the tables once the wait is over', intervals: [100] }).toBe(wvw.tiers.NA);
+    await jump(page, wvw, 3000, { times: 6 });
+    await expect(page.locator(TIERS), 'the tables once the wait is over').toHaveCount(wvw.tiers.NA);
     await expect(page.locator(EU)).toHaveCount(wvw.tiers.EU);
     expect(asked, 'reads of the list in all').toBe(2);
   });
@@ -199,15 +196,6 @@ test.describe('a load fails while a peek waits for the summary', () => {
   });
 });
 
-// The list of all matches comes back empty: not a failure the page can see, but
-// nothing to show; it asks region by region and the board is not empty.
-test('an empty list from ids=all: the page asks region by region and paints', async ({ page, wvw }) => {
-  const empty = await answer(page, ALL, []);
-  await load(page, wvw);
-  expect(empty.reads, 'reads of the empty list').toBeGreaterThan(0);
-  await expect(page.locator('#standingsStatusNA')).toContainText('Synced');
-});
-
 // A refresh that fails with the board painted: the tiers stay, the page says it will try again.
 test('a refresh that fails keeps the tiers on screen and only says so', async ({ page, wvw }) => {
   await load(page, wvw);
@@ -228,9 +216,10 @@ test('a refresh that fails keeps the tiers on screen and only says so', async ({
 });
 
 // One region and the other, when the list of all fails: a request that failed
-// is asked again; an answer with nothing in it is not (asking would change nothing).
+// is asked again; an answer with nothing in it is not (asking would change nothing). The fallback region by
+// region, and null against [], are tests/unit/page/standings-load-fail.test.mjs.
 test.describe('one region of the fallback', () => {
-  test('EU fails: NA paints, EU says it will try again', async ({ page, wvw }) => {
+  test('EU fails: NA paints, EU says it will try again; EU answering with nothing then says it could not load', async ({ page, wvw }) => {
     await answer(page, ALL, []);
     const down = await fail(page, wvw, EU_ONLY);
     await page.goto(wvw.url);
@@ -241,18 +230,16 @@ test.describe('one region of the fallback', () => {
     await expect(alertOf(page, 'NA').locator('.retry-btn'), 'no message over NA').toHaveCount(0);
     await expect(page.locator('#standingsStatusNA')).toContainText('Synced');
     expect(down.reads).toBeGreaterThan(0);
-  });
-
-  test('EU answers with nothing: NA paints, EU says it could not load, and does not try again', async ({ page, wvw }) => {
-    await answer(page, ALL, []);
+    await wvw.settle();
+    down.off();
     await answer(page, EU_ONLY, []);
-    await page.goto(wvw.url);
-    await expect(page.locator(TIERS)).toHaveCount(wvw.tiers.NA);
+    await alertOf(page, 'EU').locator('.retry-btn').click();
     await expect(page.locator('#standingsStatusEU')).toHaveText("Couldn't load EU standings.");
     await wvw.settle();
     await expect(page.locator('.retry-btn'), 'nothing to retry: the answer was empty').toHaveCount(0);
     await expect(alertOf(page, 'EU'), 'spoken in the alert, with no button').toHaveText("Couldn't load EU standings.");
     await expect(page.locator(EU)).toHaveCount(0);
+    await expect(page.locator(TIERS)).toHaveCount(wvw.tiers.NA);
     await expect(page.locator('#standingsStatusNA')).toContainText('Synced');
   });
 });

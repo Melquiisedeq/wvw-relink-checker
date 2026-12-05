@@ -46,13 +46,9 @@ test.describe('the round on the sling', () => {
   test.use({ clock: 'playwright' });
 
   const ROUNDS = '.siege-charge';
+  // The answer comes over the network, not on the page's clock: the clock stays where it is while it comes.
   async function toDone(page, { press = true } = {}) {
     if (press) await page.locator('#runBtn').click();
-    for (let i = 0; i < 100; i++) {
-      if (await page.locator('#searchAnswer .search-card, #searchAnswer .search-err').count()) return;
-      await page.clock.runFor(100);
-      await page.waitForTimeout(20);
-    }
     await expect(page.locator('#searchAnswer .search-card, #searchAnswer .search-err')).toBeVisible();
   }
   // On to the launch, a few ms into the swing (SWING_MS).

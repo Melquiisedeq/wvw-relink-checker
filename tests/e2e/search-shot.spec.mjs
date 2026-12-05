@@ -111,7 +111,8 @@ test.describe('the screenshot button', () => {
     await expect(page.locator(`${POP} [role=status]`)).toHaveText('');
   });
 
-  test('without a clipboard write it downloads the PNG and says "Saved"; a broken canvas says "Failed"', async ({ page, wvw }) => {
+  // What each other way of ending says (a share, a cancel, a broken canvas): tests/unit/page/guilds-popover.test.mjs.
+  test('without a clipboard write it downloads the PNG and says "Saved"', async ({ page, wvw }) => {
     await page.addInitScript(() => {
       // The task of the click: set when it starts, cleared in the next task. A write made
       // after awaiting the blob falls outside it, which is where Safari drops the gesture.
@@ -126,38 +127,7 @@ test.describe('the screenshot button', () => {
     expect(await page.evaluate(() => window.__writeInClick), 'clipboard.write is called inside the click').toBe(true);
     expect(download.suggestedFilename()).toBe('wvwrelink-guilds.png');
     await expect(page.locator('.shot-bubble')).toHaveText('Saved');
-    await expect(shot).not.toHaveClass(/shot-done/, { timeout: 5000 });
-    await page.evaluate(() => { HTMLCanvasElement.prototype.toBlob = function (cb) { cb(null); }; });
-    await shot.click();
-    await expect(page.locator('.shot-bubble')).toHaveText('Failed');
-    await expect(page.locator(`${POP} [role=status]`)).toHaveText('Failed');
-    await expect(shot, 'no check on a failure').not.toHaveClass(/shot-done/);
-  });
-
-  test('a share that fails falls back to the download; a cancelled one stays quiet', async ({ page, wvw }) => {
-    await page.addInitScript(() => {
-      Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
-      Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
-      window.__shares = 0;
-      navigator.share = () => { window.__shares++; return Promise.reject(new DOMException(window.__shareError, window.__shareError)); };
-    });
-    await openGuilds(page, wvw);
-    await page.evaluate(() => { window.__shareError = 'NotAllowedError'; });
-    const [download] = await Promise.all([page.waitForEvent('download'), page.locator(SHOT).click()]);
-    expect(download.suggestedFilename()).toBe('wvwrelink-guilds.png');
-    await expect(page.locator('.shot-bubble')).toHaveText('Saved');
-    await expect(page.locator('.shot-bubble')).toHaveCount(0);
-    await page.evaluate(() => { window.__shareError = 'AbortError'; });
-    await expect(page.locator(`${POP} [role=status]`), 'the earlier Saved has cleared').toHaveText('');
-    const shares = await page.evaluate(() => window.__shares);
-    let downloads = 0;
-    page.on('download', () => { downloads++; });
-    await page.locator(SHOT).click();
-    await expect.poll(() => page.evaluate(() => window.__shares), 'the cancelled share was asked for').toBe(shares + 1);
-    await page.evaluate(() => new Promise(r => setTimeout(r, 0)));
-    expect(await page.locator('.shot-bubble').count(), 'a cancel shows nothing').toBe(0);
-    expect(await page.locator(`${POP} [role=status]`).evaluate(e => e.textContent), 'a cancel says nothing').toBe('');
-    expect(downloads, 'a cancel saves nothing').toBe(0);
+    await expect(page.locator(`${POP} [role=status]`)).toHaveText('Saved');
   });
 
   test.describe('in Los Angeles', () => {

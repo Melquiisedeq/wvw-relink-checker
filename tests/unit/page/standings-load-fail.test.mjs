@@ -1,0 +1,101 @@
+// The standings when the list of all matches fails or comes back empty (js/standings.js loadStandings,
+// loadStandingsByRegion, showRegion): the fallback region by region, a region that fails apart from
+// one that answers with nothing, and which of the two is asked again.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fresh, matches, clone, MIN } from './harness.mjs';
+
+const GAME = 'https://api.guildwars2.com/v2/wvw/matches';
+const live = (p) => matches.filter((m) => Date.parse(m.end_time) > p.clock.now);
+
+// The game behind a stand-in fetchJson: the list of all answers `all`; a region's read by id
+// answers its bodies, or throws where `down` names the region ('1' NA, '2' EU). Our copy holds nothing.
+function served({ all = [], down = [] } = {}) {
+  const p = fresh();
+  const asked = [];
+  p.ctx.__serve = async (url) => {
+    asked.push(url);
+    if (url === `${GAME}?ids=all`) return clone(all);
+    if (url === GAME) return live(p).map((m) => m.id);
+    const ids = decodeURIComponent(url.split('?ids=')[1] || '').split(',');
+    if (down.includes(ids[0][0])) throw new Error('API request failed (HTTP 503)');
+    return clone(live(p).filter((m) => ids.includes(m.id)));
+  };
+  p.run('fetchJson = (url) => __serve(url)');
+  p.set('latestRead', async () => []);
+  return { p, asked };
+}
+
+const ids = (list) => (list === null ? null : list.map((m) => m.id));
+
+test('loadStandingsByRegion: one region failing is null, the other keeps its answer (js/standings.js)', async () => {
+  for (const [down, na, eu] of [[['1'], null, ['2-1', '2-2', '2-3', '2-4', '2-5']], [['2'], ['1-1', '1-2', '1-3', '1-4'], null]]) {
+    const { p } = served({ down });
+    const [list, naGot, euGot] = await p.call('loadStandingsByRegion');
+    assert.deepEqual(clone(list), live(p).map((m) => m.id), `${down}: the id list`);
+    assert.deepEqual(ids(naGot), na && na.filter((id) => list.includes(id)), `${down} down: NA`);
+    assert.deepEqual(ids(euGot), eu && eu.filter((id) => list.includes(id)), `${down} down: EU`);
+  }
+});
+
+test('loadStandings: an empty list of all matches is not a board: the ids, then region by region, and both drawn (js/standings.js)', async () => {
+  const { p, asked } = served({ all: [] });
+  const drawn = {};
+  p.set('showRegion', (grid, status, list, region) => { drawn[region] = ids(list); });
+  await p.call('loadStandings', 'first');
+  assert.deepEqual(asked.slice(0, 2), [`${GAME}?ids=all`, GAME]);
+  const all = live(p).map((m) => m.id);
+  assert.deepEqual(drawn, { NA: all.filter((id) => id.startsWith('1-')), EU: all.filter((id) => id.startsWith('2-')) });
+});
+
+// showRegion's three answers, read off what it draws, what it says and what it leaves to a new try.
+function region(p, list, label = 'EU') {
+  const seen = { drawn: null, said: null, again: [] };
+  p.set('renderStandingsRegion', (grid, m) => { seen.drawn = ids(m); });
+  p.set('paintGuildFound', () => {});
+  p.set('markAfterRepaint', () => {});
+  p.set('clearSkeleton', () => {});
+  p.set('setStandingsStatus', (el, synced, text) => { seen.said = synced ? 'synced' : text; });
+  p.ctx.__failed = seen.again;
+  p.ctx.__list = list;
+  p.run(`showRegion({}, {}, __list, '${label}', 0, __failed)`);
+  seen.again = seen.again.map((f) => f.label);
+  return seen;
+}
+
+test('showRegion: a failed region (null) draws nothing and is asked again; an empty one is said and not asked again (js/standings.js)', () => {
+  const p = fresh();
+  assert.deepEqual(region(p, null), { drawn: null, said: null, again: ['EU standings'] });
+  assert.deepEqual(region(p, []), { drawn: [], said: "Couldn't load EU standings.", again: [] });
+  const one = live(p).filter((m) => m.id.startsWith('2-'));
+  assert.deepEqual(region(p, one), { drawn: ids(one), said: 'synced', again: [] });
+});
+
+test('showRegion: right after the region\'s reset, an empty answer leaves the table up and is asked again (js/standings.js)', () => {
+  const p = fresh();
+  p.clock.now = p.call('lastResetOf', 'EU', p.clock.now) + 7 * 24 * 60 * MIN + 3 * MIN;
+  p.set('resetEU', null);
+  assert.equal(p.call('regionResetting', 'EU', p.clock.now), true, 'the region resetting');
+  assert.deepEqual(region(p, []), { drawn: null, said: null, again: ['EU standings'] });
+});
+
+// The extra tries after a failed load (js/standings.js planStandingsRetry), read off what each failed board says.
+function retrying(used) {
+  const p = fresh();
+  const said = [];
+  const due = [];
+  p.ctx.setTimeout = (fn, ms) => { due.push(ms); return 0; };
+  p.ctx.setInterval = () => 0;
+  p.run('Math.random = () => 0');
+  p.set('paintRetryStatus', (el, spoken, visible) => { said.push(visible); });
+  p.set('standingsFailed', [{ el: {}, label: 'NA standings', region: 'NA' }]);
+  p.set('standingsExtraUsed', used);
+  p.call('planStandingsRetry');
+  return { said, due };
+}
+
+test('planStandingsRetry: each window\'s try is timed at its start with the random at 0; with both spent, it says a few minutes and times nothing (js/standings.js)', () => {
+  assert.deepEqual(retrying(0), { said: ["Couldn't load standings. Trying again in 5 s…"], due: [5000] });
+  assert.deepEqual(retrying(1), { said: ["Couldn't load standings. Trying again in 15 s…"], due: [15000] });
+  assert.deepEqual(retrying(2), { said: ["Couldn't load NA standings. It will try again in a few minutes."], due: [] });
+});
