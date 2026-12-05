@@ -253,3 +253,60 @@ test('newsTick: the pill follows the minute; a date past redraws the panel and s
   p.call('newsTick');
   assert.deepEqual(state(), [1, [7], 0], 'the beta over: drawn again, the timer stopped');
 });
+
+const days = (box) => box.querySelectorAll('.news-d').length;
+const said = (box) => box.querySelectorAll('.news-r').map((r) => r.textContent);
+
+// newsItems read from the notes `notes(p)` makes, the filter set to `filter` when given.
+function timelinePage(notes, filter) {
+  const p = drawn();
+  if (filter) p.set('newsFilter', filter);
+  p.ctx.__notes = notes(p);
+  p.set('newsItems', p.call('newsRead', { notes: p.ctx.__notes }));
+  return p;
+}
+
+test('newsTimeline: two lines a day, of two kinds when the day has them', () => {
+  const p = timelinePage((q) => [dated(q, 2, 'Keep waypoints now stay open.', 'wvw_rule'), dated(q, 2, 'Gates now hold longer.', 'wvw_rule'),
+    dated(q, 2, 'A match reward.', 'reward')]);
+  const lines = said(p.call('newsTimeline', p.run('newsItems'), 3));
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /Keep waypoints/);
+  assert.match(lines[1], /A match reward/);
+});
+
+test('newsTimeline: a day with one kind shows its two best', () => {
+  const p = timelinePage((q) => [dated(q, 2, 'Keep waypoints now stay open.', 'wvw_rule'), dated(q, 2, 'Gates now hold longer.', 'wvw_rule'),
+    dated(q, 2, 'Camps now give more.', 'wvw_rule')]);
+  assert.equal(said(p.call('newsTimeline', p.run('newsItems'), 3)).length, 2);
+});
+
+test('newsTimeline: of the same day a year apart, the newer line outranks the older, whatever its kind', () => {
+  const p = timelinePage((q) => [dated(q, 365, 'Old rule: kept.', 'wvw_rule'), dated(q, 0, 'Fixed a bug with the gates.', 'bug')], 'all');
+  const lines = said(p.call('newsTimeline', p.run('newsItems'), 3));
+  assert.match(lines[0], /Fixed a bug with the gates/);
+});
+
+test('the news panel shows 3 days, or 2 when a lead takes the top', () => {
+  const rewards = (q) => [1, 2, 3, 4].map((n) => dated(q, n + 50, `Reward ${n}.`, 'reward'));
+  const flat = timelinePage(rewards);
+  assert.equal(days(flat.call('newsBuild')), 3);
+  const led = timelinePage((q) => [...rewards(q), dated(q, 1, 'Keep waypoints now stay open.', 'wvw_rule')]);
+  assert.equal(days(led.call('newsBuild')), 2);
+});
+
+test('newsRead: the rows of two updates\' value tables are two lines, not one', () => {
+  const p = fresh();
+  const rows = (update) => Array.from({ length: 3 }, (_, i) => row(`Keep ${i}: 250 → 100 (T0)`, 'wvw_rule', { update }));
+  const out = p.call('newsRead', { notes: [...rows('Update - November 3, 2026'), ...rows('Update - November 16, 2026')] });
+  assert.equal(out.length, 2);
+  assert.match(out[0].desc, /^3 values changed/);
+  assert.match(out[1].desc, /^3 values changed/);
+});
+
+test('newsRead: the beta event of a map\'s update is left out when it says "beta" alone', () => {
+  const p = fresh();
+  const map = row('The new Example Borderlands map has replaced the Seared Borderlands map in WvW!', 'event');
+  const out = p.call('newsRead', { notes: [map, row('The beta starts on Tuesday.', 'event'), row('A guild banner is given.', 'event')] });
+  assert.deepEqual([...out].map((i) => i.text), [map.text, 'A guild banner is given.']);
+});
