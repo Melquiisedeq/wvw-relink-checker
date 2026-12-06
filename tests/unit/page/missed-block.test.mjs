@@ -15,7 +15,7 @@ const words = (n) => (n.kids || []).filter((k) => !all({ kids: [k] }, 'wvw-misse
 // `shape({ take, kill, before })` writes the gap into the body after: `take(type, k, { fromNeutral })` flips the first
 // `k` camps, towers or keeps held by a side on map `type` (the first from Neutral with `fromNeutral`), `kill(type, n)`
 // adds red kills on it. The flips are stamped 30 min ago, before the gap, or now with `flipNow`; `gap`: the pause.
-function block(shape, { narrow = false, flipNow = false, gap = 12 * MIN } = {}) {
+function block(shape, { narrow = false, flipNow = false, gap = 12 * MIN, setup = () => {} } = {}) {
   const h = happened();
   const before = clone(h.M0);
   const m = clone(h.M0);
@@ -43,6 +43,7 @@ function block(shape, { narrow = false, flipNow = false, gap = 12 * MIN } = {}) 
   h.p.ctx.matchMedia = () => ({ matches: narrow, addEventListener() {} });
   const side = stubEl('div');
   const view = { matchId: h.id, side, type: HERE, goTo() {}, spot() {}, repaint() {} };
+  setup(h.p, h.now);
   h.p.call('paintMissedNow', view);
   return { taken, box: side.kids[0] || null, read: () => read(side.kids[0]) };
 }
@@ -139,6 +140,18 @@ test('paintMissedNow: flips just made and no reading of the old total: "since be
   const old = block(({ take, kill }) => { take(HERE, 1); kill(HERE, 5); }).read();
   assert.match(old.time, /^\d{1,2}:\d{2}.*–.*\d{1,2}:\d{2}/);
   assert.doesNotMatch(old.time, /since before/);
+});
+
+test('paintMissedNow: "since before HH:MM yesterday" when the start falls on the calendar day before the end (js/maps.js)', () => {
+  // The visitor's calendar day turns `ago` before now (the hour is the machine's; only the day is moved).
+  const midnight = (ago) => (p, now) => {
+    const shift = Math.ceil((now - ago) / 86400000) * 86400000 - (now - ago);
+    p.run(`Object.assign(Date.prototype, { getFullYear() { return new Date(this.getTime() + ${shift}).getUTCFullYear(); },
+      getMonth() { return new Date(this.getTime() + ${shift}).getUTCMonth(); }, getDate() { return new Date(this.getTime() + ${shift}).getUTCDate(); } })`);
+  };
+  const across = (ago) => block(({ take, kill }) => { take(HERE, 1); kill(HERE, 5); }, { flipNow: true, setup: midnight(ago) }).read().time;
+  assert.match(across(6 * MIN), /^since before \d{1,2}:\d{2}( \S+)? yesterday$/);
+  assert.doesNotMatch(across(30 * MIN), /yesterday/, 'the start on the same day');
 });
 
 test('paintMissedNow: a summary over 2 h comes folded, the title and both badges alone; on a phone any summary does (js/maps.js)', () => {
