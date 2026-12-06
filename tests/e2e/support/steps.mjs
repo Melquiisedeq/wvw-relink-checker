@@ -2,7 +2,7 @@
 // own beyond "the thing a visitor waits for appeared".
 import { expect } from '@playwright/test';
 import { recording } from './recordings.mjs';
-import { boardBodies, loadNow, scoreOf } from './page.mjs';
+import { boardBodies, loadNow, loadSettled, scoreOf } from './page.mjs';
 import { answer } from './faults.mjs';
 
 // A phone's screen at `width`, with the protocol's device override, mobile on.
@@ -133,6 +133,8 @@ export async function play(page, ms, { using = false, push = null } = {}) {
     if (using) await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
     if (push) await push.sync();
     await page.clock.runFor(Math.min(3000, ms - t));
+    // Real time for the network, which page.clock never waits for: an answer still out two steps on is
+    // past OWN_API_TIMEOUT_MS, a timeout no server gave.
     await page.waitForTimeout(40);
   }
 }
@@ -171,7 +173,7 @@ export async function settledScore(page, id, want) {
     score = await scoreOf(page, id);
     if (score === want) break;
     await loadNow(page);
-    await page.waitForTimeout(1500);
+    await loadSettled(page);
   }
   return score;
 }
