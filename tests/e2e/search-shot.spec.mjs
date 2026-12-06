@@ -10,6 +10,8 @@ test.describe.configure({ timeout: 60 * 1000 });
 test.use({ viewport: { width: 1280, height: 900 }, locale: 'en-US' });
 const POP = '.info-popover--guilds';
 const SHOT = `${POP} .info-popover-shot`;
+// Drawing, encoding the PNG and the clipboard write can outlast the 5 s default on a loaded runner: the "done" and "Copied" waits get WRITE_MS.
+const WRITE_MS = 15 * 1000;
 
 // Opens the popover of the nth visible guilds icon, content loaded. With `sheet`, the
 // community sheet answers what sheet(team) gives for the team of that icon.
@@ -82,9 +84,9 @@ test.describe('the screenshot button', () => {
     const before = await shot.innerHTML();
     await shot.click();
     await expect(page.locator('.shot-flash'), 'the flash').toHaveCount(1);
-    await expect(shot).toHaveClass(/shot-done/);
+    await expect(shot).toHaveClass(/shot-done/, { timeout: WRITE_MS });
     expect(await shot.innerHTML(), 'the icon changed').not.toBe(before);
-    await expect(page.locator('.shot-bubble')).toHaveText('Copied');
+    await expect(page.locator('.shot-bubble')).toHaveText('Copied', { timeout: WRITE_MS });
     await expect(page.locator(`${POP} [role=status]`), 'announced').toHaveText('Copied');
     expect(await page.evaluate(() => document.activeElement.classList.contains('info-popover-shot')), 'the focus stays on the button').toBe(true);
     const png = await page.evaluate(async () => {
@@ -143,7 +145,7 @@ test.describe('the screenshot button', () => {
       // 20:00 on 14 March 2026 in Los Angeles (PDT), already the 15th in UTC.
       await page.evaluate(() => globalThis.__skewClock(Date.UTC(2026, 2, 15, 3, 0) - Date.now()));
       await page.locator(SHOT).click();
-      await expect(page.locator('.shot-bubble')).toHaveText('Copied');
+      await expect(page.locator('.shot-bubble')).toHaveText('Copied', { timeout: WRITE_MS });
       expect(await page.evaluate(() => window.__drawn)).toContain('wvwrelink.com · 2026-03-14');
     });
   });
@@ -159,7 +161,7 @@ test.describe('the screenshot button', () => {
     await openGuilds(page, wvw, 0, team => sheetWith(team, [['[AB] Alliance', `[XY] - ${name} (NA)`]]));
     await expect(page.locator(`${POP} .guild-line`)).toHaveCount(1);
     await page.locator(SHOT).click();
-    await expect(page.locator('.shot-bubble')).toHaveText('Copied');
+    await expect(page.locator('.shot-bubble')).toHaveText('Copied', { timeout: WRITE_MS });
     const pieces = (await page.evaluate(() => window.__drawn)).filter(p => /W{5}/.test(p.t));
     expect(pieces.length, 'cut into several lines').toBeGreaterThan(1);
     expect(pieces.map(p => p.t).join('').replace(/[^W]/g, ''), 'no character lost').toBe(name);

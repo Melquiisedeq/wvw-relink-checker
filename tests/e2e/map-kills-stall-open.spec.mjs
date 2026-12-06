@@ -45,6 +45,7 @@ async function watchOpen(page, wvw, { from, at }) {
 test.describe('kills in steps of 14 min, the map open throughout', () => {
   test.use({ timeline: killSteps(14, 12, 56) });
   test('each step counts over its whole stall: 168 kills in 14 min, 120 per 10 min', async ({ page, wvw }) => {
+    test.setTimeout(90 * 1000);   // 96 half-minute steps, each settled
     const { seen, tiles } = await watchOpen(page, wvw, { from: 15.5, at: [20, 34, 48] });
     for (const t of tiles) {
       expect(t.n, `${t.at}: "${t.name}", the pace is 120 per 10 min`).not.toBeNull();
