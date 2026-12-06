@@ -97,6 +97,7 @@ test('the rings pulse without the maps popover being repainted on every frame', 
   const before = new Map(own().map(l => [l.layerId, l.paintCount]));
   await frame(page);
   const t0 = await ringTimes(page);
+  // Real time is the measure: the repaints and the pulse are counted over 1.5 s of rings.
   await page.waitForTimeout(1500);
   const t1 = await ringTimes(page);
   const after = own();
