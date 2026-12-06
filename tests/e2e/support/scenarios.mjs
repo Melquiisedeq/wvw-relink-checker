@@ -69,9 +69,6 @@ export const vpTableChanged = (min = 10, id) => opened(id).vpTableChanged().adva
 // is long (gw2.teams), `min` minutes of play.
 export const longTeams = (min = 10, id) => opened(id).teams({ red: '999999991', blue: '999999992', green: '999999993' }).advance(min);
 
-// The region's matches with no team listed on any side (gw2.teams), `min` minutes of play.
-export const noTeams = (min = 10, id) => opened(id).teams({ red: null, blue: null, green: null }).advance(min);
-
 // Only the red side keeps its team (gw2.teams), `min` minutes of play.
 export const redOnly = (min = 10, id) => opened(id).teams({ blue: null, green: null }).advance(min);
 
@@ -206,13 +203,6 @@ export const missedFrozenAtTurn = (frozen = 13, flips = 3, fresh = 40, id) => {
   return gw2.match(id ?? FOCUS).freeze(Math.floor(turn / MIN) - frozen - 15).advance(12).pageOpens()
     .freeze(frozen - 3).advance(3, { flips }).newWeek().advance(fresh, { kills: { Center: 2 }, flips: 2 });
 };
-
-// A slow fight (`pace` kills a minute on EBG) for `min` minutes from the
-// opening, the visitor's whole group `lag` minutes behind and /api/latest
-// down: every body the page keeps is a few kills behind the shared kill
-// history, the one a tab comes back to included.
-export const missedBehind = (min = 40, lag = 1, pace = 2, id) =>
-  opened(id).latestStatus(503).olderPool(lag, { every: true }).advance(min, { kills: { Center: pace }, flips: 2 });
 
 // A tab hidden for hours. `away` minutes of a slow fight from the opening, then the API stuck for
 // everyone for `stuck` minutes while the game goes on (our readers too: /api/latest keeps that moment's bodies and

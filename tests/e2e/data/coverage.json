@@ -1,71 +1,71 @@
 {
   "site/js/api.js": {
-    "lines": 60.5,
-    "branches": 64.7
+    "lines": 87.6,
+    "branches": 86.7
   },
   "site/js/config.js": {
-    "lines": 96.1,
-    "branches": 75
+    "lines": 100,
+    "branches": 100
   },
   "site/js/dom.js": {
     "lines": 93.8,
     "branches": 50
   },
   "site/js/guilds-popover.js": {
-    "lines": 3.8,
-    "branches": 0
+    "lines": 19.1,
+    "branches": 20.6
   },
   "site/js/highlights.js": {
-    "lines": 26.5,
-    "branches": 42.9
+    "lines": 72.3,
+    "branches": 73.5
   },
   "site/js/maps-early.js": {
-    "lines": 69.3,
-    "branches": 74.7
+    "lines": 77.1,
+    "branches": 82.8
   },
   "site/js/maps.js": {
-    "lines": 19.2,
-    "branches": 11
+    "lines": 36.8,
+    "branches": 31.9
   },
   "site/js/news.js": {
-    "lines": 38.3,
-    "branches": 39
+    "lines": 85.7,
+    "branches": 87.7
   },
   "site/js/panels.js": {
-    "lines": 20.8,
-    "branches": 26.4
+    "lines": 21.6,
+    "branches": 29.7
   },
   "site/js/popover-parts.js": {
-    "lines": 28.7,
-    "branches": 12.5
+    "lines": 92.6,
+    "branches": 62.5
   },
   "site/js/popover.js": {
-    "lines": 14.7,
-    "branches": 3.3
+    "lines": 22.9,
+    "branches": 6.5
   },
   "site/js/region.js": {
     "lines": 40,
     "branches": 38.5
   },
   "site/js/relink.js": {
-    "lines": 45.1,
-    "branches": 47.8
+    "lines": 87.2,
+    "branches": 81.2
   },
   "site/js/search.js": {
-    "lines": 8.2,
-    "branches": 3.4
+    "lines": 19.3,
+    "branches": 15.6
   },
   "site/js/sheet.js": {
     "lines": 92.6,
     "branches": 89.1
   },
   "site/js/standings.js": {
-    "lines": 34.4,
-    "branches": 35.1
+    "lines": 43.9,
+    "branches": 49.2
   },
   "site/js/stat-popovers.js": {
-    "lines": 43.5,
-    "branches": 47.9
+    "lines": 60.2,
+    "branches": 73.9
   },
   "site/js/trebuchet.js": {
     "lines": 10,
