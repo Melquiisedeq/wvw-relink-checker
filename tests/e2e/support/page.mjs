@@ -234,6 +234,11 @@ export const slingGap = page => page.evaluate(() => {
   const b = document.querySelector('.siege-charge.charging');
   return b ? Math.round(Math.abs(parseFloat(b.style.left) - slingTip().x)) : null;
 });
+// The trebuchet's timing (js/trebuchet.js): the round's wind-up before a launch, the swing,
+// the flight, and the blur's tail after the last strike.
+export const slingTimes = page => page.evaluate(() => ({
+  windUp: CHARGE_FORM_MS, swing: SWING_MS, flight: FLIGHT_MS, blurTail: FINALE_TAIL_MS,
+}));
 
 // ---- weeks and line-ups -----------------------------------------------------
 // The name the page gives the team `id` (a string), and of each of `ids`.
