@@ -121,6 +121,25 @@ test.describe('the panel and its lines', () => {
     await wvw.settle();
   });
 
+  test('with All, today\'s line and the same day of last year\'s sit under two days, the old one with its year', async ({ page, wvw }) => {
+    const now = new Date(wvw.opensAt);
+    const before = new Date(wvw.opensAt).setUTCFullYear(now.getUTCFullYear() - 1);
+    const ago = Math.round((wvw.opensAt - before) / DAY);
+    const old = new Date(wvw.opensAt - ago * DAY);
+    const label = d => `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()].slice(0, 3)}`;
+    await serveNotes(page, [line(wvw.opensAt, 0, 'Fixed an issue with the gates today.', 'bug', { section: 'Bug Fixes' }), line(wvw.opensAt, ago, 'Fixed an issue with the gates last year.', 'bug', { section: 'Bug Fixes' })]);
+    await page.goto(wvw.url);
+    const p = panel(page);
+    await p.getByRole('button', { name: 'All' }).click();
+    const days = p.locator('.news-d');
+    await expect(days).toHaveCount(2);
+    await expect(days.locator('.news-dt')).toHaveText([label(now), `${label(old)} ${old.getUTCFullYear()}`]);
+    await expect(p.locator('.news-r')).toHaveCount(2);
+    await expect(p.locator('.news-r').nth(0)).toContainText('today');
+    await expect(p.locator('.news-r').nth(1)).toContainText('last year');
+    await wvw.settle();
+  });
+
   // Which stored values open which filter is the rule's (news.test.mjs); here, that the choice reaches the storage and back.
   test('the chosen filter is kept across a reload', async ({ page, wvw }) => {
     await serveNotes(page, rich(wvw.opensAt));

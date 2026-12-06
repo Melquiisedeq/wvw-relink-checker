@@ -67,6 +67,7 @@ function newsWikiHref(s) {
 }
 
 const newsDay = (t) => `${new Date(t).getUTCDate()} ${NEWS_MONTHS[new Date(t).getUTCMonth()].slice(0, 3)}`;
+const newsDayYear = (t) => newsDay(t) + (new Date(t).getUTCFullYear() === new Date().getUTCFullYear() ? '' : ` ${new Date(t).getUTCFullYear()}`);
 const newsSeconds = (s) => s.replace(/\s+seconds?$/, ' s').replace(/[.,]$/, '');
 
 // "until January 6" in a December note is the next year's; a date a few days back is simply past.
@@ -271,12 +272,12 @@ function newsTimeline(items, days) {
   const tl = newsEl('div', 'news-tl');
   const byDay = new Map();
   for (const i of newsShown(items).sort((a, b) => b.at - a.at)) {
-    const k = newsDay(i.at);
+    const k = new Date(i.at).toISOString().slice(0, 10);
     if (!byDay.has(k)) byDay.set(k, []);
     byDay.get(k).push(i);
   }
-  for (const [d, list] of [...byDay].slice(0, days)) {
-    tl.appendChild(newsEl('div', 'news-d')).appendChild(newsEl('span', 'news-dt', d));
+  for (const list of [...byDay.values()].slice(0, days)) {
+    tl.appendChild(newsEl('div', 'news-d')).appendChild(newsEl('span', 'news-dt', newsDayYear(list[0].at)));
     // Two a day, of two kinds when the day has them: a balance line under a rule, not two rules.
     const ranked = list.slice().sort((a, b) => newsScore(b) - newsScore(a));
     const two = ranked.slice(0, 1).concat(ranked.slice(1).find((i) => i.kind !== ranked[0].kind) || ranked.slice(1, 2));
