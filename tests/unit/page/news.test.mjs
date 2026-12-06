@@ -281,10 +281,28 @@ test('newsTimeline: a day with one kind shows its two best', () => {
   assert.equal(said(p.call('newsTimeline', p.run('newsItems'), 3)).length, 2);
 });
 
-test('newsTimeline: of the same day a year apart, the newer line outranks the older, whatever its kind', () => {
+test('newsTimeline: the same day and month a year apart are two days, the older one labelled with its year', () => {
   const p = timelinePage((q) => [dated(q, 365, 'Old rule: kept.', 'wvw_rule'), dated(q, 0, 'Fixed a bug with the gates.', 'bug')], 'all');
-  const lines = said(p.call('newsTimeline', p.run('newsItems'), 3));
-  assert.match(lines[0], /Fixed a bug with the gates/);
+  const box = p.call('newsTimeline', p.run('newsItems'), 3);
+  const now = new Date(p.clock.now);
+  const old = new Date(p.clock.now - 365 * DAY);
+  const label = (d) => p.call('newsDay', d.getTime());
+  assert.equal(days(box), 2);
+  assert.deepEqual(box.querySelectorAll('.news-dt').map((e) => e.textContent), [label(now), `${label(old)} ${old.getUTCFullYear()}`]);
+  assert.match(said(box)[0], /Fixed a bug with the gates/);
+  assert.match(said(box)[1], /Old rule/);
+});
+
+test('newsTimeline: a day carries its year only when it is not this year, at the turn of the year too', () => {
+  const p = timelinePage(() => [], 'all');
+  const at = (y, m, d, h) => Date.UTC(y, m, d, h);
+  const labels = (now) => {
+    p.clock.now = now;
+    const box = p.call('newsTimeline', [{ at: at(2026, 11, 31, 12), kind: 'bug', text: 'Fixed it.' }, { at: at(2027, 0, 1, 0), kind: 'bug', text: 'Fixed that.' }], 3);
+    return box.querySelectorAll('.news-dt').map((e) => e.textContent);
+  };
+  assert.deepEqual(labels(at(2027, 0, 1, 1)), ['1 Jan', '31 Dec 2026']);
+  assert.deepEqual(labels(at(2026, 11, 31, 23)), ['1 Jan 2027', '31 Dec']);
 });
 
 test('the news panel shows 3 days, or 2 when a lead takes the top', () => {
