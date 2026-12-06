@@ -12,6 +12,7 @@ const live = (p) => matches.filter((m) => Date.parse(m.end_time) > p.clock.now);
 // answers its bodies, or throws where `down` names the region ('1' NA, '2' EU). Our copy holds nothing.
 function served({ all = [], down = [] } = {}) {
   const p = fresh();
+  p.ctx.queueMicrotask = () => {};   // the harness's context has none: loadStandings would throw after drawing and fail both regions
   const asked = [];
   p.ctx.__serve = async (url) => {
     asked.push(url);
@@ -23,7 +24,7 @@ function served({ all = [], down = [] } = {}) {
   };
   p.run('fetchJson = (url) => __serve(url)');
   p.set('latestRead', async () => []);
-  return { p, asked };
+  return { p, asked, give: (list) => { all = list; } };
 }
 
 const ids = (list) => (list === null ? null : list.map((m) => m.id));
@@ -46,6 +47,63 @@ test('loadStandings: an empty list of all matches is not a board: the ids, then 
   assert.deepEqual(asked.slice(0, 2), [`${GAME}?ids=all`, GAME]);
   const all = live(p).map((m) => m.id);
   assert.deepEqual(drawn, { NA: all.filter((id) => id.startsWith('1-')), EU: all.filter((id) => id.startsWith('2-')) });
+});
+
+// A region the game's list left out (a relink settling), outside the 15 min window, is not on the board;
+// the cycle that follows reads the game for it, whatever the copy says of the matches in hand.
+async function cycleAfterGone(gone) {
+  const { p, asked, give } = served();
+  const full = live(p);
+  assert.equal(p.call('regionResetting', 'EU', p.clock.now) || p.call('regionResetting', 'NA', p.clock.now), false, 'control: outside the window');
+  const drawn = [];
+  p.set('showRegion', (grid, status, list, region) => { if (list) drawn.push([region, ids(list)]); });
+  give(full.filter((m) => m.id[0] !== gone));
+  await p.call('loadStandings', 'first');
+  drawn.length = 0;
+  const left = full.filter((m) => m.id[0] !== gone);
+  p.call('latestSummaryLearn', Object.fromEntries(left.map((m) => [m.id, { start: Date.parse(m.start_time),
+    score: ['red', 'blue', 'green'].reduce((n, c) => n + m.scores[c], 0), at: (p.clock.now - 10e3) / 1000 }])));
+  p.set('fetchOwnApi', async () => { throw new Error('the summary is in hand'); });
+  give(full);
+  asked.length = 0;
+  await p.call('loadStandings', 'cycle');
+  return { asked, drawn, full };
+}
+
+test('loadStandings: a region the first load found empty has no match in hand, so the cycle reads the game though the copy is fresh (js/standings.js)', async () => {
+  for (const [gone, other] of [['2', 'NA'], ['1', 'EU']]) {
+    const { asked, drawn, full } = await cycleAfterGone(gone);
+    assert.deepEqual(asked, [`${GAME}?ids=all`], `${gone} gone: the game's list`);
+    const back = Object.fromEntries(drawn);
+    assert.deepEqual(back[gone === '2' ? 'EU' : 'NA'], ids(full.filter((m) => m.id[0] === gone)), `${gone} gone: drawn again`);
+    assert.ok(back[other], `${other} drawn`);
+  }
+});
+
+test('loadStandings: every region in hand, the fresh copy draws the cycle and the game is not read (js/standings.js)', async () => {
+  const { p, asked, give } = served();
+  const full = live(p);
+  give(full);
+  p.set('showRegion', () => {});
+  await p.call('loadStandings', 'first');
+  p.call('latestSummaryLearn', Object.fromEntries(full.map((m) => [m.id, { start: Date.parse(m.start_time),
+    score: ['red', 'blue', 'green'].reduce((n, c) => n + m.scores[c], 0), at: (p.clock.now - 10e3) / 1000 }])));
+  p.set('fetchOwnApi', async () => { throw new Error('the summary is in hand'); });
+  asked.length = 0;
+  await p.call('loadStandings', 'cycle');
+  assert.deepEqual(asked, []);
+});
+
+test('loadStandings: a peek with a region not in hand never reads the game (js/standings.js)', async () => {
+  const { p, asked, give } = served();
+  const full = live(p);
+  p.set('showRegion', () => {});
+  give(full.filter((m) => m.id[0] !== '2'));
+  await p.call('loadStandings', 'first');
+  give(full);
+  asked.length = 0;
+  await p.call('loadStandings', 'peek');
+  assert.deepEqual(asked, [], 'the peek');
 });
 
 // showRegion's three answers, read off what it draws, what it says and what it leaves to a new try.

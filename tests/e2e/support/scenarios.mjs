@@ -72,6 +72,11 @@ export const longTeams = (min = 10, id) => opened(id).teams({ red: '999999991', 
 // Only the red side keeps its team (gw2.teams), `min` minutes of play.
 export const redOnly = (min = 10, id) => opened(id).teams({ blue: null, green: null }).advance(min);
 
+// The EU matches missing from the game's list for `gone` minutes starting `after` minutes into play, our copy down as long,
+// then both back, and `min` minutes more of play (a relink settling: the list takes about an hour).
+export const regionGone = (after = 3, gone = 9, min = 25, id) => opened(id).advance(after).regionGone('2').latestStatus(503)
+  .advance(gone).regionGone(null).latestStatus(null).advance(min);
+
 // A server group `lag` minutes behind answering every second minute, for
 // `min` minutes of play; /api/latest down, so that only the page's own guard
 // (keepNewestMatch) stands between the older group and the screen.

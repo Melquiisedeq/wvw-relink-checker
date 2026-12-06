@@ -276,6 +276,14 @@ class Timeline {
     return this.#with([{ kind: 'latest', at: this.#cursor, code }]);
   }
 
+  // From here on the game's list (the id list, ids=all, a read by ids) leaves out the matches of region
+  // `code` ('1' NA, '2' EU), as it does while a relink settles; the bodies kept by our readers go on;
+  // null ends it.
+  regionGone(code) {
+    if (code !== null && code !== '1' && code !== '2') throw new Error(`gw2: regionGone ${code}`);
+    return this.#with([{ kind: 'gone', at: this.#cursor, code }]);
+  }
+
   // For the whole timeline /api/kills as the Worker builds it (worker/index.mjs,
   // rebuildRecent and READS): besides the last thirty minutes, each match's newest
   // row before them (up to 3 h back) and its kills' last move (the first row with
@@ -429,7 +437,7 @@ class Timeline {
     for (const id of ids) roll(id, horizon);
     for (const list of frames.values()) list.sort((a, b) => a.at - b.at);
     const windows = kind => this.#ops.filter(o => o.kind === kind).sort((a, b) => a.at - b.at);
-    this.#compiled = { anchor, base, bodyOf, ids, frames, pools: windows('pool'), statuses: windows('status'), latest: windows('latest'), history: windows('history'), held: windows('held'), stalls: windows('stall'), workerKills: this.#ops.some(o => o.kind === 'worker-kills'), vpChanged: this.#ops.some(o => o.kind === 'vp-changed'), sheetKills: this.#ops.find(o => o.kind === 'sheet-kills') || null, teams: Object.assign({}, ...this.#ops.filter(o => o.kind === 'teams').map(o => o.teams)) };
+    this.#compiled = { anchor, base, bodyOf, ids, frames, pools: windows('pool'), statuses: windows('status'), latest: windows('latest'), history: windows('history'), gone: windows('gone'), held: windows('held'), stalls: windows('stall'), workerKills: this.#ops.some(o => o.kind === 'worker-kills'), vpChanged: this.#ops.some(o => o.kind === 'vp-changed'), sheetKills: this.#ops.find(o => o.kind === 'sheet-kills') || null, teams: Object.assign({}, ...this.#ops.filter(o => o.kind === 'teams').map(o => o.teams)) };
     return this.#compiled;
   }
 
@@ -457,6 +465,12 @@ class Timeline {
   readersStatusAt(t) {
     const w = this.#windowAt(this.#compile().statuses, t);
     return w && w.code !== null && !w.visitor ? w.code : null;
+  }
+
+  // The region the game's list leaves out at t, or null.
+  goneAt(t) {
+    const w = this.#windowAt(this.#compile().gone, t);
+    return w ? w.code : null;
   }
 
   // The newest time at or before t the API was up: what our readers last read.
@@ -790,7 +804,9 @@ class Server {
         this.#planted.add(url);
         return json(code, { text: code === 429 ? 'too many requests' : 'ErrBadData' });
       }
-      if (url.length < API.length) return json(200, ids);
+      const gone = this.#tl.goneAt(t);
+      const listed = ids.filter(id => id[0] !== gone);
+      if (url.length < API.length) return json(200, listed);
       const pick = this.#at(t);
       const get = id => this.#body(id, pick.t, pageNow, !pick.older);
       if (q.has('ids')) {
@@ -799,7 +815,7 @@ class Server {
           this.#planted.add(url);
           return json(404, { text: 'all ids provided are invalid' });
         }
-        return json(200, want.map(get));
+        return json(200, want.filter(id => id[0] !== gone).map(get));
       }
       if (q.has('id') && ID_RE.test(q.get('id')) && ids.includes(q.get('id'))) return json(200, get(q.get('id')));
       if (q.has('world') && /^\d{4,5}$/.test(q.get('world'))) {
