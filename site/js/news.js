@@ -150,7 +150,6 @@ function newsRead(body) {
   return items.filter((i) => !donors.has(i)).filter((i) => !(i.kind === 'event' && maps.has(i.update) && /\bmap\b|Borderlands|\bbeta\b/i.test(i.text)));
 }
 
-const newsScore = (i) => (NEWS_KIND_WEIGHT[i.kind] || 0) * 10 - (Date.now() - i.at) / (7 * 864e5);
 const newsLive = (i) => i.until > Date.now();
 
 function newsEl(tag, cls, text) {
@@ -279,7 +278,7 @@ function newsTimeline(items, days) {
   for (const list of [...byDay.values()].slice(0, days)) {
     tl.appendChild(newsEl('div', 'news-d')).appendChild(newsEl('span', 'news-dt', newsDayYear(list[0].at)));
     // Two a day, of two kinds when the day has them: a balance line under a rule, not two rules.
-    const ranked = list.slice().sort((a, b) => newsScore(b) - newsScore(a));
+    const ranked = list.slice().sort((a, b) => (NEWS_KIND_WEIGHT[b.kind] || 0) - (NEWS_KIND_WEIGHT[a.kind] || 0));
     const two = ranked.slice(0, 1).concat(ranked.slice(1).find((i) => i.kind !== ranked[0].kind) || ranked.slice(1, 2));
     for (const i of two) {
       const r = newsEl('div', 'news-r');
