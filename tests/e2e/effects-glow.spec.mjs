@@ -128,10 +128,11 @@ test('the round is rastered once, not at every size', async ({ page, wvw, contex
     return Promise.all(nodeIds.map(async nodeId => (await cdp.send('DOM.describeNode', { nodeId })).node.backendNodeId));
   };
   const nodes = { round: await node('.siege-charge b') };
+  // Real time is the measure: 1.5 s of the wind-up, a new size each frame, each a chance to raster the round again.
   await page.waitForTimeout(1500);
   release();
   await expect(page.locator('.impact-overlay.play'), 'the round launched').toBeAttached({ timeout: 15000 });
-  await page.waitForTimeout(1300);
+  await expect(page.locator('.siege-charge'), 'the round landed, its flight inside the trace').toHaveCount(0);
   const done = new Promise(r => cdp.once('Tracing.tracingComplete', r));
   await cdp.send('Tracing.end');
   await done;

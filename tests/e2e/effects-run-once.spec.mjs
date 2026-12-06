@@ -2,7 +2,7 @@
 // run-once effects (transitions, CSS animations, element.animate) ride the same clock while
 // they last, and whatever stops it hands them back to play out.
 import { test, expect } from './support/fixtures.mjs';
-import { load, search, frames } from './support/steps.mjs';
+import { load, search, frame, frames } from './support/steps.mjs';
 import { hidden } from './support/scenarios.mjs';
 
 const ARGS = ['--disable-frame-rate-limit', '--disable-gpu-vsync'];
@@ -85,7 +85,8 @@ test("the head's fire on a round's trail, with the tab hidden and shown mid-flig
   await load(page, wvw);
   await search(page, wvw.guilds[0]);
   await expect.poll(() => page.evaluate(() => window.__hiddenWithHead), { message: 'the tab hidden with the head lit' }).toBe(true);
-  await page.waitForTimeout(100);
+  // The hide handed the trail's next step to requestAnimationFrame: it runs in a frame of the hidden tab.
+  await frame(page);
   await page.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
     document.dispatchEvent(new Event('visibilitychange'));

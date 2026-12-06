@@ -441,8 +441,9 @@ test.describe('objective panel across a refresh', () => {
   }, sel);
   const refresh = async (page, wvw, ms = 31000) => {
     await wvw.skew(ms);
+    const pulled = page.waitForRequest(/\/v2\/wvw\/matches\?id=/);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await page.waitForTimeout(1500);
+    await pulled;
     await wvw.settle();
   };
 
