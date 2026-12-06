@@ -5,7 +5,7 @@
 import { test, expect } from './support/fixtures.mjs';
 import { answer, fail } from './support/faults.mjs';
 import { gw2 } from './support/gw2.mjs';
-import { FOCUS, MIN, livePush, playingHalfMinutes } from './support/scenarios.mjs';
+import { FOCUS, MIN, livePush, playingHalfMinutes, regionGone } from './support/scenarios.mjs';
 import { jump, load, matchReads } from './support/steps.mjs';
 import { boardBodies, loadNow, loadSettled, scoreOf, summaryReadAt, weekOf } from './support/page.mjs';
 
@@ -172,5 +172,30 @@ test.describe('the week turned, the copy held', () => {
     await wvw.settle();
     expect(asked.filter(u => LIST.test(u)).length, 'reads of ids=all').toBeGreaterThanOrEqual(1);
     expect((await weekOf(page, FOCUS)).list, 'the week on show').not.toBe(was);
+  });
+});
+
+// A relink settling: the game's list leaves EU out for a while, then gives it back. The cycle that finds it
+// missing says so and drops its matches; the first one after the game gives it back draws it again, though our copy is fresh.
+test.describe('a region gone from the game\'s list', () => {
+  test.use({ timeline: regionGone(3, 9, 25) });
+
+  test('the cycle after the game gives EU back reads the game and draws it', async ({ page, wvw }) => {
+    await load(page, wvw);
+    const asked = matchReads(page);
+    const listReads = () => asked.filter(u => LIST.test(u)).length;
+    const euStatus = page.locator('#standingsStatusEU');
+    const euRows = page.locator('#standingsGridEU .standing-side');
+    await jump(page, wvw, 5 * MIN);
+    await jump(page, wvw, 5 * MIN);
+    expect(listReads(), 'reads of ids=all while EU is out: one per cycle').toBeGreaterThanOrEqual(2);
+    await expect(euStatus, 'EU said missing while the list lacks it').toHaveText("Couldn't load EU standings.");
+    await expect(euRows).toHaveCount(0);
+    await expect(page.locator('#standingsStatusNA'), 'NA drawn on').toContainText('Synced');
+    const before = listReads();
+    await jump(page, wvw, 5 * MIN);
+    expect(listReads() - before, 'reads of ids=all by the cycle that brings EU back').toBeGreaterThanOrEqual(1);
+    await expect(euStatus, 'EU back at the next cycle').toContainText('Synced');
+    await expect(page.locator('#standingsGridEU > .standing-match')).toHaveCount(wvw.tiers.EU);
   });
 });

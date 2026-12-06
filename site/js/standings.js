@@ -525,6 +525,14 @@ function summaryTurned(region) {
   });
 }
 
+// True when every region that has answered has a match in hand. The copy draws only the
+// matches in hand, so a region the game's list left out (loadStandings drops it) comes back
+// by the game's read; the peek, which reads no game, leaves it to the next cycle.
+function regionsInHand() {
+  const held = new Set([...matchDataCache.keys()].map((id) => id[0]));
+  return [...standingsRegions].every((code) => held.has(code));
+}
+
 // Loads every active match (NA + EU) and powers the standings rails.
 // Results are cached, so a later guild check reuses them.
 async function loadStandings(origin = 'cycle') {
@@ -548,7 +556,7 @@ async function loadStandings(origin = 'cycle') {
     // read, only for the matches whose own `at` is old. The summary is read first when the
     // one in hand is too old to say; that read of the game may have asked the copy already.
     let fromHand = origin === 'peek', askCopy = peekCopy;
-    if (origin === 'cycle' && standingsEverLoaded && !standingsFailed.length && matchDataCache.size
+    if (origin === 'cycle' && standingsEverLoaded && !standingsFailed.length && matchDataCache.size && regionsInHand()
       && !regionResetting('NA', steadyNow()) && !regionResetting('EU', steadyNow())) {
       let held = copyHolds([...matchDataCache.values()]);
       if (!held) {
