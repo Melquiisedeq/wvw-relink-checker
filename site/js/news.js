@@ -108,6 +108,7 @@ function newsItem(r) {
   return {
     at, update: typeof r.update === 'string' ? r.update : '', kind, name, before, after, desc, text, prof,
     link: newsWikiHref(r.link) || newsWikiHref(r.page),
+    page: typeof labNewsPage === 'function' ? labNewsPage(r.page) : '', // LAB (never merged)
     only: /\bin WvW only\b/i.test(text),
     hotfix: r.hotfix === true,
     until: until ? newsUntil(at, until) : 0,
@@ -277,6 +278,7 @@ function newsTimeline(items, days) {
   }
   for (const list of [...byDay.values()].slice(0, days)) {
     tl.appendChild(newsEl('div', 'news-d')).appendChild(newsEl('span', 'news-dt', newsDayYear(list[0].at)));
+    if (typeof labNewsDay === 'function') labNewsDay(tl.lastChild, list); // LAB (never merged)
     // Two a day, of two kinds when the day has them: a balance line under a rule, not two rules.
     const ranked = list.slice().sort((a, b) => (NEWS_KIND_WEIGHT[b.kind] || 0) - (NEWS_KIND_WEIGHT[a.kind] || 0));
     const two = ranked.slice(0, 1).concat(ranked.slice(1).find((i) => i.kind !== ranked[0].kind) || ranked.slice(1, 2));
@@ -317,6 +319,7 @@ function newsBuild() {
   const lead = newsLeadOf(newsItems);
   if (lead) panel.appendChild(newsLead(lead));
   panel.appendChild(newsTimeline(newsItems.filter((i) => i !== lead), lead ? 2 : 3));
+  if (typeof labNewsBuilt === 'function') labNewsBuilt(panel, lead); // LAB (never merged)
   return panel;
 }
 function newsPaint() {
@@ -362,6 +365,7 @@ function newsMount() {
 async function startNews() {
   try {
     newsItems = newsRead(await fetchOwnApi(NEWS_URL));
-  } catch { return; }
+  } catch { if (typeof labNewsCopy !== 'function') return; } // LAB (never merged): was `catch { return; }`
+  if (!newsItems.length && typeof labNewsCopy === 'function') newsItems = newsRead(labNewsCopy()); // LAB (never merged)
   if (newsItems.length) newsMount();
 }
