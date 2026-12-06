@@ -431,7 +431,7 @@ const emberField = (function () {
 if (pageWhole) {
   runBtn.addEventListener('click', run);
   guildInput.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter') return;
+    if (e.key !== 'Enter' || e.isComposing) return;
     e.preventDefault();
     run();
   });

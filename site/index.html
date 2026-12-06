@@ -184,9 +184,10 @@
     <label for="guildInput" class="sr-only">Guild name, exactly as in game</label>
     <div class="search-bar">
       <input id="guildInput" class="search-input" type="search" maxlength="64" autocomplete="off" spellcheck="false"
-             autocapitalize="off" autocorrect="off" enterkeyhint="search" placeholder="Exact in-game guild name" list="recentGuilds">
+             autocapitalize="off" autocorrect="off" enterkeyhint="search" placeholder="Exact in-game guild name"
+             role="combobox" aria-expanded="false" aria-controls="recentGuildList" aria-autocomplete="none">
       <span class="search-btn"><button id="runBtn" type="button">Check</button></span>
-      <datalist id="recentGuilds"></datalist>
+      <ul id="recentGuildList" class="recent-guilds" role="listbox" aria-label="Recent guilds" hidden></ul>
     </div>
     <div class="search-answer" id="searchAnswer" role="status" aria-live="polite"></div>
   </section>

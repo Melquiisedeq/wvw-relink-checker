@@ -1,6 +1,6 @@
 // The guild search's rules (js/search.js lookUp, recentGuilds, rememberGuild; js/api.js getGuildInfo)
 // with the game answered by a stand-in fetch: what each answer says on the card, what is kept
-// between two Checks, and the list of guilds offered as you type.
+// between two Checks, and the list of guilds shown under the field.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fresh, loadPage, recordedAt, openMatch, clone } from './harness.mjs';
@@ -109,7 +109,7 @@ test('lookUp: a week the page only remembers, or one that ended, says the team a
   }
 });
 
-// ---- The guilds offered as you type -----------------------------------------
+// ---- The guilds listed under the field -----------------------------------------
 const page = (kept) => {
   const p = loadPage(recordedAt, { storage: kept === undefined ? {} : { [RECENT]: kept } });
   const run = (code) => clone(p.run(code));
@@ -140,4 +140,15 @@ test('rememberGuild: newest first, a name once whatever its case, eight at most 
 test('the old pasted list of guilds is deleted when the page loads (js/search.js)', () => {
   const p = loadPage(recordedAt, { storage: { 'wvw-relink-checker:guilds': 'An Old Pasted List' } });
   assert.equal(p.ctx.localStorage.getItem('wvw-relink-checker:guilds'), null);
+});
+
+test('recentGuildStep: the arrows walk the list round and round, from the first or the last (js/search.js)', () => {
+  const step = (marked, count, down) => fresh().call('recentGuildStep', marked, count, down);
+  assert.equal(step(-1, 8, true), 0, 'down with none marked: the first');
+  assert.equal(step(-1, 8, false), 7, 'up with none marked: the last');
+  assert.equal(step(7, 8, true), 0, 'down from the last: round to the first');
+  assert.equal(step(0, 8, false), 7, 'up from the first: round to the last');
+  assert.equal(step(3, 8, true), 4);
+  assert.equal(step(3, 8, false), 2);
+  assert.equal(step(0, 1, true), 0, 'one name: it stays');
 });

@@ -23,6 +23,24 @@
   box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
 }
 .search-bar:focus-within{border-color:var(--accent);}
+/* Open, the panel sits above the rails that follow the middle column, so the list covers them;
+   closed it makes no stacking context (a layer more at rest, perf-paint.spec). */
+.search-panel:has(.recent-guilds:not([hidden])){position:relative;z-index:5;}
+/* The recent guilds: under the capsule, over the page. */
+.recent-guilds{
+  position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:6;
+  margin:0;padding:6px;list-style:none;max-height:min(388px, 60vh);overflow-y:auto;overscroll-behavior:contain;
+  border:1px solid rgba(127,214,242,.28);border-radius:16px;
+  background:linear-gradient(180deg,rgba(24,29,36,.99),rgba(14,17,22,.99));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 18px 36px -12px rgba(0,0,0,.9);
+}
+.recent-guild{
+  display:flex;align-items:center;min-height:44px;padding:0 14px;border-radius:10px;
+  color:var(--text);font-size:.95rem;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.recent-guild + .recent-guild{margin-top:2px;}
+.recent-guild:hover{background:rgba(127,214,242,.08);}
+.recent-guild[aria-selected="true"]{background:var(--accent-soft);color:var(--accent-bright);box-shadow:inset 0 0 0 1px rgba(127,214,242,.35);}
 .search-input{
   flex:1;min-width:0;height:100%;padding:0 10px 0 18px;border:0;background:none;outline:none;
   color:var(--text);font:inherit;font-size:16px;-webkit-appearance:none;appearance:none;

@@ -1,4 +1,4 @@
-// The page through axe-core on four screens, for contrast, accessible names,
+// The page through axe-core on five screens, for contrast, accessible names,
 // valid aria and unique ids (RULES). Tagged @advisory: it warns
 // (the warn job lists what it found in its summary) and blocks nothing.
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -46,6 +46,17 @@ test.describe('axe', { tag: '@advisory' }, () => {
     const { violations } = result;
     report('after a search', result);
     expect(violations, 'axe violations after a search').toEqual([]);
+  });
+
+  test('with the recent guilds open', async ({ page, wvw }) => {
+    await page.addInitScript(() => localStorage.setItem('wvw-relink-checker:recent-guilds', JSON.stringify(['Guild 1', 'Guild 2'])));
+    await load(page, wvw);
+    await page.getByRole('combobox', { name: 'Guild name, exactly as in game' }).click();
+    await expect(page.getByRole('listbox', { name: 'Recent guilds' })).toBeVisible();
+    const result = await scan(page);
+    const { violations } = result;
+    report('recent guilds open', result);
+    expect(violations, 'axe violations with the recent guilds open').toEqual([]);
   });
 
   test('with a map open', async ({ page, wvw }) => {
