@@ -26,9 +26,6 @@ export const keptLive = (page, id) => page.evaluate(i => matchIsLive(newestMatch
 // How long since the score of `id` last rose, by the page's reckoning (ms).
 export const quietFor = (page, id) => page.evaluate(i => Date.now() - newestMatches.get(i).at, id);
 
-// When the page last saw the score of `id` rise.
-export const scoreRoseAt = (page, id) => page.evaluate(i => matchScoreRoseAt(i), id);
-
 // Every match but `except` seen rising now (in the game all nine move).
 export const othersRisingNow = (page, except) =>
   page.evaluate(id => { for (const [k, kept] of newestMatches) if (k !== id) kept.at = Date.now(); }, except);
@@ -64,26 +61,7 @@ export const loadSettled = page => page.waitForFunction(() => !standingsInFlight
 
 export const retryWaiting = page => page.evaluate(() => !!standingsRetry);
 
-// Counts the regions the board redraws from here on; returns the count's reader.
-// No outside sign: a redraw of the same data patches the cards in place and writes
-// nothing, and the "Synced" time is to the minute.
-export async function countRegionDraws(page) {
-  await page.evaluate(() => {
-    window.__shown = 0;
-    const show = showRegion;
-    showRegion = function (...a) { window.__shown++; return show.apply(this, a); };
-  });
-  return () => page.evaluate(() => window.__shown);
-}
-
-// The last reset of each region (by its number), less the time the API takes to turn.
-export const lastResets = page =>
-  page.evaluate(() => ({ 1: lastResetOf('NA', steadyNow()) - RESET_ARRIVAL_MS, 2: lastResetOf('EU', steadyNow()) - RESET_ARRIVAL_MS }));
-
 // ---- the copy (/api/latest) and the peek ----------------------------------
-// One read of /api/latest, offered to the page as the cycle offers it.
-export const readCopy = page => page.evaluate(() => latestRead().then(bodies => { offerLatest(bodies); }));
-
 // The page's first read of /api/latest/summary after this call is held in the page
 // (no timeout, whatever the clock does); later reads go through. Returns held(),
 // 1 once it is out, and release(object), which answers it.
@@ -163,18 +141,6 @@ export async function logOpeningScores(page) {
 // The total score a reopening of the map would start from (null: nothing recalled).
 export const recalledScore = page => page.evaluate(() => freshRecall.data && colorSum(freshRecall.data.scores));
 
-// The game's list of `id` read as the map's refresh reads it: each body's total score.
-export const readMatchList = (page, id) => page.evaluate(i => fetchMatches(`${API_BASE}/wvw/matches?ids=${i}`, 8000, ['1'])
-  .then(l => l.map(m => colorSum(m.scores))), id);
-
-export const upgradeLines = page => page.evaluate(() => upgradeCatalogue?.size ?? 0);
-
-// The emblem catalogue forgotten, as on a page that never read it.
-export const forgetEmblems = page => page.evaluate(() => { emblemPieces = null; emblemPiecesPromise = null; });
-
-// How many layers the emblem of guild `id` is drawn with.
-export const emblemLayerCount = (page, id) => page.evaluate(i => guildEmblem(i).then(e => e.layers.length), id);
-
 // The community guild list forgotten, as on a page that never read it.
 export const forgetCommunityGuilds = page => page.evaluate(() => { communityGuildsCache = null; });
 
@@ -228,10 +194,6 @@ export const missedOverdue = (page, id) => page.evaluate(i => missedNotes.has(i)
 // The note of `id` no longer marked as held: only a repaint writes it again.
 export const unholdMissed = (page, id) => page.evaluate(i => { missedNotes.get(i).held = null; }, id);
 
-// The note of `id` dated to an older week.
-export const missedFromOlderWeek = (page, id) =>
-  page.evaluate(i => { missedNotes.get(i).after = { ...missedNotes.get(i).after, start_time: 'an older week' }; }, id);
-
 export const missedWeekLive = (page, id) => page.evaluate(i => missedNotes.has(i) && matchIsLive(missedNotes.get(i).after), id);
 
 // Counts the repaints of the block from here on; returns the count's reader. No
@@ -244,20 +206,6 @@ export async function countMissedPaints(page) {
   });
   return () => page.evaluate(() => window.__missedPaints);
 }
-
-// For `id`: how far the kill history is ahead of the body kept (kills), the kills
-// the block should count from the body before the absence to the newest data, and
-// the corner's end time as the block writes it.
-export const missedAgainstHistory = (page, id) => page.evaluate(i => {
-  const kept = newestMatches.get(i).match;
-  const note = missedNotes.get(i);
-  const history = Math.max(0, ...fightSamples(kept).map(s => sumKills(s.n)));
-  return {
-    behind: history - missedKillTotal(kept),
-    want: Math.max(history, missedKillTotal(kept)) - missedKillTotal(note.before),
-    end: missedHhmm(killView(kept).clock),
-  };
-}, id);
 
 // ---- the teams notice -----------------------------------------------------
 // The teams notice raised the way the page raises it: NA's teams assigned, one guild list published.
@@ -272,27 +220,14 @@ export const raiseNotice = page => page.evaluate(() => {
 // The id of the waypoint the map draws for objective `obj`, as the chat link carries it.
 export const waypointIdOf = (page, obj) => page.evaluate(o => WAYPOINT_AT[o][2], obj);
 
-// A kept body of a match other than `except` pushed 5000 ahead in scores and kills (the game's answer for it
-// is behind), and the summary of `except` ahead of what is on show, the summary and its ask forgotten.
-export const aheadOfGameAndSummary = (page, except) => page.evaluate(focus => {
-  const m = JSON.parse(JSON.stringify([...matchDataCache.values()].find(x => x.id !== focus)));
-  for (const k of Object.keys(m.scores)) m.scores[k] += 5000;
-  for (const k of Object.keys(m.kills)) m.kills[k] += 5000;
-  keepNewestMatch(m);
-  latestSummary.get(focus).score += 5000;
-  latestAskedAt = 0;
-  latestSummaryAt = 0;
-}, except);
-
 // What the map's refresh starts each of its reads of the game as: twice, together.
 export const doubleMapReads = page => page.evaluate(() => { const read = mapAhead; mapAhead = ids => { read(ids); read(ids); }; });
 
 // The match the open map recalls (null: none).
 export const recalledMatchId = page => page.evaluate(() => freshRecall && freshRecall.data && freshRecall.data.id);
 
-// When the page last read the copy's summary (ms; 0: never), and the `at` it anchors the peek to.
+// When the page last read the copy's summary (ms; 0: never).
 export const summaryReadAt = page => page.evaluate(() => latestSummaryAt);
-export const summaryAnchor = page => page.evaluate(() => peekAnchor);
 
 // How far (px) the round gathering on the sling stands from the sling's tip; null: none gathering.
 export const slingGap = page => page.evaluate(() => {
@@ -304,9 +239,6 @@ export const slingGap = page => page.evaluate(() => {
 // The name the page gives the team `id` (a string), and of each of `ids`.
 export const teamName = (page, id) => page.evaluate(i => getTeamName(i), id);
 export const teamNames = (page, ids) => page.evaluate(t => t.map(getTeamName), ids);
-
-// The line-up the page deduces from `list` (bodies) for `tiers` tiers out of the team ids `teams`: a body, or null.
-export const lineupFrom = (page, list, teams, tiers) => page.evaluate(([l, t, n]) => deduceLineup(l, new Set(t), n), [list, teams, tiers]);
 
 // The match the page keeps for team `t`, and whether it keeps one for `t` (a string or its number).
 export const teamMatchKept = (page, t) => page.evaluate(i => teamToMatchId.get(i), t);
@@ -334,49 +266,14 @@ export async function countFailedLoads(page) {
   return () => page.evaluate(() => window.__failedLoads);
 }
 
-// ---- the corners and the skirmish trend ---------------------------------------
-// The time (HH:MM, the viewer's) the kill history of `id` runs to, and the time its score last rose.
-export const clockOfKillsAndScore = (page, id) => page.evaluate(i => {
-  const hh = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  return [hh(killView(newestMatches.get(i).match, null).clock), hh(matchScoreRoseAt(i))];
-}, id);
-
-// The text of the skirmish trend (red's) drawn for each case's `match` with the score of its kept body last
-// rising at `at` (ms); with `fixedNow`, the page's clock stood still there while it draws.
-export const trendTexts = (page, cases, fixedNow = null) => page.evaluate(([cases, fixed]) => {
-  const RealDate = Date;
-  if (fixed !== null) globalThis.Date = new Proxy(RealDate, { get: (t, p) => (p === 'now' ? () => fixed : Reflect.get(t, p, t)) });
-  try {
-    return Object.fromEntries(Object.entries(cases).map(([name, { match, at }]) => {
-      const k = newestMatches.get(match.id);
-      const was = k.at;
-      k.at = at;
-      const el = document.createElement('div');
-      renderSkirmishTrendPopoverContent(el, 'X', match, 'red');
-      k.at = was;
-      return [name, el.textContent];
-    }));
-  } finally { globalThis.Date = RealDate; }
-}, [cases, fixedNow]);
-
 // ---- the push ---------------------------------------------------------------
-// The newest version (the `at`, in seconds) the page heard by a push, and the one its own read of the copy holds.
+// The newest version (the `at`, in seconds) the page heard by a push.
 export const pushHeardAt = page => page.evaluate(() => pushHeard);
-export const latestHeldVersion = page => page.evaluate(() => latestHeldAt);
-// The newest of the two: what the page knows of the world.
+// The newest of that and the one its own read of the copy holds: what the page knows of the world.
 export const newestVersionKnown = page => page.evaluate(() => Math.max(pushHeard, latestHeldAt));
 
 // Whether the page counts the push as live.
 export const pushIsLive = page => page.evaluate(() => pushLive());
-
-// The servers' time by the page's reckoning (whole seconds).
-export const serverSecondsNow = page => page.evaluate(() => Math.floor((Date.now() - ownClockLead) / 1000));
-
-// The peek run now, out of its turn.
-export const runPeekNow = page => page.evaluate(() => { runPeek(); });
-
-// A read of the copy as the page makes it when it asks for the newest, offered as a late one.
-export const readLatestNow = page => page.evaluate(() => startLatest().then(offerLate));
 
 // ---- time and the corners ------------------------------------------------------
 // How long (ms) the kill history of `id` has been silent, and the kills per 10 min the corner rates Center at (0: none).
@@ -385,26 +282,6 @@ export const killViewOf = (page, id) => page.evaluate(i => {
   const view = kept ? killView(kept.match, null) : null;
   return { silence: view ? view.silence : 0, ebg: view && view.rates ? Math.round(view.rates.per.get('Center')) : 0 };
 }, id);
-
-// Resolves once the script of the periodic refresh has run.
-export const periodicRefreshReady = page => page.waitForFunction(() => typeof schedulePeriodicRefresh === 'function');
-
-// The periodic refresh armed on its own work, which counts its runs and answers `undefined` (done) until
-// told otherwise; `step` is its interval (ms). Returns reads() (the runs so far), back() (the tab's return,
-// then the runs so far) and answer(v), what the work answers next.
-export async function seedPeriodicRefresh(page, step) {
-  await page.evaluate(step => {
-    globalThis.__reads = 0;
-    globalThis.__answer = undefined;
-    globalThis.__run = schedulePeriodicRefresh(() => { globalThis.__reads++; return globalThis.__answer; }, step);
-  }, step);
-  const reads = () => page.evaluate(() => globalThis.__reads);
-  return {
-    reads,
-    back: async () => { await page.evaluate(() => globalThis.__run()); return reads(); },
-    answer: v => page.evaluate(v => { globalThis.__answer = v; }, v),
-  };
-}
 
 // How many requests one read of the game makes when every try fails (fetchJson).
 export const triesPerRead = page => page.evaluate(() => MAX_RETRIES + 1);
