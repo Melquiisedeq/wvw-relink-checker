@@ -1,6 +1,7 @@
 // The news panel under the search: the WvW lines of the game's update notes, read from /api/notes once
 // the standings are painted. Every answer here is served by the spec, shaped as the Worker serves it
 // (worker/notes.mjs, publish): {v, wiki, notes: [{day, update, section, sub, text, type, hotfix, page, link}]}.
+import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from './support/fixtures.mjs';
 import { pastEdge } from './support/edge.mjs';
 import { iso } from './support/steps.mjs';
@@ -133,7 +134,7 @@ test.describe('the panel and its lines', () => {
     await p.getByRole('button', { name: 'All' }).click();
     const days = p.locator('.news-d');
     await expect(days).toHaveCount(2);
-    await expect(days.locator('.news-dt')).toHaveText([label(now), `${label(old)} ${old.getUTCFullYear()}`]);
+    await expect(days.locator('.news-dt')).toHaveText([`${label(now)} · Update ↗`, `${label(old)} ${old.getUTCFullYear()} · Update ↗`]);
     await expect(p.locator('.news-r')).toHaveCount(2);
     await expect(p.locator('.news-r').nth(0)).toContainText('today');
     await expect(p.locator('.news-r').nth(1)).toContainText('last year');
@@ -294,6 +295,56 @@ test.describe('the clock', () => {
     await expect(p.getByText('Beta ends in')).toHaveCount(0);
     await expect(p.locator('.news-r').filter({ hasText: 'Supply camps' }).getByText(/^Until /)).toHaveCount(0);
   });
+});
+
+// The day of the timeline links to that day's whole notes; the lead takes the link of its own day, said once.
+test('390 px: a day is a link to its notes with a 44 px target that covers no other link; the lead and its day are one label', async ({ page, wvw }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const full = ago => { const d = new Date(wvw.opensAt - ago * DAY); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
+  const short = ago => full(ago).replace(/(\w{3})\w*$/, '$1');
+  const notes = [
+    line(wvw.opensAt, 2, 'The new Example Borderlands map has replaced the Seared Borderlands map in WvW!', 'event', { link: WIKI + 'Example_Borderlands' }),
+    line(wvw.opensAt, 2, 'Keep waypoints now stay open for 30 seconds after the objective becomes contested.', 'wvw_rule'),
+    line(wvw.opensAt, 6, 'Gates now hold longer.', 'wvw_rule'),
+    line(wvw.opensAt, 9, 'Camps now give more supply.', 'wvw_rule'),
+  ];
+  await serveNotes(page, notes);
+  await page.goto(wvw.url);
+  const p = panel(page);
+  await expect(p).toBeVisible();
+  const notesOf = ago => p.getByRole('link', { name: `${full(ago)}, game update notes` });
+  // The timeline's day: the label as seen, the name that holds it, the whole note, a new tab.
+  const day = notesOf(6);
+  await expect(day).toHaveText(`${short(6)} · Update ↗`);
+  await expect(day).toHaveAttribute('href', `${WIKI}Game_updates/${iso(wvw.opensAt - 6 * DAY).slice(0, 10)}`);
+  await expect(day).toHaveAttribute('target', '_blank');
+  await expect(day).toHaveAttribute('rel', 'noopener');
+  // The lead's day is the timeline's first: the lead's label carries the link, and the day has no second label.
+  const lead = notesOf(2);
+  await expect(lead).toHaveCount(1);
+  await expect(lead).toHaveText('Update ↗');
+  await expect(lead).toHaveAttribute('href', `${WIKI}Game_updates/${iso(wvw.opensAt - 2 * DAY).slice(0, 10)}`);
+  await expect(p.getByText(`${short(2)} · New map`)).toBeVisible();
+  await expect(p.getByText(`${short(2)} · Update`)).toHaveCount(0);
+  await expect(p.locator('.news-r').filter({ hasText: 'Keep waypoints' })).toBeVisible();
+  await expect(p.locator('.news-d')).toHaveCount(1);
+  // The target: 44 px of finger, 18 px above the 14 px label and 12 below, and no other link under it.
+  for (const link of [lead, day]) {
+    await link.scrollIntoViewIfNeeded();
+    const box = await link.boundingBox();
+    expect(box.height, 'the label is 14 px of text').toBeLessThanOrEqual(15);
+    for (const y of [-17, box.height + 11]) await link.hover({ position: { x: box.width / 2, y }, trial: true, timeout: 2000 });
+  }
+  // The title's top edge, under the lead link's centre: the lead link's target must stop above it.
+  const title = p.getByRole('link', { name: /^The new Example Borderlands map/ });
+  const [leadBox, titleBox] = [await lead.boundingBox(), await title.boundingBox()];
+  await title.hover({ position: { x: leadBox.x + leadBox.width / 2 - titleBox.x, y: 1 }, trial: true, timeout: 2000 });
+  await p.locator('.news-r').filter({ hasText: 'Gates now hold' }).getByText('Gates now hold longer.').hover({ trial: true, timeout: 2000 });
+  await wvw.settle();
+  const m = await page.evaluate(pastEdge);
+  expect(m.past, `past the edge of ${m.inner} px`).toEqual([]);
+  const result = await new AxeBuilder({ page }).include('.news-panel').withRules(['color-contrast', 'link-name']).analyze();
+  expect(result.violations, 'axe on the panel').toEqual([]);
 });
 
 // The narrowest screen; the page at rest at every width is layout-overflow.spec.mjs's, where no notes are served.
