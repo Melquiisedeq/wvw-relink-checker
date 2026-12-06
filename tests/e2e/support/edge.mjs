@@ -22,3 +22,8 @@ export const pastEdge = () => {
   return { inner: innerWidth,
     past: past.slice(0, 5).map(e => { const r = e.getBoundingClientRect(); return `${name(e)} ${Math.round(r.width)} px wide, right ${Math.round(r.right)} > ${innerWidth}`; }) };
 };
+
+// A click with the mouse throws a round (js/trebuchet.js): its shot and the flame trail are fixed
+// elements whose children pastEdge cannot tell from the page's own, so measure after the last is gone.
+export const afterShot = async (page, expect) =>
+  expect(page.locator('.siege-shot, .flame-seg, .flame-head'), 'the click\'s shot burnt out before the measure').toHaveCount(0);
