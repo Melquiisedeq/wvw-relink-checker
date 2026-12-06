@@ -68,6 +68,9 @@ function newsWikiHref(s) {
 
 const newsDay = (t) => `${new Date(t).getUTCDate()} ${NEWS_MONTHS[new Date(t).getUTCMonth()].slice(0, 3)}`;
 const newsDayYear = (t) => newsDay(t) + (new Date(t).getUTCFullYear() === new Date().getUTCFullYear() ? '' : ` ${new Date(t).getUTCFullYear()}`);
+const newsFullDay = (t) => `${new Date(t).getUTCDate()} ${NEWS_MONTHS[new Date(t).getUTCMonth()]}`
+  + (new Date(t).getUTCFullYear() === new Date().getUTCFullYear() ? '' : ` ${new Date(t).getUTCFullYear()}`);
+const newsDayKey = (t) => new Date(t).toISOString().slice(0, 10);
 const newsSeconds = (s) => s.replace(/\s+seconds?$/, ' s').replace(/[.,]$/, '');
 
 // "until January 6" in a December note is the next year's; a date a few days back is simply past.
@@ -103,11 +106,13 @@ function newsItem(r) {
     after = sides[1].trim();
   } else desc = rest;
   const until = new RegExp(`until\\s+(${NEWS_MONTH_RE})\\s+(\\d{1,2})`).exec(text);
+  const page = newsWikiHref(r.page);
   const prof = Object.hasOwn(NEWS_PROFESSION_ICONS, sub) ? sub
     : (Object.hasOwn(NEWS_ELITE_PROFESSION, sub) ? NEWS_ELITE_PROFESSION[sub] : '');
   return {
     at, update: typeof r.update === 'string' ? r.update : '', kind, name, before, after, desc, text, prof,
-    link: newsWikiHref(r.link) || newsWikiHref(r.page),
+    page,
+    link: newsWikiHref(r.link) || page,
     only: /\bin WvW only\b/i.test(text),
     hotfix: r.hotfix === true,
     until: until ? newsUntil(at, until) : 0,
@@ -247,11 +252,36 @@ function newsSpan(ms) {
 }
 const newsPillText = (lead) => `${lead.kind === 'event' ? 'Event' : 'Beta'} ends in ${newsSpan(lead.until - Date.now())}`;
 const NEWS_LEAD_LABEL = { map: 'New map', event: 'Event', rule: 'Rule change' };
-function newsLead(lead) {
+// "Update ↗", the link to the day's notes; with a day before it, the whole label is the link (a 44 px target by css).
+function newsDayLink(at, page, dayText) {
+  const a = newsLink(dayText ? 'news-dt news-dl' : 'news-dl', '', page);
+  if (dayText) a.append(`${dayText} · `);
+  a.appendChild(newsEl('span', 'news-dl-go', 'Update ↗'));
+  a.setAttribute('aria-label', `${newsFullDay(at)}, game update notes`);
+  return a;
+}
+// The days of the timeline, newest first, each a list of lines; and the page of a day's notes, if any line has it.
+function newsByDay(items) {
+  const byDay = new Map();
+  for (const i of newsShown(items).sort((a, b) => b.at - a.at)) {
+    const k = newsDayKey(i.at);
+    if (!byDay.has(k)) byDay.set(k, []);
+    byDay.get(k).push(i);
+  }
+  return [...byDay.values()];
+}
+const newsDayPage = (list) => (list.find((i) => i.page) || {}).page || '';
+// The page of the lead's day when the timeline starts on that day too: the lead says the day once, with the link.
+function newsLeadPage(lead, items) {
+  const first = lead && newsByDay(items)[0];
+  return first && newsDayKey(first[0].at) === newsDayKey(lead.at) ? newsDayPage(first) : '';
+}
+function newsLead(lead, page) {
   const box = newsEl('div', `news-lead news-lead-${lead.kind}`);
   box.appendChild(newsEl('div', 'news-lead-ic')).appendChild(newsIcon(NEWS_ICONS[lead.kind], 'news-lead-svg'));
   const body = newsEl('div', 'news-lead-body');
-  body.appendChild(newsEl('span', 'news-dt', `${newsDay(lead.at)} · ${NEWS_LEAD_LABEL[lead.kind]}`));
+  const dt = body.appendChild(newsEl('span', page ? 'news-dt news-dt-link' : 'news-dt', `${newsDay(lead.at)} · ${NEWS_LEAD_LABEL[lead.kind]}`));
+  if (page) dt.append(' · ', newsDayLink(lead.at, page, ''));
   const sentences = lead.text.split(/(?<=[.!])\s+/);
   const titleText = lead.name ? `${lead.name}: ${lead.desc || `${lead.before} → ${lead.after}`}` : sentences[0].replace(/[.!]$/, '');
   body.appendChild(lead.link ? newsLink('news-lead-title', titleText, lead.link) : newsEl('span', 'news-lead-title', titleText));
@@ -266,17 +296,18 @@ function newsShown(items) {
   if (newsFilter === 'wvw') return items.filter((i) => i.kind !== 'fix' && (i.kind === 'map' || i.kind === 'event' || i.kind === 'rule' || i.kind === 'reward' || i.only));
   return items;
 }
-function newsTimeline(items, days) {
+function newsTimeline(items, days, leadPage) {
+  const byDay = newsByDay(items);
   const box = newsEl('div', 'news-c');
   const tl = newsEl('div', 'news-tl');
-  const byDay = new Map();
-  for (const i of newsShown(items).sort((a, b) => b.at - a.at)) {
-    const k = new Date(i.at).toISOString().slice(0, 10);
-    if (!byDay.has(k)) byDay.set(k, []);
-    byDay.get(k).push(i);
-  }
-  for (const list of [...byDay.values()].slice(0, days)) {
-    tl.appendChild(newsEl('div', 'news-d')).appendChild(newsEl('span', 'news-dt', newsDayYear(list[0].at)));
+  for (const list of byDay.slice(0, days)) {
+    const page = newsDayPage(list);
+    // The lead's day has no heading of its own: its lines follow the lead.
+    if (!(leadPage && list === byDay[0])) {
+      const d = tl.appendChild(newsEl('div', page ? 'news-d news-d-link' : 'news-d'));
+      if (page) d.appendChild(newsDayLink(list[0].at, page, newsDayYear(list[0].at)));
+      else d.appendChild(newsEl('span', 'news-dt', newsDayYear(list[0].at)));
+    }
     // Two a day, of two kinds when the day has them: a balance line under a rule, not two rules.
     const ranked = list.slice().sort((a, b) => (NEWS_KIND_WEIGHT[b.kind] || 0) - (NEWS_KIND_WEIGHT[a.kind] || 0));
     const two = ranked.slice(0, 1).concat(ranked.slice(1).find((i) => i.kind !== ranked[0].kind) || ranked.slice(1, 2));
@@ -288,7 +319,7 @@ function newsTimeline(items, days) {
       tl.appendChild(r);
     }
   }
-  if (!byDay.size) tl.appendChild(newsEl('p', 'news-empty', 'Nothing of this kind in the recent updates.'));
+  if (!byDay.length) tl.appendChild(newsEl('p', 'news-empty', 'Nothing of this kind in the recent updates.'));
   box.appendChild(tl);
   const group = newsEl('div', 'news-filters');
   group.setAttribute('role', 'group');
@@ -315,8 +346,10 @@ function newsBuild() {
   panel.setAttribute('aria-label', 'Game updates for WvW');
   panel.appendChild(newsHead());
   const lead = newsLeadOf(newsItems);
-  if (lead) panel.appendChild(newsLead(lead));
-  panel.appendChild(newsTimeline(newsItems.filter((i) => i !== lead), lead ? 2 : 3));
+  const rest = newsItems.filter((i) => i !== lead);
+  const leadPage = newsLeadPage(lead, rest);
+  if (lead) panel.appendChild(newsLead(lead, leadPage));
+  panel.appendChild(newsTimeline(rest, lead ? 2 : 3, leadPage));
   return panel;
 }
 function newsPaint() {
