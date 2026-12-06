@@ -242,6 +242,20 @@ test('copyBoard: the servers\' clock is read from the whole-second Date of an an
   await assert.rejects(p.run("copyBoard(new Error('refused'))"), /refused/, 'the second after');
 });
 
+test('peekLatest: with this device 7 min ahead, the peek reads the summary and keeps its newest `at` on the servers\' clock (js/standings.js)', async () => {
+  const p = fresh();
+  p.ctx.AbortController = AbortController;
+  const S = Math.floor(p.clock.now / 1000) * 1000, lead = 7 * MIN;
+  p.clock.now = S + lead;
+  const sum = { '1-1': { start: 1, score: 7, at: S / 1000 - 40 }, '1-2': { start: 1, score: 9, at: S / 1000 - 20 } };
+  const asked = [];
+  p.set('fetch', async (url) => { asked.push(String(url)); return { ok: true, headers: { get: (h) => (h === 'Date' ? new Date(S).toUTCString() : null) }, json: async () => sum }; });
+  await p.call('peekLatest');
+  assert.deepEqual(asked, ['/api/latest/summary']);
+  assert.equal(p.run('ownClockLead'), lead, 'the state: this device 7 min ahead of the servers');
+  assert.equal(p.run('peekAnchor'), S - 20 * 1000, 'the newest `at`, on the servers\' clock');
+});
+
 // ---- The board in hand (js/standings.js, latestBoard) -------------------------
 test('latestBoard: a body further along in hand is the board though the copy gives nothing; with nothing in hand, null (js/standings.js)', async () => {
   const p = fresh();
