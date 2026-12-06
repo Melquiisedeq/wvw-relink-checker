@@ -3,4 +3,4 @@
 // lists to the scripts index.html loads.
 export const NEEDED = ['config', 'dom', 'api', 'relink', 'sheet', 'popover', 'guilds-popover', 'popover-parts',
   'stat-popovers', 'standings', 'maps-early', 'panels', 'search', 'boot'];
-export const QUIET = ['region', 'trebuchet', 'wvw-static'];
+export const QUIET = ['region', 'trebuchet', 'wvw-static', 'lab'];

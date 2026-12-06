@@ -47,6 +47,7 @@ function paintRecentGuilds() {
     o.value = n;
     recentGuildList.appendChild(o);
   }
+  if (typeof labHistPaint === 'function') labHistPaint(); // LAB (never merged)
 }
 function rememberGuild(name) {
   const list = [name, ...recentGuilds().filter((x) => x.toLowerCase() !== name.toLowerCase())].slice(0, RECENT_GUILDS_MAX);
@@ -85,6 +86,7 @@ async function run() {
   const name = guildInput.value.trim();
   if (!name || runBtn.disabled) return;
   lastAsked = name;
+  if (typeof labHistClose === 'function') labHistClose(); // LAB (never merged)
   // The phone's keyboard closes, so the answer is in sight.
   guildInput.blur();
   dropMark();
