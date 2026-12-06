@@ -1,7 +1,7 @@
 import { test, expect } from './support/fixtures.mjs';
 import { answer, hold } from './support/faults.mjs';
 import { check, frame, load, search } from './support/steps.mjs';
-import { slingGap } from './support/page.mjs';
+import { slingGap, slingTimes } from './support/page.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
 
@@ -46,24 +46,28 @@ test.describe('the round on the sling', () => {
   test.use({ clock: 'playwright' });
 
   const ROUNDS = '.siege-charge';
+  let WIND_UP_MS, SWING_TIME_MS, FLIGHT_TIME_MS, BLUR_TAIL_MS;
+  // The page loaded with the first guild typed, the trebuchet's timing read off it, the clock held.
+  async function ready(page, wvw) {
+    await load(page, wvw);
+    await page.locator('#guildInput').fill(wvw.guilds[0]);
+    ({ windUp: WIND_UP_MS, swing: SWING_TIME_MS, flight: FLIGHT_TIME_MS, blurTail: BLUR_TAIL_MS } = await slingTimes(page));
+    await pause(page, wvw);
+  }
   // The answer comes over the network, not on the page's clock: the clock stays where it is while it comes.
   async function toDone(page, { press = true } = {}) {
     if (press) await page.locator('#runBtn').click();
     await expect(page.locator('#searchAnswer .search-card, #searchAnswer .search-err')).toBeVisible();
   }
-  // On to the launch, a few ms into the swing (SWING_MS).
-  async function toSwing(page) {
-    for (let i = 0; i < 100; i++) {
-      if (await page.locator('#trebuchet.firing').count()) return;
-      await page.clock.runFor(10);
-    }
+  // On to the launch, a few ms into the swing: `since` is the clock already run since the Check
+  // whose round swings, answered at once.
+  async function toSwing(page, since = 0) {
+    await page.clock.runFor(WIND_UP_MS + 10 - since);
     await expect(page.locator('#trebuchet')).toHaveClass(/firing/);
   }
 
   test('let go at the top of the swing it flies, and is gone when it lands', async ({ page, wvw }) => {
-    await load(page, wvw);
-    await page.locator('#guildInput').fill(wvw.guilds[0]);
-    await pause(page, wvw);
+    await ready(page, wvw);
     await toDone(page);
     await expect(page.locator(`${ROUNDS}.charging`), 'the round gathering in the sling').toHaveCount(1);
     await toSwing(page);
@@ -77,15 +81,14 @@ test.describe('the round on the sling', () => {
   });
 
   test('a Check pressed in the swing: the new round keeps riding the sling after the old one is let go', async ({ page, wvw }) => {
-    await load(page, wvw);
-    await page.locator('#guildInput').fill(wvw.guilds[0]);
-    await pause(page, wvw);
+    await ready(page, wvw);
     await toDone(page);
     await toSwing(page);
     await page.locator('#runBtn').click();
     await page.clock.runFor(300);
     await expect(page.locator(`${ROUNDS}.flying`), 'the first round, let go').toHaveCount(1);
     // Knocked off the sling on purpose: only the round's own follower, run on a frame, puts it back.
+    // Knocked again each frame: one put-back shows the follower ran once, not that it keeps on.
     const knockedBack = () => page.evaluate(() => {
       const b = document.querySelector('.siege-charge.charging');
       if (!b) return null;
@@ -105,9 +108,7 @@ test.describe('the round on the sling', () => {
   });
 
   test('a Check pressed before the deferred launch: the old round is let go and lands, the new one keeps gathering', async ({ page, wvw }) => {
-    await load(page, wvw);
-    await page.locator('#guildInput').fill(wvw.guilds[0]);
-    await pause(page, wvw);
+    await ready(page, wvw);
     // The second search answers at once from what the first fetched, and each round is let go a set time
     // after its own Check: only the clock run between the two Checks keeps the two launches apart.
     await page.locator('#runBtn').click();
@@ -115,8 +116,8 @@ test.describe('the round on the sling', () => {
     await toDone(page, { press: false });
     await expect(page.locator('#trebuchet.firing'), 'the answer beat the wind-up: no swing yet').toHaveCount(0);
     await page.locator('#runBtn').click();
-    // Stepped to the first round let go.
-    for (let i = 0; i < 100 && !(await page.locator(`${ROUNDS}.flying`).count()); i++) await page.clock.runFor(10);
+    // On to the first round let go, 100 ms already run.
+    await page.clock.runFor(WIND_UP_MS + SWING_TIME_MS + 10 - 100);
     await expect(page.locator(`${ROUNDS}.flying`), 'the old round, let go').toHaveCount(1);
     await expect(page.locator(`${ROUNDS}.charging`), 'the new round, still gathering').toHaveCount(1);
     await page.clock.runFor(30);
@@ -129,9 +130,7 @@ test.describe('the round on the sling', () => {
   });
 
   test('a Check pressed before the last round is let go takes up a new one beside it', async ({ page, wvw }) => {
-    await load(page, wvw);
-    await page.locator('#guildInput').fill(wvw.guilds[0]);
-    await pause(page, wvw);
+    await ready(page, wvw);
     await toDone(page);
     await toSwing(page);
     await expect(page.locator(`${ROUNDS}.charging`), 'the first round, in the swing').toHaveCount(1);
@@ -141,7 +140,7 @@ test.describe('the round on the sling', () => {
     await expect(page.locator(`${ROUNDS}.flying`), 'the first round, let go').toHaveCount(1);
     await expect(page.locator(`${ROUNDS}.charging`), 'the new round, still gathering').toHaveCount(1);
     await toDone(page, { press: false });
-    await toSwing(page);
+    await toSwing(page, 300);
     await page.clock.runFor(300);
     await expect(page.locator(`${ROUNDS}.flying`), 'the second round, let go').toHaveCount(1);
     await expect(page.locator(`${ROUNDS}.charging`)).toHaveCount(0);
@@ -151,22 +150,18 @@ test.describe('the round on the sling', () => {
   });
 
   test('the second round let go soon after the first one struck keeps the broken shield for its own 1.2 s', async ({ page, wvw }) => {
-    await load(page, wvw);
-    await page.locator('#guildInput').fill(wvw.guilds[0]);
-    await pause(page, wvw);
+    await ready(page, wvw);
     await toDone(page);
     await toSwing(page);
     await page.locator('#runBtn').click();
     await page.clock.runFor(300);
     await expect(page.locator(`${ROUNDS}.flying`), 'the first round, let go').toHaveCount(1);
+    await toDone(page, { press: false });
     // The second round is let go as the first strikes; the first strike's 1.2 s runs out mid-break of the second.
-    let struck = false, second = false;
-    for (let t = 0; t < 4000 && !second; t += 10) {
-      await page.clock.runFor(10);
-      struck = struck || (await page.locator('#impactOverlay.broken').count()) > 0;
-      second = struck && (await page.locator(`${ROUNDS}.flying`).count()) > 0;
-    }
-    expect(second, 'the second round, let go after the first impact').toBe(true);
+    // Just past the first strike: toSwing left the clock 10 ms into the first round's swing.
+    await page.clock.runFor(SWING_TIME_MS + FLIGHT_TIME_MS - 300);
+    await expect(page.locator('#impactOverlay.broken'), 'the first impact').toHaveCount(1);
+    await expect(page.locator(`${ROUNDS}.flying`), 'the second round, let go after the first impact').toHaveCount(1);
     await page.clock.runFor(1300);
     await expect(page.locator('#impactOverlay.play.broken'), "the second round's shield, broken and still up").toHaveCount(1);
     await page.clock.runFor(700);
@@ -175,9 +170,7 @@ test.describe('the round on the sling', () => {
   });
 
   test('a second round let go 700 ms after the first one struck keeps its shield through the flight', async ({ page, wvw }) => {
-    await load(page, wvw);
-    await page.locator('#guildInput').fill(wvw.guilds[0]);
-    await pause(page, wvw);
+    await ready(page, wvw);
     await toDone(page);
     await toSwing(page);
     // The second search's name read is held, so its round cannot be let go before the first strikes.
@@ -186,36 +179,41 @@ test.describe('the round on the sling', () => {
     await page.locator('#runBtn').click();
     await page.clock.runFor(300);
     await expect(page.locator(`${ROUNDS}.flying`), 'the first round, let go').toHaveCount(1);
-    for (let t = 0; t < 2000 && !(await page.locator('#impactOverlay.broken').count()); t += 10) await page.clock.runFor(10);
+    await page.clock.runFor(SWING_TIME_MS + FLIGHT_TIME_MS - 300);
     await expect(page.locator('#impactOverlay.broken'), 'the first impact').toHaveCount(1);
     await expect(page.locator(`${ROUNDS}.flying`), 'no second round in the air yet').toHaveCount(0);
     await page.clock.runFor(700);
     release();
     await expect.poll(() => release.reads, { message: 'the second search read, held' }).toBe(1);
     await toDone(page, { press: false });
-    for (let t = 0; t < 2000 && !(await page.locator(`${ROUNDS}.flying`).count()); t += 10) await page.clock.runFor(10);
+    // Its wind-up long past, the launch is at once.
+    await page.clock.runFor(SWING_TIME_MS + 10);
     await expect(page.locator(`${ROUNDS}.flying`), 'the second round, let go').toHaveCount(1);
     // Past the first impact's 1.2 s, short of the second round's landing.
-    await page.clock.runFor(300);
+    await page.clock.runFor(400);
     await expect(page.locator(`${ROUNDS}.flying`), 'the second round still in the air').toHaveCount(1);
     await expect(page.locator('#impactOverlay.play'), 'its shield, still up').toHaveCount(1);
     await wvw.settle();
   });
 
-  // Two rounds in the air with the first one landing as the second is let go; stepped to the second's landing.
-  async function twoInTheAir(page, wvw, onStep) {
-    await load(page, wvw);
-    await page.locator('#guildInput').fill(wvw.guilds[0]);
-    await pause(page, wvw);
+  // Two rounds in the air with the first one landing as the second is let go; a sample with both
+  // in the air, one at each landing.
+  async function twoInTheAir(page, wvw, sample) {
+    await ready(page, wvw);
     await toDone(page);
     await toSwing(page);
     await page.locator('#runBtn').click();
     await page.clock.runFor(300);
     await expect(page.locator(`${ROUNDS}.flying`), 'the first round, let go').toHaveCount(1);
     await toDone(page, { press: false });
-    for (let t = 0; t < 4000; t += 10) {
-      await page.clock.runFor(10);
-      await onStep();
+    // From the first Check, the second one toSwing's later.
+    const second = WIND_UP_MS + 10;
+    const flies = check => check + WIND_UP_MS + SWING_TIME_MS, lands = check => flies(check) + FLIGHT_TIME_MS;
+    let at = second + 300;
+    for (const t of [flies(second) + 40, lands(0) + 10, lands(second) + 10]) {
+      await page.clock.runFor(t - at);
+      at = t;
+      await sample();
     }
   }
 
@@ -239,9 +237,7 @@ test.describe('the round on the sling', () => {
   });
 
   test('the cards keep their blur off while a second round is still gathering after the first landed', async ({ page, wvw }) => {
-    await load(page, wvw);
-    await page.locator('#guildInput').fill(wvw.guilds[0]);
-    await pause(page, wvw);
+    await ready(page, wvw);
     await toDone(page);
     await toSwing(page);
     // The second search's name read is held: its round gathers on.
@@ -250,29 +246,29 @@ test.describe('the round on the sling', () => {
     await page.locator('#runBtn').click();
     await page.clock.runFor(300);
     await expect(page.locator(`${ROUNDS}.flying`), 'the first round, let go').toHaveCount(1);
-    for (let t = 0; t < 2000 && !(await page.locator('#impactOverlay.broken').count()); t += 10) await page.clock.runFor(10);
+    await page.clock.runFor(SWING_TIME_MS + FLIGHT_TIME_MS - 300);
     await expect(page.locator('#impactOverlay.broken'), 'the first impact').toHaveCount(1);
     await expect(page.locator(`${ROUNDS}.charging`), 'the second round, still gathering').toHaveCount(1);
     await page.clock.runFor(2000);
     await expect(page.locator(`${ROUNDS}.charging`), 'the second round, still gathering').toHaveCount(1);
     await expect(page.locator('html.finale'), 'the blur still off, past the first impact\'s tail').toHaveCount(1);
     release();
+    await toDone(page, { press: false });
     await wvw.settle();
-    for (let t = 0; t < 8000 && (await page.locator('html.finale').count()); t += 100) await page.clock.runFor(100);
+    // Its wind-up long past, the launch is at once.
+    await page.clock.runFor(SWING_TIME_MS + FLIGHT_TIME_MS + BLUR_TAIL_MS + 10);
     await expect(page.locator('html.finale'), 'the blur back once the second round struck').toHaveCount(0);
   });
 
   test('the first round let go after a Check pressed before the deferred launch leaves the beam cocked for the new round', async ({ page, wvw }) => {
-    await load(page, wvw);
-    await page.locator('#guildInput').fill(wvw.guilds[0]);
-    await pause(page, wvw);
+    await ready(page, wvw);
     await toDone(page);
     await expect(page.locator('#trebuchet.firing'), 'no swing yet').toHaveCount(0);
     // The new search's name read is held: its own round is never let go here.
     const release = await hold(page, new RegExp(`/guild/search\\?name=${encodeURIComponent(wvw.guilds[1])}$`));
     await page.locator('#guildInput').fill(wvw.guilds[1]);
     await page.locator('#runBtn').click();
-    for (let i = 0; i < 100 && !(await page.locator(`${ROUNDS}.flying`).count()); i++) await page.clock.runFor(10);
+    await page.clock.runFor(WIND_UP_MS + SWING_TIME_MS + 10);
     await expect(page.locator(`${ROUNDS}.flying`), 'the old round, let go').toHaveCount(1);
     await expect(page.locator(`${ROUNDS}.charging`), 'the new round, on the sling').toHaveCount(1);
     await expect(page.locator('#trebuchet'), 'the beam cocked for the new round').toHaveClass(/cocking/);
@@ -281,9 +277,7 @@ test.describe('the round on the sling', () => {
   });
 
   test('a click on the page with a round gathering throws its own shot and leaves the beam cocked', async ({ page, wvw }) => {
-    await load(page, wvw);
-    await page.locator('#guildInput').fill(wvw.guilds[0]);
-    await pause(page, wvw);
+    await ready(page, wvw);
     // The name read is held, so the search is still on and its round still gathering.
     const release = await hold(page, new RegExp(`/guild/search\\?name=${encodeURIComponent(wvw.guilds[0])}$`));
     await page.locator('#runBtn').click();
