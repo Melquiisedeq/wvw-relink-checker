@@ -58,6 +58,8 @@
   margin-left:auto;flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.2;
   font-size:.62rem;font-weight:800;letter-spacing:.04em;padding:1px 6px;border-radius:3px;
 }
+/* Every style in the Neutral chip's box ("+23 VP"): the bars keep one length and the tier one height whichever is on. */
+html.lab-t-c .lab-gain{box-sizing:border-box;width:3.15rem;line-height:.75rem;text-align:center;}
 
 /* ---- Tier · C · Skirmish bracket ------------------------------------------- */
 .lab-step{
@@ -72,14 +74,26 @@ html.lab-t-c .standings-grid .skirmish-bar-pct{min-width:0;}
 .lab-c-dash{background:repeating-linear-gradient(180deg, var(--lab-br-dash) 0 3px, transparent 3px 6px);}
 .lab-c-tick{position:absolute;right:0;width:7px;background:var(--lab-br);border-radius:1px;}
 
-/* ---- Tier · the tone of the "+N VP" (html.lab-tone-*) ------------------------ */
+/* ---- Tier · the "+N VP" style (html.lab-gain-*), strongest to quietest ---------- */
+/* Each text colour clears 4.5:1 on the brightest pixel behind it, measured on the rows' real background. */
 /* Neutral: the grey chip of the page's own small labels. */
-html.lab-tone-neutral .lab-gain{color:#e7ebf0;background:rgba(154,164,178,.16);}
-/* Team tint: the chip in the team's own colour, faint. */
-html.lab-tone-team .lab-gain{color:#f2f6fa;}
-html.lab-tone-team .lab-gain-red{background:rgba(225,92,92,.22);}
-html.lab-tone-team .lab-gain-blue{background:rgba(91,143,240,.22);}
-html.lab-tone-team .lab-gain-green{background:rgba(76,175,125,.22);}
+html.lab-gain-neutral .lab-gain{color:#e7ebf0;background:rgba(154,164,178,.16);}
+/* Soft: the same chip, fainter, the text lighter grey and lighter weight. */
+html.lab-gain-soft .lab-gain{color:#c3c9d1;background:rgba(154,164,178,.08);font-weight:600;}
+/* Outline: no fill, a thin dark-grey edge. */
+html.lab-gain-outline .lab-gain{color:#c3c9d1;font-weight:600;border:1px solid #4d5562;padding:0 5px;}
+/* Plain, Dim, Team ink: no chip, the weight and grey of the % beside the bar, never bold;
+   #a9b0b9 and the team inks sit just above 4.5:1 there. */
+html.lab-gain-plain .lab-gain,
+html.lab-gain-dim .lab-gain,
+html.lab-gain-team-ink .lab-gain{font-weight:400;letter-spacing:normal;text-align:right;}
+html.lab-gain-plain .lab-gain{color:#b1b8c2;font-size:.66rem;}
+html.lab-gain-plain .lab-gain-u{color:#a9b0b9;}
+html.lab-gain-dim .lab-gain{color:#a9b0b9;font-size:.6rem;}
+html.lab-gain-team-ink .lab-gain{color:#b1b8c2;font-size:.66rem;}
+html.lab-gain-team-ink .lab-gain-red .lab-gain-n{color:#ea8c8c;}
+html.lab-gain-team-ink .lab-gain-blue .lab-gain-n{color:#86adf4;}
+html.lab-gain-team-ink .lab-gain-green .lab-gain-n{color:#71bf98;}
 
 /* ---- Closest match · the pair's bar ------------------------------------------ */
 .lab-split{position:relative;display:block;}

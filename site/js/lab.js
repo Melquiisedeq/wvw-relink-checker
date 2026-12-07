@@ -4,7 +4,7 @@
 // Loaded just before js/boot.js. Everything the page shows goes through textContent.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 5;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 6;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. radio: one of a few; section: a title.
 // keep: false is never saved (a simulation never starts on a reload).
 const LAB_STATES = { live: 'Live (real)', tight2: 'Tight for 2nd', close3: 'All three close', comfy: 'Comfortable', ending: 'Skirmish ending' };
@@ -15,7 +15,7 @@ const LAB_ITEMS = [
   { type: 'check', key: 'midMark', label: 'Middle mark (the 50 % line)', on: true, cls: true },
   { type: 'section', label: 'Tier · team rows' },
   { type: 'radio', key: 'tier', label: 'Tier', options: { today: 'Today', c: 'C · Skirmish bracket' }, value: 'c', block: true },
-  { type: 'radio', key: 'tone', label: 'Tone · the "+N VP"', options: { neutral: 'Neutral', team: 'Team tint' }, value: 'neutral' },
+  { type: 'radio', key: 'gain', label: '"+N VP" style · strongest to quietest', options: { neutral: 'Neutral', soft: 'Soft', outline: 'Outline', plain: 'Plain', dim: 'Dim', 'team-ink': 'Team ink' }, value: 'neutral' },
   { type: 'radio', key: 'thr', label: 'C · a fight within', options: { 3: '3 %', 5: '5 %', 10: '10 %' }, value: '5' },
   { type: 'section', label: 'State', simTag: true },
   { type: 'radio', key: 'state', label: 'State', options: LAB_STATES, value: 'live', block: true, keep: false },
@@ -358,7 +358,7 @@ function labRepaint() {
   if (!LAB_DOM) return;
   const html = document.documentElement;
   html.classList.toggle('lab-t-c', labPrefs.tier === 'c');
-  for (const k of Object.keys(LAB_ITEMS.find((it) => it.key === 'tone').options)) html.classList.toggle(`lab-tone-${k}`, labPrefs.tone === k);
+  for (const k of Object.keys(LAB_ITEMS.find((it) => it.key === 'gain').options)) html.classList.toggle(`lab-gain-${k}`, labPrefs.gain === k);
   if (labPrefs.state !== labDrawnState) {
     labDrawnState = labPrefs.state;
     labRerender();
