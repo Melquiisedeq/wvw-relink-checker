@@ -77,6 +77,11 @@
 .hl-taker{display:inline-flex;align-items:baseline;gap:5px;min-width:0;}
 .hl-taker-n{color:var(--side-glow);font-variant-numeric:tabular-nums;}
 .hl-split{display:flex;height:6px;gap:2px;border-radius:3px;overflow:hidden;margin:2px 0;}
+.hl-split-box{position:relative;display:block;}
+.hl-split-box .hl-split{height:8px;margin:3px 0;}
+/* The mark spans the bar's height: top and bottom are the bar's own margin. */
+.hl-mid{position:absolute;left:50%;top:3px;bottom:3px;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.55);border-radius:1px;}
+.hl-under{display:flex;justify-content:space-between;font-size:.62rem;line-height:1.2;color:#b1b8c2;font-variant-numeric:tabular-nums;}
 .hl-seg{display:block;flex-basis:0;min-width:6px;}
 .hl-seg-dim{opacity:.4;}
 /* The Closest match: the skirmish bar with each team's points if it ended now over its ends, the week's VP rows,

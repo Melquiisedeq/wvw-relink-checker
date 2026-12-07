@@ -172,6 +172,21 @@ test.describe('hours with the tab visible and no map open', () => {
   });
 });
 
+// The split's rule is the rules'; here, that each team's skirmish score sits under its own end of the bar.
+test('the Closest match\'s skirmish scores sit under the end of their own team', async ({ page, wvw }) => {
+  await load(page, wvw);
+  const ends = closest(page).locator('.hl-gain');
+  const nums = closest(page).locator('.hl-under-n');
+  await expect(nums).toHaveCount(2);
+  for (const i of [0, 1]) {
+    await expect(nums.nth(i)).toHaveClass(await ends.nth(i).getAttribute('class').then(c => new RegExp(c.match(/side-\w+/)[0])));
+    const [top, under] = await Promise.all([ends.nth(i).boundingBox(), nums.nth(i).boundingBox()]);
+    expect(Math.abs(top.x + top.width / 2 - (under.x + under.width / 2)), `end ${i}`).toBeLessThan(top.width);
+  }
+  const [l, r] = await Promise.all([nums.nth(0).boundingBox(), nums.nth(1).boundingBox()]);
+  expect(l.x).toBeLessThan(r.x);
+});
+
 // Which pair it names, and what its tile says of them, is the rule's (highlights.test.mjs); here, how the foot sits.
 test('the Closest match\'s foot stands clear of the team rows, muted, the team name standing out', async ({ page, wvw }) => {
   await load(page, wvw);

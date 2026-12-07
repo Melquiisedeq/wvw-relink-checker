@@ -400,7 +400,17 @@ function hlQuietBusyTile(last) {
     aria: `Busiest map, ${hlTierTag(last.m.id)}: no objective taken in the last 30 minutes; ${when} on ${where}. Open the live map on it` });
 }
 
-// The skirmish bar, the leader's part lit, each team's points if it ended now over its ends.
+// Where the skirmish bar splits, as team A's share of the bar: the distance from the middle magnified, held off the
+// ends so neither colour fills the bar; no points yet, the middle.
+const HL_SPLIT_ZOOM = 10;
+const HL_SPLIT_CAP = 0.45;
+function hlSplitShare(scoreA, scoreB) {
+  const total = scoreA + scoreB;
+  if (!total) return 0.5;
+  return 0.5 + Math.max(-HL_SPLIT_CAP, Math.min(HL_SPLIT_CAP, (scoreA / total - 0.5) * HL_SPLIT_ZOOM));
+}
+// The skirmish bar, the leader's part lit, the middle marked, each team's points if it ended now over its ends and
+// its skirmish score under them.
 function hlSkBar(c) {
   const wrap = hlEl('span', 'hl-gain-bar');
   if (c.sk.vp) {
@@ -408,14 +418,19 @@ function hlSkBar(c) {
     for (const x of [c.a, c.b]) top.appendChild(hlEl('span', `hl-gain side-${x.color}`, `+${c.sk.vp[x.color]} VP`));
     wrap.appendChild(top);
   }
+  const box = hlEl('span', 'hl-split-box');
   const bar = hlEl('span', 'hl-split');
-  const total = c.sk.sc[c.a.color] + c.sk.sc[c.b.color];
-  for (const x of [c.a, c.b]) {
+  const shareA = hlSplitShare(c.sk.sc[c.a.color], c.sk.sc[c.b.color]);
+  for (const [x, share] of [[c.a, shareA], [c.b, 1 - shareA]]) {
     const seg = hlEl('span', `hl-seg hl-dot-${x.color}${c.lead && c.lead !== x ? ' hl-seg-dim' : ''}`);
-    seg.style.flexGrow = String(total ? c.sk.sc[x.color] / total : 0.5);
+    seg.style.flexGrow = String(share);
     bar.appendChild(seg);
   }
-  wrap.appendChild(bar);
+  box.append(bar, hlEl('span', 'hl-mid'));
+  wrap.appendChild(box);
+  const under = hlEl('span', 'hl-under');
+  for (const x of [c.a, c.b]) under.appendChild(hlEl('span', `hl-under-n side-${x.color}`, hlNum(c.sk.sc[x.color])));
+  wrap.appendChild(under);
   return wrap;
 }
 // The two rows, each team's week VP; a name too long is cut with an ellipsis, said whole by the tile's label.
