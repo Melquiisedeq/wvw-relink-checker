@@ -6,7 +6,7 @@
   "nodes": 3100,
   "listeners": 193,
   "paint": {
-    "layers": 176,
-    "reasons": { "Viewport": 2, "OverflowScrolling": 5, "RootScroller": 3, "Overlap": 69, "Canvas": 3, "BackdropFilter": 5, "WillChangeTransform": 14, "FixedPosition": 1, "ActiveOpacityAnimation": 15, "ActiveTransformAnimation": 32 }
+    "layers": 155,
+    "reasons": { "Viewport": 2, "OverflowScrolling": 5, "RootScroller": 3, "Overlap": 57, "Canvas": 3, "BackdropFilter": 5, "WillChangeTransform": 14, "FixedPosition": 1, "ActiveOpacityAnimation": 15, "ActiveTransformAnimation": 32 }
   }
 }
