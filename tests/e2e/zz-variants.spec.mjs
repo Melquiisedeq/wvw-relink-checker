@@ -5,14 +5,9 @@ test.use({ timeline: playing(150), timezoneId: 'UTC', locale: 'en-US', viewport:
 test.describe.configure({ timeout: 300000 });
 const VARIANTS = {
   none: [],
-  gainNoBg: ['.skirmish-gain{background:none!important}'],
-  gainHidden: ['.skirmish-gain{visibility:hidden!important}'],
-  gainGone: ['.skirmish-gain{display:none!important}'],
-  sheenOff: ['.rank-1::after{animation:none!important;display:none!important}'],
-  rowContain: ['.skirmish-bar-row{contain:paint}'],
-  sideIsolate: ['.standing-side{isolation:isolate}'],
-  gainRelZ: ['.skirmish-gain{position:relative;z-index:0}'],
-  rank1Clip: ['.rank-1{overflow:hidden}'],
+  rank1Hidden: ['.rank-1{overflow:hidden}'],
+  rank1ClipBorder: ['.rank-1{overflow:clip;overflow-clip-margin:border-box}'],
+  badgeClipBorder: ['.rank-badge{overflow:clip;overflow-clip-margin:border-box}'],
 };
 for (const [name, rules] of Object.entries(VARIANTS)) {
   test(`variant ${name}`, async ({ page, wvw, context }) => {
