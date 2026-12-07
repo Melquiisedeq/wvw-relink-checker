@@ -141,7 +141,7 @@ const LAB_SHARES = {
   tight2: [0.788, 1, 0.8],     // the week's 2nd leads the skirmish easily; 3rd and 1st 1.5 % apart
   close3: [0.96, 0.98, 1],     // the three about 2 % apart, the week's order upside down
   comfy: [1, 0.7, 0.45],
-  ending: [0.788, 1, 0.8],
+  ending: [0.8, 1, 0.985],     // the week's 2nd and 3rd 1.5 % apart for the skirmish's 1st: the Closest's pair tight at the end
 };
 const labSimCache = new WeakMap();
 function labMatch(m) {
