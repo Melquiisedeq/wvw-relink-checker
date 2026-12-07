@@ -1,0 +1,18 @@
+name: zz-layers (throwaway)
+on:
+  push:
+    branches: ['claude/intelligent-cray-4lm4jb-*']
+permissions:
+  contents: read
+jobs:
+  layers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tests/e2e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: npm ci --ignore-scripts
+      - run: google-chrome --version
+      - run: CI=1 npx playwright test zz-layers.spec.mjs perf-paint.spec.mjs --reporter=list --retries=0 || true
