@@ -53,63 +53,41 @@
 .lab-radios legend{font-size:.66rem;color:var(--muted);padding:0;margin-bottom:2px;}
 .lab-sim-mark[hidden]{display:none;}
 
-/* ---- the skirmish fight: what every design shares ------------------------ */
-.lab-bg-red{background:var(--red);}
-.lab-bg-blue{background:var(--blue);}
-.lab-bg-green{background:var(--green);}
-.lab-tx-red{color:var(--red-ink, var(--red));}
-.lab-tx-blue{color:#8fb2ff;}
-.lab-tx-green{color:var(--green-ink, var(--green));}
-.lab-dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.35);}
-.lab-dot-red{background:var(--red);}
-.lab-dot-blue{background:var(--blue);}
-.lab-dot-green{background:var(--green);}
+/* ---- Tier · Short bar + VP gain ------------------------------------------ */
+html.lab-t-short .standings-grid .skirmish-bar-track{flex:0 1 58%;}
+.lab-gain{margin-left:auto;flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.2;}
+/* (a): an amber tag, like C's battle tag. */
+html.lab-g-a .lab-gain{
+  font-size:.62rem;font-weight:800;letter-spacing:.04em;color:#ffd38a;
+  padding:1px 6px;border-radius:3px;background:rgba(255,183,101,.16);
+}
+/* (b): no fill; the "+14" large and strong, the "VP" small. */
+html.lab-g-b .lab-gain{color:#ffffff;line-height:1;}
+html.lab-g-b .lab-gain-n{font-size:.86rem;font-weight:800;}
+html.lab-g-b .lab-gain-u{font-size:.6rem;font-weight:600;color:#b1b8c2;}
+
+/* ---- Tier · where the % sits (.lab-tw: the bar and its %, lab.js labPctPlace) ---- */
+.lab-tw{position:relative;display:block;flex:1 1 auto;min-width:0;}
+html.lab-t-short .lab-tw{flex:0 1 58%;}
+.lab-tw > .skirmish-bar-track{display:block;width:100%;}
+html.lab-p-above .lab-tw{padding-top:13px;}
+html.lab-p-above .lab-tw > .skirmish-bar-pct{position:absolute;top:0;right:0;min-width:0;line-height:12px;}
+html.lab-p-inside .lab-tw > .skirmish-bar-track{height:13px;border-radius:3px;}
+html.lab-p-inside .lab-tw > .skirmish-bar-pct{
+  position:absolute;inset:0;min-width:0;padding-right:5px;line-height:13px;font-size:.62rem;font-weight:800;
+  color:#ffffff;text-shadow:0 0 2px #000,0 1px 2px #000,0 0 4px rgba(0,0,0,.8);
+}
+
+/* ---- Tier · C · Battle mark --------------------------------------------------- */
 .lab-step{
   flex:none;min-width:3.4em;text-align:right;font-size:.7rem;font-weight:800;color:#e7ebf0;
   font-variant-numeric:tabular-nums;white-space:nowrap;
 }
-.lab-sk{display:flex;flex-direction:column;gap:4px;}
-.lab-sk-head{display:block;font-size:.68rem;font-weight:700;color:#b1b8c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.lab-sk-title{color:#e7ebf0;text-transform:uppercase;letter-spacing:.06em;font-size:.62rem;font-weight:800;}
-.lab-sk-row{display:flex;align-items:center;gap:7px;min-width:0;font-size:.74rem;}
-.lab-sk-name{display:flex;align-items:center;gap:5px;flex:0 1 48%;min-width:0;font-weight:600;}
-.lab-sk-nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
-.lab-sk-track{flex:1 1 auto;min-width:40px;height:5px;background:var(--border);border-radius:3px;overflow:hidden;display:block;}
-.lab-sk-fill{display:block;height:100%;border-radius:3px;}
-
-/* A and B take the bars out of the rows. */
-html:is(.lab-d-a,.lab-d-b) .standings-grid .skirmish-bar-row{display:none;}
-.standing-match > .lab-sk{
-  margin-top:6px;padding:7px 9px 8px;border-radius:6px;
-  background:rgba(15,18,22,.72);border:1px solid rgba(255,255,255,.06);
-  text-shadow:0 1px 2px rgba(0,0,0,.6);
-}
-
-/* B: the rail. Its height is set from its lanes (lab.js, labPlaceB). */
-.lab-b-rail{position:relative;height:30px;margin:2px 4px 0;}
-.lab-b-line{position:absolute;left:0;right:0;bottom:3px;height:3px;border-radius:2px;background:var(--border);}
-.lab-b-mark{position:absolute;bottom:0;width:0;}
-.lab-b-dot{position:absolute;left:-5px;bottom:0;width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 2px rgba(15,18,22,.9);}
-.lab-b-tick{position:absolute;left:-1px;bottom:6px;width:2px;height:8px;opacity:.7;}
-.lab-b-badge{
-  position:absolute;transform:translateX(-50%);min-width:24px;padding:0 4px;height:16px;line-height:14px;
-  text-align:center;font-size:.66rem;font-weight:800;color:#e7ebf0;border-radius:4px;
-  background:rgba(15,18,22,.95);border:1px solid;font-variant-numeric:tabular-nums;white-space:nowrap;
-}
-.lab-bd-red{border-color:var(--red);}
-.lab-bd-blue{border-color:var(--blue);}
-.lab-bd-green{border-color:var(--green);}
-.lab-b-names{position:relative;height:15px;margin:0 4px;}
-.lab-b-names[hidden]{display:none;}
-.lab-b-name{position:absolute;top:0;font-size:.64rem;font-weight:700;white-space:nowrap;}
-
-/* C: the bars stay, without the %; a bracket in a gutter on the right of the cards. */
-html.lab-d-c .standings-grid .skirmish-bar-pct{display:none;}
-html.lab-d-c .standings-grid .standing-match{position:relative;}
+html.lab-t-c .standings-grid .standing-match{position:relative;}
+html.lab-t-c .standings-grid .skirmish-bar-pct{min-width:0;}
 .lab-c-tag{
   flex:none;font-size:.6rem;font-weight:800;letter-spacing:.04em;color:#ffd38a;
   padding:0 5px;border-radius:3px;background:rgba(255,183,101,.14);white-space:nowrap;
-  min-width:9.4em;text-align:center;
 }
 .lab-c-room{visibility:hidden;}
 /* In the tier box's right padding: the cards keep their width. */
@@ -118,8 +96,15 @@ html.lab-d-c .standings-grid .standing-match{position:relative;}
 .lab-c-dash{background:repeating-linear-gradient(180deg, rgba(255,183,101,.45) 0 3px, transparent 3px 6px);}
 .lab-c-tick{position:absolute;right:0;width:7px;background:#ffb765;border-radius:1px;}
 
-/* D: the three in the Closest match tile. */
-.lab-sk-d{gap:3px;margin:2px 0;}
-.lab-sk-d .lab-sk-row{font-size:.72rem;}
-.lab-sk-d .lab-third{opacity:.5;}
-.lab-sk-d .lab-pair .lab-sk-nm{color:#fff;}
+/* ---- Closest match · the pair's bar ------------------------------------------ */
+.lab-split{position:relative;display:block;}
+.lab-split .hl-split{margin:3px 0;}
+.lab-split-wide .hl-split,.lab-split-zoom .hl-split{height:12px;border-radius:4px;}
+/* The middle, fixed: which side the split is on, and how near. */
+.lab-mid{position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#ffffff;box-shadow:0 0 0 1px rgba(0,0,0,.55);border-radius:1px;}
+.lab-under{display:flex;justify-content:space-between;font-size:.62rem;line-height:1.2;color:#b1b8c2;font-variant-numeric:tabular-nums;}
+.lab-cl-lanes{gap:4px;}
+.lab-lane{display:flex;align-items:center;gap:6px;}
+.lab-lane-track{flex:1 1 auto;display:block;height:7px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden;}
+.lab-lane-fill{display:block;height:100%;border-radius:3px;}
+.lab-lane-vp{flex:none;min-width:3.6em;text-align:right;font-size:.66rem;}

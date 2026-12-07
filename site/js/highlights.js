@@ -403,6 +403,7 @@ function hlQuietBusyTile(last) {
 
 // The skirmish bar, the leader's part lit, each team's points if it ended now over its ends.
 function hlSkBar(c) {
+  const lab = typeof labSkBar === 'function' && labSkBar(c); if (lab) return lab; // LAB (never merged)
   const wrap = hlEl('span', 'hl-gain-bar');
   if (c.sk.vp) {
     const top = hlEl('span', 'hl-gain-ends');
