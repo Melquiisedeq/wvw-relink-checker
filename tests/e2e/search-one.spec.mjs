@@ -1,5 +1,5 @@
 // The guild search, one name: the answer card (team, tier, region, rivals as the standings
-// have them), the last guilds found offered as you type, the field's limit, the arrow that
+// have them), the last guilds found listed under the field, the field's limit, the arrow that
 // brings the tier into view with the spotlight and the guild's strip, the Closest match's tap
 // and the spotlight's timers, and the crest that lands on the answer.
 import { test, expect } from './support/fixtures.mjs';
@@ -38,21 +38,30 @@ test('a guild found: its team, tier and rivals as the standings have them, asked
   await wvw.settle();
 });
 
+const KEY = 'wvw-relink-checker:recent-guilds';
+const seed = (page, value) => page.addInitScript(([k, v]) => localStorage.setItem(k, v), [KEY, typeof value === 'string' ? value : JSON.stringify(value)]);
+const recents = page => page.getByRole('listbox', { name: 'Recent guilds' });
+const names = page => recents(page).getByRole('option');
+const marked = page => recents(page).getByRole('option', { selected: true });
+const eight = i => `Guild ${i}`;
+
 // Which names are kept, in what order, and the old pasted list deleted: tests/unit/page/search.test.mjs.
-test('the guilds found are offered as you type, kept across a reload', async ({ page, wvw }) => {
+test('the guilds found are listed when the field is tapped, kept across a reload', async ({ page, wvw }) => {
   await load(page, wvw);
+  await expect(recents(page), 'nothing to list before a search').toBeHidden();
+  await field(page).click();
+  await expect(field(page)).toHaveAttribute('aria-expanded', 'false');
   await search(page, wvw.guilds[0]);
   const guild = (await card(page).locator('.search-who').textContent()).replace(/ is on$/, '');
-  await expect(page.locator('#recentGuilds option')).toHaveCount(1);
-  await expect(page.locator('#recentGuilds option')).toHaveAttribute('value', guild);
   await page.reload();
-  await expect(field(page)).toHaveAttribute('list', 'recentGuilds');
-  await expect(page.locator('#recentGuilds option')).toHaveAttribute('value', guild);
+  await field(page).click();
+  await expect(names(page)).toHaveText([guild]);
+  await expect(field(page)).toHaveAttribute('aria-expanded', 'true');
   await wvw.settle();
 });
 
-// What the field held is not what is offered: the name as the game spells it (asked here by its id).
-test('the guild offered is the game\'s spelling, not what was typed', async ({ page, wvw }) => {
+// What the field held is not what is listed: the name as the game spells it (asked here by its id).
+test('the guild listed is the game\'s spelling, not what was typed', async ({ page, wvw }) => {
   const GAME = 'https://api.guildwars2.com/v2/';
   const G = 'AAAAAAAA-0000-4000-8000-000000000005';
   const teamId = recordedJson(GAME + 'wvw/matches?ids=all').find(m => m.id.startsWith('1-')).all_worlds.red.find(n => n >= 10000);
@@ -61,8 +70,105 @@ test('the guild offered is the game\'s spelling, not what was typed', async ({ p
   await answer(page, `${GAME}guild/${G}`, { id: G, name: 'Kept Guild', tag: 'KPT' });
   await search(page, G);
   await expect(card(page).locator('.search-who')).toHaveText('Kept Guild is on');
-  await expect(page.locator('#recentGuilds option')).toHaveCount(1);
-  await expect(page.locator('#recentGuilds option')).toHaveAttribute('value', 'Kept Guild');
+  await field(page).click();
+  await expect(names(page)).toHaveText(['Kept Guild']);
+  await wvw.settle();
+});
+
+// The list is the whole history: nine kept names show eight, and typing hides none; a tap searches the name.
+test('typing part of a name leaves all eight in sight, and tapping one searches it', async ({ page, wvw }) => {
+  const kept = [eight(1), eight(2), wvw.guilds[0], ...[4, 5, 6, 7, 8, 9].map(eight)];
+  await seed(page, kept);
+  await load(page, wvw);
+  await field(page).click();
+  await expect(names(page)).toHaveText(kept.slice(0, 8));
+  await page.keyboard.type('Guild 2');
+  await expect(names(page), 'what is typed hides none').toHaveCount(8);
+  await expect(recents(page)).toBeInViewport();
+  const asked = [];
+  page.on('request', r => { if (r.url().startsWith('https://api.guildwars2.com/v2/guild/search?')) asked.push(r.url()); });
+  await names(page).nth(2).click();
+  await expect(card(page)).toBeVisible();
+  expect(asked.length, 'one name search').toBe(1);
+  expect(asked[0], 'for the tapped name').toContain(encodeURIComponent(wvw.guilds[0]));
+  await expect(recents(page), 'the search closes the list').toBeHidden();
+  const guild = (await card(page).locator('.search-who').textContent()).replace(/ is on$/, '');
+  await field(page).click();
+  await expect(names(page).first(), 'the name found is now the newest').toHaveText(guild);
+  await wvw.settle();
+});
+
+test('the keyboard walks the list round and round, Enter searches the marked name, Esc closes', async ({ page, wvw }) => {
+  const kept = [...[1, 2, 3, 4, 5, 6, 7].map(eight), wvw.guilds[0]];
+  await seed(page, kept);
+  await load(page, wvw);
+  await field(page).focus();
+  await expect(names(page)).toHaveCount(8);
+  await expect(marked(page)).toHaveCount(0);
+  await field(page).press('ArrowDown');
+  await field(page).press('ArrowDown');
+  await expect(marked(page)).toHaveText(eight(2));
+  await expect(field(page), 'the field names the marked option').toHaveAttribute('aria-activedescendant', await marked(page).getAttribute('id'));
+  await field(page).press('ArrowUp');
+  await field(page).press('ArrowUp');
+  await expect(marked(page), 'up from the first goes round to the last').toHaveText(wvw.guilds[0]);
+  await field(page).press('Escape');
+  await expect(recents(page)).toBeHidden();
+  await expect(field(page)).toHaveAttribute('aria-expanded', 'false');
+  await field(page).press('ArrowUp');
+  await expect(marked(page), 'the arrows reopen it, from the last').toHaveText(wvw.guilds[0]);
+  await field(page).press('Enter');
+  await expect(card(page)).toBeVisible();
+  await expect(recents(page)).toBeHidden();
+  await wvw.settle();
+});
+
+test('Enter with nothing marked searches what was typed; a tap outside closes the list', async ({ page, wvw }) => {
+  await seed(page, [eight(1), eight(2)]);
+  await load(page, wvw);
+  await field(page).click();
+  await expect(names(page)).toHaveCount(2);
+  // A tap on a plain area that takes no focus (as on iOS): the field stays focused, only the tap says.
+  await page.locator('body').dispatchEvent('pointerdown');
+  await expect(recents(page)).toBeHidden();
+  await field(page).fill(wvw.guilds[1]);
+  await field(page).press('ArrowDown');
+  await field(page).press('Escape');
+  await expect(field(page), 'Esc leaves what was typed').toHaveValue(wvw.guilds[1]);
+  await field(page).press('Enter');
+  await expect(card(page)).toBeVisible();
+  await wvw.settle();
+});
+
+// A search that has not answered yet (or never will) still closes the list: only a found guild repaints it.
+// The answer of a search repaints the list: one the visitor reopened while waiting stays open.
+test('a list reopened while a search is asked stays open when the answer comes', async ({ page, wvw }) => {
+  await seed(page, [eight(1), wvw.guilds[0]]);
+  await load(page, wvw);
+  const release = await hold(page, /\/v2\/guild\/search\?/);
+  await field(page).click();
+  await names(page).nth(1).click();
+  await expect(page.getByText('Asking the game…')).toBeVisible();
+  await field(page).click();
+  await expect(names(page)).toHaveCount(2);
+  release();
+  await expect(card(page)).toBeVisible();
+  await expect(names(page), 'the answer repainted it, still open').toHaveCount(2);
+  await wvw.settle();
+});
+
+test('Check closes the open list at once, before the game answers', async ({ page, wvw }) => {
+  await seed(page, [eight(1), eight(2)]);
+  await load(page, wvw);
+  await field(page).click();
+  await expect(names(page)).toHaveCount(2);
+  const release = await hold(page, /\/v2\/guild\/search\?/);
+  await field(page).fill(wvw.guilds[1]);
+  await page.getByRole('button', { name: 'Check' }).click();
+  await expect(page.getByText('Asking the game…')).toBeVisible();
+  await expect(recents(page)).toBeHidden();
+  release();
+  await expect(card(page)).toBeVisible();
   await wvw.settle();
 });
 

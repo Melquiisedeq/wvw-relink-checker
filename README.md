@@ -74,7 +74,7 @@ and the other three are a single value each that gets overwritten.
 
 | Key | What it holds |
 |---|---|
-| `wvw-relink-checker:recent-guilds` | The last eight guilds you found, offered as you type |
+| `wvw-relink-checker:recent-guilds` | The last eight guilds you found, shown as a list when you tap the search field |
 | `wvw-relink-checker:guilds` | Nothing now: an older version kept your pasted list here, and the page deletes it |
 | `wvw-guilds-v1` | Name, tag and emblem of guilds already looked up, so the maps don't ask twice |
 | `wvw-fight-v1` | Recent kill counts per match — what puts the crossed swords on each map with a fight |

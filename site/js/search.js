@@ -16,7 +16,7 @@ const SPOT_RING = 3;
 // Below this the rails sit under the middle (css/layout.css), so the tier is always below the answer.
 const SEARCH_NARROW = '(max-width: 1399px)';
 const searchAnswer = document.getElementById('searchAnswer');
-const recentGuildList = document.getElementById('recentGuilds');
+const recentGuildList = document.getElementById('recentGuildList');
 const found = { mark: null, markTimer: 0, watch: null, spot: null, hitTimer: 0, spotTimer: 0 };
 let lastAsked = '';
 
@@ -41,13 +41,83 @@ function recentGuilds() {
   } catch { return []; }
 }
 function paintRecentGuilds() {
+  // A repaint (a found guild is remembered) keeps an open list open; the mark falls.
+  const wasOpen = recentGuildsOpen;
   recentGuildList.textContent = '';
-  for (const n of recentGuilds()) {
-    const o = el('option');
-    o.value = n;
+  recentGuilds().forEach((n, i) => {
+    const o = el('li', 'recent-guild', n);
+    o.id = `recentGuild${i}`;
+    o.setAttribute('role', 'option');
+    o.setAttribute('aria-selected', 'false');
     recentGuildList.appendChild(o);
-  }
+  });
+  closeRecentGuilds();
+  if (wasOpen) openRecentGuilds();
 }
+
+// The list is the W3C APG combobox: the field keeps the focus, the marked option is its
+// aria-activedescendant. Every name is always listed; what is typed hides none.
+let recentGuildsOpen = false;
+let recentGuildMarked = -1;
+
+// The option after (or before) the marked one, wrapping; none marked starts at the first (last).
+function recentGuildStep(marked, count, down) {
+  return marked < 0 ? (down ? 0 : count - 1) : (marked + (down ? 1 : count - 1)) % count;
+}
+function markRecentGuild(i) {
+  recentGuildMarked = i;
+  const opts = recentGuildList.children;
+  for (let k = 0; k < opts.length; k++) opts[k].setAttribute('aria-selected', k === i ? 'true' : 'false');
+  if (i >= 0 && opts[i]) {
+    guildInput.setAttribute('aria-activedescendant', opts[i].id);
+    opts[i].scrollIntoView({ block: 'nearest' });
+  } else guildInput.removeAttribute('aria-activedescendant');
+}
+function openRecentGuilds() {
+  if (!recentGuildList.children.length) return;
+  recentGuildsOpen = true;
+  recentGuildList.hidden = false;
+  guildInput.setAttribute('aria-expanded', 'true');
+}
+function closeRecentGuilds() {
+  recentGuildsOpen = false;
+  recentGuildList.hidden = true;
+  markRecentGuild(-1);
+  guildInput.setAttribute('aria-expanded', 'false');
+}
+
+// The field keeps the focus (and the phone its keyboard) while a name is pressed.
+recentGuildList.addEventListener('mousedown', (e) => e.preventDefault());
+recentGuildList.addEventListener('click', (e) => {
+  const opt = e.target.closest('[role=option]');
+  if (!opt) return;
+  guildInput.value = opt.textContent;
+  closeRecentGuilds();
+  run();
+});
+guildInput.addEventListener('focus', openRecentGuilds);
+guildInput.addEventListener('pointerdown', () => { if (!recentGuildsOpen) openRecentGuilds(); });
+guildInput.addEventListener('blur', closeRecentGuilds);
+// Bound before js/boot.js's Enter, so a marked name is in the field when the search reads it.
+guildInput.addEventListener('keydown', (e) => {
+  if (e.isComposing) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    const n = recentGuildList.children.length;
+    if (!n) return;
+    e.preventDefault();
+    if (!recentGuildsOpen) openRecentGuilds();
+    markRecentGuild(recentGuildStep(recentGuildMarked, n, e.key === 'ArrowDown'));
+  } else if (e.key === 'Escape') {
+    if (recentGuildsOpen) { e.preventDefault(); closeRecentGuilds(); }
+  } else if (e.key === 'Enter') {
+    if (recentGuildsOpen && recentGuildMarked >= 0) guildInput.value = recentGuildList.children[recentGuildMarked].textContent;
+    closeRecentGuilds();
+  }
+});
+document.addEventListener('pointerdown', (e) => {
+  if (recentGuildsOpen && !e.target.closest('.search-bar')) closeRecentGuilds();
+}, { passive: true });
+
 function rememberGuild(name) {
   const list = [name, ...recentGuilds().filter((x) => x.toLowerCase() !== name.toLowerCase())].slice(0, RECENT_GUILDS_MAX);
   try { localStorage.setItem(RECENT_GUILDS_KEY, JSON.stringify(list)); } catch { /* the list just won't persist */ }
