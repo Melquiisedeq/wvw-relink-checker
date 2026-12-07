@@ -4,19 +4,21 @@
 // Loaded just before js/boot.js. Everything the page shows goes through textContent.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 3;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 4;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. radio: one of a few; section: a title.
 // keep: false is never saved (a simulation never starts on a reload).
 const LAB_STATES = { live: 'Live (real)', tight2: 'Tight for 2nd', close3: 'All three close', comfy: 'Comfortable', ending: 'Skirmish ending' };
 const LAB_ITEMS = [
   { type: 'section', label: 'Closest match · bar' },
   { type: 'radio', key: 'closest', label: 'Closest', options: { today: 'Today', zoom: 'Zoomed tug' }, value: 'zoom', block: true },
-  { type: 'radio', key: 'barH', label: 'Bar height', options: { 6: '6 px (main)', 8: '8 px', 12: '12 px (round 2)' }, value: '6' },
+  { type: 'radio', key: 'barH', label: 'Bar height', options: { 6: '6 px (main)', 8: '8 px' }, value: '8' },
   { type: 'check', key: 'midMark', label: 'Middle mark (the 50 % line)', on: true, cls: true },
   { type: 'section', label: 'Tier · team rows' },
-  { type: 'radio', key: 'tier', label: 'Tier', options: { today: 'Today', c: 'C · Battle mark' }, value: 'c', block: true },
-  { type: 'radio', key: 'tone', label: 'Tone · the "+N VP" and the battle tag', options: { neutral: 'Neutral', team: 'Team tint', muted: 'Muted amber', amber: 'Amber (round 2)' }, value: 'neutral', block: true },
-  { type: 'radio', key: 'thr', label: 'C · a battle within', options: { 3: '3 %', 5: '5 %', 10: '10 %' }, value: '5' },
+  { type: 'radio', key: 'tier', label: 'Tier', options: { today: 'Today', c: 'C · Skirmish fight' }, value: 'c', block: true },
+  { type: 'radio', key: 'tone', label: 'Tone · the "+N VP"', options: { neutral: 'Neutral', team: 'Team tint' }, value: 'team' },
+  { type: 'radio', key: 'mark', label: 'C · the mark', options: { word: 'Word', icon: 'Icon', under: 'Under' }, value: 'word' },
+  { type: 'radio', key: 'markCol', label: 'C · mark colour', options: { grey: 'Grey', team: 'Team' }, value: 'grey' },
+  { type: 'radio', key: 'thr', label: 'C · a fight within', options: { 3: '3 %', 5: '5 %', 10: '10 %' }, value: '5' },
   { type: 'section', label: 'State', simTag: true },
   { type: 'radio', key: 'state', label: 'State', options: LAB_STATES, value: 'live', block: true, keep: false },
 ];
@@ -178,7 +180,7 @@ const labGrids = () => [standingsGridNA, standingsGridEU];
 function labAfterStandings(grid) {
   if (!LAB_DOM || !grid || typeof grid.querySelectorAll !== 'function') return;
   for (const box of grid.querySelectorAll(':scope > .standing-match')) {
-    for (const e of box.querySelectorAll('.lab-gain, .lab-c-bracket, .lab-step, .lab-c-tag')) e.remove();
+    for (const e of box.querySelectorAll('.lab-gain, .lab-step, .lab-c-mark')) e.remove();
     const real = matchDataCache.get(box.dataset.matchId);
     const m = real && labMatch(real);
     if (labPrefs.tier === 'c' && m && matchIsLive(m) && box.querySelector(':scope > .standing-side')) {
@@ -188,9 +190,9 @@ function labAfterStandings(grid) {
   }
 }
 
-// ---- Tier · C · Battle mark: today's bars and their %, the "+N VP" (with no table, the place)
-// at their end; a bracket on the side ties two neighbours in the skirmish when they are within
-// the threshold of the larger of the two.
+// ---- Tier · C · Skirmish fight: today's bars and their %, the "+N VP" (with no table, the place)
+// at their end; each row in a close fight for a skirmish place gets its own mark, two neighbours
+// in the skirmish's order being close when within the threshold of the larger of the two.
 const LAB_ORD = ['1st', '2nd', '3rd'];
 // The skirmish under way: scores, the order by them (a tie by the week's place), the VP each place takes.
 function labSk(m) {
@@ -213,9 +215,26 @@ function labSk(m) {
   const pct = (c) => (lead > 0 ? (sc[c] / lead) * 100 : 0);
   return { id: sk.id, sc, order, place, step, pct, gain: vp };
 }
-const labSeen = new WeakSet();
-const labResize = typeof ResizeObserver === 'function'
-  ? new ResizeObserver((entries) => { for (const e of entries) labPlaceC(e.target); }) : null;
+// The rows are in the week's order; the fight is for a place in the skirmish, so every mark says so.
+const LAB_FIGHT = {
+  top: { word: 'Skirmish 1st', under: 'Close for 1st this skirmish', said: 'Close race for 1st place in this skirmish' },
+  low: { word: 'Skirmish 2nd', under: 'Close for 2nd this skirmish', said: 'Close race for 2nd place in this skirmish' },
+  all: { word: 'Skirmish 1st–3rd', under: 'All three close this skirmish', said: 'Close race between all three teams in this skirmish' },
+};
+function labMarkEl(f, kind, color) {
+  const e = labEl(kind === 'under' ? 'div' : 'span', `lab-c-mark lab-c-${kind} lab-c-mark-${color}`);
+  e.title = f.said;
+  if (kind === 'under') { e.textContent = f.under; return e; }
+  if (kind === 'icon') {
+    const i = labEl('span', 'swords-icon');
+    i.setAttribute('aria-hidden', 'true');
+    e.appendChild(i);
+  }
+  const seen = labEl('span', null, f.word);
+  seen.setAttribute('aria-hidden', 'true');
+  e.append(seen, labEl('span', 'sr-only', f.said));
+  return e;
+}
 function labPaintC(box, m, s) {
   const sides = {};
   for (const e of box.querySelectorAll(':scope > .standing-side')) sides[sideColorOf(e)] = e;
@@ -230,63 +249,20 @@ function labPaintC(box, m, s) {
   const low = near(p2, p3);
   if (!top && !low) return;
   const who = top && low ? [p1, p2, p3] : top ? [p1, p2] : [p2, p3];
-  const text = top && low ? 'Battle for 1st–3rd' : top ? 'Battle for 1st' : 'Battle for 2nd';
-  const cards = who.map((c) => sides[c]).filter(Boolean)
-    .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
-  if (cards.length < 2) return;
-  // The tag's room is kept in all three rows, so the three bars stay on one scale.
+  const f = LAB_FIGHT[top && low ? 'all' : top ? 'top' : 'low'];
+  const kind = labPrefs.mark;
   for (const c of COLORS) {
     const row = sides[c] && sides[c].querySelector('.skirmish-bar-row');
-    const tag = labEl('span', 'lab-c-tag', text);
-    if (sides[c] !== cards[0]) tag.classList.add('lab-c-room');
-    if (row) row.insertBefore(tag, row.querySelector('.lab-gain, .lab-step'));
+    if (!row) continue;
+    if (kind === 'under') {
+      if (who.includes(c)) row.after(labMarkEl(f, kind, c));
+      continue;
+    }
+    // Word and icon: the mark's room is kept in a row out of the fight, so the three bars stay on one scale.
+    const mk = labMarkEl(f, kind, c);
+    if (!who.includes(c)) mk.classList.add('lab-c-room');
+    row.insertBefore(mk, row.querySelector('.lab-gain, .lab-step'));
   }
-  const br = labEl('span', 'lab-c-bracket');
-  br.setAttribute('aria-hidden', 'true');
-  br.dataset.colors = cards.map(sideColorOf).join(' ');
-  box.appendChild(br);
-  labPlaceC(box);
-  if (!labSeen.has(box)) { labSeen.add(box); labResize.observe(box); }
-}
-// The bar's middle, from the tier box's top (offsets: the slide's transforms are left out).
-function labBarY(box, card) {
-  const track = card.querySelector('.skirmish-bar-track');
-  if (!track) return null;
-  let y = track.offsetHeight / 2;
-  for (let e = track; e && e !== box; e = e.offsetParent) y += e.offsetTop;
-  return y;
-}
-// The bracket's side, solid where it ties two cards, dashed across a card it passes by;
-// a tick at each card in the battle.
-function labPlaceC(box) {
-  const br = box.querySelector(':scope > .lab-c-bracket');
-  if (!br) return;
-  const linked = br.dataset.colors.split(' ').map((c) => box.querySelector(`:scope > .standing-side.side-${c}`));
-  const ys = linked.map((card) => card && labBarY(box, card));
-  if (ys.some((y) => y === null || y === undefined)) return;
-  const top = Math.round(ys[0]);
-  const bottom = Math.round(ys[ys.length - 1]);
-  const segs = [];
-  let from = top;
-  for (const card of box.querySelectorAll(':scope > .standing-side')) {
-    if (linked.includes(card)) continue;
-    const y0 = card.offsetTop;
-    const y1 = y0 + card.offsetHeight;
-    if (y1 <= top || y0 >= bottom) continue;
-    segs.push([from, y0, false], [y0, y1, true]);
-    from = y1;
-  }
-  segs.push([from, bottom, false]);
-  const parts = [...segs.map(([a, b, dash]) => ['lab-c-seg' + (dash ? ' lab-c-dash' : ''), a, b - a]),
-    ...ys.map((y) => ['lab-c-tick', Math.round(y) - 1, 2])];
-  br.replaceChildren(...parts.map(([cls, y, h]) => {
-    const e = labEl('span', cls);
-    e.style.top = `${y - top}px`;
-    e.style.height = `${h}px`;
-    return e;
-  }));
-  br.style.top = `${top}px`;
-  br.style.height = `${bottom - top}px`;
 }
 
 // ---- Closest: the bar of the pair only (hlSkBar), the rest of the tile as on main ----
@@ -355,7 +331,9 @@ function labRepaint() {
   if (!LAB_DOM) return;
   const html = document.documentElement;
   html.classList.toggle('lab-t-c', labPrefs.tier === 'c');
-  for (const k of Object.keys(LAB_ITEMS.find((it) => it.key === 'tone').options)) html.classList.toggle(`lab-tone-${k}`, labPrefs.tone === k);
+  for (const key of ['tone', 'markCol']) {
+    for (const k of Object.keys(LAB_ITEMS.find((it) => it.key === key).options)) html.classList.toggle(`lab-${key}-${k}`, labPrefs[key] === k);
+  }
   if (labPrefs.state !== labDrawnState) {
     labDrawnState = labPrefs.state;
     labRerender();

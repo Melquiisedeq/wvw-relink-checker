@@ -59,46 +59,37 @@
   font-size:.62rem;font-weight:800;letter-spacing:.04em;padding:1px 6px;border-radius:3px;
 }
 
-/* ---- Tier · C · Battle mark --------------------------------------------------- */
+/* ---- Tier · C · Skirmish fight ---------------------------------------------- */
 .lab-step{
   flex:none;min-width:3.4em;text-align:right;font-size:.7rem;font-weight:800;color:#e7ebf0;
   font-variant-numeric:tabular-nums;white-space:nowrap;
 }
-html.lab-t-c .standings-grid .standing-match{position:relative;}
 html.lab-t-c .standings-grid .skirmish-bar-pct{min-width:0;}
-.lab-c-tag{flex:none;font-size:.6rem;font-weight:800;letter-spacing:.04em;padding:0 5px;border-radius:3px;white-space:nowrap;}
+/* The mark: small text, no fill, grey or the team's colour lightened for small text (html.lab-markCol-*). */
+.lab-c-mark{flex:none;font-size:.6rem;font-weight:600;letter-spacing:.02em;line-height:1.2;white-space:nowrap;color:#b1b8c2;}
+.lab-c-word,.lab-c-icon{display:inline-flex;align-items:center;gap:3px;position:relative;}
+.lab-c-icon .swords-icon{width:1.2em;height:1.2em;}
+.lab-c-under{display:block;margin-top:1px;}
 .lab-c-room{visibility:hidden;}
-/* In the tier box's right padding: the cards keep their width. */
-.lab-c-bracket{position:absolute;right:2px;width:7px;pointer-events:none;--lab-br:#8d97a6;--lab-br-dash:rgba(141,151,166,.45);}
-.lab-c-seg{position:absolute;right:0;width:2px;background:var(--lab-br);}
-.lab-c-dash{background:repeating-linear-gradient(180deg, var(--lab-br-dash) 0 3px, transparent 3px 6px);}
-.lab-c-tick{position:absolute;right:0;width:7px;background:var(--lab-br);border-radius:1px;}
+/* Each team colour mixed with white until it clears 4.5:1 on its own row's tinted background. */
+html.lab-markCol-team .lab-c-mark-red{color:#fc7f7d;}
+html.lab-markCol-team .lab-c-mark-blue{color:#83abf5;}
+html.lab-markCol-team .lab-c-mark-green{color:#4cc28c;}
 
-/* ---- Tier · the tone of the "+N VP", the battle tag and the bracket (html.lab-tone-*) ---- */
-/* Neutral: the grey chip of the page's own small labels; the tag plain grey text. */
+/* ---- Tier · the tone of the "+N VP" (html.lab-tone-*) ------------------------ */
+/* Neutral: the grey chip of the page's own small labels. */
 html.lab-tone-neutral .lab-gain{color:#e7ebf0;background:rgba(154,164,178,.16);}
-html.lab-tone-neutral .lab-c-tag{color:#b1b8c2;}
-/* Team tint: the chip in the team's own colour, faint; tag and bracket grey. */
+/* Team tint: the chip in the team's own colour, faint. */
 html.lab-tone-team .lab-gain{color:#f2f6fa;}
 html.lab-tone-team .lab-gain-red{background:rgba(225,92,92,.22);}
 html.lab-tone-team .lab-gain-blue{background:rgba(91,143,240,.22);}
 html.lab-tone-team .lab-gain-green{background:rgba(76,175,125,.22);}
-html.lab-tone-team .lab-c-tag{color:#b1b8c2;}
-/* Muted amber: round 2's amber, greyed and darkened, no glow; the tag without a fill. */
-html.lab-tone-muted .lab-gain{color:#d6c6a6;background:rgba(150,128,92,.16);}
-html.lab-tone-muted .lab-c-tag{color:#d6c6a6;}
-html.lab-tone-muted .lab-c-bracket{--lab-br:#8f7d5e;--lab-br-dash:rgba(143,125,94,.5);}
-/* Amber (round 2), kept to compare. */
-html.lab-tone-amber .lab-gain{color:#ffd38a;background:rgba(255,183,101,.16);}
-html.lab-tone-amber .lab-c-tag{color:#ffd38a;background:rgba(255,183,101,.14);}
-html.lab-tone-amber .lab-c-bracket{--lab-br:#ffb765;--lab-br-dash:rgba(255,183,101,.45);}
 
 /* ---- Closest match · the pair's bar ------------------------------------------ */
 .lab-split{position:relative;display:block;}
 .lab-split .hl-split{margin:3px 0;}
 /* The panel's "Bar height": 6 px is main's .hl-split. */
 .lab-bh-8 .hl-split{height:8px;border-radius:3px;}
-.lab-bh-12 .hl-split{height:12px;border-radius:4px;}
 /* The middle, fixed: which side the split is on, and how near (the panel's "Middle mark"). */
 html.lab-midMark .lab-mid{display:block;}
 /* top and bottom: the bar's own margin (.lab-split .hl-split), so the mark is the bar's height. */
