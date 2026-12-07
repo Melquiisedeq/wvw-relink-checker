@@ -6,6 +6,7 @@
 // again.
 import { test, expect } from './support/fixtures.mjs';
 import { FOCUS } from './support/scenarios.mjs';
+import { hold } from './support/faults.mjs';
 import { board, load, search, serveList } from './support/steps.mjs';
 import { loadNow, logOpeningScores, mapsScriptIn } from './support/page.mjs';
 
@@ -213,4 +214,49 @@ test.describe('the skirmish bar percentage', () => {
       expect((await pcts(page, FOCUS)).every(t => /^\d{1,3}\.\d%$/.test(t))).toBe(true);
     });
   }
+});
+
+// The rule, each place's VP and the place without the table, is in tests/unit/page/panels.test.mjs (skirmishGains);
+// this one shows it arrive with js/highlights.js and follow a patched score and an overtake.
+test.describe('the skirmish VP at the end of each bar', () => {
+  test('waits for the table in a box of the same height, then follows the scores and an overtake', async ({ page, wvw }) => {
+    const release = await hold(page, wvw.url + 'js/highlights.js');
+    // The held script holds the load event too.
+    await page.goto(wvw.url, { waitUntil: 'commit' });
+    await expect.poll(() => release.reads, { message: 'js/highlights.js held' }).toBeGreaterThan(0);
+    const tier = page.locator(`.standing-match[data-match-id="${FOCUS}"]`);
+    const gain = c => tier.locator(`.side-${c}`).getByTitle('VP this skirmish gives the team in its place now');
+    const look = () => tier.evaluate(box => ({
+      height: box.getBoundingClientRect().height,
+      fills: [...box.querySelectorAll('.skirmish-gain')].map(g => getComputedStyle(g).backgroundColor),
+    }));
+    for (const c of COLORS) await expect(gain(c), 'the box waits empty for the table').toHaveText('');
+    const held = await look();
+    expect(held.fills, 'and shows no chip while empty').toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
+    release();
+    for (const c of COLORS) await expect(gain(c), 'js/highlights.js brings each place\'s VP').toHaveText(/^\+\d+ VP$/);
+    expect((await look()).height, 'the tier keeps its height as the VP comes in').toBe(held.height);
+    await wvw.settle();
+
+    // The week's 3rd leads the skirmish and its 1st trails: each row's VP follows its place.
+    const { list, byRank } = await board(page, FOCUS);
+    const [first, second, third] = byRank;
+    const focus = list.find(m => m.id === FOCUS);
+    Object.assign(focus.skirmishes.at(-1).scores, { [first]: 10000, [second]: 12000, [third]: 15000 });
+    await serveList(page, list);
+    await loadNow(page);
+    const vp = async c => Number((await gain(c).textContent()).match(/\d+/)[0]);
+    await expect.poll(async () => (await vp(third)) > (await vp(second)) && (await vp(second)) > (await vp(first)),
+      'by the skirmish\'s order, on a patched card').toBe(true);
+
+    // The week's 3rd overtakes the 1st on VP: its card slides to the top, and the VP no longer adds up: the place.
+    focus.victory_points[third] = Number(focus.victory_points[first]) + 1;
+    await loadNow(page);
+    await expect.poll(() => tier.locator(':scope > .standing-side')
+      .evaluateAll(els => els.map(e => ['red', 'blue', 'green'].find(c => e.classList.contains('side-' + c)))), 'the cards moved').toEqual([third, first, second]);
+    await expect(gain(third)).toHaveText('1st');
+    await expect(gain(second)).toHaveText('2nd');
+    await expect(gain(first)).toHaveText('3rd');
+    await wvw.settle();
+  });
 });

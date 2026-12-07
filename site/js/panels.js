@@ -60,6 +60,7 @@ function renderStandingsRegion(gridEl, matches) {
     for (const color of ranked) {
       box.appendChild(renderStandingSide(match, color, rankByColor, leaders, leaderScore));
     }
+    paintSkirmishGainsOf(box, match);
 
     gridEl.appendChild(box);
   }
@@ -126,6 +127,7 @@ function patchStandingMatch({ m, box, sides, leaderScore }) {
     }
   }
   for (const c of COLORS) patchStandingSide(m, c, sides[c], rankByColor, leaders, leaderScore, restyled.has(c));
+  paintSkirmishGainsOf(box, m);
   slidePlay(box);
 }
 
@@ -387,6 +389,51 @@ function buildSkirmishBar(color, score, leaderScore, fromPct) {
   row.appendChild(track);
   row.appendChild(label);
   return row;
+}
+
+// ---- The skirmish under way, on the tier's rows: each place's VP at its bar's end. ----
+const SKIRMISH_PLACES = ['1st', '2nd', '3rd'];
+
+// What each bar ends with: the VP its place takes if the skirmish ended now, when js/highlights.js's table
+// holds for the week; with the table checked and wrong, the place; before js/highlights.js has loaded, nothing.
+function skirmishGains(m, sc) {
+  if (typeof hlVpHolds !== 'function') return { red: '', blue: '', green: '' };
+  const vp = hlVpHolds(m) ? hlSkirmishVp(m, m.skirmishes[m.skirmishes.length - 1], sc) : null;
+  return Object.fromEntries(COLORS.map((c) => [c,
+    vp ? `+${vp[c]} VP` : SKIRMISH_PLACES[COLORS.filter((o) => sc[o] > sc[c]).length]]));
+}
+
+const gainsMatch = new WeakMap(); // tier box -> the match last painted into it
+
+// On every render and patch of a live tier: a score or an overtake changes the places without a rebuild.
+function paintSkirmishGainsOf(box, m) {
+  gainsMatch.set(box, m);
+  const sc = {};
+  for (const c of COLORS) sc[c] = getSkirmishScore(m, c);
+  if (COLORS.some((c) => sc[c] === null)) return;
+  const gains = skirmishGains(m, sc);
+  for (const side of box.querySelectorAll(':scope > .standing-side')) {
+    const row = side.querySelector('.skirmish-bar-row');
+    if (!row) continue;
+    let gain = row.querySelector('.skirmish-gain');
+    if (!gain) {
+      gain = document.createElement('span');
+      gain.className = 'skirmish-gain';
+      gain.title = 'VP this skirmish gives the team in its place now';
+      row.appendChild(gain);
+    }
+    setText(gain, gains[sideColorOf(side)]);
+  }
+}
+
+// When js/highlights.js has loaded: the VP of each place.
+function paintSkirmishGains() {
+  for (const grid of [standingsGridNA, standingsGridEU]) {
+    for (const box of grid.querySelectorAll(':scope > .standing-match')) {
+      const m = gainsMatch.get(box);
+      if (m) paintSkirmishGainsOf(box, m);
+    }
+  }
 }
 
 // VP ties are common; war score breaks them.
