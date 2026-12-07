@@ -59,22 +59,18 @@
   font-size:.62rem;font-weight:800;letter-spacing:.04em;padding:1px 6px;border-radius:3px;
 }
 
-/* ---- Tier · C · Skirmish fight ---------------------------------------------- */
+/* ---- Tier · C · Skirmish bracket ------------------------------------------- */
 .lab-step{
   flex:none;min-width:3.4em;text-align:right;font-size:.7rem;font-weight:800;color:#e7ebf0;
   font-variant-numeric:tabular-nums;white-space:nowrap;
 }
+html.lab-t-c .standings-grid .standing-match{position:relative;}
 html.lab-t-c .standings-grid .skirmish-bar-pct{min-width:0;}
-/* The mark: small text, no fill, grey or the team's colour lightened for small text (html.lab-markCol-*). */
-.lab-c-mark{flex:none;font-size:.6rem;font-weight:600;letter-spacing:.02em;line-height:1.2;white-space:nowrap;color:#b1b8c2;}
-.lab-c-word,.lab-c-icon{display:inline-flex;align-items:center;gap:3px;position:relative;}
-.lab-c-icon .swords-icon{width:1.2em;height:1.2em;}
-.lab-c-under{display:block;margin-top:1px;}
-.lab-c-room{visibility:hidden;}
-/* Each team colour mixed with white until it clears 4.5:1 on its own row's tinted background. */
-html.lab-markCol-team .lab-c-mark-red{color:#fc7f7d;}
-html.lab-markCol-team .lab-c-mark-blue{color:#83abf5;}
-html.lab-markCol-team .lab-c-mark-green{color:#4cc28c;}
+/* In the tier box's right padding: the cards keep their width. */
+.lab-c-bracket{position:absolute;right:2px;width:7px;pointer-events:none;--lab-br:#8d97a6;--lab-br-dash:rgba(141,151,166,.45);}
+.lab-c-seg{position:absolute;right:0;width:2px;background:var(--lab-br);}
+.lab-c-dash{background:repeating-linear-gradient(180deg, var(--lab-br-dash) 0 3px, transparent 3px 6px);}
+.lab-c-tick{position:absolute;right:0;width:7px;background:var(--lab-br);border-radius:1px;}
 
 /* ---- Tier · the tone of the "+N VP" (html.lab-tone-*) ------------------------ */
 /* Neutral: the grey chip of the page's own small labels. */
