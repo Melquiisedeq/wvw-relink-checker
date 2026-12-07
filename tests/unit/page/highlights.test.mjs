@@ -736,4 +736,27 @@ test('the Closest match\'s tile: the pair it names, their VP in two rows, the ga
   assert.equal(t.querySelector('.hl-big').textContent, '2VP apart');
   assert.deepEqual(plain(t.querySelectorAll('.hl-vprow').map((r) => [r.querySelector('.hl-cut-nm').textContent, r.querySelector('.hl-vp').textContent])),
     [['Green', '87 VP'], ['Red', '85 VP']]);
+  // The skirmish bar: each segment's width is the split rule's for its own team, each score under its own team's end.
+  const c = p.call('hlClosest');
+  c.sk = { left: 5, vp: null, sc: { [c.a.color]: 5055, [c.b.color]: 5030 } };
+  c.lead = null;
+  const bar = p.call('hlSkBar', c);
+  const shareA = p.call('hlSplitShare', 5055, 5030);
+  assert.deepEqual(plain(bar.querySelectorAll('.hl-seg').map((x) => Number(x.style.flexGrow))), [shareA, 1 - shareA]);
+  assert.deepEqual(plain(bar.querySelectorAll('.hl-under-n').map((x) => [x.className, x.textContent])),
+    [[`hl-under-n side-${c.a.color}`, '5,055'], [`hl-under-n side-${c.b.color}`, '5,030']]);
+});
+
+test('the Closest match\'s bar splits at ten times the distance from the middle, held 45 % off it', () => {
+  const p = fresh();
+  const share = (a, b) => p.call('hlSplitShare', a, b);
+  assert.equal(share(0, 0), 0.5, 'no points yet: the middle');
+  assert.equal(share(7, 7), 0.5, 'level: the middle');
+  assert.ok(Math.abs(share(5055, 5030) - 0.51239) < 1e-4, 'ten times the distance');
+  assert.ok(Math.abs(share(5030, 5055) - 0.48761) < 1e-4, 'and mirrored for the other team');
+  assert.ok(Math.abs(share(52, 48) - 0.7) < 1e-12, '52 % is 20 points of the bar off the middle');
+  assert.ok(Math.abs(share(545, 455) - 0.95) < 1e-12, 'the cap is reached at a 54.5 % share');
+  assert.ok(Math.abs(share(54, 46) - 0.9) < 1e-12, 'and just under it the split still moves');
+  assert.ok(Math.abs(share(100, 0) - 0.95) < 1e-12, 'held 45 % off the middle, one side');
+  assert.ok(Math.abs(share(0, 100) - 0.05) < 1e-12, 'and the other');
 });
