@@ -53,29 +53,10 @@
 .lab-radios legend{font-size:.66rem;color:var(--muted);padding:0;margin-bottom:2px;}
 .lab-sim-mark[hidden]{display:none;}
 
-/* ---- Tier · Short bar + VP gain ------------------------------------------ */
-html.lab-t-short .standings-grid .skirmish-bar-track{flex:0 1 58%;}
-.lab-gain{margin-left:auto;flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.2;}
-/* (a): an amber tag, like C's battle tag. */
-html.lab-g-a .lab-gain{
-  font-size:.62rem;font-weight:800;letter-spacing:.04em;color:#ffd38a;
-  padding:1px 6px;border-radius:3px;background:rgba(255,183,101,.16);
-}
-/* (b): no fill; the "+14" large and strong, the "VP" small. */
-html.lab-g-b .lab-gain{color:#ffffff;line-height:1;}
-html.lab-g-b .lab-gain-n{font-size:.86rem;font-weight:800;}
-html.lab-g-b .lab-gain-u{font-size:.6rem;font-weight:600;color:#b1b8c2;}
-
-/* ---- Tier · where the % sits (.lab-tw: the bar and its %, lab.js labPctPlace) ---- */
-.lab-tw{position:relative;display:block;flex:1 1 auto;min-width:0;}
-html.lab-t-short .lab-tw{flex:0 1 58%;}
-.lab-tw > .skirmish-bar-track{display:block;width:100%;}
-html.lab-p-above .lab-tw{padding-top:13px;}
-html.lab-p-above .lab-tw > .skirmish-bar-pct{position:absolute;top:0;right:0;min-width:0;line-height:12px;}
-html.lab-p-inside .lab-tw > .skirmish-bar-track{height:13px;border-radius:3px;}
-html.lab-p-inside .lab-tw > .skirmish-bar-pct{
-  position:absolute;inset:0;min-width:0;padding-right:5px;line-height:13px;font-size:.62rem;font-weight:800;
-  color:#ffffff;text-shadow:0 0 2px #000,0 1px 2px #000,0 0 4px rgba(0,0,0,.8);
+/* ---- Tier · the "+N VP" at the end of the bar ------------------------------------ */
+.lab-gain{
+  margin-left:auto;flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.2;
+  font-size:.62rem;font-weight:800;letter-spacing:.04em;padding:1px 6px;border-radius:3px;
 }
 
 /* ---- Tier · C · Battle mark --------------------------------------------------- */
@@ -85,26 +66,41 @@ html.lab-p-inside .lab-tw > .skirmish-bar-pct{
 }
 html.lab-t-c .standings-grid .standing-match{position:relative;}
 html.lab-t-c .standings-grid .skirmish-bar-pct{min-width:0;}
-.lab-c-tag{
-  flex:none;font-size:.6rem;font-weight:800;letter-spacing:.04em;color:#ffd38a;
-  padding:0 5px;border-radius:3px;background:rgba(255,183,101,.14);white-space:nowrap;
-}
+.lab-c-tag{flex:none;font-size:.6rem;font-weight:800;letter-spacing:.04em;padding:0 5px;border-radius:3px;white-space:nowrap;}
 .lab-c-room{visibility:hidden;}
 /* In the tier box's right padding: the cards keep their width. */
-.lab-c-bracket{position:absolute;right:2px;width:7px;pointer-events:none;}
-.lab-c-seg{position:absolute;right:0;width:2px;background:#ffb765;}
-.lab-c-dash{background:repeating-linear-gradient(180deg, rgba(255,183,101,.45) 0 3px, transparent 3px 6px);}
-.lab-c-tick{position:absolute;right:0;width:7px;background:#ffb765;border-radius:1px;}
+.lab-c-bracket{position:absolute;right:2px;width:7px;pointer-events:none;--lab-br:#8d97a6;--lab-br-dash:rgba(141,151,166,.45);}
+.lab-c-seg{position:absolute;right:0;width:2px;background:var(--lab-br);}
+.lab-c-dash{background:repeating-linear-gradient(180deg, var(--lab-br-dash) 0 3px, transparent 3px 6px);}
+.lab-c-tick{position:absolute;right:0;width:7px;background:var(--lab-br);border-radius:1px;}
+
+/* ---- Tier · the tone of the "+N VP", the battle tag and the bracket (html.lab-tone-*) ---- */
+/* Neutral: the grey chip of the page's own small labels; the tag plain grey text. */
+html.lab-tone-neutral .lab-gain{color:#e7ebf0;background:rgba(154,164,178,.16);}
+html.lab-tone-neutral .lab-c-tag{color:#b1b8c2;}
+/* Team tint: the chip in the team's own colour, faint; tag and bracket grey. */
+html.lab-tone-team .lab-gain{color:#f2f6fa;}
+html.lab-tone-team .lab-gain-red{background:rgba(225,92,92,.22);}
+html.lab-tone-team .lab-gain-blue{background:rgba(91,143,240,.22);}
+html.lab-tone-team .lab-gain-green{background:rgba(76,175,125,.22);}
+html.lab-tone-team .lab-c-tag{color:#b1b8c2;}
+/* Muted amber: round 2's amber, greyed and darkened, no glow; the tag without a fill. */
+html.lab-tone-muted .lab-gain{color:#d6c6a6;background:rgba(150,128,92,.16);}
+html.lab-tone-muted .lab-c-tag{color:#d6c6a6;}
+html.lab-tone-muted .lab-c-bracket{--lab-br:#8f7d5e;--lab-br-dash:rgba(143,125,94,.5);}
+/* Amber (round 2), kept to compare. */
+html.lab-tone-amber .lab-gain{color:#ffd38a;background:rgba(255,183,101,.16);}
+html.lab-tone-amber .lab-c-tag{color:#ffd38a;background:rgba(255,183,101,.14);}
+html.lab-tone-amber .lab-c-bracket{--lab-br:#ffb765;--lab-br-dash:rgba(255,183,101,.45);}
 
 /* ---- Closest match · the pair's bar ------------------------------------------ */
 .lab-split{position:relative;display:block;}
 .lab-split .hl-split{margin:3px 0;}
-.lab-split-wide .hl-split,.lab-split-zoom .hl-split{height:12px;border-radius:4px;}
-/* The middle, fixed: which side the split is on, and how near. */
-.lab-mid{position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#ffffff;box-shadow:0 0 0 1px rgba(0,0,0,.55);border-radius:1px;}
+/* The panel's "Bar height": 6 px is main's .hl-split. */
+.lab-bh-8 .hl-split{height:8px;border-radius:3px;}
+.lab-bh-12 .hl-split{height:12px;border-radius:4px;}
+/* The middle, fixed: which side the split is on, and how near (the panel's "Middle mark"). */
+html.lab-midMark .lab-mid{display:block;}
+/* top and bottom: the bar's own margin (.lab-split .hl-split), so the mark is the bar's height. */
+.lab-mid{display:none;position:absolute;left:50%;top:3px;bottom:3px;width:2px;margin-left:-1px;background:#ffffff;box-shadow:0 0 0 1px rgba(0,0,0,.55);border-radius:1px;}
 .lab-under{display:flex;justify-content:space-between;font-size:.62rem;line-height:1.2;color:#b1b8c2;font-variant-numeric:tabular-nums;}
-.lab-cl-lanes{gap:4px;}
-.lab-lane{display:flex;align-items:center;gap:6px;}
-.lab-lane-track{flex:1 1 auto;display:block;height:7px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden;}
-.lab-lane-fill{display:block;height:100%;border-radius:3px;}
-.lab-lane-vp{flex:none;min-width:3.6em;text-align:right;font-size:.66rem;}

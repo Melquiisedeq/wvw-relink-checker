@@ -4,17 +4,18 @@
 // Loaded just before js/boot.js. Everything the page shows goes through textContent.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 2;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 3;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. radio: one of a few; section: a title.
 // keep: false is never saved (a simulation never starts on a reload).
 const LAB_STATES = { live: 'Live (real)', tight2: 'Tight for 2nd', close3: 'All three close', comfy: 'Comfortable', ending: 'Skirmish ending' };
 const LAB_ITEMS = [
   { type: 'section', label: 'Closest match · bar' },
-  { type: 'radio', key: 'closest', label: 'Closest', options: { today: 'Today', wide: '1 · Wide split', zoom: '2 · Zoomed tug', lanes: '3 · Two lanes' }, value: 'wide', block: true },
+  { type: 'radio', key: 'closest', label: 'Closest', options: { today: 'Today', zoom: 'Zoomed tug' }, value: 'zoom', block: true },
+  { type: 'radio', key: 'barH', label: 'Bar height', options: { 6: '6 px (main)', 8: '8 px', 12: '12 px (round 2)' }, value: '6' },
+  { type: 'check', key: 'midMark', label: 'Middle mark (the 50 % line)', on: true, cls: true },
   { type: 'section', label: 'Tier · team rows' },
-  { type: 'radio', key: 'tier', label: 'Tier', options: { today: 'Today', short: 'Short bar + VP gain', c: 'C · Battle mark' }, value: 'short', block: true },
-  { type: 'radio', key: 'gainFmt', label: 'Short bar · the "+14 VP"', options: { a: '(a) amber tag', b: '(b) bold, no fill' }, value: 'a' },
-  { type: 'radio', key: 'pctPos', label: '% position', options: { beside: 'beside', above: 'above', inside: 'inside' }, value: 'beside' },
+  { type: 'radio', key: 'tier', label: 'Tier', options: { today: 'Today', c: 'C · Battle mark' }, value: 'c', block: true },
+  { type: 'radio', key: 'tone', label: 'Tone · the "+N VP" and the battle tag', options: { neutral: 'Neutral', team: 'Team tint', muted: 'Muted amber', amber: 'Amber (round 2)' }, value: 'neutral', block: true },
   { type: 'radio', key: 'thr', label: 'C · a battle within', options: { 3: '3 %', 5: '5 %', 10: '10 %' }, value: '5' },
   { type: 'section', label: 'State', simTag: true },
   { type: 'radio', key: 'state', label: 'State', options: LAB_STATES, value: 'live', block: true, keep: false },
@@ -165,64 +166,24 @@ function labMatch(m) {
   return sim;
 }
 
-// ---- Tier: a shorter bar, today's %, and the VP the place takes now ----
+// ---- Tier: the VP the place takes now, at the end of each bar ----
 let labWaitTable = false;
-// Each colour's VP from the running skirmish if it ended now; null with no table that holds.
-function labGain(m) {
-  if (typeof hlSkirmishVp !== 'function' || typeof hlVpHolds !== 'function') { labWaitTable = true; return null; }
-  const sk = m.skirmishes && m.skirmishes[m.skirmishes.length - 1];
-  if (!sk || !hlVpHolds(m)) return null;
-  const sc = {};
-  for (const c of COLORS) {
-    const v = getSkirmishScore(m, c);
-    if (v === null) return null;
-    sc[c] = v;
-  }
-  return hlSkirmishVp(m, sk, sc);
-}
-function labGainEl(n) {
-  const e = labEl('span', 'lab-gain');
+function labGainEl(n, color) {
+  const e = labEl('span', `lab-gain lab-gain-${color}`);
   e.append(labEl('span', 'lab-gain-n', `+${n}`), labEl('span', 'lab-gain-u', ' VP'));
   e.title = 'VP this skirmish gives the team in its place now';
   return e;
-}
-// "above" and "inside": the bar and its % in one box (.lab-tw) that CSS lays out; "beside" and
-// Today take them out again. The page finds both by class wherever they are (patchStandingSide).
-function labPctPlace(row) {
-  const want = labPrefs.tier !== 'today' && labPrefs.pctPos !== 'beside';
-  const tw = row.querySelector(':scope > .lab-tw');
-  const track = row.querySelector('.skirmish-bar-track');
-  const pct = row.querySelector('.skirmish-bar-pct');
-  if (!track || !pct) return;
-  if (want && !tw) {
-    const box = labEl('span', 'lab-tw');
-    row.insertBefore(box, track);
-    box.append(track, pct);
-  } else if (!want && tw) {
-    row.insertBefore(track, tw);
-    row.insertBefore(pct, tw);
-    tw.remove();
-  }
 }
 const labGrids = () => [standingsGridNA, standingsGridEU];
 function labAfterStandings(grid) {
   if (!LAB_DOM || !grid || typeof grid.querySelectorAll !== 'function') return;
   for (const box of grid.querySelectorAll(':scope > .standing-match')) {
     for (const e of box.querySelectorAll('.lab-gain, .lab-c-bracket, .lab-step, .lab-c-tag')) e.remove();
-    for (const row of box.querySelectorAll('.skirmish-bar-row')) labPctPlace(row);
     const real = matchDataCache.get(box.dataset.matchId);
     const m = real && labMatch(real);
     if (labPrefs.tier === 'c' && m && matchIsLive(m) && box.querySelector(':scope > .standing-side')) {
       const sk = labSk(m);
       if (sk) labPaintC(box, m, sk);
-    }
-    if (labPrefs.tier !== 'short') continue;
-    const vp = m && matchIsLive(m) && labGain(m);
-    if (!vp) continue;
-    for (const side of box.querySelectorAll(':scope > .standing-side')) {
-      const row = side.querySelector('.skirmish-bar-row');
-      const c = sideColorOf(side);
-      if (row && c) row.appendChild(labGainEl(vp[c]));
     }
   }
 }
@@ -260,7 +221,7 @@ function labPaintC(box, m, s) {
   for (const e of box.querySelectorAll(':scope > .standing-side')) sides[sideColorOf(e)] = e;
   for (const c of COLORS) {
     const row = sides[c] && sides[c].querySelector('.skirmish-bar-row');
-    if (row) row.appendChild(s.gain ? labGainEl(s.gain[c]) : labEl('span', 'lab-step', s.step(c)));
+    if (row) row.appendChild(s.gain ? labGainEl(s.gain[c], c) : labEl('span', 'lab-step', s.step(c)));
   }
   const thr = Number(labPrefs.thr) || 5;
   const near = (a, b) => { const hi = Math.max(s.sc[a], s.sc[b]); return hi > 0 && ((hi - Math.min(s.sc[a], s.sc[b])) / hi) * 100 <= thr; };
@@ -329,7 +290,7 @@ function labPlaceC(box) {
 }
 
 // ---- Closest: the bar of the pair only (hlSkBar), the rest of the tile as on main ----
-// 2 · Zoomed tug: the split's distance from the middle times LAB_ZOOM, held inside LAB_ZOOM_CAP
+// Zoomed tug: the split's distance from the middle times LAB_ZOOM, held inside LAB_ZOOM_CAP
 // of the middle so neither colour ever fills the bar. At 10, the 5,055 × 5,030 case (a 0.25-point
 // share off the middle) moves the split 2.5 % of the bar; the cap is reached at a 59 × 41 split.
 const LAB_ZOOM = 10;
@@ -339,8 +300,8 @@ function labEnds(c) {
   for (const x of [c.a, c.b]) top.appendChild(labEl('span', `hl-gain side-${x.color}`, `+${c.sk.vp[x.color]} VP`));
   return top;
 }
-function labSplit(c, shareA, cls) {
-  const box = labEl('span', `lab-split ${cls}`);
+function labSplit(c, shareA) {
+  const box = labEl('span', `lab-split lab-split-zoom lab-bh-${labPrefs.barH}`);
   const bar = labEl('span', 'hl-split');
   for (const [x, share] of [[c.a, shareA], [c.b, 1 - shareA]]) {
     const seg = labEl('span', `hl-seg hl-dot-${x.color}${c.lead && c.lead !== x ? ' hl-seg-dim' : ''}`);
@@ -357,30 +318,12 @@ function labSkBar(c) {
   const sb = c.sk.sc[c.b.color];
   const share = sa + sb ? sa / (sa + sb) : 0.5;
   const wrap = labEl('span', `hl-gain-bar lab-cl lab-cl-${d}`);
-  if (d === 'wide' || d === 'zoom') {
-    if (c.sk.vp) wrap.appendChild(labEnds(c));
-    if (d === 'wide') wrap.appendChild(labSplit(c, share, 'lab-split-wide'));
-    else {
-      const off = Math.max(-LAB_ZOOM_CAP, Math.min(LAB_ZOOM_CAP, (share - 0.5) * LAB_ZOOM));
-      wrap.appendChild(labSplit(c, 0.5 + off, 'lab-split-zoom'));
-      const under = labEl('span', 'lab-under');
-      for (const x of [c.a, c.b]) under.appendChild(labEl('span', `lab-under-n side-${x.color}`, hlNum(c.sk.sc[x.color])));
-      wrap.appendChild(under);
-    }
-    return wrap;
-  }
-  // 3 · Two lanes: one bar per team, 0 to the larger of the two, its VP at its end.
-  const top = Math.max(sa, sb);
-  for (const x of [c.a, c.b]) {
-    const lane = labEl('span', 'lab-lane');
-    const track = labEl('span', 'lab-lane-track');
-    const fill = labEl('span', `lab-lane-fill hl-dot-${x.color}${c.lead && c.lead !== x ? ' hl-seg-dim' : ''}`);
-    fill.style.width = `${top > 0 ? Math.max(2, (c.sk.sc[x.color] / top) * 100) : 2}%`;
-    track.appendChild(fill);
-    lane.appendChild(track);
-    lane.appendChild(labEl('span', `hl-gain lab-lane-vp side-${x.color}`, c.sk.vp ? `+${c.sk.vp[x.color]} VP` : ''));
-    wrap.appendChild(lane);
-  }
+  if (c.sk.vp) wrap.appendChild(labEnds(c));
+  const off = Math.max(-LAB_ZOOM_CAP, Math.min(LAB_ZOOM_CAP, (share - 0.5) * LAB_ZOOM));
+  wrap.appendChild(labSplit(c, 0.5 + off));
+  const under = labEl('span', 'lab-under');
+  for (const x of [c.a, c.b]) under.appendChild(labEl('span', `lab-under-n side-${x.color}`, hlNum(c.sk.sc[x.color])));
+  wrap.appendChild(under);
   return wrap;
 }
 // Before the tile is built: the ending state's minutes; and the tier, drawn before js/highlights.js
@@ -411,11 +354,8 @@ let labDrawnState = 'live';
 function labRepaint() {
   if (!LAB_DOM) return;
   const html = document.documentElement;
-  html.classList.toggle('lab-t-short', labPrefs.tier === 'short');
   html.classList.toggle('lab-t-c', labPrefs.tier === 'c');
-  for (const k of ['above', 'inside']) html.classList.toggle(`lab-p-${k}`, labPrefs.pctPos === k);
-  html.classList.toggle('lab-g-a', labPrefs.gainFmt === 'a');
-  html.classList.toggle('lab-g-b', labPrefs.gainFmt === 'b');
+  for (const k of Object.keys(LAB_ITEMS.find((it) => it.key === 'tone').options)) html.classList.toggle(`lab-tone-${k}`, labPrefs.tone === k);
   if (labPrefs.state !== labDrawnState) {
     labDrawnState = labPrefs.state;
     labRerender();
