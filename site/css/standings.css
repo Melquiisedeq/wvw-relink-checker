@@ -471,20 +471,14 @@
 .skirmish-bar-red{background:var(--red);}
 .skirmish-bar-blue{background:var(--blue);}
 .skirmish-bar-green{background:var(--green);}
-/* js/panels.js, paintSkirmishFight. One box for every text, the widest "+N VP" to "3rd", and its height
+/* js/panels.js, paintSkirmishGainsOf. One box for every text, the widest "+N VP" to "3rd", and its height
    before js/highlights.js fills it (no fill while empty): the bars keep one length and the tier one height. */
 .skirmish-gain{
   flex:none;box-sizing:border-box;width:3.15rem;height:calc(.75rem + 2px);padding:1px 6px;border-radius:3px;
   line-height:.75rem;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums;
   font-size:.62rem;font-weight:600;letter-spacing:.04em;color:#c3c9d1;background:rgba(154,164,178,.08);
 }
-/* In the tier box's right padding: the cards keep their width. */
 .skirmish-gain:empty{background:none;}
-.standings-grid .standing-match{position:relative;}
-.skirmish-bracket{position:absolute;right:2px;width:7px;pointer-events:none;}
-.skirmish-bracket-seg{position:absolute;right:0;width:2px;background:#8d97a6;}
-.skirmish-bracket-dash{background:repeating-linear-gradient(180deg, rgba(141,151,166,.45) 0 3px, transparent 3px 6px);}
-.skirmish-bracket-tick{position:absolute;right:0;width:7px;background:#8d97a6;border-radius:1px;}
 
 /* K/D value colored by who's winning the fight stat */
 .kd-good{color:var(--green-ink)!important;}

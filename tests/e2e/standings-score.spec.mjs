@@ -6,6 +6,7 @@
 // again.
 import { test, expect } from './support/fixtures.mjs';
 import { FOCUS } from './support/scenarios.mjs';
+import { hold } from './support/faults.mjs';
 import { board, load, search, serveList } from './support/steps.mjs';
 import { loadNow, logOpeningScores, mapsScriptIn } from './support/page.mjs';
 
@@ -215,62 +216,47 @@ test.describe('the skirmish bar percentage', () => {
   }
 });
 
-// The rule of who is in a race, and each place's VP, are in tests/unit/page/panels.test.mjs (skirmishFight,
-// skirmishGains); this one shows the bracket drawn on the right rows through a patch, and again after a slide.
-test.describe('the close race in a skirmish', () => {
-  // The colour of the card whose bar each tick of the tier's bracket sits on, in the order seen, and the
-  // colours the dashed part passes over; empty with no bracket.
-  const bracket = (page, id) => page.evaluate(id => {
-    const box = document.querySelector(`.standing-match[data-match-id="${id}"]`);
-    const mid = r => r.top + r.height / 2;
-    const at = el => [...box.querySelectorAll(':scope > .standing-side')].filter(s => {
-      const r = el.getBoundingClientRect();
-      return r.top >= s.getBoundingClientRect().top - 0.5 && r.bottom <= s.getBoundingClientRect().bottom + 0.5;
-    });
-    const color = s => ['red', 'blue', 'green'].find(c => s.classList.contains('side-' + c));
-    const ticks = [...box.querySelectorAll('.skirmish-bracket-tick')].map(t => {
-      const s = [...box.querySelectorAll(':scope > .standing-side')]
-        .find(x => Math.abs(mid(x.querySelector('.skirmish-bar-track').getBoundingClientRect()) - mid(t.getBoundingClientRect())) <= 1.5);
-      return s ? color(s) : 'off';
-    });
-    const dashed = [...box.querySelectorAll('.skirmish-bracket-dash')].flatMap(d => at(d).map(color));
-    return { ticks, dashed };
-  }, id);
-  const RACE_2ND = 'Close race for 2nd place in this skirmish';
+// The rule, each place's VP and the place without the table, is in tests/unit/page/panels.test.mjs (skirmishGains);
+// this one shows it arrive with js/highlights.js and follow a patched score and an overtake.
+test.describe('the skirmish VP at the end of each bar', () => {
+  test('waits for the table in a box of the same height, then follows the scores and an overtake', async ({ page, wvw }) => {
+    const release = await hold(page, wvw.url + 'js/highlights.js');
+    // The held script holds the load event too.
+    await page.goto(wvw.url, { waitUntil: 'commit' });
+    await expect.poll(() => release.reads, { message: 'js/highlights.js held' }).toBeGreaterThan(0);
+    const tier = page.locator(`.standing-match[data-match-id="${FOCUS}"]`);
+    const gain = c => tier.locator(`.side-${c}`).getByTitle('VP this skirmish gives the team in its place now');
+    const look = () => tier.evaluate(box => ({
+      height: box.getBoundingClientRect().height,
+      fills: [...box.querySelectorAll('.skirmish-gain')].map(g => getComputedStyle(g).backgroundColor),
+    }));
+    for (const c of COLORS) await expect(gain(c), 'the box waits empty for the table').toHaveText('');
+    const held = await look();
+    expect(held.fills, 'and shows no chip while empty').toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
+    release();
+    for (const c of COLORS) await expect(gain(c), 'js/highlights.js brings each place\'s VP').toHaveText(/^\+\d+ VP$/);
+    expect((await look()).height, 'the tier keeps its height as the VP comes in').toBe(held.height);
+    await wvw.settle();
 
-  test('ties the rows in the race, follows the cards when one overtakes, and goes when the race ends', async ({ page, wvw }) => {
-    await load(page, wvw);
+    // The week's 3rd leads the skirmish and its 1st trails: each row's VP follows its place.
     const { list, byRank } = await board(page, FOCUS);
     const [first, second, third] = byRank;
     const focus = list.find(m => m.id === FOCUS);
-    const side = c => page.locator(`.standing-match[data-match-id="${FOCUS}"] .side-${c}`);
-    const gain = c => side(c).getByTitle('VP this skirmish gives the team in its place now');
-    await expect(gain(first), 'js/highlights.js, loaded after the tier is drawn, brings the place\'s VP').toHaveText(/^\+\d+ VP$/);
-    // The week's 2nd and 3rd 1.5 % apart for the skirmish's 2nd place, the week's 1st far ahead of both.
-    Object.assign(focus.skirmishes.at(-1).scores, { [first]: 20000, [second]: 16000, [third]: 15760 });
+    Object.assign(focus.skirmishes.at(-1).scores, { [first]: 10000, [second]: 12000, [third]: 15000 });
     await serveList(page, list);
     await loadNow(page);
-    await expect.poll(() => bracket(page, FOCUS), 'the bracket ties the two adjacent rows').toEqual({ ticks: [second, third], dashed: [] });
-    await expect(page.getByText(RACE_2ND), 'heard on the two rows in the race, nowhere else').toHaveCount(2);
-    for (const c of [second, third]) await expect(side(c).getByText(RACE_2ND)).toHaveCount(1);
+    const vp = async c => Number((await gain(c).textContent()).match(/\d+/)[0]);
+    await expect.poll(async () => (await vp(third)) > (await vp(second)) && (await vp(second)) > (await vp(first)),
+      'by the skirmish\'s order, on a patched card').toBe(true);
 
-    // The week's 3rd overtakes the 1st on VP: its card slides to the top, the race stays between the same two,
-    // now the first and last rows, across the 1st's.
+    // The week's 3rd overtakes the 1st on VP: its card slides to the top, and the VP no longer adds up: the place.
     focus.victory_points[third] = Number(focus.victory_points[first]) + 1;
     await loadNow(page);
-    await expect.poll(() => page.locator(`.standing-match[data-match-id="${FOCUS}"] > .standing-side`)
+    await expect.poll(() => tier.locator(':scope > .standing-side')
       .evaluateAll(els => els.map(e => ['red', 'blue', 'green'].find(c => e.classList.contains('side-' + c)))), 'the cards moved').toEqual([third, first, second]);
-    await expect.poll(() => bracket(page, FOCUS), 'the bracket follows the cards').toEqual({ ticks: [third, second], dashed: [first] });
-    await expect(page.getByText(RACE_2ND)).toHaveCount(2);
-    for (const c of [second, third]) await expect(side(c).getByText(RACE_2ND)).toHaveCount(1);
-    await expect(gain(second), 'the VP no longer adds up: the place').toHaveText('2nd');
-
-    // The race ends: the bracket and the screen-reader lines go.
-    Object.assign(focus.skirmishes.at(-1).scores, { [first]: 20000, [second]: 16000, [third]: 10000 });
-    await loadNow(page);
-    await expect.poll(() => bracket(page, FOCUS), 'no bracket left').toEqual({ ticks: [], dashed: [] });
-    await expect(page.locator(`.standing-match[data-match-id="${FOCUS}"] .skirmish-bracket`)).toHaveCount(0);
-    await expect(page.getByText(RACE_2ND)).toHaveCount(0);
+    await expect(gain(third)).toHaveText('1st');
+    await expect(gain(second)).toHaveText('2nd');
+    await expect(gain(first)).toHaveText('3rd');
     await wvw.settle();
   });
 });
