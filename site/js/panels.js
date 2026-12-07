@@ -60,6 +60,7 @@ function renderStandingsRegion(gridEl, matches) {
     for (const color of ranked) {
       box.appendChild(renderStandingSide(match, color, rankByColor, leaders, leaderScore));
     }
+    paintSkirmishFight(box, match);
 
     gridEl.appendChild(box);
   }
@@ -126,6 +127,7 @@ function patchStandingMatch({ m, box, sides, leaderScore }) {
     }
   }
   for (const c of COLORS) patchStandingSide(m, c, sides[c], rankByColor, leaders, leaderScore, restyled.has(c));
+  paintSkirmishFight(box, m);
   slidePlay(box);
 }
 
@@ -387,6 +389,156 @@ function buildSkirmishBar(color, score, leaderScore, fromPct) {
   row.appendChild(track);
   row.appendChild(label);
   return row;
+}
+
+// ---- The skirmish under way, on the tier's rows: each place's VP at its bar's end, and a bracket on the
+// tier's right edge tying the teams in a close race (no visible word; a screen reader hears FIGHT_SAID). ----
+const FIGHT_WITHIN_PCT = 5;
+const FIGHT_SAID = {
+  top: 'Close race for 1st place in this skirmish',
+  low: 'Close race for 2nd place in this skirmish',
+  all: 'Close race between all three teams in this skirmish',
+};
+const SKIRMISH_PLACES = ['1st', '2nd', '3rd'];
+
+// Neighbours in the skirmish's order are in a race when the gap is within FIGHT_WITHIN_PCT of the larger
+// score. Teams on the same score are the same distance from the next, so a tie needs no tie-break.
+// Returns which race ('top', 'low', 'all' or null) and its colours.
+function skirmishFight(sc) {
+  const [p1, p2, p3] = [...COLORS].sort((a, b) => sc[b] - sc[a]);
+  const near = (a, b) => sc[a] > 0 && (sc[a] - sc[b]) * 100 <= FIGHT_WITHIN_PCT * sc[a];
+  const top = near(p1, p2);
+  const low = near(p2, p3);
+  if (top && low) return { fight: 'all', who: [p1, p2, p3] };
+  if (top) return { fight: 'top', who: [p1, p2] };
+  if (low) return { fight: 'low', who: [p2, p3] };
+  return { fight: null, who: [] };
+}
+
+// What each bar ends with: the VP its place takes if the skirmish ended now, when js/highlights.js's table
+// holds for the week; with the table checked and wrong, the place; before js/highlights.js has loaded, nothing.
+function skirmishGains(m, sc) {
+  if (typeof hlVpHolds !== 'function') return { red: '', blue: '', green: '' };
+  const vp = hlVpHolds(m) ? hlSkirmishVp(m, m.skirmishes[m.skirmishes.length - 1], sc) : null;
+  return Object.fromEntries(COLORS.map((c) => [c,
+    vp ? `+${vp[c]} VP` : SKIRMISH_PLACES[COLORS.filter((o) => sc[o] > sc[c]).length]]));
+}
+
+const fightMatch = new WeakMap(); // tier box -> the match last painted into it
+const fightResize = typeof ResizeObserver === 'function'
+  ? new ResizeObserver((entries) => {
+    for (const e of entries) {
+      if (e.target.isConnected) placeFightBracket(e.target);
+      else fightResize.unobserve(e.target);
+    }
+  }) : null;
+
+// On every render and patch of a live tier: a score or an overtake changes both without a rebuild.
+function paintSkirmishFight(box, m) {
+  fightMatch.set(box, m);
+  const sides = {};
+  for (const s of box.querySelectorAll(':scope > .standing-side')) sides[sideColorOf(s)] = s;
+  const sc = {};
+  for (const c of COLORS) sc[c] = getSkirmishScore(m, c);
+  const old = box.querySelector(':scope > .skirmish-bracket');
+  if (COLORS.some((c) => sc[c] === null || !sides[c])) {
+    if (old) old.remove();
+    return;
+  }
+  const gains = skirmishGains(m, sc);
+  const { fight, who } = skirmishFight(sc);
+  for (const c of COLORS) {
+    const row = sides[c].querySelector('.skirmish-bar-row');
+    if (!row) continue;
+    let gain = row.querySelector('.skirmish-gain');
+    if (!gain) {
+      gain = document.createElement('span');
+      gain.className = 'skirmish-gain';
+      gain.title = 'VP this skirmish gives the team in its place now';
+      row.appendChild(gain);
+    }
+    setText(gain, gains[c]);
+    let said = row.querySelector('.skirmish-fight-said');
+    if (!who.includes(c)) {
+      if (said) said.remove();
+      continue;
+    }
+    if (!said) {
+      said = document.createElement('span');
+      said.className = 'sr-only skirmish-fight-said';
+      row.appendChild(said);
+    }
+    setText(said, FIGHT_SAID[fight]);
+  }
+  if (!fight) {
+    if (old) old.remove();
+    return;
+  }
+  const br = old || document.createElement('span');
+  if (!old) {
+    br.className = 'skirmish-bracket';
+    br.setAttribute('aria-hidden', 'true');
+    box.appendChild(br);
+  }
+  br.dataset.colors = who.join(' ');
+  // Observed anew, the box is reported at the next frame, after layout, with the cards in their new places.
+  if (fightResize) {
+    fightResize.unobserve(box);
+    fightResize.observe(box);
+  }
+}
+
+// When js/highlights.js has loaded: the VP of each place.
+function paintSkirmishGains() {
+  for (const grid of [standingsGridNA, standingsGridEU]) {
+    for (const box of grid.querySelectorAll(':scope > .standing-match')) {
+      const m = fightMatch.get(box);
+      if (m) paintSkirmishFight(box, m);
+    }
+  }
+}
+
+// The bar's middle from the tier box's top, by offsets: a card's slide is a transform, so this is
+// where it lands.
+function fightBarY(box, card) {
+  const track = card.querySelector('.skirmish-bar-track');
+  if (!track) return null;
+  let y = track.offsetHeight / 2;
+  for (let e = track; e && e !== box; e = e.offsetParent) y += e.offsetTop;
+  return y;
+}
+
+// Solid between the tied rows, dashed across a row it passes without tying, a tick at each tied bar.
+function placeFightBracket(box) {
+  const br = box.querySelector(':scope > .skirmish-bracket');
+  if (!br) return;
+  const cards = [...box.querySelectorAll(':scope > .standing-side')];
+  const linked = cards.filter((card) => br.dataset.colors.split(' ').includes(sideColorOf(card)));
+  const ys = linked.map((card) => fightBarY(box, card));
+  if (ys.length < 2 || ys.some((y) => y === null)) return;
+  const top = Math.round(ys[0]);
+  const bottom = Math.round(ys[ys.length - 1]);
+  const parts = [];
+  let from = top;
+  for (const card of cards) {
+    if (linked.includes(card)) continue;
+    const y0 = card.offsetTop;
+    const y1 = y0 + card.offsetHeight;
+    if (y1 <= top || y0 >= bottom) continue;
+    parts.push(['skirmish-bracket-seg', from, y0], ['skirmish-bracket-seg skirmish-bracket-dash', y0, y1]);
+    from = y1;
+  }
+  parts.push(['skirmish-bracket-seg', from, bottom]);
+  for (const y of ys) parts.push(['skirmish-bracket-tick', Math.round(y) - 1, Math.round(y) + 1]);
+  br.replaceChildren(...parts.map(([cls, y0, y1]) => {
+    const e = document.createElement('span');
+    e.className = cls;
+    e.style.top = `${y0 - top}px`;
+    e.style.height = `${y1 - y0}px`;
+    return e;
+  }));
+  br.style.top = `${top}px`;
+  br.style.height = `${bottom - top}px`;
 }
 
 // VP ties are common; war score breaks them.

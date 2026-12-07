@@ -861,6 +861,7 @@ function paintHighlights() {
 // Its sheet first, so the panel never shows unstyled; then painted, and painted again with the columns' swap,
 // which drops the region picked here.
 function startHighlights() {
+  paintSkirmishGains(); // the tier's rows were drawn before this table was here (js/panels.js)
   const link = document.createElement('link');
   link.rel = 'stylesheet';
   link.href = HL_SHEET;

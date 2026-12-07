@@ -214,3 +214,63 @@ test.describe('the skirmish bar percentage', () => {
     });
   }
 });
+
+// The rule of who is in a race, and each place's VP, are in tests/unit/page/panels.test.mjs (skirmishFight,
+// skirmishGains); this one shows the bracket drawn on the right rows through a patch, and again after a slide.
+test.describe('the close race in a skirmish', () => {
+  // The colour of the card whose bar each tick of the tier's bracket sits on, in the order seen, and the
+  // colours the dashed part passes over; empty with no bracket.
+  const bracket = (page, id) => page.evaluate(id => {
+    const box = document.querySelector(`.standing-match[data-match-id="${id}"]`);
+    const mid = r => r.top + r.height / 2;
+    const at = el => [...box.querySelectorAll(':scope > .standing-side')].filter(s => {
+      const r = el.getBoundingClientRect();
+      return r.top >= s.getBoundingClientRect().top - 0.5 && r.bottom <= s.getBoundingClientRect().bottom + 0.5;
+    });
+    const color = s => ['red', 'blue', 'green'].find(c => s.classList.contains('side-' + c));
+    const ticks = [...box.querySelectorAll('.skirmish-bracket-tick')].map(t => {
+      const s = [...box.querySelectorAll(':scope > .standing-side')]
+        .find(x => Math.abs(mid(x.querySelector('.skirmish-bar-track').getBoundingClientRect()) - mid(t.getBoundingClientRect())) <= 1.5);
+      return s ? color(s) : 'off';
+    });
+    const dashed = [...box.querySelectorAll('.skirmish-bracket-dash')].flatMap(d => at(d).map(color));
+    return { ticks, dashed };
+  }, id);
+  const RACE_2ND = 'Close race for 2nd place in this skirmish';
+
+  test('ties the rows in the race, follows the cards when one overtakes, and goes when the race ends', async ({ page, wvw }) => {
+    await load(page, wvw);
+    const { list, byRank } = await board(page, FOCUS);
+    const [first, second, third] = byRank;
+    const focus = list.find(m => m.id === FOCUS);
+    const side = c => page.locator(`.standing-match[data-match-id="${FOCUS}"] .side-${c}`);
+    const gain = c => side(c).getByTitle('VP this skirmish gives the team in its place now');
+    await expect(gain(first), 'js/highlights.js, loaded after the tier is drawn, brings the place\'s VP').toHaveText(/^\+\d+ VP$/);
+    // The week's 2nd and 3rd 1.5 % apart for the skirmish's 2nd place, the week's 1st far ahead of both.
+    Object.assign(focus.skirmishes.at(-1).scores, { [first]: 20000, [second]: 16000, [third]: 15760 });
+    await serveList(page, list);
+    await loadNow(page);
+    await expect.poll(() => bracket(page, FOCUS), 'the bracket ties the two adjacent rows').toEqual({ ticks: [second, third], dashed: [] });
+    await expect(page.getByText(RACE_2ND), 'heard on the two rows in the race, nowhere else').toHaveCount(2);
+    for (const c of [second, third]) await expect(side(c).getByText(RACE_2ND)).toHaveCount(1);
+
+    // The week's 3rd overtakes the 1st on VP: its card slides to the top, the race stays between the same two,
+    // now the first and last rows, across the 1st's.
+    focus.victory_points[third] = Number(focus.victory_points[first]) + 1;
+    await loadNow(page);
+    await expect.poll(() => page.locator(`.standing-match[data-match-id="${FOCUS}"] > .standing-side`)
+      .evaluateAll(els => els.map(e => ['red', 'blue', 'green'].find(c => e.classList.contains('side-' + c)))), 'the cards moved').toEqual([third, first, second]);
+    await expect.poll(() => bracket(page, FOCUS), 'the bracket follows the cards').toEqual({ ticks: [third, second], dashed: [first] });
+    await expect(page.getByText(RACE_2ND)).toHaveCount(2);
+    for (const c of [second, third]) await expect(side(c).getByText(RACE_2ND)).toHaveCount(1);
+    await expect(gain(second), 'the VP no longer adds up: the place').toHaveText('2nd');
+
+    // The race ends: the bracket and the screen-reader lines go.
+    Object.assign(focus.skirmishes.at(-1).scores, { [first]: 20000, [second]: 16000, [third]: 10000 });
+    await loadNow(page);
+    await expect.poll(() => bracket(page, FOCUS), 'no bracket left').toEqual({ ticks: [], dashed: [] });
+    await expect(page.locator(`.standing-match[data-match-id="${FOCUS}"] .skirmish-bracket`)).toHaveCount(0);
+    await expect(page.getByText(RACE_2ND)).toHaveCount(0);
+    await wvw.settle();
+  });
+});

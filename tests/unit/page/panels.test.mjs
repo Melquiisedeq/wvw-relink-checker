@@ -59,3 +59,44 @@ test('skirmishPctText: one decimal, truncated, so a point short of the leader ne
   assert.deepEqual(pct([100, 29, 1]), ['100.0%', '29.0%', '1.0%'], 'a tenth the float product would drop');
   assert.deepEqual(pct([0, 0, 0]), ['0.0%', '0.0%', '0.0%'], 'no score at all');
 });
+
+// The tier's close race (js/panels.js, skirmishFight): neighbours in the skirmish within 5 % of the larger score.
+test('skirmishFight: the pair on top, the pair below, all three, none, and 5 % exactly is a race (js/panels.js)', () => {
+  const p = fresh();
+  const fight = (red, blue, green) => {
+    const f = clone(p.call('skirmishFight', { red, blue, green }));
+    return [f.fight, [...f.who].sort().join(' ')];
+  };
+  assert.deepEqual(fight(1000, 960, 500), ['top', 'blue red'], 'the 1st and 2nd 4 % apart');
+  assert.deepEqual(fight(500, 1000, 960), ['top', 'blue green'], 'whatever the week\'s order of the colours');
+  assert.deepEqual(fight(1000, 800, 788), ['low', 'blue green'], 'the 2nd and 3rd 1.5 % apart');
+  assert.deepEqual(fight(960, 980, 1000), ['all', 'blue green red'], 'both pairs within');
+  assert.deepEqual(fight(1000, 951, 905), ['all', 'blue green red'], 'both pairs within, the 1st and 3rd 9.5 % apart');
+  assert.deepEqual(fight(1000, 700, 450), [null, ''], 'comfortable');
+  assert.deepEqual(fight(1000, 950, 500), ['top', 'blue red'], '50 of 1000 is 5 % exactly: a race');
+  assert.deepEqual(fight(1000, 949, 500), [null, ''], '51 of 1000 is not');
+  assert.deepEqual(fight(1000, 1000, 500), ['top', 'blue red'], 'tied on top');
+  assert.deepEqual(fight(1000, 500, 500), ['low', 'blue green'], 'tied below');
+  assert.deepEqual(fight(0, 0, 0), [null, ''], 'no score yet is no race');
+  assert.deepEqual(fight(100, 0, 0), [null, ''], 'nor two teams on 0');
+});
+
+test('skirmishGains: the VP each place takes, the place with the table wrong, nothing before it loads (js/panels.js)', () => {
+  const p = fresh();
+  const gains = (m, red, blue, green) => {
+    p.ctx.__m = m;
+    p.ctx.__sc = { red, blue, green };
+    return clone(p.run('skirmishGains(__m, __sc)'));
+  };
+  const m = matches[0];
+  assert.equal(m.id, '1-1');
+  assert.deepEqual(gains(m, 3, 2, 1), { red: '+23 VP', blue: '+18 VP', green: '+14 VP' }, 'the table holds: 23, 18, 14 at this hour');
+  assert.deepEqual(gains(m, 1, 3, 2), { red: '+14 VP', blue: '+23 VP', green: '+18 VP' }, 'by the skirmish\'s order, not the colours\'');
+  assert.deepEqual(gains(m, 3, 3, 1), { red: '+23 VP', blue: '+23 VP', green: '+14 VP' }, 'teams tied take the higher place\'s VP');
+  const off = clone(m);
+  off.victory_points.red += 1;
+  assert.deepEqual(gains(off, 3, 2, 1), { red: '1st', blue: '2nd', green: '3rd' }, 'the table does not hold: the place');
+  assert.deepEqual(gains(off, 1, 3, 3), { red: '3rd', blue: '1st', green: '1st' }, 'tied, the higher place');
+  p.run('hlVpHolds = undefined');
+  assert.deepEqual(gains(m, 3, 2, 1), { red: '', blue: '', green: '' }, 'js/highlights.js not loaded yet: the box waits empty');
+});
