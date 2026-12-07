@@ -15,4 +15,4 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: npm ci --ignore-scripts
       - run: google-chrome --version
-      - run: CI=1 npx playwright test zz-layers.spec.mjs perf-paint.spec.mjs --reporter=list --retries=0 || true
+      - run: CI=1 npx playwright test zz-variants.spec.mjs --reporter=list --retries=0 --workers=1 --repeat-each=2 || true
