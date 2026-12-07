@@ -259,4 +259,24 @@ test.describe('the skirmish VP at the end of each bar', () => {
     await expect(gain(first)).toHaveText('3rd');
     await wvw.settle();
   });
+
+  // The % reads with its bar: its text starts at the bar's gap and the VP box stands further off, whatever the width of the text.
+  test('each % sits nearer its bar than the VP box', async ({ page, wvw }) => {
+    await load(page, wvw);
+    const tier = page.locator(`.standing-match[data-match-id="${FOCUS}"]`);
+    await expect(tier.locator('.skirmish-gain').first()).toHaveText(/^\+\d+ VP$/);
+    const gaps = await tier.locator('.skirmish-bar-row').evaluateAll(rows => rows.map((row) => {
+      const pct = row.querySelector('.skirmish-bar-pct');
+      const range = document.createRange();
+      range.selectNodeContents(pct);
+      const text = range.getBoundingClientRect();
+      return {
+        text: pct.textContent,
+        bar: text.left - row.querySelector('.skirmish-bar-track').getBoundingClientRect().right,
+        box: row.querySelector('.skirmish-gain').getBoundingClientRect().left - text.right,
+      };
+    }));
+    expect(gaps).toHaveLength(3);
+    for (const g of gaps) expect(g.bar, `${g.text}: nearer the bar (${g.bar.toFixed(1)} px) than the box (${g.box.toFixed(1)} px)`).toBeLessThan(g.box);
+  });
 });

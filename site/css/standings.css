@@ -467,14 +467,14 @@
 .skirmish-bar-row{display:flex;align-items:center;gap:6px;margin-top:5px;}
 .skirmish-bar-track{flex:1;height:4px;background:var(--border);border-radius:2px;overflow:hidden;}
 .skirmish-bar-fill{height:100%;border-radius:2px;transition:width .3s ease;}
-.skirmish-bar-pct{font-size:.66rem;color:#8d97a6;min-width:3.9em;text-align:right;flex-shrink:0;}
+.skirmish-bar-pct{font-size:.66rem;color:#8d97a6;min-width:3.9em;flex-shrink:0;}
 .skirmish-bar-red{background:var(--red);}
 .skirmish-bar-blue{background:var(--blue);}
 .skirmish-bar-green{background:var(--green);}
 /* js/panels.js, paintSkirmishGainsOf. One box for every text, the widest "+N VP" to "3rd", and its height
    before js/highlights.js fills it (no fill while empty): the bars keep one length and the tier one height. */
 .skirmish-gain{
-  flex:none;box-sizing:border-box;width:3.15rem;height:calc(.75rem + 2px);padding:1px 6px;border-radius:3px;
+  flex:none;box-sizing:border-box;width:3.15rem;height:calc(.75rem + 2px);margin-left:6px;padding:1px 6px;border-radius:3px;
   line-height:.75rem;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums;
   font-size:.62rem;font-weight:600;letter-spacing:.04em;color:#c3c9d1;background:rgba(154,164,178,.08);
 }
