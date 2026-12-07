@@ -29,6 +29,7 @@ const hlRegion = () => hlPick || railFirst().toUpperCase();
 // The region's kept bodies, last week's included; hlLive leaves only the weeks still running.
 function hlKept() {
   return [...newestMatches.values()].map((k) => k && k.match)
+    .map((m) => (typeof labMatch === 'function' ? labMatch(m) : m)) // LAB (never merged)
     .filter((m) => m && typeof m.id === 'string' && Array.isArray(m.maps) && hlRegionOf(m.id) === hlRegion())
     .sort((a, b) => (a.id < b.id ? -1 : 1));
 }
@@ -475,6 +476,7 @@ function hlClosestTile(c) {
   if (c.fresh) {
     return hlTile({ key: 'close', cls: 'hl-close', icon: hlScales(0), label: 'Closest match', body: [hlFirstNumbers()] });
   }
+  const lab = typeof labClosestTile === 'function' && labClosestTile(c); if (lab) return lab; // LAB (never merged)
   const f = hlFav(c);
   const body = [hlBig(hlNum(c.gap), 'VP apart')];
   if (c.sk) body.push(hlSkBar(c));

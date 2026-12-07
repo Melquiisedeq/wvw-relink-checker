@@ -229,6 +229,7 @@ function showRegion(gridEl, statusEl, matches, label, syncedAt, failed) {
   if (matches && (matches.length || !resetting)) {
     renderStandingsRegion(gridEl, matches);
     paintGuildFound(gridEl, false);
+    if (typeof labAfterStandings === 'function') labAfterStandings(gridEl); // LAB (never merged)
     markAfterRepaint();
   } else clearSkeleton(gridEl);
   const ok = !!matches && matches.length > 0;

@@ -1,0 +1,125 @@
+/* LAB - never merged. The toggle panel; copy to site/css/lab.css on the lab branch. */
+/* ---- the panel ---------------------------------------------------- */
+.lab-panel{
+  position:fixed;right:12px;bottom:12px;z-index:80;
+  display:flex;flex-direction:column;align-items:flex-end;gap:6px;
+  font-size:.78rem;color:var(--text);
+}
+.lab-toggle{
+  padding:4px 12px;border-radius:999px;border:1px solid rgba(127,214,242,.35);
+  background:rgba(15,18,22,.88);color:var(--accent);font:inherit;font-weight:700;
+  letter-spacing:.06em;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);
+}
+/* No backdrop-filter on the button: one more layer, and perf-paint.spec's ceiling fails. */
+.lab-toggle:hover{color:var(--accent-bright);border-color:rgba(127,214,242,.6);}
+.lab-body{
+  width:min(270px, calc(100vw - 24px));max-height:calc(100vh - 70px);overflow-y:auto;
+  padding:10px 12px;border-radius:10px;border:1px solid var(--border);
+  background:rgba(23,27,33,.97);box-shadow:0 10px 30px rgba(0,0,0,.55);
+  display:flex;flex-direction:column;gap:5px;
+}
+.lab-body[hidden]{display:none;}
+.lab-head{margin-bottom:2px;color:var(--accent);}
+.lab-head strong{text-transform:uppercase;letter-spacing:.06em;font-size:.74rem;}
+.lab-check{display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;margin-top:4px;}
+.lab-check input,.lab-radios input{accent-color:var(--accent);margin:0;}
+.lab-sub{padding-left:20px;display:flex;flex-direction:column;gap:4px;}
+.lab-sub-row{flex-direction:row;align-items:center;flex-wrap:wrap;gap:4px 10px;}
+.lab-radios{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:2px 8px;}
+.lab-radios label{display:inline-flex;align-items:center;gap:3px;cursor:pointer;}
+.lab-sr-legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+.lab-btn{
+  align-self:flex-start;margin:2px 0;padding:3px 10px;border-radius:6px;
+  border:1px solid rgba(127,214,242,.3);background:var(--accent-soft);color:var(--accent);
+  font:inherit;font-size:.74rem;cursor:pointer;
+}
+.lab-btn:hover{color:var(--accent-bright);background:rgba(127,214,242,.24);}
+.lab-status{margin:4px 0 0;color:var(--muted);font-size:.7rem;min-height:1em;}
+.lab-muted{color:var(--muted);}
+.lab-cyan{color:var(--accent);}
+.lab-section{
+  margin-top:8px;padding-top:6px;border-top:1px solid var(--border);
+  font-size:.62rem;font-weight:800;color:#a3adbb;text-transform:uppercase;letter-spacing:.09em;
+}
+.lab-check-small{font-weight:500;font-size:.74rem;margin-top:2px;}
+/* "sim": the simulated summaries, said once and small. */
+.lab-simtag{
+  display:inline-block;margin-left:4px;padding:0 4px;border-radius:3px;
+  background:rgba(154,164,178,.16);color:#7e8899;font-size:.56rem;font-weight:700;
+  letter-spacing:.06em;text-transform:lowercase;vertical-align:1px;
+}
+
+.lab-radios-col{flex-direction:column;}
+.lab-radios legend{font-size:.66rem;color:var(--muted);padding:0;margin-bottom:2px;}
+.lab-sim-mark[hidden]{display:none;}
+
+/* ---- the skirmish fight: what every design shares ------------------------ */
+.lab-bg-red{background:var(--red);}
+.lab-bg-blue{background:var(--blue);}
+.lab-bg-green{background:var(--green);}
+.lab-tx-red{color:var(--red-ink, var(--red));}
+.lab-tx-blue{color:#8fb2ff;}
+.lab-tx-green{color:var(--green-ink, var(--green));}
+.lab-dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.35);}
+.lab-dot-red{background:var(--red);}
+.lab-dot-blue{background:var(--blue);}
+.lab-dot-green{background:var(--green);}
+.lab-step{
+  flex:none;min-width:3.4em;text-align:right;font-size:.7rem;font-weight:800;color:#e7ebf0;
+  font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.lab-sk{display:flex;flex-direction:column;gap:4px;}
+.lab-sk-head{display:block;font-size:.68rem;font-weight:700;color:#b1b8c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.lab-sk-title{color:#e7ebf0;text-transform:uppercase;letter-spacing:.06em;font-size:.62rem;font-weight:800;}
+.lab-sk-row{display:flex;align-items:center;gap:7px;min-width:0;font-size:.74rem;}
+.lab-sk-name{display:flex;align-items:center;gap:5px;flex:0 1 48%;min-width:0;font-weight:600;}
+.lab-sk-nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
+.lab-sk-track{flex:1 1 auto;min-width:40px;height:5px;background:var(--border);border-radius:3px;overflow:hidden;display:block;}
+.lab-sk-fill{display:block;height:100%;border-radius:3px;}
+
+/* A and B take the bars out of the rows. */
+html:is(.lab-d-a,.lab-d-b) .standings-grid .skirmish-bar-row{display:none;}
+.standing-match > .lab-sk{
+  margin-top:6px;padding:7px 9px 8px;border-radius:6px;
+  background:rgba(15,18,22,.72);border:1px solid rgba(255,255,255,.06);
+  text-shadow:0 1px 2px rgba(0,0,0,.6);
+}
+
+/* B: the rail. Its height is set from its lanes (lab.js, labPlaceB). */
+.lab-b-rail{position:relative;height:30px;margin:2px 4px 0;}
+.lab-b-line{position:absolute;left:0;right:0;bottom:3px;height:3px;border-radius:2px;background:var(--border);}
+.lab-b-mark{position:absolute;bottom:0;width:0;}
+.lab-b-dot{position:absolute;left:-5px;bottom:0;width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 2px rgba(15,18,22,.9);}
+.lab-b-tick{position:absolute;left:-1px;bottom:6px;width:2px;height:8px;opacity:.7;}
+.lab-b-badge{
+  position:absolute;transform:translateX(-50%);min-width:24px;padding:0 4px;height:16px;line-height:14px;
+  text-align:center;font-size:.66rem;font-weight:800;color:#e7ebf0;border-radius:4px;
+  background:rgba(15,18,22,.95);border:1px solid;font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.lab-bd-red{border-color:var(--red);}
+.lab-bd-blue{border-color:var(--blue);}
+.lab-bd-green{border-color:var(--green);}
+.lab-b-names{position:relative;height:15px;margin:0 4px;}
+.lab-b-names[hidden]{display:none;}
+.lab-b-name{position:absolute;top:0;font-size:.64rem;font-weight:700;white-space:nowrap;}
+
+/* C: the bars stay, without the %; a bracket in a gutter on the right of the cards. */
+html.lab-d-c .standings-grid .skirmish-bar-pct{display:none;}
+html.lab-d-c .standings-grid .standing-match{position:relative;}
+.lab-c-tag{
+  flex:none;font-size:.6rem;font-weight:800;letter-spacing:.04em;color:#ffd38a;
+  padding:0 5px;border-radius:3px;background:rgba(255,183,101,.14);white-space:nowrap;
+  min-width:9.4em;text-align:center;
+}
+.lab-c-room{visibility:hidden;}
+/* In the tier box's right padding: the cards keep their width. */
+.lab-c-bracket{position:absolute;right:2px;width:7px;pointer-events:none;}
+.lab-c-seg{position:absolute;right:0;width:2px;background:#ffb765;}
+.lab-c-dash{background:repeating-linear-gradient(180deg, rgba(255,183,101,.45) 0 3px, transparent 3px 6px);}
+.lab-c-tick{position:absolute;right:0;width:7px;background:#ffb765;border-radius:1px;}
+
+/* D: the three in the Closest match tile. */
+.lab-sk-d{gap:3px;margin:2px 0;}
+.lab-sk-d .lab-sk-row{font-size:.72rem;}
+.lab-sk-d .lab-third{opacity:.5;}
+.lab-sk-d .lab-pair .lab-sk-nm{color:#fff;}
