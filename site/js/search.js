@@ -239,19 +239,19 @@ function tierWay(o) {
   return grid.getBoundingClientRect().left < mid.getBoundingClientRect().left ? 'left' : 'right';
 }
 
-const CHEVRONS = ['M6 7l5 5-5 5', 'M12 7l5 5-5 5'];
-function chevrons() {
+function icon(cls, viewBox, paths) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('viewBox', viewBox);
   svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('class', 'search-go-svg');
-  for (const d of CHEVRONS) {
+  svg.setAttribute('class', cls);
+  for (const d of paths) {
     const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     p.setAttribute('d', d);
     svg.appendChild(p);
   }
   return svg;
 }
+const chevrons = () => icon('search-go-svg', '0 0 24 24', ['M6 7l5 5-5 5', 'M12 7l5 5-5 5']);
 function teamDot(color) { return el('span', `search-dot search-dot-${color}`); }
 
 // The answer: the standings cards' side-* tint, the tier said loud, the rivals by name.
@@ -265,8 +265,9 @@ function answerCard(o) {
   tier.append(el('b', null, o.tier ? `Tier ${o.tier}` : o.region), el('span', null, o.tier ? o.region : ''));
   top.appendChild(tier);
   card.appendChild(top);
-  const close = el('button', 'search-close', '\u00d7');
+  const close = el('button', 'search-close');
   close.type = 'button';
+  close.appendChild(icon('search-close-svg', '0 0 16 16', ['M4 4l8 8M12 4l-8 8']));
   close.setAttribute('aria-label', 'Close the search result');
   close.addEventListener('click', closeAnswer);
   card.appendChild(close);

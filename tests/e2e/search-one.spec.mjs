@@ -406,3 +406,22 @@ test("the answer's close is reached by Tab, after the card's name and before the
   await expect(page.getByRole('button', { name: /^Show .* in the standings/ })).toBeFocused();
   await wvw.settle();
 });
+
+for (const width of [360, 1280]) {
+  test(`the answer's close at ${width} px: its cross is inside the card's padding and does not touch the tier badge`, async ({ page, wvw }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await load(page, wvw);
+    await search(page, wvw.guilds[0]);
+    const cross = await page.getByRole('button', { name: 'Close the search result' }).locator('svg').boundingBox();
+    const tier = await card(page).locator('.search-tier').boundingBox();
+    const box = await card(page).boundingBox();
+    const pad = await card(page).evaluate(c => {
+      const s = getComputedStyle(c);
+      return { top: parseFloat(s.paddingTop) + parseFloat(s.borderTopWidth), right: parseFloat(s.paddingRight) + parseFloat(s.borderRightWidth) };
+    });
+    expect(cross.x + cross.width, 'right edge off the corner curve').toBeLessThanOrEqual(box.x + box.width - pad.right + 0.5);
+    expect(cross.y, 'top edge off the corner curve').toBeGreaterThanOrEqual(box.y + pad.top - 0.5);
+    expect(cross.y + cross.height, 'the cross ends above the badge').toBeLessThanOrEqual(tier.y);
+    await wvw.settle();
+  });
+}
