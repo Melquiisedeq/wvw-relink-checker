@@ -391,7 +391,7 @@ const KILLS_CEILING = 1000;
 
 function killView(match, types, now = steadyNow()) {
   const view = { clock: 0, atLeast: false, silence: 0, prevRun: Infinity, rates: null, pace: 0,
-    strange: false, frozen: false, alive: false, hot: null, lit: [], jumpHeld: false, noWindow: 'data', counting: null, long: false, longOk: false, gap: null, still: false, upTo: 0, high: null };
+    strange: false, frozen: false, alive: false, hot: null, lit: [], jumpHeld: false, noWindow: 'data', counting: null, long: false, longOk: false, gap: null, stopFrom: 0, still: false, upTo: 0, high: null };
   // Nothing is claimed on a match that is not running.
   if (!match || !matchIsLive(match)) return view;
   const rose = matchScoreRoseAt(match.id);
@@ -456,6 +456,16 @@ function killView(match, types, now = steadyNow()) {
   } else {
     killCountingSince.delete(match.id);
     const span = view.clock - base.at;
+    // A still run past KILLS_CATCHUP_MS that ends inside the window: its kills arrived as one jump, so the count
+    // spans a stop that began where the run did, whatever the last step's own length.
+    let runFrom = series[0].at;
+    for (let i = 1; i < series.length; i++) {
+      if (series[i].total === series[i - 1].total) continue;
+      if (series[i].at > base.at && series[i].at - runFrom > KILLS_CATCHUP_MS) {
+        if (!view.stopFrom) view.stopFrom = runFrom;
+      }
+      runFrom = series[i].at;
+    }
     const per = new Map();
     let moved = 0;
     for (const type in body) {

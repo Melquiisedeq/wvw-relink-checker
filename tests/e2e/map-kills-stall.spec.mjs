@@ -5,7 +5,7 @@
 // map-corners.test.mjs's (stall25, stall19). After a stall of 24 min the step counts over it, swords held.
 import { test, expect } from './support/fixtures.mjs';
 import { load, openMap, paceRange } from './support/steps.mjs';
-import { FOCUS, killSteps } from './support/scenarios.mjs';
+import { FOCUS, killSteps, killStepsAfterJump } from './support/scenarios.mjs';
 
 test.use({ clock: 'playwright', locale: 'en-US', viewport: { width: 1280, height: 900 } });
 
@@ -79,5 +79,24 @@ test.describe('a step after 24 min of still kills', () => {
     expect(m.tip, 'the corner\'s title').toMatch(/ No swords: the last jump came after 24 min without new kill data\.$/);
     // The count spans the stall: the Hottest fight says the data paused.
     expect(m.tile.name, 'the Hottest fight').toMatch(/, game data paused · \d{1,2}:\d{2} [AP]M\. Open the live map on it$/);
+  });
+});
+
+// The jump after 24 min of still kills, then steps of 3 min: the last step is short, but the 10 min window still holds
+// the jump, so the Hottest fight keeps saying the data paused, at the stall's start, until the jump leaves the window.
+test.describe('the normal steps after a jump', () => {
+  test.use({ timeline: killStepsAfterJump(24, 3, 12, 45) });
+  test('the Hottest fight says the data paused while the window holds the jump, then "now"', async ({ page, wvw }) => {
+    const { tiles } = await watch(page, wvw, { from: 26, min: 41, open: [] });
+    const paused = tiles.filter(t => t.at >= 26 && t.at <= 34);
+    expect(paused.length).toBeGreaterThan(0);
+    for (const t of paused) expect(t.name, `${t.at} min after opening`).toMatch(/, game data paused · \d{1,2}:\d{2} [AP]M\. Open the live map on it$/);
+    // The hour is the stall's start, not the jump's; from 30 min on only the window holds the jump.
+    const [, hh, mm, ap] = paused.find(t => t.at >= 30).name.match(/paused · (\d{1,2}):(\d{2}) ([AP]M)/);
+    const shown = ((Number(hh) % 12) + (ap === 'PM' ? 12 : 0)) * 60 + Number(mm);
+    const now = await page.evaluate(() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); });
+    expect((now - shown + 1440) % 1440, 'minutes between the stall\'s start shown and now').toBeGreaterThanOrEqual(26);
+    const last = tiles[tiles.length - 1];
+    expect(last.name, `${last.at} min after opening, the jump out of the window`).toMatch(/, now\. Open the live map on it$/);
   });
 });
