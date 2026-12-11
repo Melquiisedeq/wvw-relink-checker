@@ -77,5 +77,7 @@ test.describe('a step after 24 min of still kills', () => {
     const [m] = seen.maps;
     expect([m.kills, m.mins], `the corner's "${m.said}"`).toEqual([72, 24]);
     expect(m.tip, 'the corner\'s title').toMatch(/ No swords: the last jump came after 24 min without new kill data\.$/);
+    // The swords held by the stall is not a quiet map: the tile says the data was late.
+    expect(m.tile.name, 'the Hottest fight').toMatch(/, late data\. Open the live map on it$/);
   });
 });

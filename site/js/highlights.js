@@ -67,13 +67,15 @@ function hlHot() {
 }
 // What the fight's line says after the map's name, by the map corner's own looks (killLook): the data stopped,
 // "game data paused" at the score's last rise; old with no proof the map is quiet, or calm on a body that has
-// not risen lately, "data up to"; calm, "quiet now"; lit but silent a while, the last kill's age. `still`: the
+// not risen lately, "data up to"; calm, "quiet now", but "late data" when only a jump after a long stall holds
+// the swords off (its pace is spread over the stall); lit but silent a while, the last kill's age. `still`: the
 // number is not a pace of now, so it wears the calm look.
 function hlFightWhen(f) {
   const v = f.view;
   const look = killLook(v, v.frozen);
   if (look.odd) return { text: `game data paused · ${hlHhmm(matchScoreRoseAt(f.m.id) || v.clock)}`, still: true };
   if (look.unproven || (f.calm && !v.alive)) return { text: `data up to ${hlHhmm(v.clock)}`, still: true };
+  if (f.calm && v.jumpHeld && !look.old) return { text: 'late data', still: true };
   if (f.calm) return { text: 'quiet now', still: true };
   if (look.old) return { text: `last kill ${hlSpan(v.silence)} ago`, still: false };
   return { text: 'now', still: false };

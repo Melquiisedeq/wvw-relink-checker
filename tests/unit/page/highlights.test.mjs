@@ -115,7 +115,7 @@ test('the Hottest fight\'s line follows the map corner\'s looks', () => {
   const p = fresh();
   const now = p.clock.now;
   const m = matches[0];
-  const view = (o) => ({ clock: now - o.silence, silence: o.silence, frozen: !!o.frozen, strange: false, alive: !!o.alive });
+  const view = (o) => ({ clock: now - o.silence, silence: o.silence, frozen: !!o.frozen, strange: false, alive: !!o.alive, jumpHeld: !!o.jumpHeld, prevRun: o.prevRun || 0 });
   const when = (calm, o) => ({ ...p.call('hlFightWhen', { m, calm, view: view(o) }) });
   const hhmm = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   // The score stopped rising past HUD_STALE_MS: paused, whatever the pace says.
@@ -124,6 +124,12 @@ test('the Hottest fight\'s line follows the map corner\'s looks', () => {
   // Calm only on a body that rose lately; else only when the data is from.
   assert.deepEqual(when(true, { silence: 2 * MIN, alive: true }), { text: 'quiet now', still: true });
   assert.deepEqual(when(true, { silence: 2 * MIN }), { text: `data up to ${hhmm(now - 2 * MIN)}`, still: true });
+  // Calm only because a jump after a long stall kept the swords off (its pace spread over the stall): not a quiet map.
+  const held = { alive: true, jumpHeld: true, prevRun: 24 * MIN };
+  assert.deepEqual(when(true, { ...held, silence: MIN }), { text: 'late data', still: true });
+  assert.deepEqual(when(true, { ...held, silence: MIN, alive: false }), { text: `data up to ${hhmm(now - MIN)}`, still: true });
+  assert.deepEqual(when(true, { ...held, silence: 10 * MIN }), { text: 'quiet now', still: true });
+  assert.deepEqual(when(false, { ...held, silence: MIN }), { text: 'now', still: false });
   // Lit: now; silent past KILLS_QUIET_MS on a live body, the last kill's age; too soon to tell, when the data is from.
   assert.deepEqual(when(false, { silence: MIN, alive: true }), { text: 'now', still: false });
   assert.deepEqual(when(false, { silence: 10 * MIN, alive: true }), { text: 'last kill 10 min ago', still: false });
