@@ -265,8 +265,16 @@ function answerCard(o) {
   tier.append(el('b', null, o.tier ? `Tier ${o.tier}` : o.region), el('span', null, o.tier ? o.region : ''));
   top.appendChild(tier);
   card.appendChild(top);
-  const close = el('button', 'search-close', '\u00d7');
+  const close = el('button', 'search-close');
   close.type = 'button';
+  const cross = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  cross.setAttribute('viewBox', '0 0 16 16');
+  cross.setAttribute('aria-hidden', 'true');
+  cross.setAttribute('class', 'search-close-svg');
+  const stroke = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  stroke.setAttribute('d', 'M4 4l8 8M12 4l-8 8');
+  cross.appendChild(stroke);
+  close.appendChild(cross);
   close.setAttribute('aria-label', 'Close the search result');
   close.addEventListener('click', closeAnswer);
   card.appendChild(close);
