@@ -6,7 +6,7 @@ import { test, expect } from './support/fixtures.mjs';
 import { answer, fail } from './support/faults.mjs';
 import { gw2 } from './support/gw2.mjs';
 import { FOCUS, MIN, livePush, playingHalfMinutes, regionGone } from './support/scenarios.mjs';
-import { jump, load, matchReads } from './support/steps.mjs';
+import { jump, load, matchReads, search } from './support/steps.mjs';
 import { boardBodies, loadNow, loadSettled, scoreOf, summaryReadAt, weekOf } from './support/page.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 }, clock: 'playwright', reducedMotion: 'reduce' });
@@ -197,5 +197,24 @@ test.describe('a region gone from the game\'s list', () => {
     expect(listReads() - before, 'reads of ids=all by the cycle that brings EU back').toBeGreaterThanOrEqual(1);
     await expect(euStatus, 'EU back at the next cycle').toContainText('Synced');
     await expect(page.locator('#standingsGridEU > .standing-match')).toHaveCount(wvw.tiers.EU);
+  });
+});
+
+// A search made while the list lacks EU puts the one match of the guild's tier in the cache, which is not EU in hand.
+test.describe('a search while a region is gone from the game\'s list', () => {
+  test.use({ timeline: regionGone(3, 9, 28) });
+
+  test('the cycle after the game gives EU back draws all its tiers, not only the searched one', async ({ page, wvw }) => {
+    await load(page, wvw);
+    await jump(page, wvw, 5 * MIN);
+    await jump(page, wvw, 5 * MIN);
+    await jump(page, wvw, 3 * MIN);
+    await search(page, 'Gift Of Envoy');
+    await jump(page, wvw, 5 * MIN);
+    await jump(page, wvw, 5 * MIN);
+    await jump(page, wvw, 2 * MIN);
+    await expect(page.locator('#standingsStatusEU')).toContainText('Synced');
+    await expect(page.locator('#standingsGridEU > .standing-match')).toHaveCount(wvw.tiers.EU);
+    await expect(page.locator('#standingsGridEU .standings-waiting'), 'no tier waiting on the game').toHaveCount(0);
   });
 });

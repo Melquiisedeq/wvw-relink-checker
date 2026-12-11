@@ -364,6 +364,7 @@ async function fetchAllMatches(timeoutMs) {
 // button asks now. Never decided by navigator.onLine or navigator.connection:
 // neither is reliable.
 let standingsRegions = new Set();  // region codes ('1', '2') whose standings have answered
+let standingsTiers = new Map();    // region code -> how many tiers the game's last non-empty list gave it
 let standingsEverLoaded = false;   // the long deadline is for the first one only
 let standingsInFlight = false;
 let standingsExtraUsed = 0;        // extra tries spent since the last cycle load
@@ -525,12 +526,15 @@ function summaryTurned(region) {
   });
 }
 
-// True when every region that has answered has a match in hand. The copy draws only the
-// matches in hand, so a region the game's list left out (loadStandings drops it) comes back
-// by the game's read; the peek, which reads no game, leaves it to the next cycle.
+// True when every region that has answered has all its tiers in hand; a region whose tiers
+// the game has not yet listed is not. The copy draws only the
+// matches in hand, so a region the game's list left out (loadStandings drops it), or one whose
+// tiers a search put back alone (getMatchForTeam), comes back by the game's whole list; the peek,
+// which reads no game, leaves it to the next cycle.
 function regionsInHand() {
-  const held = new Set([...matchDataCache.keys()].map((id) => id[0]));
-  return [...standingsRegions].every((code) => held.has(code));
+  const held = new Map();
+  for (const id of matchDataCache.keys()) held.set(id[0], (held.get(id[0]) || 0) + 1);
+  return [...standingsRegions].every((code) => held.get(code) >= (standingsTiers.get(code) ?? Infinity));
 }
 
 // Loads every active match (NA + EU) and powers the standings rails.
@@ -578,6 +582,7 @@ async function loadStandings(origin = 'cycle') {
       }
     }
     let all = fromHand ? await latestBoard(askCopy) : await fetchAllMatches(timeoutMs);
+    let fromCopy = fromHand && !!all;
     if (!all && fromHand) {
       if (origin === 'peek' || !askCopy) return;
       all = await fetchAllMatches(timeoutMs);
@@ -587,6 +592,7 @@ async function loadStandings(origin = 'cycle') {
         [idList, naMatches, euMatches] = await loadStandingsByRegion();
       } catch (err) {
         all = await copyBoard(err);
+        fromCopy = true;
       }
     }
     if (all) {
@@ -628,6 +634,10 @@ async function loadStandings(origin = 'cycle') {
     if (answered.length > 0) standingsEverLoaded = true;
     if (naMatches) standingsRegions.add('1');
     if (euMatches) standingsRegions.add('2');
+    for (const [code, list] of fromCopy ? [] : [['1', naMatches], ['2', euMatches]]) {
+      const tiers = (list || []).length;
+      if (tiers) standingsTiers.set(code, tiers);
+    }
     showRegion(standingsGridNA, standingsStatusNA, naMatches, 'NA', syncedAt, failed);
     showRegion(standingsGridEU, standingsStatusEU, euMatches, 'EU', syncedAt, failed);
     // js/highlights.js, once loaded; after the cards' slide has started (a microtask, js/panels.js), which it waits out.
