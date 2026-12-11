@@ -41,19 +41,14 @@ const GUILD_IDS = [...entries.keys()].filter((p) => /^\/guild\/[0-9A-Fa-f-]{36}$
 const SEARCHES = [...entries.keys()].filter((p) => p.startsWith('/guild/search?name='));
 const SLIM = rooted(Object.fromEntries([...entries].filter(([p]) => WANTED.has(p) || GUILD_IDS.includes(p) || SEARCHES.includes(p))), REAL);
 
-// The live route the recording knows under another map's name is answered with that recording.
-const SECTORS = (id) => `/continents/2/floors/3/regions/7/maps/${id}/sectors?ids=all`;
-const STAND_IN = { [SECTORS(1651)]: SECTORS(1099) };
-
 // The game as the recording has it; `edit` changes what one route answers.
 async function run({ edit = {}, down = {}, flaky = {}, root = SLIM, recorded = entries } = {}) {
   const fetchFn = fakeFetch((url) => {
     const route = url.slice(BASE.length);
     if (down[route]) return down[route];
     if (flaky[route] && fetchFn.asked.filter((a) => a.endsWith(route)).length <= flaky[route]) return { status: 502 };
-    const known = recorded.has(route) ? route : STAND_IN[route];
-    if (!known) return { status: 404 };
-    const data = clone(recorded.get(known));
+    if (!recorded.has(route)) return { status: 404 };
+    const data = clone(recorded.get(route));
     return { body: edit[route] ? edit[route](data) ?? data : data };
   });
   const sleep = fakeSleep();
@@ -165,8 +160,11 @@ test('no more than eight differences are listed for a route', async () => {
 });
 
 test('a recorded route is compared under the name the recording knows it by', async () => {
-  const r = await run({ edit: { '/wvw/matches?id=1-1': (d) => { d.extra = 1; } } });
-  assert.ok(errors(r).includes('::error::recording (/wvw/matches?id=1-1): new field in the live answer: .extra (num)'), r.log);
+  const root = rooted({ '/b': { n: 'x' } }, CONTRACT([{ route: '/a', recorded: '/b', shape: { n: 'str' } }]));
+  const edit = { '/a': (d) => { d.extra = 1; } };
+  const r = await run({ root, recorded: new Map([['/a', { n: 'x' }]]), edit });
+  assert.deepEqual(r.asked, [`GET ${BASE}/a`]);
+  assert.ok(errors(r).includes('::error::recording (/a): new field in the live answer: .extra (num)'), r.log);
 });
 
 test('the guild routes ask with what the recording holds: five ids, and every recorded search', async () => {
@@ -214,7 +212,7 @@ test('a recording of eight guilds is sampled by its first five in sorted order',
 
 test('every request says who is asking', async () => {
   const agents = [];
-  const fetchFn = fakeFetch((url, init) => { agents.push(init.headers['User-Agent']); return { body: entries.get(url.slice(BASE.length)) ?? entries.get(SECTORS(1099)) }; });
+  const fetchFn = fakeFetch((url, init) => { agents.push(init.headers['User-Agent']); return { body: entries.get(url.slice(BASE.length)) }; });
   await main({ fetchFn, sleep: fakeSleep(), root: ROOT });
   assert.ok(agents.length > 20);
   assert.deepEqual([...new Set(agents)], ['wvwrelink-health-check']);
