@@ -368,6 +368,35 @@ test('killView: a still run past 10 min that ends inside the window is a stop, w
   assert.equal(jumpThenStep({ stillFrom: 40, jumpAt: 13, ramp: 12 }).v.stopFrom, 0);
 });
 
+test('killView: while the window holds a jump after a longer stop, the rates are the stall\'s, step after step (js/maps-early.js)', () => {
+  // The jump 3 min back after 22 min still, then a normal step: 324 kills over the 25 min since the stop began.
+  const held = jumpThenStep({ stillFrom: 25, jumpAt: 3 });
+  assert.equal(held.v.rates.span, 25 * MIN);
+  assert.ok(Math.abs(held.v.rates.per.get('Center') - 129.6) < 0.01, `Center ${held.v.rates.per.get('Center')}`);
+  assert.equal(held.v.stall, 22 * MIN);
+  assert.equal(held.v.long, false);
+  assert.equal(held.v.hot, null);
+  assert.equal(held.v.jumpHeld, true);
+  // A stop of 15 to 18 min lights on the jump's own reading and on the step after it: the swords do not blink.
+  for (const jumpAt of [0, 3]) {
+    const lit = jumpThenStep({ stillFrom: 18, jumpAt });
+    assert.equal(lit.v.hot, 'Center', `jump ${jumpAt} min back`);
+    assert.equal(lit.v.rates.span, 18 * MIN);
+  }
+  // A stop no longer than the window (readings 14 min back, the jump 2 back after 12 min still) is the window's own count.
+  const p = fresh();
+  const base = matches[3];
+  const at = (n) => ({ Center: n, RedHome: 0, BlueHome: 0, GreenHome: 0 });
+  sheetOf(p, base.id, [{ at: p.clock.now - 14 * MIN, n: at(100) }, { at: p.clock.now - 2 * MIN, n: at(424) }]);
+  const m = liveWith(base, { Center: 460 });
+  p.call('keepNewestMatch', m);
+  const inside = p.call('killView', m, TYPES);
+  assert.equal(inside.stall, 0);
+  assert.equal(inside.rates.span, 14 * MIN);
+  // The jump already out of the window: no stall.
+  assert.equal(jumpThenStep({ stillFrom: 30, jumpAt: 14, ramp: 12 }).v.stall, 0);
+});
+
 // catchUp's jump, then `quiet` of still kills, the score of the match still offered every 30 s.
 function quietCatchUp(prevRun, jump, quiet) {
   const p = fresh();
