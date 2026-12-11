@@ -103,10 +103,10 @@ function moveFightSamples(delta, measured) {
   if (measured) unmeasuredSamples.clear();
 }
 
-// `asked` is when the request went out; the sample is stamped with it, not
-// with the write time (a sleeping computer would carry the waking-up time).
-// Only bodies whose score this page watched rise since `asked` are written: a
-// first sight may be the lagging group's copy. Samples too close are declined.
+// `asked` is when the request went out; the sample is stamped with it, not with the write time (a sleeping
+// computer would carry the waking-up time), or with the body's own date when that is earlier. Only bodies whose score
+// rose are written (watched by this page, or dated by a copy): a first sight may be the lagging group's copy.
+// Samples too close are declined.
 function recordFightSamples(matches, asked) {
   const log = readFightLog();
   const now = steadyNow();
@@ -119,13 +119,17 @@ function recordFightSamples(matches, asked) {
     const kept = (log[match.id] || []).filter((s) => s && now - s.at <= FIGHT_KEEP_MS);
     const newest = newestMatches.get(match.id);
     const last = kept[kept.length - 1];
-    // A negative gap (an answer overtaken by a later one) is refused too.
-    if (newest && newest.rose && newest.at >= askedAt && now - askedAt <= FIGHT_KEEP_MS
-      && (!last || askedAt - last.at >= FIGHT_MIN_GAP_MS)) {
-      kept.push({ at: askedAt, n: fightTotals(match) });
-      if (!clockMeasured) {
+    // A body dated before the ask is written at that date: stamped with the ask, it would claim kills already counted.
+    // Its totals are the kept body's: a later one (the other region's read) may have replaced the body offered here.
+    // A negative gap (an answer overtaken by a later one, or a body read again) is refused too.
+    const stamp = newest ? Math.min(askedAt, newest.at) : 0;
+    if (newest && newest.rose && now - stamp <= FIGHT_KEEP_MS
+      && (!last || stamp - last.at >= FIGHT_MIN_GAP_MS)) {
+      kept.push({ at: stamp, n: fightTotals(newest.match) });
+      // A date on the server's time (a copy's) does not move with the page's clock.
+      if (!clockMeasured && (stamp === askedAt || stamp === newest.clockAt)) {
         if (!unmeasuredSamples.has(match.id)) unmeasuredSamples.set(match.id, new Set());
-        unmeasuredSamples.get(match.id).add(askedAt);
+        unmeasuredSamples.get(match.id).add(stamp);
       }
     }
     log[match.id] = kept.slice(-FIGHT_MAX_SAMPLES);
@@ -193,7 +197,7 @@ async function getKillSheet(maxAge = KILLS_SHEET_TTL_MS) {
   return killSheetInFlight;
 }
 
-// The standings' reads of our copy never enter the fight log (its body is dated before the ask), and
+// The standings' reads of our copy enter the fight log at their own date, and
 // readings past FIGHT_STALE_MS leave the count: with the tab visible the history is asked again once the last
 // ask, answered or not, is KILLS_SHEET_TTL_MS old; hidden, never. Null when it does not ask; else
 // getKillSheet's promise.

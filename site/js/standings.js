@@ -596,7 +596,7 @@ async function loadStandings(origin = 'cycle') {
     }
     const answered = [...(naMatches || []), ...(euMatches || [])];
 
-    // The fight log in js/maps-early.js keeps only bodies whose score rose since `asked`.
+    // The fight log in js/maps-early.js takes only bodies whose score rose, each at its own time.
     recordFightSamples(answered, asked);
     keepMapBadges();
 

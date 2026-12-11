@@ -601,7 +601,7 @@ test('missedPeriod: the period holds every listed flip (js/maps-early.js)', () =
   assert.ok(older > 10, 'the generator must reach flips older than the gap');
 });
 
-test('recordFightSamples: only a score this page watched rise is written to the fight log (js/maps-early.js)', () => {
+test('recordFightSamples: only a score that rose (watched here, or dated by a copy) is written to the fight log (js/maps-early.js)', () => {
   const p = fresh();
   const asked = p.clock.now;
   const log = () => p.call('readFightLog')[OPEN_ID] || [];
@@ -611,6 +611,68 @@ test('recordFightSamples: only a score this page watched rise is written to the 
   p.call('keepNewestMatch', stepOf(2));
   p.call('recordFightSamples', [stepOf(2)], asked);
   assert.equal(log().length, 1, 'the rise watched is written');
+});
+
+test('recordFightSamples: a body our copy dated before the ask is written with its own time, once (js/maps-early.js)', () => {
+  const p = fresh();
+  const asked = p.clock.now;
+  const log = () => p.call('readFightLog')[OPEN_ID] || [];
+  const ats = () => JSON.parse(JSON.stringify(log().map((s) => s.at)));
+  const copyAt = asked - 2 * MIN - p.run('steadyClockLead');
+  const offer = (m, at) => { p.ctx.__m = m; p.run(`latestBodyAt.set(__m, ${at})`); p.call('keepNewestMatch', m); };
+  offer(stepOf(1), copyAt);
+  p.call('recordFightSamples', [stepOf(1)], asked);
+  assert.deepEqual(ats(), [copyAt], 'stamped with the copy\'s date, not the ask\'s');
+  p.call('recordFightSamples', [stepOf(1)], asked + MIN);
+  assert.equal(log().length, 1, 'the same body read again is not a second sample');
+  offer(stepOf(2), copyAt + 30 * 1000);
+  p.call('recordFightSamples', [stepOf(2)], asked + 2 * MIN);
+  assert.equal(log().length, 1, 'a body less than FIGHT_MIN_GAP_MS after the last sample is declined');
+  offer(stepOf(3), copyAt + 90 * 1000);
+  p.call('recordFightSamples', [stepOf(3)], asked + 3 * MIN);
+  assert.deepEqual(ats(), [copyAt, copyAt + 90 * 1000]);
+  p.call('recordFightSamples', [stepOf(1)], asked + 4 * MIN);
+  assert.equal(log().length, 2, 'an older body never writes behind the last sample');
+  // The log empty, so only its age bars the sample.
+  const q = fresh();
+  q.ctx.__m = stepOf(1);
+  q.run('latestBodyAt.set(__m, Date.now() - steadyClockLead - 60000)');
+  q.call('keepNewestMatch', q.ctx.__m);
+  assert.ok(q.run(`newestMatches.get('${OPEN_ID}').rose`), 'the state: a body that rose');
+  q.call('recordFightSamples', [stepOf(1)], q.clock.now - 60 * MIN);
+  assert.equal((q.call('readFightLog')[OPEN_ID] || []).length, 0, 'a read asked longer ago than FIGHT_KEEP_MS (a sleeping computer) is not written');
+});
+
+test('recordFightSamples: a body dated before the ask is written with the totals of the body kept, not of an older one offered (js/maps-early.js)', () => {
+  const p = fresh();
+  const asked = p.clock.now;
+  const copyAt = asked - 2 * MIN - p.run('steadyClockLead');
+  const offer = (m, at) => { p.ctx.__m = m; p.run(`latestBodyAt.set(__m, ${at})`); p.call('keepNewestMatch', m); };
+  offer(stepOf(1), copyAt - MIN);
+  offer(stepOf(2), copyAt);
+  p.call('recordFightSamples', [stepOf(1)], asked);
+  const [sample] = p.call('readFightLog')[OPEN_ID];
+  assert.deepEqual(JSON.parse(JSON.stringify(sample.n)), JSON.parse(JSON.stringify(p.call('fightTotals', stepOf(2)))));
+});
+
+test('recordFightSamples: a sample dated on the page\'s own clock moves when the clock is measured, a copy\'s does not (js/maps-early.js)', () => {
+  const at = (p) => JSON.parse(JSON.stringify(p.call('readFightLog')[OPEN_ID].map((s) => s.at)));
+  const own = fresh();
+  own.call('keepNewestMatch', stepOf(1));
+  own.call('keepNewestMatch', stepOf(2));
+  const rose = own.run(`newestMatches.get('${OPEN_ID}').at`);
+  own.call('recordFightSamples', [stepOf(2)], rose + 2 * MIN);
+  assert.deepEqual(at(own), [rose], 'the state: written at its own date, before the ask');
+  own.call('moveFightSamples', 5000, true);
+  assert.deepEqual(at(own), [rose + 5000], 'the page\'s clock was off: the sample moves with it');
+  const copy = fresh();
+  const copyAt = copy.clock.now - 2 * MIN - copy.run('steadyClockLead');
+  copy.ctx.__m = stepOf(1);
+  copy.run(`latestBodyAt.set(__m, ${copyAt})`);
+  copy.call('keepNewestMatch', copy.ctx.__m);
+  copy.call('recordFightSamples', [stepOf(1)], copy.clock.now);
+  copy.call('moveFightSamples', 5000, true);
+  assert.deepEqual(at(copy), [copyAt], 'a copy\'s date is the server\'s: it stays');
 });
 
 // A match gapNote: the body before the gap, the body after it, one map's kills at a time.
