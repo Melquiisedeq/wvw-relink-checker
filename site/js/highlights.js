@@ -67,8 +67,9 @@ function hlHot() {
 }
 // What the fight's line says after the map's name, by the map corner's own looks (killLook): the data stopped,
 // "game data paused" at the score's last rise; a count that spans a stop (`long`, or `prevRun` past
-// KILLS_CATCHUP_MS), the same, at the stop's start, calm or lit; old with no proof the map is quiet, or calm on a
-// body that has not risen lately, "data up to"; calm, "quiet now"; lit but silent a while, the last kill's age.
+// KILLS_CATCHUP_MS, or `stopFrom`: a still run that long ending inside the window), the same, at the stop's start,
+// calm or lit; old with no proof the map is quiet, or calm on a body that has not risen lately, "data up to"; calm,
+// "quiet now"; lit but silent a while, the last kill's age.
 // `still`: the number is not a pace of now, so it wears the calm look.
 function hlFightWhen(f) {
   const v = f.view;
@@ -77,6 +78,7 @@ function hlFightWhen(f) {
   const stops = [];
   if (v.long && v.gap) stops.push(v.gap.from);
   if (v.prevRun > KILLS_CATCHUP_MS && Number.isFinite(v.prevRun)) stops.push(v.clock - v.prevRun);
+  if (v.stopFrom > 0) stops.push(v.stopFrom);
   if (stops.length) return { text: `game data paused · ${hlHhmm(Math.min(...stops))}`, still: true };
   if (look.unproven || (f.calm && !v.alive)) return { text: `data up to ${hlHhmm(v.clock)}`, still: true };
   if (f.calm) return { text: 'quiet now', still: true };

@@ -171,6 +171,18 @@ export const killSteps = (step = 7, pace = 12, min = 42, lag = 0, id) => {
   return tl;
 };
 
+// Kills published in one stall of `stall` minutes (`pace` a minute on EBG), the jump after it, then steps of
+// `step` minutes until `min` minutes after the opening; the score rises every minute: the normal step that follows a
+// recovery jump, with the jump still inside the Hottest fight's 10 minutes.
+export const killStepsAfterJump = (stall = 24, step = 3, pace = 12, min = 45, id) => {
+  let tl = opened(id).advance(1, { kills: { Center: pace } }).advance(stall - 1, { kills: {} });
+  tl = tl.advance(1, { kills: { Center: pace * stall } });
+  for (let done = 1; done + step <= min - stall; done += step) {
+    tl = tl.advance(step - 1, { kills: {} }).advance(1, { kills: { Center: pace * step } });
+  }
+  return tl;
+};
+
 // A fight of `pace` kills a minute on EBG for `fight` minutes from the opening,
 // then `quiet` minutes of still kills, the score rising: a steady size for the
 // swords, the 30 a minute before the opening out of every window.
