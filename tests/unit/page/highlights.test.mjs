@@ -115,7 +115,7 @@ test('the Hottest fight\'s line follows the map corner\'s looks', () => {
   const p = fresh();
   const now = p.clock.now;
   const m = matches[0];
-  const view = (o) => ({ clock: now - o.silence, silence: o.silence, frozen: !!o.frozen, strange: false, alive: !!o.alive, long: !!o.long, gap: o.gap ? { from: now - o.gap } : null, prevRun: o.prevRun === undefined ? Infinity : o.prevRun });
+  const view = (o) => ({ stopFrom: o.stopFrom || 0, clock: now - o.silence, silence: o.silence, frozen: !!o.frozen, strange: false, alive: !!o.alive, long: !!o.long, gap: o.gap ? { from: now - o.gap } : null, prevRun: o.prevRun === undefined ? Infinity : o.prevRun });
   const when = (calm, o) => ({ ...p.call('hlFightWhen', { m, calm, view: view(o) }) });
   const hhmm = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   // The score stopped rising past HUD_STALE_MS: paused, whatever the pace says.
@@ -130,6 +130,9 @@ test('the Hottest fight\'s line follows the map corner\'s looks', () => {
   assert.deepEqual(when(true, { silence: 2 * MIN, alive: true, long: true, gap: 40 * MIN }), stop(now - 40 * MIN));
   assert.deepEqual(when(false, { silence: 2 * MIN, alive: true, long: true, gap: 40 * MIN }), stop(now - 40 * MIN));
   assert.deepEqual(when(false, { silence: 2 * MIN, alive: true, long: true, gap: 40 * MIN, prevRun: 50 * MIN }), stop(now - 52 * MIN));
+  // A still run past 10 min that ended inside the window, the last step short: paused at that run's start.
+  assert.deepEqual(when(false, { silence: MIN, alive: true, prevRun: 3 * MIN, stopFrom: now - 25 * MIN }), stop(now - 25 * MIN));
+  assert.deepEqual(when(true, { silence: MIN, alive: true, prevRun: 3 * MIN, stopFrom: now - 25 * MIN }), stop(now - 25 * MIN));
   assert.deepEqual(when(false, { silence: MIN, alive: true, prevRun: 10 * MIN }), { text: 'now', still: false });
   assert.deepEqual(when(false, { silence: MIN, alive: true, gap: 12 * MIN }), { text: 'now', still: false });
   // Lit: now; silent past KILLS_QUIET_MS on a live body, the last kill's age; too soon to tell, when the data is from.

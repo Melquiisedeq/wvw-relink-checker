@@ -336,6 +336,38 @@ test('killView: a jump after a stall of 10-20 minutes counts spread over the sta
   assert.equal(catchUp(60 * MIN, 5000).hot, null);
 });
 
+// Readings a minute apart: 100 kills still from `stillFrom` min back to `jumpAt` min back, rising for `lead` readings
+// before that, then `after` kills at `jumpAt` and `step` more on the newest reading (`ramp` more a minute between);
+// the Hottest fight's window (10 min back from it) holds the jump or not.
+function jumpThenStep({ stillFrom, jumpAt, after = 388, step = 36, first = 100, ramp = 0, lead = 5 }) {
+  const p = fresh();
+  const base = matches[3];
+  const now = p.clock.now;
+  const at = (n) => ({ Center: n, RedHome: 0, BlueHome: 0, GreenHome: 0 });
+  const rows = [];
+  for (let back = stillFrom + lead; back > stillFrom; back--) rows.push({ at: now - back * MIN, n: at(first - (back - stillFrom)) });
+  for (let back = stillFrom; back > jumpAt; back--) rows.push({ at: now - back * MIN, n: at(first) });
+  for (let back = jumpAt; back > 0; back--) rows.push({ at: now - back * MIN, n: at(after + ramp * (jumpAt - back)) });
+  rows.push({ at: now, n: at(after + ramp * jumpAt + step) });
+  sheetOf(p, base.id, rows);
+  const m = liveWith(base, { Center: after + ramp * jumpAt + step });
+  p.call('keepNewestMatch', m);
+  return { v: p.call('killView', m, TYPES), now };
+}
+
+test('killView: a still run past 10 min that ends inside the window is a stop, whatever the last step was (js/maps-early.js)', () => {
+  // The jump 3 min back after 22 min still, then a normal step: prevRun is 3 min, the window still holds the jump.
+  const { v, now } = jumpThenStep({ stillFrom: 25, jumpAt: 3 });
+  assert.equal(v.prevRun, 3 * MIN);
+  assert.equal(v.stopFrom, now - 25 * MIN);
+  // Exactly 10 min of still kills is no stop.
+  assert.equal(jumpThenStep({ stillFrom: 13, jumpAt: 3 }).v.stopFrom, 0);
+  // The jump on the window's first reading: the window holds none of the stop.
+  assert.equal(jumpThenStep({ stillFrom: 25, jumpAt: 10 }).v.stopFrom, 0);
+  // The jump already out of the window (before its start): the window holds only the steps.
+  assert.equal(jumpThenStep({ stillFrom: 40, jumpAt: 13, ramp: 12 }).v.stopFrom, 0);
+});
+
 // catchUp's jump, then `quiet` of still kills, the score of the match still offered every 30 s.
 function quietCatchUp(prevRun, jump, quiet) {
   const p = fresh();
