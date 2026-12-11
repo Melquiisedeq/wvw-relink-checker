@@ -391,7 +391,7 @@ const KILLS_CEILING = 1000;
 
 function killView(match, types, now = steadyNow()) {
   const view = { clock: 0, atLeast: false, silence: 0, prevRun: Infinity, rates: null, pace: 0,
-    strange: false, frozen: false, alive: false, hot: null, lit: [], jumpHeld: false, noWindow: 'data', counting: null, long: false, longOk: false, gap: null, stopFrom: 0, still: false, upTo: 0, high: null };
+    strange: false, frozen: false, alive: false, hot: null, lit: [], jumpHeld: false, noWindow: 'data', counting: null, long: false, longOk: false, gap: null, stall: 0, stallFrom: 0, stopFrom: 0, still: false, upTo: 0, high: null };
   // Nothing is claimed on a match that is not running.
   if (!match || !matchIsLive(match)) return view;
   const rose = matchScoreRoseAt(match.id);
@@ -461,6 +461,11 @@ function killView(match, types, now = steadyNow()) {
     let runFrom = series[0].at;
     for (let i = 1; i < series.length; i++) {
       if (series[i].total === series[i - 1].total) continue;
+      // `stall`: the stop, longer than the window, that a jump inside the window ended (only one can), from `stallFrom`.
+      if (series[i].at > base.at && series[i].at - runFrom > span) {
+        view.stall = series[i].at - runFrom;
+        view.stallFrom = runFrom;
+      }
       if (series[i].at > base.at && series[i].at - runFrom > KILLS_CATCHUP_MS) {
         if (!view.stopFrom) view.stopFrom = runFrom;
       }
@@ -481,11 +486,13 @@ function killView(match, types, now = steadyNow()) {
       view.gap = { from: base.at, to: next ? Math.min(next.at, view.clock) : view.clock };
       view.rates = { per, span };
       view.pace = moved / (span / 60000);
-      // A stall longer than the window (so past KILLS_CATCHUP_MS: the window aims at 10 min back) made all its
-      // kills: rates and span are the stall's, so the corner, the tab, the swords and the Hottest fight say one pace.
-      if (view.prevRun > span) {
+      // A stall longer than the window made all its
+      // kills for as long as the window holds the jump that ended it: rates and span are from the stall's start,
+      // so the corner, the tab, the swords and the Hottest fight say one pace, and it does not jump with each step.
+      if (view.stall) {
+        const since = view.clock - view.stallFrom;
         rawPer = per;
-        view.rates = { per: new Map([...per].map(([type, n]) => [type, n * (span / view.prevRun)])), span: view.prevRun };
+        view.rates = { per: new Map([...per].map(([type, n]) => [type, n * (span / since)])), span: since };
       }
     }
   }
@@ -493,9 +500,9 @@ function killView(match, types, now = steadyNow()) {
     view.strange = view.silence > KILLS_STEP_MS + (KILLS_LATE_KILLS / view.pace) * 60000;
   }
 
-  const catching = view.prevRun > KILLS_CATCHUP_MS;
+  const catching = view.stall > KILLS_CATCHUP_MS;
   if (view.rates && (!view.long || view.longOk) && !view.strange && !view.frozen && view.silence <= HOT_WANT_MS) {
-    const canLight = !catching || view.prevRun <= KILLS_CATCHUP_MAX_MS;
+    const canLight = !catching || view.stall <= KILLS_CATCHUP_MAX_MS;
     const pick = types || MAP_PANEL_ORDER.filter((t) => (match.maps || []).some((m) => m.type === t));
     let bestN = 0;
     let rawBest = 0;

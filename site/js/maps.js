@@ -923,7 +923,7 @@ function buildMapCorners(wrap, matchId) {
       const behind = (fallback) => missedHhmm(isStale && at ? at : fallback);
       // The tail names the stall only when it, not the pace, kept the swords off.
       const tail = view.jumpHeld
-        ? ` No swords: the last jump came after ${Math.round(view.prevRun / 60000)} min without new kill data.` : '';
+        ? ` No swords: the last jump came after ${Math.round(view.stall / 60000)} min without new kill data.` : '';
       if (view.long) {
         text = `${line.kills} kills in the ${line.mins} min up to ${t}. No kill data reached us between ${missedHhmm(view.gap.from)} and ${missedHhmm(view.gap.to)}.`
           + (hole ? ' The swords count the pace per 10 minutes.' : '')

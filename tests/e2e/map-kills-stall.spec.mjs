@@ -100,3 +100,26 @@ test.describe('the normal steps after a jump', () => {
     expect(last.name, `${last.at} min after opening, the jump out of the window`).toMatch(/, now\. Open the live map on it$/);
   });
 });
+
+// The same state in the map's corner: the window's kills are counted over the stall since it began, so from the jump
+// to the window's end the corner and the Hottest fight say the pace of 12 a minute, never the jump as 10 min's.
+test.describe('the corner while the window holds the jump', () => {
+  test.use({ timeline: killStepsAfterJump(24, 3, 12, 45) });
+  test('counts over the stall: about 120 per 10 min, the balloon naming the stall', async ({ page, wvw }) => {
+    const { tiles, maps } = await watch(page, wvw, { from: 30, min: 36, open: [32] });
+    const [m] = maps;
+    expect(m.said, 'the corner').toMatch(/^\d+ kills · \d+ min$/);
+    expect(m.mins, 'minutes the corner counts over').toBeGreaterThanOrEqual(31);
+    expect(m.mins, 'minutes the corner counts over').toBeLessThanOrEqual(32);
+    const [lo, hi] = paceRange(m.kills, m.mins);
+    expect(lo, 'the corner\'s pace per 10 min').toBeLessThanOrEqual(125);
+    expect(hi, 'the corner\'s pace per 10 min').toBeGreaterThanOrEqual(115);
+    expect(m.tip, 'its balloon').toMatch(/No swords: the last jump came after 24 min without new kill data\.$/);
+    // The jump is in the window until 34 min; after it the steps' own spread (4 steps of 36 in 10 min) is another matter.
+    for (const t of tiles.filter(t => t.at <= 33.5)) {
+      expect(t.n, `${t.at} min after opening: "${t.name}"`).toBeLessThanOrEqual(125);
+    }
+    // The corner is read as the map opens, a moment after the tile, and its minutes are rounded.
+    expect(Math.abs(m.tile.n - m.kills * 10 / m.mins), `the Hottest fight "${m.tile.name}" against the corner "${m.said}"`).toBeLessThanOrEqual(6);
+  });
+});

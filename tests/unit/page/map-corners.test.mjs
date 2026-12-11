@@ -127,6 +127,15 @@ test('corners: a jump after a stall lights the swords only spread over a stall o
   assert.equal(lg.tip, `${lg.read.big} kills in the 25 min up to ${long.hh(20e3)}. No kill data reached us between ${long.hh(25 * MIN + 20e3)} and ${long.hh(5 * MIN + 20e3)}.`);
 });
 
+test('corners: the step after the jump keeps the stall\'s count, its swords held and its balloon naming the stall (js/maps.js)', () => {
+  // 22 min still, the jump 3 min back, then a normal step: 360 kills over the 25 min since the stop began.
+  const s = at({ top: 20e3, rows: [[25, 0], [10, 0], [3, 324], [0, 360]] });
+  const c = paint(s);
+  assert.equal(c.read.swords, false);
+  assert.equal(c.read.small, 'kills · 25 min');
+  assert.match(c.tip, / No swords: the last jump came after 22 min without new kill data\.$/);
+});
+
 test('corners: no reading gives a dash and "kills", never 0; the balloon says why (js/maps.js)', () => {
   const reset = paint(at({ none: true, startAgo: 12 * MIN }));
   assert.deepEqual(reset.read, { big: '–', small: 'kills', line2: '', dim: false, swords: false });
