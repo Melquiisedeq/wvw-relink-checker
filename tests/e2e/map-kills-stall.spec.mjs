@@ -77,5 +77,7 @@ test.describe('a step after 24 min of still kills', () => {
     const [m] = seen.maps;
     expect([m.kills, m.mins], `the corner's "${m.said}"`).toEqual([72, 24]);
     expect(m.tip, 'the corner\'s title').toMatch(/ No swords: the last jump came after 24 min without new kill data\.$/);
+    // The count spans the stall: the Hottest fight says the data paused.
+    expect(m.tile.name, 'the Hottest fight').toMatch(/, game data paused · \d{1,2}:\d{2} [AP]M\. Open the live map on it$/);
   });
 });
