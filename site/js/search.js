@@ -9,6 +9,8 @@ const RECENT_GUILDS_MAX = 8;
 // A key nothing writes: deleted where it is still found.
 const OLD_GUILDS_KEY = 'wvw-relink-checker:guilds';
 const MARK_MS = 8000;
+// The sheen's animation on a fresh mark: 1 s after a 0.1 s delay (.found-mark.is-fresh::after, css/search.css).
+const SHEEN_MS = 1100;
 const SPOT_HIT_MS = 350;
 const SPOT_MS = 2500;
 // The tier's ring, in px; its corners are cut like the tier's own (css/facets.css).
@@ -95,7 +97,8 @@ recentGuildList.addEventListener('click', (e) => {
   closeRecentGuilds();
   run();
 });
-guildInput.addEventListener('focus', openRecentGuilds);
+let focusQuietly = false;
+guildInput.addEventListener('focus', () => { if (!focusQuietly) openRecentGuilds(); });
 guildInput.addEventListener('pointerdown', () => { if (!recentGuildsOpen) openRecentGuilds(); });
 guildInput.addEventListener('blur', closeRecentGuilds);
 // Bound before js/boot.js's Enter, so a marked name is in the field when the search reads it.
@@ -209,6 +212,24 @@ function paintAnswer(o) {
   searchAnswer.appendChild(answerCard(o));
 }
 
+// The answer put away: the search is as before it, the typed name kept to correct it. By the keyboard
+// the field takes the focus, its list of recent guilds shut; by a tap it does not (a phone's keyboard
+// would open, and the list with it).
+function closeAnswer(e) {
+  dropMark();
+  clearTimeout(found.hitTimer);
+  clearTimeout(found.spotTimer);
+  dropStrip();
+  if (found.spot) { found.spot.disconnect(); found.spot = null; }
+  for (const r of document.querySelectorAll('.tier-spot')) r.remove();
+  for (const m of document.querySelectorAll('.tier-dimmed')) m.classList.remove('tier-dimmed');
+  searchAnswer.textContent = '';
+  if (e.detail > 0) return;
+  focusQuietly = true;
+  guildInput.focus();
+  focusQuietly = false;
+}
+
 // Where the team's tier is from the answer: below it on a narrow page, in a side rail from 1400 px.
 function tierWay(o) {
   if (matchMedia(SEARCH_NARROW).matches) return 'down';
@@ -244,6 +265,11 @@ function answerCard(o) {
   tier.append(el('b', null, o.tier ? `Tier ${o.tier}` : o.region), el('span', null, o.tier ? o.region : ''));
   top.appendChild(tier);
   card.appendChild(top);
+  const close = el('button', 'search-close', '\u00d7');
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Close the search result');
+  close.addEventListener('click', closeAnswer);
+  card.appendChild(close);
   if (!o.tier) return card;
   const rivals = el('div', 'search-rivals');
   rivals.appendChild(el('span', 'search-vs', 'vs'));
@@ -351,6 +377,8 @@ function startMark() {
 function paintMark(fresh) {
   const m = found.mark;
   if (!m || !m.started || Date.now() - m.started > MARK_MS) return null;
+  // A repaint within the sheen's first second plays it again, not drops it.
+  if (Date.now() - m.started < SHEEN_MS) fresh = true;
   const cards = [];
   for (const [name, color] of m.fight || [[m.name]]) {
     const card = cardOfTeam(name, m.matchId, color);

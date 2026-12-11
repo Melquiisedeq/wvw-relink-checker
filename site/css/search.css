@@ -92,6 +92,14 @@
 .search-dot-red{background:var(--red);}
 .search-dot-blue{background:var(--blue);}
 .search-dot-green{background:var(--green);}
+/* The close: a quiet glyph in the card's corner, its target 32 px; the tier badge sits under it. */
+.search-card .search-close{
+  position:absolute;top:0;right:0;width:32px;height:32px;min-height:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;text-shadow:none;
+  color:var(--muted);font:inherit;font-size:1.1rem;line-height:1;cursor:pointer;
+}
+.search-card .search-close:hover,.search-card .search-close:focus-visible{color:var(--text);}
+.search-card .search-close:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
+.search-card .search-tier{margin-top:12px;}
 /* The arrow: a 44 px target in the team's colour, the double chevron turned to where the tier is. */
 .search-answer .search-go{
   flex:none;display:inline-flex;align-items:center;justify-content:center;
