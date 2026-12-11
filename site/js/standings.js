@@ -266,13 +266,25 @@ async function loadStandingsByRegion() {
 }
 
 // Puts the column js/region.js chose on the left in the DOM, not only on
-// screen, so Tab and screen readers follow it. The pre-paint override in
+// screen, so Tab and screen readers follow it. On a wide screen the middle
+// column sits between the two (css/layout.css lays them out by `order`, which
+// Tab ignores); below it, the middle comes first. The pre-paint override in
 // css/layout.css switches off with the swap.
+const RAILS_WIDE = matchMedia('(min-width:1400px)');
 function placeRails() {
   const na = standingsGridNA.closest('.rail');
   const eu = standingsGridEU.closest('.rail');
+  const mid = document.querySelector('main.wrap');
   const [first, second] = railFirst() === 'eu' ? [eu, na] : [na, eu];
-  if (first.nextElementSibling !== second) first.parentNode.insertBefore(first, second);
+  const wide = RAILS_WIDE.matches;
+  const kids = [...mid.parentNode.children];
+  const want = wide ? [first, mid, second] : [mid, first, second];
+  if (want.some((el, i) => kids[i] !== el)) {
+    // Only the columns move, never the middle: its open list and its animations stay.
+    const focused = document.activeElement;
+    if (wide) { mid.before(first); mid.after(second); } else mid.after(first, second);
+    if (focused !== document.activeElement && focused.closest('.rail')) focused.focus({ preventScroll: true });
+  }
   first.classList.replace('rail-right', 'rail-left');
   second.classList.replace('rail-left', 'rail-right');
   document.documentElement.classList.add('rails-placed');
