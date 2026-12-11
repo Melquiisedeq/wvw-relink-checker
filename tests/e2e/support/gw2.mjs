@@ -31,7 +31,7 @@
 //   next one starts at that end with every counter at zero.
 // - Inside a week kills+deaths and the scores only grow (js/api.js,
 //   matchIsBehind): the older pool serves a body behind, never a body that
-//   went backwards.
+//   went backwards, but for the maps the game zeroes (zeroMaps).
 // - The page reads only the last skirmish (js/panels.js, getSkirmishScore):
 //   a new one is appended at each two-hour mark after the recording, and the
 //   score of the minute goes into the last one.
@@ -185,9 +185,9 @@ const weekOf = (b, lag = 0) => ({ start: Date.parse(b.start_time), end: Date.par
 
 // The cumulative state of a match since its week began: kills, deaths per map
 // and colour, score per skirmish, map and colour, new skirmishes, flips.
-const freshState = (week, skirmishes) => ({ week, kills: {}, deaths: {}, score: {}, skirmishes, flips: new Map() });
+const freshState = (week, skirmishes) => ({ week, kills: {}, deaths: {}, score: {}, skirmishes, flips: new Map(), zeroed: [] });
 const copyState = s => ({ week: s.week, kills: structuredClone(s.kills), deaths: structuredClone(s.deaths),
-  score: structuredClone(s.score), skirmishes: s.skirmishes, flips: new Map(s.flips) });
+  score: structuredClone(s.score), skirmishes: s.skirmishes, flips: new Map(s.flips), zeroed: [...s.zeroed] });
 
 class Timeline {
   #focus; #ops; #cursor; #opensAt; #weekEnd;
@@ -237,6 +237,12 @@ class Timeline {
       ops.push({ kind: 'minute', at, kills: stepKills, score: stepScore, flip: flipAt.has(i) ? (flipAt.get(i) || true) : null });
     }
     return this.#with(ops, this.#cursor + min * MIN, this.#opensAt, weekEnd);
+  }
+
+  // The game zeroes the kills and deaths of the `types` maps mid-week, the score going on (the three borderlands at
+  // the end of a beta).
+  zeroMaps(types = ['RedHome', 'BlueHome', 'GreenHome']) {
+    return this.#with([{ kind: 'zero', at: this.#cursor, types }]);
   }
 
   // `min` minutes in which the API answers the same body.
@@ -420,6 +426,12 @@ class Timeline {
           s.flips.set(obj, { owner: NEXT_OWNER[was] || 'Red', at: anchor + op.at });
         }
         push(this.#focus, op.at);
+      } else if (op.kind === 'zero') {
+        roll(this.#focus, op.at);
+        const s = cur.get(this.#focus);
+        s.zeroed = [...new Set([...s.zeroed, ...op.types])];
+        for (const type of op.types) { s.kills[type] = [0, 0, 0]; s.deaths[type] = [0, 0, 0]; }
+        push(this.#focus, op.at);
       } else if (op.kind === 'week') {
         const region = ids.filter(id => id[0] === op.region);
         for (const id of region) roll(id, op.at - 1);
@@ -538,6 +550,7 @@ class Timeline {
   body(id, t) {
     const { state } = this.#frame(id, t);
     const b = materialise(this.#compile().bodyOf(id, state.week), state);
+    if (state.zeroed.length) ZEROED.set(b, state.zeroed.length);
     if (this.#compile().vpChanged) b.victory_points.red += 1;
     if (id[0] === this.#focus[0]) {
       for (const [color, team] of Object.entries(this.#compile().teams)) {
@@ -642,6 +655,10 @@ function materialise(recorded, state) {
       map_scores: MAPS.map(type => ({ type, scores: { red: 0, blue: 0, green: 0 } })) });
   }
   for (const m of b.maps) {
+    if (state.zeroed.includes(m.type)) {
+      m.kills = { red: 0, blue: 0, green: 0 };
+      m.deaths = { red: 0, blue: 0, green: 0 };
+    }
     COLORS.forEach((c, i) => {
       m.kills[c] += state.kills[m.type]?.[i] || 0;
       m.deaths[c] += state.deaths[m.type]?.[i] || 0;
@@ -695,6 +712,10 @@ function unclaim(o, reset) {
   if ('yaks_delivered' in o) o.yaks_delivered = 0;
 }
 
+// Body -> how many maps the game had zeroed in its week (Timeline.zeroMaps): fewer kills than the body before is
+// not going backwards then.
+const ZEROED = new WeakMap();
+
 // The rules a served body keeps (see the top of this file); the broken ones.
 function broken(b, now, prev) {
   const out = [];
@@ -711,7 +732,8 @@ function broken(b, now, prev) {
   }
   if (prev && prev.start_time === b.start_time) {
     const act = x => sum(x.kills) + sum(x.deaths);
-    if (act(b) < act(prev) || sum(b.scores) < sum(prev.scores)) out.push(`${b.id} went backwards inside its week`);
+    const zeroedNow = (ZEROED.get(b) || 0) > (ZEROED.get(prev) || 0);
+    if ((act(b) < act(prev) && !zeroedNow) || sum(b.scores) < sum(prev.scores)) out.push(`${b.id} went backwards inside its week`);
   }
   return out;
 }

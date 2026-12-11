@@ -61,6 +61,67 @@ test('matchIsBehind: inside one week, fewer kills or lower scores are behind (js
   }
 });
 
+// A body with `n` kills per map (all red), no deaths, and `score` on red.
+function bodyWith(base, n, score) {
+  const m = clone(base);
+  for (const map of m.maps) {
+    map.kills = { red: n[map.type] || 0, blue: 0, green: 0 };
+    map.deaths = { red: 0, blue: 0, green: 0 };
+  }
+  m.kills = { red: Object.values(n).reduce((a, b) => a + b, 0), blue: 0, green: 0 };
+  m.deaths = { red: 0, blue: 0, green: 0 };
+  m.scores = { red: score, blue: 0, green: 0 };
+  return m;
+}
+
+// Match 1-1 at the end of the borderlands beta: the borderlands zeroed by the game, a higher score with fewer kills. Not behind once the
+// history shows the zero stays (js/maps-early.js, killRestarts), and the old counts are behind it then; behind while
+// the old counts keep coming back, as at the beta's start.
+test('matchIsBehind: a map zeroed by the game is not behind once it stays, a group alternating still is (js/api.js)', () => {
+  const BL = (c, r, b, g) => ({ Center: c, RedHome: r, BlueHome: b, GreenHome: g });
+  const old = (base) => bodyWith(base, BL(29115, 4833, 7113, 4419), 950000);
+  const zero = (base) => bodyWith(base, BL(29160, 37, 7, 6), 950500);
+  const with_ = (rows) => {
+    const p = fresh();
+    if (rows) p.set('killSheet', new Map([[matches[0].id, rows(p.clock.now)]]));
+    return p;
+  };
+  const stays = (now) => {
+    const rows = [{ at: now - 36 * MIN, n: BL(29115, 4833, 7113, 4419) }];
+    for (let i = 31; i >= 0; i--) rows.push({ at: now - i * MIN, n: BL(29160 - i, 37 - i, 7, 6) });
+    return rows;
+  };
+  const alternates = (now) => {
+    const rows = [];
+    for (let i = 40; i >= 0; i--) rows.push({ at: now - i * MIN, n: i % 2 ? BL(29115, 4833, 7113, 4419) : BL(29160 - i, 37 - i, 7, 6) });
+    return rows;
+  };
+  const base = matches[0];
+  let p = with_(null);
+  assert.equal(p.call('matchIsBehind', zero(base), old(base)), true, 'no history: fewer kills are behind');
+  p = with_(alternates);
+  assert.equal(p.call('matchIsBehind', zero(base), old(base)), true, 'alternating: fewer kills are behind');
+  assert.equal(p.call('matchIsBehind', old(base), zero(base)), false);
+  p = with_(stays);
+  assert.equal(p.call('matchIsBehind', zero(base), old(base)), false, 'the zero stays: the higher score is not behind');
+  assert.equal(p.call('matchIsBehind', old(base), zero(base)), true, 'the zero stays: the old counts are behind');
+  // The history past its 30 min holds no row at the old counts: the body kept at them, its score still since, is one.
+  p = fresh();
+  const kept = old(base);
+  p.call('keepNewestMatch', kept);
+  p.clock.now += 36 * MIN;
+  p.set('killSheet', new Map([[base.id, stays(p.clock.now).slice(1)]]));
+  assert.equal(p.call('matchIsBehind', zero(base), kept), false, 'kept at the old counts 36 min ago');
+  assert.equal(p.call('matchIsBehind', zero(base), old(base)), true, 'the old counts not kept, no reading at them');
+  p = with_(stays);
+  // EBG still decides: fewer kills there with a higher score is behind.
+  const lessEbg = bodyWith(base, BL(29000, 37, 7, 6), 950500);
+  assert.equal(p.call('matchIsBehind', lessEbg, old(base)), true, 'fewer EBG kills');
+  // Kills and score agree: the zero is not asked, a lower score with fewer kills is behind whatever EBG says.
+  const lower = bodyWith(base, BL(29400, 37, 7, 6), 949000);
+  assert.equal(p.call('matchIsBehind', lower, old(base)), true, 'a lower score and fewer kills');
+});
+
 test('matchIsBehind: an unreadable start_time is taken, never judged (js/api.js)', () => {
   const p = fresh();
   const base = matches[0];

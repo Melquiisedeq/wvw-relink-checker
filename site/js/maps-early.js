@@ -261,19 +261,65 @@ async function readKillSheet() {
 
 // Both halves as one sorted series, only the match's own week: kills restart
 // at the reset, so last week's line would read as no fight.
-function fightSamples(match) {
+function fightReadings(match) {
   const id = match && match.id;
   const local = readFightLog()[id] || [];
   const shared = (killSheet && killSheet.get(id)) || [];
   // Older than FIGHT_STALE_MS is dropped: better no swords than a stale rate.
   const week = Date.parse(match && match.start_time);
   const floor = Math.max(steadyNow() - FIGHT_STALE_MS, Number.isFinite(week) ? week : 0);
-  // Inside a week kills only rise: a reading below an earlier one on some map is a server group behind, its
-  // counts older than its time, and as a base it would count hours of kills as minutes.
-  const high = {};
   return [...shared, ...local]
     .filter((s) => s && s.at >= floor)
-    .sort((a, b) => a.at - b.at)
+    .sort((a, b) => a.at - b.at);
+}
+
+// A map the game zeroed mid-week: every reading since its last at half its high or more is below that half, enough
+// of them for long enough (a group behind alternating comes back sooner), the body too. Per map, its first reading
+// below.
+const RESTART_MS = 30 * 60 * 1000;
+const RESTART_READINGS = 5;
+
+function killRestarts(readings, body, now = steadyNow()) {
+  const out = {};
+  for (const type in body) {
+    let high = 0;
+    for (const s of readings) high = Math.max(high, Number(s.n[type]) || 0);
+    const half = high / 2;
+    let last = -1;
+    readings.forEach((s, i) => { if ((Number(s.n[type]) || 0) >= half) last = i; });
+    const below = readings.slice(last + 1);
+    if (last < 0 || !(Number(body[type]) < half) || below.length < RESTART_READINGS
+      || now - readings[last].at < RESTART_MS) continue;
+    out[type] = below[0].at;
+  }
+  return out;
+}
+
+// `high`, when kept, is a reading at its `at`: a page that kept the old counts may hold no other.
+function killRestartedMaps(low, high) {
+  const readings = fightReadings(low);
+  const kept = newestMatches.get(low.id);
+  if (kept && kept.match === high && Number.isFinite(kept.at)) {
+    readings.push({ at: kept.at, n: fightTotals(high) });
+    readings.sort((a, b) => a.at - b.at);
+  }
+  return Object.keys(killRestarts(readings, fightTotals(low)));
+}
+
+function fightSamples(match) {
+  const readings = fightReadings(match);
+  const from = killRestarts(readings, fightTotals(match));
+  // Inside a week kills only rise, but for a zero: a reading below an earlier one on some map is a server group behind, its
+  // counts older than its time, and as a base it would count hours of kills as minutes.
+  const high = {};
+  return readings
+    .map((s) => {
+      const gone = Object.keys(from).filter((t) => s.at < from[t] && t in s.n);
+      if (!gone.length) return s;
+      const n = { ...s.n };
+      for (const t of gone) delete n[t];
+      return { ...s, n };
+    })
     .filter((s) => {
       if (Object.keys(s.n).some((t) => (Number(s.n[t]) || 0) < (high[t] || 0))) return false;
       for (const t in s.n) high[t] = Math.max(high[t] || 0, Number(s.n[t]) || 0);
