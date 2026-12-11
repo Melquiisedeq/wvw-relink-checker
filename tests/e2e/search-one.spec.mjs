@@ -364,3 +364,64 @@ test.describe('the spotlight\'s timers belong to the last thing that started', (
     await expect(page.locator('.tier-dimmed')).toHaveCount(0);
   });
 });
+
+// The close puts the answer away and leaves the search as it was before it: the strip, the ring and
+// the sheen on the standings card go, the field keeps the typed name and has the focus.
+for (const how of ['click', 'keyboard']) {
+  test(`the answer's close, by ${how}: the result, the strip, the ring and the mark go; the text stays, the focus only by the keyboard, the recent list shut`, async ({ page, wvw }) => {
+    await load(page, wvw);
+    await search(page, wvw.guilds[0]);
+    const team = await card(page).locator('.search-team').textContent();
+    await page.getByRole('button', { name: new RegExp(`^Show ${team} in the standings`) }).click();
+    await expect(page.locator('.found-mark')).toHaveCount(1);
+    await expect(page.locator('.guild-found-strip')).toHaveCount(1);
+    const close = page.getByRole('button', { name: 'Close the search result' });
+    if (how === 'click') await close.click();
+    else {
+      await close.focus();
+      await page.keyboard.press('Enter');
+    }
+    await expect(card(page)).toHaveCount(0);
+    await expect(page.locator('#searchAnswer')).toBeHidden();
+    await expect(page.locator('.found-mark')).toHaveCount(0);
+    await expect(page.locator('.guild-found-strip')).toHaveCount(0);
+    // The ring lasts 2.5 s of itself: gone within half a second is the close's doing.
+    await expect(page.locator('.tier-spot')).toHaveCount(0, { timeout: 500 });
+    await expect(page.locator('.tier-dimmed')).toHaveCount(0, { timeout: 500 });
+    if (how === 'keyboard') await expect(field(page)).toBeFocused();
+    else await expect(field(page), 'a tap leaves the phone\'s keyboard shut').not.toBeFocused();
+    await expect(field(page), 'the recent list stays shut').toHaveAttribute('aria-expanded', 'false');
+    await expect(field(page)).toHaveValue(wvw.guilds[0]);
+    await wvw.settle();
+  });
+}
+
+test("the answer's close is reached by Tab, after the card's name and before the arrow", async ({ page, wvw }) => {
+  await load(page, wvw);
+  await search(page, wvw.guilds[0]);
+  await page.getByRole('button', { name: 'Check' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Close the search result' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: /^Show .* in the standings/ })).toBeFocused();
+  await wvw.settle();
+});
+
+for (const width of [360, 1280]) {
+  test(`the answer's close at ${width} px: its cross is inside the card's padding and does not touch the tier badge`, async ({ page, wvw }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await load(page, wvw);
+    await search(page, wvw.guilds[0]);
+    const cross = await page.getByRole('button', { name: 'Close the search result' }).locator('svg').boundingBox();
+    const tier = await card(page).locator('.search-tier').boundingBox();
+    const box = await card(page).boundingBox();
+    const pad = await card(page).evaluate(c => {
+      const s = getComputedStyle(c);
+      return { top: parseFloat(s.paddingTop) + parseFloat(s.borderTopWidth), right: parseFloat(s.paddingRight) + parseFloat(s.borderRightWidth) };
+    });
+    expect(cross.x + cross.width, 'right edge off the corner curve').toBeLessThanOrEqual(box.x + box.width - pad.right + 0.5);
+    expect(cross.y, 'top edge off the corner curve').toBeGreaterThanOrEqual(box.y + pad.top - 0.5);
+    expect(cross.y + cross.height, 'the cross ends above the badge').toBeLessThanOrEqual(tier.y);
+    await wvw.settle();
+  });
+}
