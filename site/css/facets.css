@@ -53,11 +53,11 @@
   animation:sheen 4.5s ease-in-out infinite;
 }
 @keyframes sheen{0%,72%{transform:translateX(-130%);}100%{transform:translateX(130%);}}
-/* Clipped at the badge's edge, where its hexagon already cuts it: Chrome bounds the moving sheen's layer by this
-   clip, not by the clip-path, and with no bound what is drawn across its sweep gets layers of its own and fewer of
-   them merge (perf-paint.spec.mjs counts them). */
+/* Every badge, not only the first place: its hexagonal clip-path leaves a badge unbounded for Chrome's overlap test
+   (the sheen's layer included), so what is drawn across it gets layers of its own. A rectangular clip at the
+   border-box, where the hexagon already cuts, bounds them all (perf-paint.spec.mjs counts the layers). */
 @supports (overflow-clip-margin:border-box){
-  .rank-1{overflow:clip;overflow-clip-margin:border-box;}
+  .rank-badge{overflow:clip;overflow-clip-margin:border-box;}
 }
 
 /* ---- Live data ---- */
