@@ -226,6 +226,14 @@ export const catchUpBehind = (min = 470, behind = 400, after = 10, id) => {
     .advance(min, { kills }).olderPool(0).latestHeld(false).advance(after, { kills });
 };
 
+// The game zeroes the three borderlands' kills mid-week (the end of a beta), the page open `before` minutes
+// on a fight on Red Borderlands; then `after` minutes of a fight of 6 a minute there, from zero, the score going on.
+export const bordersZeroed = (before = 6, after = 45, id = FOCUS) => {
+  const kills = { Center: 2, RedHome: 6 };
+  return gw2.match(id).workerKills().advance(12, { kills }).pageOpens().advance(before, { kills }).zeroMaps()
+    .advance(after, { kills });
+};
+
 // The world as of an absolute instant (`iso`, UTC) instead of minutes after the
 // recording: the recorded weeks rolled over to the one that holds it, twelve
 // minutes of a fight ending at most a minute before it. The fixture installs

@@ -123,6 +123,77 @@ test('killView: a catch-up after readings that moved hours behind lights nothing
   for (const [type, n] of v.rates ? v.rates.per : []) assert.ok(n < 1000, `${type}: ${Math.round(n)} per 10 min`);
 });
 
+// Match 1-1's /api/kills at the end of the borderlands beta: the game zeroed the three borderlands (EBG went on), one
+// row from a group behind came back with the old counts at 18:13:58, and then only the restarted counts. `lows` rows
+// follow, one a minute, a fight of 6 a minute on Red Borderlands. `now` is `back` minutes after 18:13:58.
+const BL = (c, r, b, g) => ({ Center: c, RedHome: r, BlueHome: b, GreenHome: g });
+function zeroed(now, lows, back = 36) {
+  const high = now - back * MIN;
+  const rows = [
+    { at: high - 3277000, n: BL(29040, 0, 0, 0) },
+    { at: high - 15000, n: BL(29115, 7, 7, 5) },
+    { at: high, n: BL(29115, 4833, 7113, 4419) },
+    { at: high + 285000, n: BL(29129, 7, 7, 6) },
+  ];
+  for (let i = 1; i <= lows; i++) rows.push({ at: now - (lows - i) * MIN, n: BL(29129 + i, 7 + 6 * i, 7, 6) });
+  return rows;
+}
+
+test('killView: a map the game zeroed mid-week counts again and lights once it stays below half for 30 min and 5 readings (js/maps-early.js)', () => {
+  const at = (back, lows, body) => {
+    const p = fresh();
+    const base = matches[0];
+    const rows = zeroed(p.clock.now, lows, back);
+    sheetOf(p, base.id, rows);
+    const m = liveWith(base, body || rows[rows.length - 1].n);
+    p.call('keepNewestMatch', m);
+    return { v: p.call('killView', m, TYPES), kept: p.call('fightSamples', m).length, now: p.clock.now };
+  };
+  const { v, now } = at(36, 31);
+  assert.equal(v.clock, now, 'the clock is the newest reading');
+  assert.ok(v.rates, 'counted');
+  assert.equal(Math.round(v.rates.per.get('RedHome')), 60);
+  assert.equal(v.hot, 'RedHome');
+  // Not yet: 26 min since the old counts, or 4 readings below, or the body in hand at the old counts.
+  for (const [what, r] of [['26 min', at(26, 21)], ['4 readings', at(36, 3)], ['a body at the old counts', at(36, 31, BL(29200, 4833, 7113, 4419))]]) {
+    assert.equal(r.kept, 3, `${what}: nothing below the old counts is a reading`);
+    if (what !== 'a body at the old counts') assert.equal(r.v.rates, null, `${what}: no count`);
+  }
+});
+
+// A group behind by a few hundred stays above half: however long it lasts, its readings stay out (the guard above).
+test('fightSamples: a group behind above half its high stays out for 40 min and 40 readings (js/maps-early.js)', () => {
+  const p = fresh();
+  const base = matches[0];
+  const now = p.clock.now;
+  const rows = [{ at: now - 41 * MIN, n: BL(29000, 4833, 7113, 4419) }];
+  for (let i = 40; i >= 1; i--) rows.push({ at: now - i * MIN, n: BL(29000 + 41 - i, 4500, 7113, 4419) });
+  sheetOf(p, base.id, rows);
+  const m = liveWith(base, rows[rows.length - 1].n);
+  p.call('keepNewestMatch', m);
+  assert.equal(p.call('fightSamples', m).length, 1);
+});
+
+// Match 1-1's D1 rows over 69 min at the beta's start: the game's group at the old counts alternating with
+// the borderlands zeroed by the beta's start. Nothing of the zeroed side counts while the old side keeps coming back.
+const ALTERNATING = [[4149,26024,7114,6799,4520],[4089,26024,7114,6799,4520],[4009,26024,7114,6799,4520],[3826,26024,7114,6799,4520],[3749,26024,7114,6799,4520],[3689,26024,7114,6799,4520],[3627,26024,7114,6799,4520],[3568,26024,7114,6799,4520],[3508,26024,7114,6799,4520],[3448,26024,7114,6799,4520],[3428,26024,1,0,0],[3388,26024,7114,6799,4520],[3327,26024,1,1,0],[3318,26024,7114,6799,4520],[3268,26024,1,1,0],[3258,26024,7114,6799,4520],[3198,26024,7114,6799,4520],[3187,26024,1,1,0],[3178,26024,7114,6799,4520],[3168,26024,1,1,0],[3158,26024,7114,6799,4520],[3098,26024,7114,6799,4520],[3047,26024,1,1,1],[3038,26024,7114,6799,4520],[3007,26024,1,3,1],[2997,26024,7114,6799,4520],[2967,26024,1,3,1],[2921,26024,7114,6799,4520],[2886,26024,1,3,1],[2827,26024,1,3,1],[2767,26024,1,3,1],[2726,26024,3,3,1],[2703,26024,3,4,18],[2646,26024,7114,6799,4520],[2626,26024,3,4,18],[2606,26024,7114,6799,4520],[2587,26024,3,4,18],[2567,26024,7114,6799,4520],[2546,26024,3,4,18],[2523,26024,7114,6799,4520],[2486,26024,3,4,18],[2466,26024,7114,6799,4520],[2426,26024,3,4,18],[2406,26024,3,13,23],[2346,26024,7114,6799,4520],[2285,26024,7114,6799,4520],[2246,26024,3,13,23],[2226,26024,7114,6799,4520],[2205,26024,4,13,23],[2166,26024,7114,6799,4520],[2146,26024,4,13,23],[2105,26024,7114,6799,4520],[2044,26024,7114,6799,4520],[2005,26024,4,14,31],[1945,26024,4,14,31],[1924,26024,8,14,31],[1905,26024,7114,6799,4520],[1844,26024,8,14,31],[1805,26024,7114,6799,4520],[1784,26024,8,19,50],[1723,26024,7114,6799,4520],[1704,26026,8,19,50],[1644,26026,8,19,50],[1624,26026,11,19,50],[1564,26026,11,19,50],[1503,26026,7114,6799,4520],[1463,26026,11,24,54],[1404,26026,11,24,54],[1363,26026,7114,6799,4520],[1343,26026,11,24,54],[1283,26026,11,24,54],[1263,26026,7114,6799,4520],[1203,26026,7114,6799,4520],[1158,26026,17,28,63],[1083,26026,17,28,63],[1023,26026,7114,6799,4520],[1003,26027,17,28,63],[983,26027,7114,6799,4520],[922,26027,17,28,63],[902,26027,7114,6799,4520],[882,26027,64,29,67],[842,26027,7114,6799,4520],[822,26027,64,29,67],[759,26027,64,29,67],[742,26027,7114,6799,4520],[701,26027,64,29,67],[662,26028,7114,6799,4520],[602,26028,7114,6799,4520],[582,26028,78,29,74],[559,26028,7114,6799,4520],[540,26028,78,29,74],[521,26028,7114,6799,4520],[482,26028,78,29,74],[420,26028,78,29,74],[398,26028,7114,6799,4520],[381,26028,78,29,74],[361,26031,7114,6799,4520],[340,26031,78,29,74],[300,26031,7114,6799,4520],[280,26031,82,29,78],[260,26031,7114,6799,4520],[241,26031,82,29,78],[199,26031,7114,6799,4520],[181,26031,82,29,78],[140,26031,7114,6799,4520],[120,26031,82,30,78],[60,26051,7114,6799,4520],[0,26051,83,30,84]];
+
+test('killView: two groups alternating, the old counts and a zero, count nothing of the zero (js/maps-early.js)', () => {
+  const p = fresh();
+  const base = matches[0];
+  const now = p.clock.now;
+  sheetOf(p, base.id, ALTERNATING.map(([back, c, r, b, g]) => ({ at: now - back * 1000, n: BL(c, r, b, g) })));
+  const m = liveWith(base, BL(26051, 83, 30, 84));
+  p.call('keepNewestMatch', m);
+  const highs = ALTERNATING.filter((r) => r[2] > 7000).length;
+  assert.equal(p.call('fightSamples', m).length, highs, 'only the old counts are readings');
+  const v = p.call('killView', m, TYPES);
+  assert.deepEqual(clone(v.lit), []);
+  for (const [type, n] of v.rates ? v.rates.per : []) {
+    if (type !== 'Center') assert.ok(n <= 20, `${type}: ${Math.round(n)} per 10 min`);
+  }
+});
+
 // The ceiling on a window: exactly 1,000 kills in 10 min on one map is a fight, one more is a source catching up.
 test('killView: 1,000 kills per 10 min on a map still counts, 1,001 does not (js/maps-early.js)', () => {
   const at = (kills) => {

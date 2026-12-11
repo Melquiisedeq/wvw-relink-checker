@@ -305,7 +305,8 @@ const matchActivity = (m) => colorSum(m.kills) + colorSum(m.deaths);
 
 // True only when `fresh` is certainly behind `kept`. A later start_time is
 // a new week and wins with every counter at zero; an earlier one is last
-// week's, frozen. Inside one week kills+deaths and the scores only grow.
+// week's, frozen. Inside one week kills+deaths and the scores only grow, but
+// for a map the game zeroes.
 // An unreadable start_time cannot be judged, so the fresh body is taken:
 // guessing wrong the other way would freeze the match for good.
 function matchIsBehind(fresh, kept) {
@@ -313,10 +314,23 @@ function matchIsBehind(fresh, kept) {
   const b = Date.parse(kept.start_time);
   if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
   if (a !== b) return a < b;
-  const actA = matchActivity(fresh);
-  const actB = matchActivity(kept);
+  let actA = matchActivity(fresh);
+  let actB = matchActivity(kept);
+  const scoreA = colorSum(fresh.scores);
+  const scoreB = colorSum(kept.scores);
+  // Disagreeing, a map the game zeroed (killRestarts) leaves the comparison.
+  if (actA !== actB && scoreA !== scoreB && (actA < actB) !== (scoreA < scoreB)
+    && typeof killRestartedMaps === 'function') {
+    const gone = actA < actB ? killRestartedMaps(fresh, kept) : killRestartedMaps(kept, fresh);
+    if (gone.length && Array.isArray(fresh.maps) && Array.isArray(kept.maps)) {
+      const left = (m) => m.maps.reduce((n, map) => (!map || gone.includes(map.type) ? n
+        : n + colorSum(map.kills) + colorSum(map.deaths)), 0);
+      actA = left(fresh);
+      actB = left(kept);
+    }
+  }
   if (actA !== actB) return actA < actB;
-  return colorSum(fresh.scores) < colorSum(kept.scores);
+  return scoreA < scoreB;
 }
 
 // Offers one body; returns the one kept for its match. Anything that is
@@ -340,6 +354,10 @@ function keepNewestMatch(match) {
   const gapped = !(Date.now() - answeredBefore <= MATCH_GAP_MS);
   if (kept && matchIsBehind(match, kept.match)) {
     if (gapped) kept.gapFrom = answeredBefore;
+    // Fewer kills under a higher score may be the game's zero: only our readers' rows confirm it, and an open map
+    // reads them again only after a gap.
+    if (matchActivity(match) < matchActivity(kept.match) && colorSum(match.scores) > colorSum(kept.match.scores)
+      && typeof keepKillSheet === 'function') keepKillSheet();
     return kept.match;
   }
   // First sight, a new week, or a higher score: the data moved. The same
