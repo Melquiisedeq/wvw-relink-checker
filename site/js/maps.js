@@ -1826,6 +1826,28 @@ function focusWords(pick) {
   return `${types.charAt(0).toUpperCase()}${types.slice(1)} only`;
 }
 
+// What a board element picks: anywhere on a row the team, a cell the team and the type, a column header the type.
+function boardSpec(el) {
+  return { color: el.dataset.focusColor || null, type: el.dataset.focusType || null };
+}
+const boardSpecKey = (spec) => `${spec.color || ''}|${spec.type || ''}`;
+
+// Pointing at the board previews what a click there would pick. key: the element previewed ('' none),
+// skip: the one just clicked, which has no preview until the pointer leaves it; k: the one under the pointer.
+// act: 'show' (preview k), 'end' (put the pick back) or null.
+function boardPreviewStep({ key, skip }, k) {
+  if (!k) return { key: '', skip: '', act: key ? 'end' : null };
+  if (k === skip) return { key: '', skip, act: key ? 'end' : null };
+  if (k === key) return { key, skip: '', act: null };
+  return { key: k, skip: '', act: 'show' };
+}
+
+// The team the map's bar follows: the previewed spec's when it asks for the bar and has a team, else the pick's.
+function focusBarTeam(pick, spot) {
+  if (spot && spot.bar && spot.spec.color) return spot.spec.color;
+  return (pick && pick.color) || null;
+}
+
 // The board's header label without a pick: on a phone the name column is
 // a few letters wide, so it says "Held". The query matches maps.css.
 const BOARD_PHONE = window.matchMedia('(max-width:480px)');
@@ -2729,10 +2751,10 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   let plotWrap = null;
 
   // ---- the focus (focusMatches): the board's pick, and a spotlight that
-  // stands in for it a moment (a chip pointed at). The pick outlives a tab
+  // stands in for it a moment (a chip or the board pointed at). The pick outlives a tab
   // change; a spotlight belongs to the map it was lit on.
   let focusPick = null;
-  let focusSpot = null;     // { spec, el }: el, when given, holds it
+  let focusSpot = null;     // { spec, el, bar }: el, when given, holds it; bar: the map's bar follows spec
   let focusTimer = 0;
   const focusCounts = (spec) => countFocusByMap(spec, available, liveMatch, byType, catalogue);
   const sumOf = (n) => [...n.values()].reduce((a, b) => a + b, 0);
@@ -2776,14 +2798,15 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   };
   const paintFocus = () => {
     if (activeTrigger !== triggerEl) return;
-    // A chip rebuilt under the pointer never says it was left.
+    // A chip or board element rebuilt under the pointer never says it was left.
     if (focusSpot && focusSpot.el && !focusSpot.el.isConnected) focusSpot = null;
     if (plotWrap) {
       // A pick that nothing holds on any map darkens nothing.
       const empty = !focusSpot && !!focusPick && !sumOf(focusCounts(focusPick));
       plotWrap.paintFocus(empty ? null : focusSpot ? focusSpot.spec : focusPick);
-      // The bar over the map follows the picked team (css/maps.css).
-      if (focusPick && focusPick.color) plotWrap.dataset.focusTeam = focusPick.color;
+      // The bar over the map follows the picked or previewed team (css/maps.css).
+      const barTeam = focusBarTeam(focusPick, focusSpot);
+      if (barTeam) plotWrap.dataset.focusTeam = barTeam;
       else delete plotWrap.dataset.focusTeam;
     }
     paintBoardFocus(board, focusPick, () => pickFocus(null));
@@ -2810,13 +2833,13 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     paintFocus();
   };
   // spotlight({ ids } or { color, type }, { map, el, ms }): lit only on
-  // that map's tab, for as long as el is pointed at, or for ms. A null
+  // that map's tab, for as long as el is pointed at, or for ms (bar: the map's bar follows it too). A null
   // spec puts the pick back - only el's own spotlight, when el is given.
   const spotlight = (spec, opts = {}) => {
     if (!spec && opts.el && (!focusSpot || focusSpot.el !== opts.el)) return;
     if (spec && opts.map && opts.map !== current) return;
     clearTimeout(focusTimer);
-    focusSpot = spec ? { spec, el: opts.el || null } : null;
+    focusSpot = spec ? { spec, el: opts.el || null, bar: !!opts.bar } : null;
     if (spec && opts.ms) focusTimer = setTimeout(() => { focusSpot = null; paintFocus(); }, opts.ms);
     paintFocus();
   };
@@ -2825,7 +2848,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   const pickFromBoard = (target) => {
     const el = target.closest('[data-focus-color], [data-focus-type]');
     if (!el || !board.contains(el)) return false;
-    const spec = { color: el.dataset.focusColor || null, type: el.dataset.focusType || null };
+    const spec = boardSpec(el);
     const same = !!focusPick && focusPick.color === spec.color && focusPick.type === spec.type;
     pickFocus(same ? null : spec, true);
     return true;
@@ -2836,6 +2859,34 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     e.preventDefault();
     pickFromBoard(e.target);
   });
+  // A mouse over the board previews its pick on the map (the spotlight), the pick itself untouched.
+  const hoverMouse = window.matchMedia('(hover:hover)');
+  let previewEl = null;
+  let preview = { key: '', skip: '' };
+  const endPreview = () => {
+    if (previewEl) spotlight(null, { el: previewEl });
+    previewEl = null;
+  };
+  board.addEventListener('pointermove', (e) => {
+    if (!hoverMouse.matches || e.pointerType !== 'mouse') return;
+    const t = e.target.closest('[data-focus-color], [data-focus-type]');
+    const el = t && board.contains(t) ? t : null;
+    const held = !!previewEl && !!focusSpot && focusSpot.el === previewEl;
+    const step = boardPreviewStep({ key: held ? preview.key : '', skip: preview.skip }, el ? boardSpecKey(boardSpec(el)) : '');
+    preview = { key: step.key, skip: step.skip };
+    if (step.act === 'end') endPreview();
+    else if (step.act === 'show') {
+      previewEl = el;
+      spotlight(boardSpec(el), { el, bar: true });
+    }
+  });
+  board.addEventListener('pointerleave', () => { preview = { key: '', skip: '' }; endPreview(); });
+  board.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-focus-color], [data-focus-type]');
+    if (!t || !board.contains(t)) return;
+    previewEl = null;
+    preview = { key: '', skip: boardSpecKey(boardSpec(t)) };
+  }, true);
   // A tap on the popover's empty space lets go - not one on a control or in a pane
   // (the list below), and not the end of a drag across the map.
   let downAt = null;
@@ -2856,8 +2907,11 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
       + `|${el.classList.contains('wvw-board-team')}`);
   const paintBoard = (m, live) => {
     const had = board.contains(document.activeElement) ? boardSpot(document.activeElement) : null;
+    const held = previewEl && focusSpot && focusSpot.el === previewEl ? preview.key : '';
     paintMapBoard(board, m, live);
-    paintFocus();
+    // The rebuilt board holds a new element where the pointer rests: the preview moves onto it.
+    const again = held && [...board.querySelectorAll('[data-focus-color], [data-focus-type]')].find((e) => boardSpecKey(boardSpec(e)) === held);
+    if (again) { previewEl = again; spotlight(boardSpec(again), { el: again, bar: true }); } else paintFocus();
     if (!had) return;
     const back = [...board.querySelectorAll('[role="button"], .wvw-focus-pill')].find((el) => boardSpot(el) === had);
     if (back) back.focus({ preventScroll: true });
