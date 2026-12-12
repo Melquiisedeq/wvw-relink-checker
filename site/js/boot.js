@@ -19,6 +19,7 @@ function loadPanels() {
 const pageWhole = typeof scriptsMissing === 'undefined' || scriptsMissing.length === 0;
 if (pageWhole) {
   placeRails();
+  RAILS_WIDE.addEventListener('change', placeRails);
   document.querySelectorAll('.rail-swap').forEach((btn) => {
     btn.addEventListener('click', () => swapRails(btn));
   });

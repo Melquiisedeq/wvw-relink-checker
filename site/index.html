@@ -146,10 +146,9 @@
 
 <div class="relink-banner" id="relinkBanner"></div>
 <div class="page">
-<!-- The central column comes first on purpose: Tab and a screen reader should
-     start where the page is for, and the h1 has to precede the rails' h2s. The
-     rails are put back around it by `order` in css/layout.css, so the layout does
-     not depend on this order. -->
+<!-- The order written is the narrow one: the middle, whose h1 precedes the rails' h2s.
+     On a wide screen placeRails() (js/standings.js) puts the DOM in the screen's order,
+     left rail, middle, right rail, so Tab follows it; the rail's h2 then precedes the h1. -->
 <main class="wrap">
 
   <div class="title-row">
