@@ -473,3 +473,30 @@ test('relinkReset and copyTurnsWeek: a relink, named by the game\'s timer or by 
   p.set('relinkState', { window: turn / 1000, published: 0 });
   assert.equal(p.call('relinkReset', 'EU', turn), false, 'EU: /api/relink not read');
 });
+
+test('regionsInHand: a region answered with five tiers is in hand only with all five; a lone search match is not (js/standings.js)', () => {
+  const p = fresh();
+  const hold = (ids) => p.run(`matchDataCache.clear(); for (const id of ${JSON.stringify(ids)}) matchDataCache.set(id, {})`);
+  p.run("standingsRegions = new Set(['1', '2'])");
+  p.run("standingsTiers = new Map([['1', 5], ['2', 5]])");
+  hold(['1-1', '1-2', '1-3', '1-4', '1-5', '2-1', '2-2', '2-3', '2-4', '2-5']);
+  assert.equal(p.run('regionsInHand()'), true, 'control: all ten in hand keeps the cheap cycle');
+  hold(['1-1', '1-2', '1-3', '1-4', '1-5', '2-5']);
+  assert.equal(p.run('regionsInHand()'), false, 'EU has only 2-5 in hand');
+  hold(['1-1', '1-2', '1-3', '1-4', '1-5']);
+  assert.equal(p.run('regionsInHand()'), false, 'EU has none in hand');
+  p.run("standingsTiers = new Map([['1', 5]])");
+  hold(['1-1', '1-2', '1-3', '1-4', '1-5', '2-5']);
+  assert.equal(p.run('regionsInHand()'), false, 'EU has answered but its tiers were never listed: one match in hand is not all');
+});
+
+test('loadStandings: a board drawn from the copy alone does not shrink the tiers a region has (js/standings.js)', async () => {
+  const p = fresh();
+  p.run("standingsRegions = new Set(['2']); standingsTiers = new Map([['2', 5]])");
+  p.ctx.__lone = { id: '2-5', all_worlds: { red: [], blue: [], green: [] } };
+  p.run(`fetchAllMatches = async () => null; loadStandingsByRegion = async () => { throw new Error('down'); };
+    copyBoard = async () => [__lone]; showRegion = () => {}; updateRelinkFromMatches = () => {}; recordFightSamples = () => {};
+    keepMapBadges = () => {}; primeMapBadges = () => {}`);
+  await p.run("loadStandings('cycle')");
+  assert.equal(p.run("standingsTiers.get('2')"), 5);
+});
