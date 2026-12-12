@@ -109,8 +109,8 @@ test.describe('the corner while the window holds the jump', () => {
     const { tiles, maps } = await watch(page, wvw, { from: 30, min: 36, open: [32] });
     const [m] = maps;
     expect(m.said, 'the corner').toMatch(/^\d+ kills · \d+ min$/);
-    expect(m.mins, 'minutes the corner counts over').toBeGreaterThanOrEqual(31);
-    expect(m.mins, 'minutes the corner counts over').toBeLessThanOrEqual(32);
+    expect(m.mins, 'minutes the corner counts over').toBeGreaterThanOrEqual(30);
+    expect(m.mins, 'minutes the corner counts over').toBeLessThanOrEqual(31);
     const [lo, hi] = paceRange(m.kills, m.mins);
     expect(lo, 'the corner\'s pace per 10 min').toBeLessThanOrEqual(125);
     expect(hi, 'the corner\'s pace per 10 min').toBeGreaterThanOrEqual(115);

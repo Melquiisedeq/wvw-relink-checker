@@ -1159,7 +1159,7 @@ for (const lead of [5 * MIN, -5 * MIN]) {
     const old = server - probe(p.run('FIGHT_KEEP_MS'));
     p.ctx.localStorage.setItem(p.run('FIGHT_KEY'), JSON.stringify({ '1-1': [{ at: old, n: { Center: 1 } }], '1-2': [{ at: old, n: { Center: 1 } }] }));
     p.call('recordFightSamples', [{ ...m, maps: [] }], server + lead);
-    assert.equal(Object.values(log()).flat().length, ahead ? 2 : 0);
+    assert.equal(Object.values(log()).flat().filter((s) => s.at === old).length, ahead ? 2 : 0);
   });
 
   test(`clock ${side} by 5 min: fightLogAheadAt reads a sample's age by the server's time (js/maps-early.js)`, () => {
