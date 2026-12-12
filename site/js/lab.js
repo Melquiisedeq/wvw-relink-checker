@@ -1,21 +1,21 @@
-// LAB (never merged). The 149-0 lab: what the crest does when a search answer lands, once
-// the trebuchet, its round, the break and the click shot are gone. Loaded just before
-// js/boot.js. Everything the page shows goes through textContent. No hook in the site's
+// LAB (never merged). The 149-0 lab, round 2: a small seal of the crest in the answer card's
+// corner instead of the big crest over it, once the trebuchet, its round, the break and the
+// click shot are gone. Loaded just before js/boot.js. Everything the page shows goes through
+// textContent; the seal is a clone of the crest already in index.html. No hook in the site's
 // scripts: startCharge, playFinale and onPointerDown are globals (js/trebuchet.js) called by
 // name at the moment they run (js/search.js, js/boot.js), so they are wrapped here.
-// Every effect but Today is CSS started in one go (no timers between its steps), so the
-// cenario skill's --congela can stop it at any instant.
+// Each effect is started in one go (CSS classes and Web Animations, no timer between its
+// steps), so the cenario skill's --congela can stop it at any instant.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 1;
+const LAB_VERSION = 2;
 
 const LAB_FX = {
-  today: { label: 'Today', ms: 0, says: 'trebuchet, round and break, click shot' },
-  light: { label: 'Lights up', ms: 1900, says: 'the glow rises and fades, 1.9 s' },
-  sheen: { label: 'Sheen', ms: 1900, says: 'one band of light across the crest, 1.9 s' },
-  rim: { label: 'Rim pulse', ms: 1900, says: 'the rim lights twice, the card shines, 1.9 s' },
-  settle: { label: 'Settle', ms: 2000, says: 'the crest sets down with sparks, holds 1 s, 2 s' },
-  glint: { label: 'Glint', ms: 2100, says: 'the band crosses, the rim answers once, 2.1 s' },
+  today: { label: 'Today', says: 'trebuchet, round and break, click shot' },
+  check: { label: 'A · From Check', says: 'the crest flies from Check to the card\'s corner, 450 ms' },
+  stamp: { label: 'B · Stamp', says: 'the seal stamps in, the card\'s edge lights once, 400 ms' },
+  sheen: { label: 'C · Seal sheen', says: 'the seal appears, a sheen crosses it, 900 ms' },
+  card: { label: 'D · Card only', says: 'the card rises, the seal is still, the edge lights once, 400 ms' },
 };
 const LAB_FX_NAMES = Object.keys(LAB_FX);
 const labFxOptions = {};
@@ -66,70 +66,64 @@ function labStatus(text) {
   if (s) s.textContent = text;
 }
 
-// ---- the crest when the answer lands ------------------------------------------------------
-let labFxTimer = 0;
-let labFxParts = null;
+// ---- the seal when the answer lands -------------------------------------------------------
+// The seal lives inside the card, so it goes when the card closes or the next search clears
+// it. Where it sits (css/lab.css): left of the close button, above the tier, the one corner
+// free of text at every width.
+const LAB_FLIGHT_MS = 450;
+const LAB_FLIGHT_EASE = 'cubic-bezier(0.05,0.7,0.1,1)';
+const LAB_FLIGHT_FROM_PX = 40;
+let labFlyer = null;
 
-// The shield's outline from index.html's crest (160×190 viewBox), for the rim.
-const LAB_SHIELD = 'M10,10 H150 V95 C150,145 112,172 80,188 C48,172 10,145 10,95 Z';
-function labFxBuild() {
-  if (labFxParts || typeof impactOverlay === 'undefined' || !impactOverlay || !impactOverlay.querySelector) return labFxParts;
-  const stack = impactOverlay.querySelector('.impact-stack');
-  if (!stack) return null;
-  const sheen = labEl('div', 'lab-crest-sheen');
-  sheen.appendChild(labEl('i'));
-  const ns = 'http://www.w3.org/2000/svg';
-  const rim = document.createElementNS(ns, 'svg');
-  rim.setAttribute('class', 'lab-crest-rim');
-  rim.setAttribute('viewBox', '0 0 160 190');
-  const path = document.createElementNS(ns, 'path');
-  path.setAttribute('d', LAB_SHIELD);
-  rim.appendChild(path);
-  stack.append(sheen, rim);
-  labFxParts = { sheen, rim };
-  return labFxParts;
+function labCrestClone() {
+  const src = typeof impactOverlay !== 'undefined' && impactOverlay && impactOverlay.querySelector && impactOverlay.querySelector('.crest-half--l .impact-crest');
+  if (!src) return null;
+  const svg = src.cloneNode(true);
+  svg.setAttribute('class', 'lab-seal-crest');
+  return svg;
 }
 
-// Settle's sparks: the site's sparksFrom, given the crest's top edge, held back 120 ms more
-// so they leave as the stack touches down (8 % of 2 s). Hidden until their flight starts:
-// a spark's fill is `forwards`, so during the delay it would sit still at its start.
-const LAB_SETTLE_SPARK_DELAY_S = 0.12;
-function labSettleSparks(at) {
-  if (typeof sparksFrom !== 'function') return;
-  const s = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--aim-s')) || 1;
-  const w = 120 * s;
-  const top = at.y - 89 * s;
-  const before = new Set(document.querySelectorAll('.btn-spark'));
-  sparksFrom({ getBoundingClientRect: () => ({ left: at.x - w / 2, top, width: w, height: 14 * s }) });
-  for (const spark of document.querySelectorAll('.btn-spark')) {
-    if (before.has(spark)) continue;
-    spark.style.opacity = '0';
-    spark.style.animationDelay = `${((parseFloat(spark.style.animationDelay) || 0) + LAB_SETTLE_SPARK_DELAY_S).toFixed(2)}s`;
-  }
-}
-
-const LAB_FX_CLASSES = LAB_FX_NAMES.filter((k) => k !== 'today').map((k) => `lab-fx-${k}`);
-function labCrest(mode) {
-  if (typeof impactOverlay === 'undefined' || !impactOverlay || !impactOverlay.classList) return;
-  labFxBuild();
-  if (typeof paintCrestGlow === 'function') while (paintCrestGlow());
-  const at = (typeof finaleTarget === 'function' && finaleTarget()) || { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-  clearTimeout(labFxTimer);
-  impactOverlay.classList.remove('play', 'broken', 'lab-fx', ...LAB_FX_CLASSES);
-  void impactOverlay.offsetWidth;
-  impactOverlay.classList.add('lab-fx', `lab-fx-${mode}`);
+function labSeal(mode) {
   const card = typeof searchAnswer !== 'undefined' && searchAnswer.querySelector && searchAnswer.querySelector('.search-card');
-  const cardShines = mode === 'rim' || mode === 'settle' || mode === 'glint';
-  if (card) {
-    card.classList.remove('lab-card-sheen', 'lab-card-sheen-late');
-    void card.offsetWidth;
-    if (cardShines) card.classList.add(mode === 'glint' ? 'lab-card-sheen-late' : 'lab-card-sheen');
-  }
-  if (mode === 'settle') labSettleSparks(at);
-  labFxTimer = setTimeout(() => {
-    impactOverlay.classList.remove('lab-fx', `lab-fx-${mode}`);
-    if (card) card.classList.remove('lab-card-sheen', 'lab-card-sheen-late');
-  }, LAB_FX[mode].ms);
+  if (labFlyer) { labFlyer.remove(); labFlyer = null; }
+  if (!card) return false;
+  for (const old of card.querySelectorAll('.lab-seal, .lab-card-ring')) old.remove();
+  card.classList.remove('lab-fx-check', 'lab-fx-stamp', 'lab-fx-sheen', 'lab-fx-card');
+  const crest = labCrestClone();
+  if (!crest) return false;
+  const seal = labEl('div', 'lab-seal');
+  seal.setAttribute('aria-hidden', 'true');
+  seal.append(crest, labEl('i', 'lab-seal-band'));
+  const ring = labEl('div', 'lab-card-ring');
+  ring.setAttribute('aria-hidden', 'true');
+  card.append(ring, seal);
+  void card.offsetWidth;
+  card.classList.add(`lab-fx-${mode}`);
+  if (mode === 'check') labFly(seal);
+  return true;
+}
+
+// FLIP: the flyer sits where the seal ends and starts from Check, LAB_FLIGHT_FROM_PX wide.
+// Outside the card, whose overflow:hidden would cut the flight.
+function labFly(seal) {
+  const to = seal.getBoundingClientRect();
+  const from = typeof runBtn !== 'undefined' && runBtn.getBoundingClientRect();
+  if (!from || !to.width || typeof seal.animate !== 'function') return;
+  const flyer = labEl('div', 'lab-seal-flyer');
+  flyer.setAttribute('aria-hidden', 'true');
+  flyer.appendChild(labCrestClone());
+  Object.assign(flyer.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px` });
+  document.body.appendChild(flyer);
+  const s = LAB_FLIGHT_FROM_PX / to.width;
+  const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+  const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+  flyer.animate([
+    { transform: `translate(${dx}px, ${dy}px) scale(${s})`, opacity: 0 },
+    { opacity: 1, offset: 0.15 },
+    { transform: 'none', opacity: 1 },
+  ], { duration: LAB_FLIGHT_MS, easing: LAB_FLIGHT_EASE, fill: 'forwards' });
+  labFlyer = flyer;
+  setTimeout(() => { if (labFlyer === flyer) { flyer.remove(); labFlyer = null; } }, LAB_FLIGHT_MS + 50);
 }
 
 const labOrig = {
@@ -138,7 +132,7 @@ const labOrig = {
   onPointerDown: typeof onPointerDown === 'function' ? onPointerDown : null,
 };
 if (labOrig.startCharge) startCharge = () => { if (labPrefs.fx === 'today') labOrig.startCharge(); };
-if (labOrig.playFinale) playFinale = () => { if (labPrefs.fx === 'today') labOrig.playFinale(); else labCrest(labPrefs.fx); };
+if (labOrig.playFinale) playFinale = () => { if (labPrefs.fx === 'today') labOrig.playFinale(); else labSeal(labPrefs.fx); };
 // The click shot is part of Today; a press on the panel never throws one.
 if (labOrig.onPointerDown) {
   onPointerDown = (e) => {
@@ -152,9 +146,11 @@ function labSimulateAnswer() {
   if (labPrefs.fx === 'today') {
     startCharge();
     setTimeout(() => playFinale(), 600);
-  } else labCrest(labPrefs.fx);
+    labStatus(`Played: ${LAB_FX.today.label} (${LAB_FX.today.says}).`);
+    return;
+  }
   const f = LAB_FX[labPrefs.fx];
-  labStatus(`Played: ${f.label} (${f.says}).`);
+  labStatus(labSeal(labPrefs.fx) ? `Played: ${f.label} (${f.says}).` : 'Check a guild first: this replays the effect on its card.');
 }
 
 // ---- the panel ---------------------------------------------------------------------------

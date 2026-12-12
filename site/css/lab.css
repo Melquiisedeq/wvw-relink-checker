@@ -1,4 +1,4 @@
-/* LAB - never merged. The 149-0 lab: the panel and the crest when a search answer lands. */
+/* LAB - never merged. The 149-0 lab, round 2: the panel and the seal when a search answer lands. */
 /* ---- the panel ---------------------------------------------------- */
 .lab-panel{
   position:fixed;right:12px;bottom:12px;z-index:80;
@@ -52,107 +52,50 @@
 .lab-radios-fx legend{width:100%;margin-bottom:2px;font-weight:600;}
 .lab-radios-fx label{min-height:24px;}
 
-/* ==== the crest when the answer lands ==================================================== */
+/* ==== the seal when the answer lands ==================================================== */
 /* Outside Today the trebuchet, its round and the click shot are gone (js/lab.js). */
 html.lab-no-treb .trebuchet{display:none;}
-.lab-crest-sheen,.lab-crest-rim{position:absolute;left:25px;top:10.94px;width:150px;height:178.125px;opacity:0;pointer-events:none;}
-/* The crest's own shape (index.html's path at 150/160): the band never leaves the shield. */
-.lab-crest-sheen{
-  overflow:hidden;
-  clip-path:path('M9.375,9.375 H140.625 V89.06 C140.625,135.94 105,161.25 75,176.25 C45,161.25 9.375,135.94 9.375,89.06 Z');
+/* The free corner: left of the close button (32 px at right:2px), above the tier (margin-top
+   28px), right of the name column; both are placed from the card's right edge, so the seal is
+   too. 24 px wide on the crest's 160x190 viewBox. */
+.search-card .lab-seal{
+  position:absolute;z-index:2;top:7px;right:39px;width:24px;height:28.5px;pointer-events:none;
 }
-/* The band is painted once; only its transform moves. */
-.lab-crest-sheen i{
-  position:absolute;inset:-20% -60%;
-  background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.55) 50%,transparent 60%);
-  transform:translateX(-70%);
+.lab-seal-crest,.lab-seal-flyer svg{display:block;width:100%;height:100%;}
+.lab-seal-flyer{position:fixed;z-index:45;pointer-events:none;transform-origin:50% 50%;will-change:transform,opacity;}
+/* The band, painted once, slides inside the crest's outline (index.html's path at 24/160). */
+.lab-seal-band{
+  position:absolute;inset:0;overflow:hidden;opacity:0;
+  clip-path:path('M1.5,1.5 H22.5 V14.25 C22.5,21.75 16.8,25.8 12,28.2 C7.2,25.8 1.5,21.75 1.5,14.25 Z');
 }
-.lab-crest-rim path{fill:none;stroke:#bdefff;stroke-width:5;}
-.impact-overlay.lab-fx{opacity:1;}
-.impact-overlay.lab-fx::before{opacity:0;will-change:opacity;}
-.impact-overlay.lab-fx .impact-stack{transform:none;will-change:transform,opacity;}
-.impact-overlay.lab-fx .crest-glow--whole{opacity:0;will-change:opacity;}
-/* One whole crest, not the two clipped halves: their shared edge shows as a hairline seam. */
-.impact-overlay.lab-fx .crest-half--l{clip-path:none;}
-.impact-overlay.lab-fx .crest-side--r{visibility:hidden;}
-.impact-overlay.lab-fx-light .impact-stack,
-.impact-overlay.lab-fx-sheen .impact-stack,
-.impact-overlay.lab-fx-rim .impact-stack{animation:lab-crest-life 1.9s ease-out both;}
-.impact-overlay.lab-fx-light::before,
-.impact-overlay.lab-fx-sheen::before,
-.impact-overlay.lab-fx-rim::before{animation:lab-wash 1.9s ease-out both;}
-@keyframes lab-crest-life{
-  0%{opacity:0;transform:scale(.92);}
-  18%{opacity:1;transform:scale(1);}
-  78%{opacity:1;transform:scale(1);}
-  100%{opacity:0;transform:scale(1);}
+.lab-seal-band::before{
+  content:'';position:absolute;inset:-30% -80%;
+  background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.7) 50%,transparent 60%);
+  transform:translateX(-60%);
 }
-@keyframes lab-wash{0%{opacity:0;}18%,78%{opacity:.7;}100%{opacity:0;}}
-
-/* Lights up: the painted glow rises and fades; the crest keeps its size. */
-.impact-overlay.lab-fx-light .crest-glow--whole{animation:lab-glow-up 1.9s ease-out both;}
-@keyframes lab-glow-up{0%,16%{opacity:0;}50%{opacity:1;}78%{opacity:.85;}100%{opacity:0;}}
-
-/* Sheen: one diagonal band across the crest, a faint glow under it. */
-.impact-overlay.lab-fx-sheen .crest-glow--whole{animation:lab-glow-soft 1.9s ease-out both;}
-.impact-overlay.lab-fx-sheen .lab-crest-sheen{opacity:1;}
-.impact-overlay.lab-fx-sheen .lab-crest-sheen i{animation:lab-sheen-pass .9s ease-in-out .38s both;}
-@keyframes lab-sheen-pass{to{transform:translateX(70%);}}
-@keyframes lab-glow-soft{0%,16%{opacity:0;}45%,78%{opacity:.5;}100%{opacity:0;}}
-
-/* Rim pulse: the rim lights twice, in two steps of opacity; the answer card shines once. */
-.impact-overlay.lab-fx-rim .lab-crest-rim{animation:lab-rim 1.9s linear both;}
-@keyframes lab-rim{
-  0%,18%{opacity:0;}
-  28%{opacity:.95;}
-  40%{opacity:.25;}
-  52%{opacity:.95;}
-  78%{opacity:.6;}
-  100%{opacity:0;}
+/* The card's edge, painted once and lit by opacity. */
+.search-card .lab-card-ring{
+  position:absolute;inset:0;z-index:1;border-radius:inherit;pointer-events:none;opacity:0;
+  box-shadow:inset 0 0 0 1px rgba(127,214,242,.75),inset 0 0 14px -4px rgba(127,214,242,.7);
 }
 
-/* Settle: the crest comes down 14 px and touches at 160 ms, one small give, the sparks
-   (js/lab.js) leave its top edge; the glow flares on the touch, then about a second still. */
-.impact-overlay.lab-fx-settle .impact-stack{animation:lab-settle 2s linear both;}
-.impact-overlay.lab-fx-settle::before{animation:lab-settle-wash 2s ease-out both;}
-.impact-overlay.lab-fx-settle .crest-glow--whole{animation:lab-settle-glow 2s ease-out both;}
-@keyframes lab-settle{
-  0%{opacity:0;transform:translateY(-14px) scale(1.04);animation-timing-function:cubic-bezier(.5,0,1,1);}
-  8%{opacity:1;transform:translateY(0) scale(1);animation-timing-function:ease-out;}
-  12%{transform:translateY(-2px) scale(1);animation-timing-function:ease-in;}
-  16%{transform:translateY(0) scale(1);}
-  78%{opacity:1;transform:none;animation-timing-function:ease-in;}
-  100%{opacity:0;transform:none;}
-}
-@keyframes lab-settle-glow{0%,7%{opacity:0;}10%{opacity:.95;}35%,78%{opacity:.4;}100%{opacity:0;}}
-@keyframes lab-settle-wash{0%,7%{opacity:0;}10%{opacity:.8;}35%,78%{opacity:.5;}100%{opacity:0;}}
+/* A · From Check: the flyer (js/lab.js) takes 450 ms; the seal shows when it lands. */
+.search-card.lab-fx-check .lab-seal{animation:lab-seal-wait .45s step-end both;}
+@keyframes lab-seal-wait{0%{opacity:0;}100%{opacity:1;}}
 
-/* Glint: the band crosses, and as it leaves the rim answers once; the card's sheen follows. */
-.impact-overlay.lab-fx-glint .impact-stack{animation:lab-glint-life 2.1s ease-out both;}
-.impact-overlay.lab-fx-glint::before{animation:lab-glint-wash 2.1s ease-out both;}
-.impact-overlay.lab-fx-glint .crest-glow--whole{animation:lab-glint-glow 2.1s ease-out both;}
-.impact-overlay.lab-fx-glint .lab-crest-sheen{opacity:1;}
-.impact-overlay.lab-fx-glint .lab-crest-sheen i{animation:lab-sheen-pass .85s ease-in-out .3s both;}
-.impact-overlay.lab-fx-glint .lab-crest-rim{animation:lab-glint-rim 2.1s linear both;}
-@keyframes lab-glint-life{
-  0%{opacity:0;transform:scale(.94);}
-  14%{opacity:1;transform:scale(1);}
-  80%{opacity:1;transform:scale(1);}
-  100%{opacity:0;transform:scale(1);}
-}
-@keyframes lab-glint-wash{0%{opacity:0;}14%,80%{opacity:.6;}100%{opacity:0;}}
-@keyframes lab-glint-glow{0%,14%{opacity:0;}40%{opacity:.35;}55%{opacity:.7;}80%{opacity:.4;}100%{opacity:0;}}
-@keyframes lab-glint-rim{
-  0%,46%{opacity:0;}
-  55%{opacity:1;}
-  80%{opacity:.35;}
-  100%{opacity:0;}
-}
+/* B · Stamp: 1.4x to 1x in 180 ms, the edge lights once; 400 ms. */
+.search-card.lab-fx-stamp .lab-seal{animation:lab-stamp .18s cubic-bezier(0,0,0,1) both;}
+@keyframes lab-stamp{0%{opacity:0;transform:scale(1.4);}100%{opacity:1;transform:none;}}
+.search-card.lab-fx-stamp .lab-card-ring,.search-card.lab-fx-card .lab-card-ring{animation:lab-ring .4s ease-out both;}
+@keyframes lab-ring{0%{opacity:0;}35%{opacity:1;}100%{opacity:0;}}
 
-/* The answer card's sheen, the site's search-sheen without the jolt. */
-.search-card.lab-card-sheen::after,.search-card.lab-card-sheen-late::after{
-  content:'';position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.22) 50%,transparent 65%);
-  transform:translateX(-120%);animation:search-sheen 1s ease-in-out .2s 1 both;
-}
-.search-card.lab-card-sheen-late::after{animation-delay:1s;}
+/* C · Seal sheen: the seal in 250 ms, the band across it in 600 ms; 850 ms. */
+.search-card.lab-fx-sheen .lab-seal{animation:lab-seal-in .25s cubic-bezier(0,0,0,1) both;}
+@keyframes lab-seal-in{0%{opacity:0;transform:scale(.85);}100%{opacity:1;transform:none;}}
+.search-card.lab-fx-sheen .lab-seal-band{opacity:1;}
+.search-card.lab-fx-sheen .lab-seal-band::before{animation:lab-band .6s ease-in-out .25s both;}
+@keyframes lab-band{to{transform:translateX(60%);}}
+
+/* D · Card only: the card rises 8 px as it shows (250 ms), the edge lights once; 400 ms. */
+.search-card.lab-fx-card{animation:lab-card-rise .25s cubic-bezier(0,0,0,1) both;}
+@keyframes lab-card-rise{0%{opacity:0;transform:translateY(8px);}100%{opacity:1;transform:none;}}
