@@ -2836,6 +2836,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     e.preventDefault();
     pickFromBoard(e.target);
   });
+  if (typeof labBoardHook === 'function') labBoardHook({ board, popover, spotlight, pick: () => focusPick, map: () => current, plot: () => plotWrap });   // LAB (never merged)
   // A tap on the popover's empty space lets go - not one on a control or in a pane
   // (the list below), and not the end of a drag across the map.
   let downAt = null;
