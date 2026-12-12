@@ -80,14 +80,6 @@ body{
   contain:layout paint style;
 }
 
-/* A finished check reaches the background: the field lifts, flares and settles. The flare is painted
-   by js/boot.js on this curve; a filter here would be redrawn over the whole viewport every frame. */
-.fx-embers.surge{animation:ember-surge 2.8s cubic-bezier(.15,.8,.35,1);}
-@keyframes ember-surge{
-  0%{transform:translateY(0);}
-  7%{transform:translateY(-12px);}
-  100%{transform:translateY(0);}
-}
 /* Only the infinite ones, bar the loading indicators (.spinner, .btn-pips); effects-embers.spec.mjs and map-fights.spec.mjs assert they pause and the run-once ones play. */
 @media (prefers-reduced-motion: reduce){
   .header-rule::before,.rank-1::after,.skel::after,

@@ -1,7 +1,7 @@
 // The guild search, one name: the answer card (team, tier, region, rivals as the standings
 // have them), the last guilds found listed under the field, the field's limit, the arrow that
 // brings the tier into view with the spotlight and the guild's strip, the Closest match's tap
-// and the spotlight's timers, and the crest that lands on the answer.
+// and the spotlight's timers, and the crest that plays on the answer.
 import { test, expect } from './support/fixtures.mjs';
 import { answer, hold } from './support/faults.mjs';
 import { answered, frames, load, recordedJson, search } from './support/steps.mjs';
@@ -244,17 +244,32 @@ test('a new search forgets the tier an arrow was bringing into view', async ({ p
   await wvw.settle();
 });
 
-test('the crest lands on the answer card', async ({ page, wvw }) => {
-  await load(page, wvw);
-  await search(page, wvw.guilds[0]);
-  const box = await card(page).boundingBox();
-  await expect.poll(async () => {
-    const s = await page.locator('.impact-stack').boundingBox();
-    if (!s) return Infinity;
-    return Math.abs(s.x + s.width / 2 - (box.x + box.width / 2)) + Math.abs(s.y + s.height / 2 - (box.y + box.height / 2));
-  }, { message: "the crest's centre on the card's" }).toBeLessThan(40);
-  await wvw.settle();
-});
+// The title's crest shows behind the answer card's text while a light runs its edge, and the card
+// ends as the page made it. Under reduced motion it plays too: it runs once.
+for (const reduced of [false, true]) {
+  test(`the crest plays on the answer card and the card ends clean${reduced ? ' under reduced motion' : ''}`, async ({ page, wvw }) => {
+    if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
+    await load(page, wvw);
+    await search(page, wvw.guilds[0]);
+    const parts = page.locator('#searchAnswer .answer-fx-part');
+    await expect(parts, 'the crest, the running light and the lit edge').toHaveCount(3);
+    const seen = await card(page).evaluate(c => ({
+      animated: [...new Set(c.getAnimations({ subtree: true }).flatMap(a => a.effect.getKeyframes().flatMap(k => Object.keys(k))))]
+        .filter(k => !['offset', 'easing', 'composite', 'computedOffset'].includes(k)).sort(),
+      crest: !!c.querySelector('.answer-crest-zone[aria-hidden="true"] svg.answer-crest'),
+      withTitleDefs: !!c.querySelector('.answer-crest defs'),
+      children: c.children.length,
+    }));
+    expect(seen.crest, "the title's crest, cloned, hidden from assistive technology").toBe(true);
+    expect(seen.withTitleDefs, "the clone carries no second copy of the title's gradients").toBe(false);
+    expect(seen.animated, 'only opacity and transform move').toEqual(['opacity', 'transform']);
+    await expect(parts, 'every part gone once the animations end').toHaveCount(0, { timeout: 5000 });
+    await expect(card(page), 'the card as the page made it').not.toHaveClass(/answer-fx/);
+    expect(await card(page).evaluate(c => c.children.length), 'the card keeps only its own children').toBe(seen.children - 3);
+    await expect(card(page).locator('.search-team')).toBeVisible();
+    await wvw.settle();
+  });
+}
 
 // The spotlight's two timers run on the page's clock, which these tests move by hand: it stops a
 // moment ahead, and only runFor moves it from there.

@@ -12,7 +12,7 @@ test.use({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
 
 const DAY = 24 * HOUR;
 
-// The NA and EU columns swapped from the keyboard (a click would throw a round too):
+// The NA and EU columns swapped from the keyboard:
 // the relink bar is drawn again on the spot, its old content taken down.
 async function swapColumns(page) {
   const drawn = await page.locator('#relinkBanner > *').first().elementHandle();
@@ -230,113 +230,6 @@ for (const when of ['before the search', 'during the search']) {
     await expect(page.locator('#searchAnswer .search-card, #searchAnswer .search-err')).toBeVisible({ timeout: 15000 });
   });
 }
-
-// Each core the embers canvas fills, with when: the surge brightens it there, the canvas itself unfiltered.
-function recordEmberFills(page) {
-  return page.addInitScript(() => {
-    window.__emberFills = [];
-    const fill = CanvasRenderingContext2D.prototype.fill;
-    CanvasRenderingContext2D.prototype.fill = function (...a) {
-      if (this.canvas && this.canvas.id === 'fxEmbers') window.__emberFills.push([performance.now(), this.fillStyle]);
-      return fill.apply(this, a);
-    };
-  });
-}
-const BASE_CORES = ['#ffb765', '#9fe6ff'];
-
-// When the embers' surge starts (the crest a Check's round breaks), and the draws by then.
-function recordSurge(page) {
-  return page.addInitScript(() => {
-    window.__surgeAt = null;
-    new MutationObserver(ms => {
-      if (window.__surgeAt === null && ms.some(m => m.target.id === 'fxEmbers' && m.target.classList.contains('surge'))) {
-        window.__surgeAt = performance.now();
-        window.__drawsAtSurge = window.__emberDraws;
-      }
-    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] });
-  });
-}
-// A Check's round breaks the crest: the embers' blast.
-async function blast(page, wvw) {
-  await search(page, wvw.guilds[0]);
-  await page.waitForFunction(() => window.__surgeAt !== null);
-  return page.evaluate(() => window.__surgeAt);
-}
-
-test('reduced motion: a blast plays and leaves the looping animations still, then the field stops once its surge ends', async ({ page, wvw }) => {
-  await countEmberDraws(page);
-  await recordEmberFills(page);
-  await recordSurge(page);
-  await load(page, wvw);
-  // Set after the load, so the clock already holds the looping ones.
-  await expectAllMoving(page, 'looping animations moving before reduced motion');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  const draws = () => page.evaluate(() => window.__emberDraws);
-  // Wait for the field to stop: the setting reaches the page on a later frame.
-  await expect.poll(async () => { const n = await draws(); await frames(page, 10); return (await draws()) - n; },
-    { message: 'the field stopping for reduced motion' }).toBe(0);
-  const t0 = await blast(page, wvw);
-  expect((await looping(page, { ms: 500 })).moved, 'looping animations moving during the blast').toBe(0);
-  expect((await draws()) - await page.evaluate(() => window.__drawsAtSurge), 'drawing during the blast').toBeGreaterThan(5);
-  await page.waitForFunction(t => performance.now() - t > 3200, t0);
-  const after = await draws();
-  await frames(page, 20);
-  expect((await draws()) - after, 'drawing once the sparks and the surge are gone').toBe(0);
-  // The sparks are gone by 2.25 s; the surge, painted into the embers, by 2.8 s.
-  const fills = (await page.evaluate(() => window.__emberFills)).filter(([t]) => t > t0);
-  expect(fills[fills.length - 1][0] - t0, 'the field drawing until the surge ends').toBeGreaterThan(2750);
-});
-
-test('reduced motion: a tab hidden during the surge comes back to embers in their own colours, standing still', async ({ page, wvw }) => {
-  await countEmberDraws(page);
-  await recordEmberFills(page);
-  await recordSurge(page);
-  await load(page, wvw);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  const draws = () => page.evaluate(() => window.__emberDraws);
-  await expect.poll(async () => { const n = await draws(); await frames(page, 10); return (await draws()) - n; },
-    { message: 'the field stopping for reduced motion' }).toBe(0);
-  const t0 = await blast(page, wvw);
-  await page.waitForFunction(t => performance.now() - t > 400, t0);
-  await watch(page, { hidden: true });
-  await watch(page);
-  const after = await draws();
-  await frames(page, 20);
-  expect((await draws()) - after, 'drawing once shown again').toBe(0);
-  const fills = await page.evaluate(() => window.__emberFills);
-  expect(BASE_CORES, 'the embers left standing painted without the surge').toContain(fills[fills.length - 1][1]);
-});
-
-test('the surge brightens the embers as they are painted and only lifts the canvas', async ({ page, wvw }) => {
-  await recordEmberFills(page);
-  // The canvas's filter and lift sampled each frame for 3.1 s from the surge's start.
-  await page.addInitScript(() => {
-    window.__surge = null;
-    new MutationObserver(ms => {
-      const host = ms.map(m => m.target).find(t => t.id === 'fxEmbers' && t.classList.contains('surge'));
-      if (window.__surge || !host) return;
-      const s = window.__surge = { t0: performance.now(), samples: [], done: false };
-      const loop = (t) => {
-        const cs = getComputedStyle(host);
-        s.samples.push([t - s.t0, cs.filter, cs.transform === 'none' ? 0 : new DOMMatrix(cs.transform).m42]);
-        if (t - s.t0 < 3100) requestAnimationFrame(loop); else s.done = true;
-      };
-      requestAnimationFrame(loop);
-    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] });
-  });
-  await load(page, wvw);
-  await search(page, wvw.guilds[0]);
-  await page.waitForFunction(() => window.__surge?.done, null, { timeout: 15000 });
-  const { t0, samples } = await page.evaluate(() => window.__surge);
-  expect(samples.filter(([, f]) => f !== 'none'), 'a filter on the canvas during the surge').toEqual([]);
-  expect(Math.min(...samples.map(([, , y]) => y)), 'the canvas lifting').toBeLessThan(-6);
-  const fills = await page.evaluate(() => window.__emberFills);
-  const surged = fills.filter(([t, c]) => t > t0 && t - t0 < 600 && !BASE_CORES.includes(c));
-  expect(surged.length, 'embers painted brighter in the flare').toBeGreaterThan(20);
-  const late = fills.filter(([t]) => t - t0 > 2900).map(([, c]) => c);
-  expect(late.length, 'embers drawn after the surge').toBeGreaterThan(0);
-  expect(late.filter(c => !BASE_CORES.includes(c)), 'embers painted brighter after the surge').toEqual([]);
-});
 
 // The relink bar's timers, in milliseconds from the page's opening (`relinkWorld`, support/steps.mjs).
 async function bar(page, wvw, { lockout, assign, na }) {

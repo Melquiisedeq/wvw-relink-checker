@@ -142,9 +142,9 @@ test('a script already in the HTML is not fetched again when another names it', 
 test('images are the <img> and the icon links on this origin, each once, no other origin', () => {
   const html = `<link rel="icon" href="assets/favicon-192.png"><link rel="icon" href="favicon.ico">
     <link rel="stylesheet" href="css/base.css"><link rel="preconnect" href="https://render.guildwars2.com">
-    <img src="assets/treb-arm.webp" alt=""><img class="x" src="assets/treb-arm.webp">
+    <img src="assets/logo.svg" alt=""><img class="x" src="assets/logo.svg">
     <img src="https://example.com/a.png"><script src="js/a.js"></script>`;
-  assert.deepEqual(imagePaths(html), ['assets/favicon-192.png', 'assets/treb-arm.webp', 'favicon.ico']);
+  assert.deepEqual(imagePaths(html), ['assets/favicon-192.png', 'assets/logo.svg', 'favicon.ico']);
 });
 
 test('main sends a HEAD for each image and goes red when one is not served', async () => {

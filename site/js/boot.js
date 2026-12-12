@@ -37,7 +37,7 @@ if (pageWhole) {
 // and pausing while nobody is watching is this file's job.
 const emberField = (function () {
   const canvas = document.getElementById('fxEmbers');
-  if (!canvas || !canvas.getContext) return { start() {}, stop() {}, blast() {}, nextFrame: (cb) => requestAnimationFrame(cb) };
+  if (!canvas || !canvas.getContext) return { start() {}, stop() {}, nextFrame: (cb) => requestAnimationFrame(cb) };
   const ctx = canvas.getContext('2d');
 
   const WARM = { core: '#ffb765', glow: '255,150,60' };
@@ -116,75 +116,13 @@ const emberField = (function () {
   }
   // Three quarters of the dot's own radius: matches the CSS .ember core's half-brightness points.
   function look(colour, size) {
-    return { halo: sprite(colour, size), core: colour.core, colour,
-             r: size / 2 * .75 };
+    return { halo: sprite(colour, size), core: colour.core, r: size / 2 * .75 };
   }
-  const LOOK = { rise: {}, blast: {} };
+  const RISE = {};
   function rebuild() {
-    LOOK.rise.warm = look(WARM, 3);
-    LOOK.rise.cold = look(COLD, 3);
-    LOOK.blast.warm = look(WARM, 4);
-    LOOK.blast.cold = look(COLD, 4);
+    RISE.warm = look(WARM, 3);
+    RISE.cold = look(COLD, 3);
   }
-  // cubic-bezier as CSS solves it.
-  function bezier(x1, y1, x2, y2) {
-    const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
-    const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
-    return function (p) {
-      let t = p;
-      for (let i = 0; i < 6; i++) {
-        const err = ((ax * t + bx) * t + cx) * t - p;
-        if (Math.abs(err) < 1e-4) break;
-        const slope = (3 * ax * t + 2 * bx) * t + cx;
-        t -= err / slope;
-      }
-      return ((ay * t + by) * t + cy) * t;
-    };
-  }
-  const BLAST_EASE = bezier(.08, .72, .3, 1);
-
-  // The surge after a blast: brightness(1 + 1.5a) saturate(1 + .3a) painted into the embers, while
-  // css/base.css lifts the canvas. Each halo is one colour under an alpha mask, so recolouring it
-  // (source-in) is the filter exactly; the core is a flat fill. The timing is .fx-embers.surge's.
-  const SURGE_S = 2.8;
-  const SURGE_EASE = bezier(.15, .8, .35, 1);
-  // The Filter Effects matrices, brightness then saturate, each step clamped.
-  function surgeRgb(rgb, a) {
-    const k = 1 + 1.5 * a, s = 1 + .3 * a;
-    const c = (v) => Math.min(255, Math.max(0, v));
-    const [r, g, b] = rgb.map((v) => c(v * k));
-    return [
-      c((.213 + .787 * s) * r + (.715 - .715 * s) * g + (.072 - .072 * s) * b),
-      c((.213 - .213 * s) * r + (.715 + .285 * s) * g + (.072 - .072 * s) * b),
-      c((.213 - .213 * s) * r + (.715 - .715 * s) * g + (.072 + .928 * s) * b),
-    ].map(Math.round).join(',');
-  }
-  const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  // surgeAt is the clock when the surge began, -1 with none; surgeKey its strength this frame, in 256ths.
-  let surgeAt = -1, surgeKey = 0;
-  const surgedCopy = new WeakMap();   // look -> its copy at the strength last asked for
-  function surged(l) {
-    if (!surgeKey) return l;
-    let s = surgedCopy.get(l);
-    if (!s) {
-      const halo = document.createElement('canvas');
-      halo.width = l.halo.width; halo.height = l.halo.height;
-      s = { halo, core: l.core, r: l.r, key: 0 };
-      surgedCopy.set(l, s);
-    }
-    if (s.key !== surgeKey) {
-      s.key = surgeKey;
-      const a = surgeKey / 256, c = s.halo.getContext('2d');
-      c.globalCompositeOperation = 'copy';
-      c.drawImage(l.halo, 0, 0);
-      c.globalCompositeOperation = 'source-in';
-      c.fillStyle = 'rgb(' + surgeRgb(l.colour.glow.split(',').map(Number), a) + ')';
-      c.fillRect(0, 0, s.halo.width, s.halo.height);
-      s.core = 'rgb(' + surgeRgb(hexRgb(l.core), a) + ')';
-    }
-    return s;
-  }
-
   const rising = [];
   for (let i = 0; i < 46; i++) {
     rising.push({
@@ -199,7 +137,6 @@ const emberField = (function () {
       cold: i % 4 === 0,
     });
   }
-  const blasting = [];
 
   let W = 0, H = 0;
   const dirty = [];
@@ -221,7 +158,6 @@ const emberField = (function () {
 
   // Only what was painted last frame gets cleared, never the viewport.
   function put(l, cx, cy, k, alpha) {
-    l = surged(l);
     const d = (l.halo.width / SS) * k;
     const x = cx - d / 2, y = cy - d / 2;
     ctx.globalAlpha = alpha;
@@ -239,14 +175,6 @@ const emberField = (function () {
       ctx.clearRect(dirty[i][0], dirty[i][1], dirty[i][2], dirty[i][3]);
     }
     dirty.length = 0;
-
-    surgeKey = 0;
-    if (surgeAt >= 0) {
-      const p = (clock - surgeAt) / SURGE_S;
-      // Eased per interval, as CSS does: the flare up to 7%, the settle after it.
-      if (p >= 1) surgeAt = -1;
-      else surgeKey = Math.round(256 * (p < .07 ? SURGE_EASE(p / .07) : 1 - SURGE_EASE((p - .07) / .93)));
-    }
 
     for (const e of rising) {
       const p = ((clock + e.phase) % e.dur) / e.dur;
@@ -274,27 +202,10 @@ const emberField = (function () {
         e.ox += e.vx * dt;
       }
       if (a <= 0) continue;
-      put(e.cold ? LOOK.rise.cold : LOOK.rise.warm,
+      put(e.cold ? RISE.cold : RISE.warm,
           x + e.ox, y, .6 + p * .55, a);
     }
 
-    for (let i = blasting.length - 1; i >= 0; i--) {
-      const e = blasting[i];
-      const p = (clock - e.born) / 2;
-      if (p >= 1) { blasting.splice(i, 1); continue; }
-      if (p < 0) continue;
-      // ember-blast. The easing is per interval, the way CSS applies it:
-      // the flash up to 7% is one, the fade after it another. The
-      // transform has ends only, so it eases across the whole run.
-      const a = p < .07 ? BLAST_EASE(p / .07)
-                        : 1 - BLAST_EASE((p - .07) / .93);
-      if (a <= 0) continue;
-      const t = BLAST_EASE(p);
-      put(e.cold ? LOOK.blast.cold : LOOK.blast.warm,
-          e.x * W + 2 + e.drift * t,
-          H + 10 - H * 1.08 * t,
-          .5 + t * .85, a);
-    }
   }
 
   // Caps the draw rate. 85 sits between 60 and 144: every frame is drawn at 60 Hz, every second one at 144 Hz (Windows Chromium times frames by the primary monitor's vblank, ui/gl/vsync_thread_win_dxgi.cc).
@@ -344,13 +255,11 @@ const emberField = (function () {
   // Callbacks for the next frame of embers, with its timestamp (requestAnimationFrame's time base).
   const waiting = [];
   function nextFrame(cb) {
-    if (running && !settling) waiting.push(cb);
+    if (running) waiting.push(cb);
     else requestAnimationFrame(cb);
   }
 
   let clock = 0, last = 0, running = false, frameId = 0;
-  // Stopped for reduced motion only: a blast may run the field until its sparks and its surge end.
-  let blastMayRun = false, settling = false;
   function frame(now) {
     frameId = requestAnimationFrame(frame);
     if (now - last < MIN_FRAME_MS) return;   // clock waits too, so no skip
@@ -359,9 +268,7 @@ const emberField = (function () {
     last = now;
     for (const cb of waiting.splice(0)) cb(now);
     draw(dt);
-    // A blast under reduced motion runs the embers only.
-    if (!settling) moveAnimations(dt);
-    if (settling && !blasting.length && surgeAt < 0) stop(true);
+    moveAnimations(dt);
   }
 
   resize();
@@ -375,18 +282,15 @@ const emberField = (function () {
     requestAnimationFrame(() => { resizeQueued = false; resize(); });
   });
 
-  function stop(blastOk) {
-    running = false; settling = false; blastMayRun = !!blastOk;
+  function stop() {
+    running = false;
     cancelAnimationFrame(frameId);
-    // A surge cut short is dropped, so a field left standing still is not left brightened.
-    if (surgeAt >= 0) { surgeAt = -1; draw(); }
     handBack();
     for (const cb of waiting.splice(0)) requestAnimationFrame(cb);
   }
 
   return {
     start() {
-      settling = false; blastMayRun = false;
       if (running) return;
       running = true;
       last = performance.now();
@@ -395,22 +299,6 @@ const emberField = (function () {
     // The clock stops with it, so coming back carries on instead of jumping forward.
     stop,
     nextFrame,
-    blast() {
-      if (!running && blastMayRun) {
-        running = settling = true;
-        last = performance.now();
-        frameId = requestAnimationFrame(frame);
-      }
-      surgeAt = clock;
-      for (let i = 0; i < 12; i++) {
-        blasting.push({
-          x: Math.random(),
-          born: clock + Math.random() * .25,
-          drift: Math.round(Math.random() * 160 - 80),
-          cold: i % 3 === 0,
-        });
-      }
-    },
   };
 })();
 
@@ -419,8 +307,7 @@ const emberField = (function () {
 (function idleWhenUnwatched() {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const update = () => {
-    if (document.visibilityState === 'hidden') emberField.stop();
-    else if (reduced.matches) emberField.stop(true);
+    if (document.visibilityState === 'hidden' || reduced.matches) emberField.stop();
     else emberField.start();
   };
   reduced.addEventListener('change', update);
@@ -436,5 +323,4 @@ if (pageWhole) {
     e.preventDefault();
     run();
   });
-  document.addEventListener('pointerdown', (e) => fx(() => onPointerDown(e)), { passive: true });
 }

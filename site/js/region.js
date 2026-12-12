@@ -22,13 +22,12 @@
 
 // The <body> scripts that did not download. Any one leaves the page broken, so the
 // notice is written here as it happens (boot.js may be the one missing), and
-// js/boot.js starts nothing while the list has one. Two go unsaid: js/trebuchet.js is
-// effects only (js/search.js's fx()), and js/maps.js reads the game when js/wvw-static.js is missing.
+// js/boot.js starts nothing while the list has one. One goes unsaid: js/maps.js reads the game when js/wvw-static.js is missing.
 const scriptsMissing = [];
 window.addEventListener('error', (e) => {
   const s = e.target;
   // Async ones stand outside the page's order: js/maps.js has its own fallback, and a blocked analytics beacon costs nothing.
-  if (!(s instanceof HTMLScriptElement) || s.async || /\/js\/(trebuchet|wvw-static)\.js$/.test(s.src)) return;
+  if (!(s instanceof HTMLScriptElement) || s.async || /\/js\/wvw-static\.js$/.test(s.src)) return;
   scriptsMissing.push(s.src);
   // The search's answer and the two standings lines sit above every <body> script in index.html.
   const said = document.createElement('p');

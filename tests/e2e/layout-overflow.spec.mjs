@@ -22,10 +22,8 @@ const FONTS = [
   { name: 'monospace', css: 'monospace' },
 ];
 
-// Measured during the finale of a check, the page is wider than it is. Quiet is: the
-// charge gone (it goes at the hit), the overlay not playing.
-const quiet = page => page.evaluate(() => !document.querySelector('.siege-charge')
-  && !document.querySelector('.impact-overlay.play'));
+// Measured while the crest plays on the answer card, the card is not as it ends. Quiet is: its parts gone.
+const quiet = page => page.evaluate(() => !document.querySelector('.answer-fx-part'));
 
 // Reachable: scrolled to the middle of the screen, the point at its centre hits the element itself
 // (the sticky notice does not cover it) and the centre is inside the screen.
