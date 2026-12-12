@@ -1,10 +1,9 @@
 // Popovers by hand and by finger: a click outside closes and one
 // inside does not; the guilds popover expands and shrinks back leaving
 // nothing over the page; on a phone a tap opens and closes, the popover
-// follows its icon when the page scrolls, and the trebuchet does not aim at
-// a finger.
+// follows its icon when the page scrolls.
 import { test, expect } from './support/fixtures.mjs';
-import { load, firstTier, openMap, search, frames } from './support/steps.mjs';
+import { load, firstTier, openMap, search } from './support/steps.mjs';
 
 test.describe.configure({ timeout: 60 * 1000 });
 const POP = '.info-popover';
@@ -146,7 +145,7 @@ test.describe('desktop', () => {
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'en-US' });
 
-  test('a tap opens, a tap outside closes, a tap inside does not; no round is thrown', async ({ page, wvw }) => {
+  test('a tap opens, a tap outside closes, a tap inside does not', async ({ page, wvw }) => {
     const btn = await openGuilds(page, wvw, true);
     expect(await state(page, btn)).toEqual(OPEN);
     await page.locator(`${POP} .info-popover-header span`).tap();
@@ -155,20 +154,6 @@ test.describe('phone', () => {
     const margin = await page.evaluate(() => { const p = document.querySelector('.info-popover').getBoundingClientRect(); return { x: p.left / 2, y: p.top + p.height / 2 }; });
     await page.touchscreen.tap(margin.x, margin.y);
     expect(await state(page, btn), 'a tap outside').toEqual(CLOSED);
-    // Watched from before the tap: where each round lands.
-    await page.evaluate(() => {
-      window.__landed = [];
-      new MutationObserver(ms => {
-        for (const m of ms) for (const n of m.addedNodes) {
-          if (n.classList?.contains('shot-bloom')) window.__landed.push(`${parseInt(n.style.left)},${parseInt(n.style.top)}`);
-        }
-      }).observe(document.body, { subtree: true, childList: true });
-    });
-    await page.touchscreen.tap(6, 6);
-    // A mouse click elsewhere after it; once its round lands, a round of the tap's would have.
-    await page.mouse.click(60, 6);
-    await expect.poll(() => page.evaluate(() => window.__landed), { message: 'the click\'s round landing' }).toContain('60,6');
-    expect(await page.evaluate(() => window.__landed), 'a tap throws no round, only the click does').toEqual(['60,6']);
   });
 
   test('scrolling the page, the popover follows its icon; the icon gone, it stays open at the edge', async ({ page, wvw }) => {
@@ -203,27 +188,5 @@ test.describe('phone', () => {
     }, { message: 'the popover inside the window, the icon out of sight' }).toBe(true);
     await expect(page.locator(POP), 'the popover stays open').toHaveCount(1);
     expect((await state(page, btn)).active).toBe(true);
-  });
-
-  test('a finger does not aim the trebuchet; a mouse does', async ({ page, wvw }) => {
-    await load(page, wvw);
-    const aim = () => page.evaluate(() => {
-      const t = document.getElementById('trebuchet');
-      return { yaw: t.style.getPropertyValue('--yaw'), arm: document.getElementById('trebArm').style.transform };
-    });
-    const rest = await aim();
-    // A finger's moves as the page hears them: a swipe sideways in the emulator
-    // would be taken for the browser's own back gesture and leave the page, so
-    // the pointer events are dispatched, with the type a finger gives them.
-    await page.evaluate(() => {
-      for (const [x, y] of [[100, 300], [200, 200], [350, 100]]) {
-        window.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'touch', clientX: x, clientY: y, bubbles: true }));
-      }
-    });
-    await frames(page, 20);
-    expect(await aim(), 'the beam and frame 20 frames after a finger dragged across the screen').toEqual(rest);
-    await page.mouse.move(380, 20);
-    await page.mouse.move(370, 30);
-    await expect.poll(async () => (await aim()).yaw, { message: 'a mouse aiming it' }).not.toBe(rest.yaw);
   });
 });

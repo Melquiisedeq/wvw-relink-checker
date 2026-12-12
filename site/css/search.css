@@ -1,5 +1,5 @@
 /* The search (js/search.js): the panel, the bar, the answer card and its arrow, the mark on
-   the found team's card, the tier spotlight and where the finale lands. */
+   the found team's card, the tier spotlight and the crest on the answer card. */
 
 /* The panel: an opaque fill with the columns' border, top light, bottom rule and shadows
    (.card in css/controls.css), no blur. */
@@ -118,15 +118,67 @@
 .search-way-left .search-go-svg{transform:rotate(180deg);}
 .search-way-right .search-go-svg{transform:none;}
 
-/* The strike on the card: the sheen once over it and a 2 px jolt of the card alone. */
-.search-card.search-sheen{animation:search-jolt .32s ease-out 1;}
-.search-card.search-sheen::after,.standing-side .found-mark.is-fresh::after{
+/* The found team's card in the standings: the sheen once over it. */
+.standing-side .found-mark.is-fresh::after{
   content:'';position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.22) 50%,transparent 65%);
   transform:translateX(-120%);animation:search-sheen 1s ease-in-out .1s 1 both;
 }
-@keyframes search-jolt{0%,100%{transform:none;}35%{transform:translateY(-2px);}70%{transform:translateY(1px);}}
 @keyframes search-sheen{to{transform:translateX(120%);}}
+
+/* The crest on the answer card (playAnswerCrest, js/search.js): the card is its own stacking
+   context, so z-index:-1 paints the crest's zone over the card's background and under its text
+   (the zone is masked round every line of text). The parts are removed when their animations end. */
+.search-card.answer-fx{isolation:isolate;}
+.search-card .answer-crest-zone{position:absolute;inset:0;z-index:-1;pointer-events:none;}
+.search-card .answer-crest-mark{
+  position:absolute;left:50%;top:50%;height:88%;aspect-ratio:160/190;
+  translate:-50% -50%;opacity:0;pointer-events:none;
+}
+.answer-crest{display:block;width:100%;height:100%;}
+/* The edge's running light: a 2 px ring cut by a mask, a conic in the crest's rim colours
+   (#crestrim in index.html) turning under it. Only the turn and the ring's opacity move. */
+.search-card .answer-edge-run{
+  position:absolute;inset:0;z-index:1;border-radius:inherit;padding:2px;pointer-events:none;opacity:0;overflow:hidden;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+}
+.search-card .answer-edge-run i{
+  position:absolute;left:50%;top:50%;width:900px;height:900px;margin:-450px 0 0 -450px;
+  background:conic-gradient(transparent 0 60%,#009cc0 70%,#68c6e6 79%,#d0dee3 85%,#40bce1 90%,transparent 97%);
+}
+/* The edge lit all round, painted once. */
+.search-card .answer-edge-glow{
+  position:absolute;inset:0;z-index:1;border-radius:inherit;pointer-events:none;opacity:0;
+  box-shadow:inset 0 0 0 1px rgba(104,198,230,.85),inset 0 0 16px -4px rgba(64,188,225,.75);
+}
+/* 1.6 s: the light runs the edge once (the lap closes near 1 s); the crest comes in over 0.25 s
+   and, as the lap closes, opens out and fades while the whole edge lights (peak at 1.15 s). */
+.search-card.answer-fx-play .answer-edge-run{animation:answer-run-ring 1.1s linear both;}
+.search-card.answer-fx-play .answer-edge-run i{animation:answer-run-turn 1s cubic-bezier(.4,0,.2,1) both;}
+.search-card.answer-fx-play .answer-edge-glow{animation:answer-edge-glow 1.6s linear both;}
+.search-card.answer-fx-play .answer-crest-mark{animation:answer-crest 1.6s both;}
+@keyframes answer-run-ring{0%{opacity:0;}8%,75%{opacity:1;}100%{opacity:0;}}
+@keyframes answer-run-turn{from{transform:rotate(0deg);}to{transform:rotate(360deg);}}
+@keyframes answer-edge-glow{0%,60%{opacity:0;}72%{opacity:1;}100%{opacity:0;}}
+@keyframes answer-crest{
+  0%{opacity:0;transform:scale(.92);animation-timing-function:ease-out;}
+  16%{opacity:.3;transform:scale(1);}
+  58%{opacity:.3;transform:scale(1);animation-timing-function:ease-out;}
+  84%,100%{opacity:0;transform:scale(1.14);}
+}
+
+/* Cyan sparks off the button the moment a check starts. */
+.btn-spark{
+  position:fixed;z-index:44;pointer-events:none;
+  width:4px;height:4px;border-radius:50%;
+  background:#dff7ff;box-shadow:0 0 8px 2px rgba(140,224,255,.9);
+  animation:spark-fly .7s cubic-bezier(.1,.7,.3,1) forwards;
+}
+@keyframes spark-fly{
+  0%{opacity:1;transform:translate3d(0,0,0) scale(1);}
+  100%{opacity:0;transform:translate3d(var(--sx),var(--sy),0) scale(.25);}
+}
 
 /* The found team's card: a soft ring for 8 s from when it comes into view. */
 .standing-side .found-mark{
@@ -134,12 +186,6 @@
   box-shadow:inset 0 0 0 1px var(--side-glow),inset 0 0 16px -4px var(--side-glow);animation:found-mark 8s ease-out both;
 }
 @keyframes found-mark{0%,85%{opacity:1;}100%{opacity:0;}}
-
-/* The finale lands on the answer card at its size (--aim-x/y/s, js/search.js): the crest, the
-   debris and the wash; no shock rings, and the page stays still. */
-.impact-overlay::before{background:radial-gradient(circle calc(var(--aim-s,1) * 320px) at var(--aim-x,50%) var(--aim-y,50%), rgba(140,224,255,.4) 0%, transparent 100%);}
-.impact-stack{position:absolute;left:calc(var(--aim-x,50vw) - 100px);top:calc(var(--aim-y,50vh) - 100px);scale:var(--aim-s,1);}
-.impact-shard{left:var(--aim-x,50%);top:var(--aim-y,50%);scale:var(--aim-s,1);}
 
 /* The tier spotlight, in the found team's colour (--spot-c): the other tiers of the column at 40 %. */
 .tier-spot-col{position:relative;}

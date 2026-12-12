@@ -108,8 +108,8 @@ test('checkScripts: no script in the body is reported as missing', () => {
   fails((r) => write(r, 'site/index.html', read(r, 'site/index.html').replace(/<script src="js\/(?!region)[^"]*"><\/script>\n/g, '')), /The first two scripts in index\.html are missing/);
 });
 test('checkScripts: boot.js is last', () => {
-  fails((r) => edit(r, 'site/index.html', '<script src="js/boot.js"></script>', '<script src="js/boot.js"></script>\n<script src="js/trebuchet.js"></script>'),
-    /The last script loaded in order is js\/trebuchet\.js, not js\/boot\.js/);
+  fails((r) => edit(r, 'site/index.html', '<script src="js/boot.js"></script>', '<script src="js/boot.js"></script>\n<script src="js/api.js"></script>'),
+    /The last script loaded in order is js\/api\.js, not js\/boot\.js/);
 });
 
 test('checkStyles: index.html links a stylesheet that does not exist', () => {

@@ -24,7 +24,7 @@ let lastAsked = '';
 
 try { localStorage.removeItem(OLD_GUILDS_KEY); } catch { /* no storage: nothing kept either */ }
 
-// An effect (js/trebuchet.js) never stops the search: missing or throwing, it is skipped.
+// An effect (the sparks, the crest on the card) never stops the search: throwing, it is skipped.
 function fx(effect) {
   try { effect(); } catch { /* the effect only */ }
 }
@@ -169,11 +169,9 @@ async function run() {
   runBtn.innerHTML = '<span class="btn-pips"><span></span><span></span><span></span></span>';
   closePopover();
   let outcome = { error: 'Something went wrong partway through. Give it another try.', retry: true };
-  // However it ends, the button comes back: otherwise it stays disabled, the trebuchet
-  // hauled back and its frame loop alive.
+  // However it ends, the button comes back: otherwise it stays disabled.
   try {
     fx(() => sparksFrom(runBtn));
-    fx(() => startCharge());
     outcome = await lookUp(name);
     if (outcome.ok) {
       rememberGuild(outcome.guild);
@@ -186,7 +184,7 @@ async function run() {
     const card = searchAnswer.querySelector('.search-card');
     // Only as far as needed, and only the answer: the standings card is never scrolled to.
     (card || searchAnswer).scrollIntoView({ block: 'nearest' });
-    fx(() => playFinale());
+    fx(() => playAnswerCrest());
   }
 }
 
@@ -290,7 +288,7 @@ function answerCard(o) {
   return card;
 }
 
-// The sparks' flight (.btn-spark in css/impact.css), from any box.
+// The sparks' flight (.btn-spark in css/search.css), from any box.
 function sparksFrom(box) {
   const r = box.getBoundingClientRect();
   if (r.width === 0) return;
@@ -308,30 +306,102 @@ function sparksFrom(box) {
   }
 }
 
-// ---- where the finale lands ----------------------------------------------------------------
-// js/trebuchet.js asks where to throw: the answer card, or the bar if no answer is up. The
-// crest is sized to it (--aim-x/y/s, css/search.css), and the card gets its sheen on the break.
-function finaleTarget() {
-  const box = searchAnswer.querySelector('.search-card') || document.querySelector('.search-bar');
-  if (!box) return null;
-  const r = box.getBoundingClientRect();
-  const x = Math.min(window.innerWidth - 70, Math.max(70, r.left + r.width / 2));
-  const y = Math.min(window.innerHeight - 70, Math.max(70, r.top + r.height / 2));
-  const html = document.documentElement;
-  html.style.setProperty('--aim-x', `${Math.round(x)}px`);
-  html.style.setProperty('--aim-y', `${Math.round(y)}px`);
-  // The crest is 178 px tall (150 px wide on its 160×190 viewBox, css/impact.css): it lands a
-  // little under the card's height.
-  html.style.setProperty('--aim-s', Math.min(1, Math.max(0.45, (r.height * 0.9) / 178)).toFixed(3));
-  return { x, y };
+// ---- the crest on the answer card ----------------------------------------------------------
+// When the answer lands the title's crest, cloned, shows behind the card's text, a light runs
+// the card's edge once, and the crest opens out and fades as the whole edge lights (1.6 s,
+// css/search.css). Only opacity and transform move, and the card ends as the page made it:
+// every part the effect added is removed once its animations are over.
+const ANSWER_FX_CLASSES = ['answer-fx', 'answer-fx-play'];
+// The crest sits behind text, so the layer it lives in is masked with a hole round each line of
+// text: two soft-edged bands, one feathered across and one up and down, joined, so the line is
+// cut whole and the cut fades out round it.
+const HOLE_CORE = 2;
+const HOLE_FADE_X = 8;
+const HOLE_FADE_Y = 5;
+
+// The mask layers [image, size, position] for a layer the size of `box`: the full layer first,
+// then two bands per rect (a client rect of a line of text). Rects with no area cut nothing.
+function crestHoleLayers(rects, box) {
+  const layers = [['linear-gradient(#000 0 0)', '100% 100%', '0 0']];
+  const px = (v) => `${v.toFixed(1)}px`;
+  for (const b of rects) {
+    if (!b.width || !b.height) continue;
+    const x = b.left - box.left - HOLE_CORE, y = b.top - box.top - HOLE_CORE;
+    const w = b.width + 2 * HOLE_CORE, h = b.height + 2 * HOLE_CORE;
+    const fx = HOLE_FADE_X, fy = HOLE_FADE_Y;
+    layers.push([`linear-gradient(90deg,transparent,#000 ${fx}px,#000 calc(100% - ${fx}px),transparent)`, `${px(w + 2 * fx)} ${px(h)}`, `${px(x - fx)} ${px(y)}`]);
+    layers.push([`linear-gradient(180deg,transparent,#000 ${fy}px,#000 calc(100% - ${fy}px),transparent)`, `${px(w)} ${px(h + 2 * fy)}`, `${px(x)} ${px(y - fy)}`]);
+  }
+  return layers;
 }
-function strikeAnswer() {
+
+function maskAroundText(zone, card) {
+  const rects = [];
+  const walk = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walk.nextNode());) {
+    if (!n.textContent.trim()) continue;
+    const r = document.createRange();
+    r.selectNodeContents(n);
+    rects.push(...r.getClientRects());
+  }
+  const layers = crestHoleLayers(rects, card.getBoundingClientRect());
+  if (layers.length < 2) return;
+  zone.style.setProperty('mask-image', layers.map((l) => l[0]).join(','));
+  zone.style.setProperty('mask-size', layers.map((l) => l[1]).join(','));
+  zone.style.setProperty('mask-position', layers.map((l) => l[2]).join(','));
+  zone.style.setProperty('mask-repeat', 'no-repeat');
+  // The full layer on top, cut by the union of the holes below it.
+  zone.style.setProperty('mask-composite', layers.map((l, i) => (i ? 'add' : 'exclude')).join(','));
+}
+
+// The title's crest without its <defs>: the gradients it names stay the title's, since ids are
+// document-wide and a second copy would repeat them.
+function crestClone() {
+  const src = document.querySelector('.title-row > svg');
+  if (!src) return null;
+  const svg = src.cloneNode(true);
+  for (const d of svg.querySelectorAll('defs')) d.remove();
+  svg.removeAttribute('width');
+  svg.removeAttribute('height');
+  svg.setAttribute('class', 'answer-crest');
+  return svg;
+}
+
+function cleanAnswerCrest(card) {
+  for (const part of card.querySelectorAll('.answer-fx-part')) part.remove();
+  card.classList.remove(...ANSWER_FX_CLASSES);
+}
+
+// Once every animation of the parts is over (or cancelled with them), the card is as the page left it.
+function cleanWhenParts(card, mark) {
+  if (typeof card.getAnimations !== 'function') return;
+  const runs = card.getAnimations({ subtree: true })
+    .filter((a) => a.effect && a.effect.target && a.effect.target.closest('.answer-fx-part'));
+  Promise.all(runs.map((a) => a.finished)).then(() => { if (mark.isConnected) cleanAnswerCrest(card); }, () => {});
+}
+
+function playAnswerCrest() {
   const card = searchAnswer.querySelector('.search-card');
-  if (!card) return;
-  card.classList.remove('search-sheen');
+  const crest = card && crestClone();
+  if (!crest) return;
+  cleanAnswerCrest(card);
+  const zone = el('div', 'answer-fx-part answer-crest-zone');
+  zone.setAttribute('aria-hidden', 'true');
+  const mark = el('div', 'answer-crest-mark');
+  mark.appendChild(crest);
+  zone.appendChild(mark);
+  maskAroundText(zone, card);
+  card.prepend(zone);
+  const run = el('div', 'answer-fx-part answer-edge-run');
+  run.appendChild(el('i'));
+  const glow = el('div', 'answer-fx-part answer-edge-glow');
+  for (const part of [run, glow]) {
+    part.setAttribute('aria-hidden', 'true');
+    card.appendChild(part);
+  }
   void card.offsetWidth;
-  card.classList.add('search-sheen');
-  sparksFrom(card);
+  card.classList.add(...ANSWER_FX_CLASSES);
+  cleanWhenParts(card, mark);
 }
 
 // ---- the found team's card in the standings ------------------------------------------------

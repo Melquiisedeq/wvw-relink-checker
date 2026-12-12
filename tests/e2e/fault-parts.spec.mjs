@@ -1,6 +1,6 @@
 // A script of the page that does not download, one at a time. Each one the page needs makes it say to reload,
 // where the search's and the standings' statuses go, and Check stays usable; boot.js too, which starts the page.
-// Without js/trebuchet.js (effects only), js/wvw-static.js (the maps read the game instead: map-relink.spec.mjs) or
+// Without js/wvw-static.js (the maps read the game instead: map-relink.spec.mjs) or
 // js/region.js (the watcher) the page works, without a word. That the lists hold every script index.html loads
 // is tests/unit/e2e/parts.test.mjs.
 import { test, expect } from './support/fixtures.mjs';
@@ -36,9 +36,9 @@ for (const file of NEEDED) {
   });
 }
 
-// An image that fails is not a script: assets/treb-frame.webp is in index.html.
-for (const [file, pattern] of [['', null], ['js/trebuchet.js', /\/js\/trebuchet\.js$/], ['js/wvw-static.js', /\/js\/wvw-static\.js$/],
-  ['js/region.js', /\/js\/region\.js$/], ['assets/treb-frame.webp', /\/assets\/treb-frame\.webp$/]]) {
+// A stylesheet that fails is not a script: css/facets.css is in index.html.
+for (const [file, pattern] of [['', null], ['js/wvw-static.js', /\/js\/wvw-static\.js$/],
+  ['js/region.js', /\/js\/region\.js$/], ['css/facets.css', /\/css\/facets\.css$/]]) {
   test(`${file ? `${file} missing` : 'every script in'}: Check runs and shows its result, without a word about it`, async ({ page, wvw }) => {
     const down = pattern ? await abort(page, wvw, pattern) : null;
     await page.goto(wvw.url);

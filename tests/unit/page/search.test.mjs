@@ -152,3 +152,47 @@ test('recentGuildStep: the arrows walk the list round and round, from the first 
   assert.equal(step(3, 8, false), 2);
   assert.equal(step(0, 1, true), 0, 'one name: it stays');
 });
+
+test('crestHoleLayers: the crest layer is cut by two soft bands round each line of text, none for an empty box (js/search.js)', () => {
+  const hole = (rects) => fresh().call('crestHoleLayers', rects, { left: 100, top: 50 }).map((l) => [...l]);
+  assert.equal(hole([]).length, 1, 'no text: the full layer alone');
+  const layers = hole([{ left: 120, top: 70, width: 40, height: 10 }, { left: 0, top: 0, width: 0, height: 12 }, { left: 0, top: 0, width: 5, height: 0 }]);
+  assert.equal(layers.length, 3, 'the full layer and two bands for the one line with an area');
+  assert.deepEqual(layers[0], ['linear-gradient(#000 0 0)', '100% 100%', '0 0']);
+  // The line's box is 2 px wider on each side; the across band is 8 px wider on each side, the up-and-down one 5 px taller on each side.
+  assert.deepEqual(layers[1].slice(1), ['60.0px 14.0px', '10.0px 18.0px'], 'across: the box plus the feather, at the line minus the feather');
+  assert.deepEqual(layers[2].slice(1), ['44.0px 24.0px', '18.0px 13.0px'], 'up and down');
+});
+
+test('cleanWhenParts: the card is cleaned once every animation of the parts has ended, and not before (js/search.js)', async () => {
+  const p = fresh();
+  const settled = [];
+  const make = (name) => {
+    let end;
+    const a = { effect: { target: { closest: (s) => (s === '.answer-fx-part' ? {} : null) } }, finished: new Promise((r) => { end = r; }) };
+    settled.push([name, end]);
+    return a;
+  };
+  const removed = [];
+  const card = {
+    getAnimations: () => [make('crest'), make('run'), { effect: { target: { closest: () => null } }, finished: new Promise(() => {}) }],
+    querySelectorAll: () => [{ remove: () => removed.push('part') }, { remove: () => removed.push('part') }],
+    classList: { remove: (...c) => removed.push(c.join(' ')) },
+  };
+  p.ctx.__card = card;
+  p.ctx.__mark = { isConnected: true };
+  p.run('cleanWhenParts(__card, __mark)');
+  settled[0][1]();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(removed, [], 'one animation still running: nothing removed');
+  settled[1][1]();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(removed, ['part', 'part', 'answer-fx answer-fx-play'], 'all done: the parts and the classes go (an animation outside the parts is not waited for)');
+  p.ctx.__mark = { isConnected: false };
+  removed.length = 0;
+  settled.length = 0;
+  p.run('cleanWhenParts(__card, __mark)');
+  settled.forEach(([, end]) => end());
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(removed, [], 'a card already gone or replaced is left alone');
+});

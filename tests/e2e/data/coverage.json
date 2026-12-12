@@ -67,10 +67,6 @@
     "lines": 60.2,
     "branches": 73.9
   },
-  "site/js/trebuchet.js": {
-    "lines": 10,
-    "branches": 0
-  },
   "site/js/wvw-static.js": {
     "lines": 100,
     "branches": 0
