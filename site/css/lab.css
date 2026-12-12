@@ -1,4 +1,4 @@
-/* LAB - never merged. The 149-0 lab, round 2: the panel and the seal when a search answer lands. */
+/* LAB - never merged. The 149-0 lab, round 3: the panel and the answer card's effect with the crest. */
 /* ---- the panel ---------------------------------------------------- */
 .lab-panel{
   position:fixed;right:12px;bottom:12px;z-index:80;
@@ -52,50 +52,57 @@
 .lab-radios-fx legend{width:100%;margin-bottom:2px;font-weight:600;}
 .lab-radios-fx label{min-height:24px;}
 
-/* ==== the seal when the answer lands ==================================================== */
+/* ==== the card when the answer lands ==================================================== */
 /* Outside Today the trebuchet, its round and the click shot are gone (js/lab.js). */
 html.lab-no-treb .trebuchet{display:none;}
-/* The free corner: left of the close button (32 px at right:2px), above the tier (margin-top
-   28px), right of the name column; both are placed from the card's right edge, so the seal is
-   too. 24 px wide on the crest's 160x190 viewBox. */
-.search-card .lab-seal{
-  position:absolute;z-index:2;top:7px;right:39px;width:24px;height:28.5px;pointer-events:none;
+/* The crest sits behind the text: the card is its own stacking context, so z-index:-1 paints
+   it over the card's background and under the text. The card's overflow:hidden trims it. */
+.search-card.lab-card{isolation:isolate;}
+.search-card .lab-mark{
+  position:absolute;z-index:-1;left:50%;top:50%;height:100%;aspect-ratio:160/190;
+  translate:-50% -50%;opacity:.06;pointer-events:none;
 }
-.lab-seal-crest,.lab-seal-flyer svg{display:block;width:100%;height:100%;}
-.lab-seal-flyer{position:fixed;z-index:45;pointer-events:none;transform-origin:50% 50%;will-change:transform,opacity;}
-/* The band, painted once, slides inside the crest's outline (index.html's path at 24/160). */
-.lab-seal-band{
-  position:absolute;inset:0;overflow:hidden;opacity:0;
-  clip-path:path('M1.5,1.5 H22.5 V14.25 C22.5,21.75 16.8,25.8 12,28.2 C7.2,25.8 1.5,21.75 1.5,14.25 Z');
+.lab-mark-crest{display:block;width:100%;height:100%;}
+/* A sheen across the whole card, painted once, over the text like the site's own. */
+.search-card .lab-card-band{
+  position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;
+  background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.18) 50%,transparent 65%);
+  transform:translateX(-120%);
 }
-.lab-seal-band::before{
-  content:'';position:absolute;inset:-30% -80%;
-  background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.7) 50%,transparent 60%);
-  transform:translateX(-60%);
+@keyframes lab-band{0%{opacity:1;transform:translateX(-120%);}100%{opacity:1;transform:translateX(120%);}}
+/* The edge's running light: a 2 px ring cut by a mask, a conic in the crest's rim colours
+   (index.html's #crestrim) turning under it. Only the turn and the ring's opacity move. */
+.search-card .lab-card-run{
+  position:absolute;inset:0;z-index:1;border-radius:inherit;padding:2px;pointer-events:none;opacity:0;overflow:hidden;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
 }
-/* The card's edge, painted once and lit by opacity. */
-.search-card .lab-card-ring{
-  position:absolute;inset:0;z-index:1;border-radius:inherit;pointer-events:none;opacity:0;
-  box-shadow:inset 0 0 0 1px rgba(127,214,242,.75),inset 0 0 14px -4px rgba(127,214,242,.7);
+.search-card .lab-card-run i{
+  position:absolute;left:50%;top:50%;width:900px;height:900px;margin:-450px 0 0 -450px;
+  background:conic-gradient(transparent 0 60%,#009cc0 70%,#68c6e6 79%,#d0dee3 85%,#40bce1 90%,transparent 97%);
 }
 
-/* A · From Check: the flyer (js/lab.js) takes 450 ms; the seal shows when it lands. */
-.search-card.lab-fx-check .lab-seal{animation:lab-seal-wait .45s step-end both;}
-@keyframes lab-seal-wait{0%{opacity:0;}100%{opacity:1;}}
+/* A · Watermark: the crest rises to a third and settles faint, a sheen crosses the card; 1 s. */
+.search-card.lab-fx-mark .lab-mark{animation:lab-mark-a 1s ease-out both;}
+@keyframes lab-mark-a{0%{opacity:0;transform:scale(.96);}25%{opacity:.32;transform:none;}100%{opacity:.06;transform:none;}}
+.search-card.lab-fx-mark .lab-card-band{animation:lab-band .8s ease-in-out .15s both;}
 
-/* B · Stamp: 1.4x to 1x in 180 ms, the edge lights once; 400 ms. */
-.search-card.lab-fx-stamp .lab-seal{animation:lab-stamp .18s cubic-bezier(0,0,0,1) both;}
-@keyframes lab-stamp{0%{opacity:0;transform:scale(1.4);}100%{opacity:1;transform:none;}}
-.search-card.lab-fx-stamp .lab-card-ring,.search-card.lab-fx-card .lab-card-ring{animation:lab-ring .4s ease-out both;}
-@keyframes lab-ring{0%{opacity:0;}35%{opacity:1;}100%{opacity:0;}}
+/* B · From the shield: the card opens out of the crest's outline (js/lab.js, 600 ms), the
+   crest fades to faint behind it; 900 ms. */
+.search-card.lab-fx-shield .lab-mark{animation:lab-mark-b .9s ease-out both;}
+@keyframes lab-mark-b{0%{opacity:.45;}100%{opacity:.06;}}
 
-/* C · Seal sheen: the seal in 250 ms, the band across it in 600 ms; 850 ms. */
-.search-card.lab-fx-sheen .lab-seal{animation:lab-seal-in .25s cubic-bezier(0,0,0,1) both;}
-@keyframes lab-seal-in{0%{opacity:0;transform:scale(.85);}100%{opacity:1;transform:none;}}
-.search-card.lab-fx-sheen .lab-seal-band{opacity:1;}
-.search-card.lab-fx-sheen .lab-seal-band::before{animation:lab-band .6s ease-in-out .25s both;}
-@keyframes lab-band{to{transform:translateX(60%);}}
+/* C · Crest light: the light runs the edge once, the crest lights and settles; 1.1 s. */
+.search-card.lab-fx-light .lab-card-run{animation:lab-run-ring 1.1s linear both;}
+.search-card.lab-fx-light .lab-card-run i{animation:lab-run-turn 1s cubic-bezier(.4,0,.2,1) both;}
+@keyframes lab-run-ring{0%{opacity:0;}8%,75%{opacity:1;}100%{opacity:0;}}
+@keyframes lab-run-turn{from{transform:rotate(0deg);}to{transform:rotate(360deg);}}
+.search-card.lab-fx-light .lab-mark{animation:lab-mark-c 1.1s ease-out both;}
+@keyframes lab-mark-c{0%{opacity:0;}30%{opacity:.3;}100%{opacity:.06;}}
 
-/* D · Card only: the card rises 8 px as it shows (250 ms), the edge lights once; 400 ms. */
-.search-card.lab-fx-card{animation:lab-card-rise .25s cubic-bezier(0,0,0,1) both;}
+/* D · Rise: the card rises 8 px as it shows, the crest behind it rises 28 px, lit, then
+   settles faint (depth by the two speeds); 800 ms. */
+.search-card.lab-fx-rise{animation:lab-card-rise .3s cubic-bezier(0,0,0,1) both;}
 @keyframes lab-card-rise{0%{opacity:0;transform:translateY(8px);}100%{opacity:1;transform:none;}}
+.search-card.lab-fx-rise .lab-mark{animation:lab-mark-d .8s cubic-bezier(0.05,0.7,0.1,1) both;}
+@keyframes lab-mark-d{0%{opacity:0;transform:translateY(28px) scale(1.06);}40%{opacity:.3;transform:none;}100%{opacity:.06;transform:none;}}

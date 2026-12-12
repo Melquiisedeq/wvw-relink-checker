@@ -1,21 +1,21 @@
-// LAB (never merged). The 149-0 lab, round 2: a small seal of the crest in the answer card's
-// corner instead of the big crest over it, once the trebuchet, its round, the break and the
-// click shot are gone. Loaded just before js/boot.js. Everything the page shows goes through
-// textContent; the seal is a clone of the crest already in index.html. No hook in the site's
-// scripts: startCharge, playFinale and onPointerDown are globals (js/trebuchet.js) called by
-// name at the moment they run (js/search.js, js/boot.js), so they are wrapped here.
+// LAB (never merged). The 149-0 lab, round 3: the answer card's own effect, with the site's
+// crest (the title's, cloned) inside it, large and behind the text, once the trebuchet, its
+// round, the break and the click shot are gone. Loaded just before js/boot.js. Everything
+// the page shows goes through textContent. No hook in the site's scripts: startCharge,
+// playFinale and onPointerDown are globals (js/trebuchet.js) called by name at the moment
+// they run (js/search.js, js/boot.js), so they are wrapped here.
 // Each effect is started in one go (CSS classes and Web Animations, no timer between its
 // steps), so the cenario skill's --congela can stop it at any instant.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 2;
+const LAB_VERSION = 3;
 
 const LAB_FX = {
   today: { label: 'Today', says: 'trebuchet, round and break, click shot' },
-  check: { label: 'A · From Check', says: 'the crest flies from Check to the card\'s corner, 450 ms' },
-  stamp: { label: 'B · Stamp', says: 'the seal stamps in, the card\'s edge lights once, 400 ms' },
-  sheen: { label: 'C · Seal sheen', says: 'the seal appears, a sheen crosses it, 900 ms' },
-  card: { label: 'D · Card only', says: 'the card rises, the seal is still, the edge lights once, 400 ms' },
+  mark: { label: 'A · Watermark', says: 'the crest shows behind the text, a sheen crosses the card, it stays faint; 1 s' },
+  shield: { label: 'B · From the shield', says: 'the card opens out of the crest\'s shape, the crest stays faint; 0.9 s' },
+  light: { label: 'C · Crest light', says: 'a light in the crest\'s rim colours runs the edge once, the crest lights and settles; 1.1 s' },
+  rise: { label: 'D · Rise', says: 'the card rises and the crest behind it rises further, lit, then settles; 0.8 s' },
 };
 const LAB_FX_NAMES = Object.keys(LAB_FX);
 const labFxOptions = {};
@@ -66,64 +66,62 @@ function labStatus(text) {
   if (s) s.textContent = text;
 }
 
-// ---- the seal when the answer lands -------------------------------------------------------
-// The seal lives inside the card, so it goes when the card closes or the next search clears
-// it. Where it sits (css/lab.css): left of the close button, above the tier, the one corner
-// free of text at every width.
-const LAB_FLIGHT_MS = 450;
-const LAB_FLIGHT_EASE = 'cubic-bezier(0.05,0.7,0.1,1)';
-const LAB_FLIGHT_FROM_PX = 40;
-let labFlyer = null;
+// ---- the card when the answer lands -------------------------------------------------------
+// Everything is inside the card, so it goes when the card closes or the next search clears it.
+const LAB_SHIELD_MS = 600;
+const LAB_FX_MODES = LAB_FX_NAMES.filter((k) => k !== 'today');
 
+// The title's crest, without its <defs>: the gradients it names stay the title's (ids are
+// document-wide), and a second copy would repeat the ids.
 function labCrestClone() {
-  const src = typeof impactOverlay !== 'undefined' && impactOverlay && impactOverlay.querySelector && impactOverlay.querySelector('.crest-half--l .impact-crest');
+  const src = document.querySelector('.title-row > svg');
   if (!src) return null;
   const svg = src.cloneNode(true);
-  svg.setAttribute('class', 'lab-seal-crest');
+  for (const d of svg.querySelectorAll('defs')) d.remove();
+  svg.removeAttribute('width');
+  svg.removeAttribute('height');
+  svg.setAttribute('class', 'lab-mark-crest');
   return svg;
 }
 
-function labSeal(mode) {
-  const card = typeof searchAnswer !== 'undefined' && searchAnswer.querySelector && searchAnswer.querySelector('.search-card');
-  if (labFlyer) { labFlyer.remove(); labFlyer = null; }
-  if (!card) return false;
-  for (const old of card.querySelectorAll('.lab-seal, .lab-card-ring')) old.remove();
-  card.classList.remove('lab-fx-check', 'lab-fx-stamp', 'lab-fx-sheen', 'lab-fx-card');
-  const crest = labCrestClone();
-  if (!crest) return false;
-  const seal = labEl('div', 'lab-seal');
-  seal.setAttribute('aria-hidden', 'true');
-  seal.append(crest, labEl('i', 'lab-seal-band'));
-  const ring = labEl('div', 'lab-card-ring');
-  ring.setAttribute('aria-hidden', 'true');
-  card.append(ring, seal);
-  void card.offsetWidth;
-  card.classList.add(`lab-fx-${mode}`);
-  if (mode === 'check') labFly(seal);
-  return true;
+// The crest's outline (index.html's 160x190 path, sampled) and, point for point, the card's
+// rectangle: two polygons with the same vertices, so one interpolates into the other.
+const LAB_SHIELD_PTS = [[10, 10], [80, 10], [150, 10], [150, 95], [140, 130], [118, 158], [80, 188], [42, 158], [20, 130], [10, 95]];
+const LAB_RECT_PTS = [[0, 0], [0.5, 0], [1, 0], [1, 0.5], [1, 0.8], [1, 1], [0.5, 1], [0, 1], [0, 0.8], [0, 0.5]];
+function labOpenFromShield(card) {
+  if (typeof card.animate !== 'function') return;
+  const w = card.offsetWidth;
+  const h = card.offsetHeight;
+  const k = (h * 0.9) / 190;
+  const x0 = w / 2 - 80 * k;
+  const y0 = h / 2 - 95 * k;
+  const poly = (pts) => `polygon(${pts.map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join(', ')})`;
+  const from = poly(LAB_SHIELD_PTS.map(([x, y]) => [x0 + x * k, y0 + y * k]));
+  const to = poly(LAB_RECT_PTS.map(([x, y]) => [x * w, y * h]));
+  card.animate([{ clipPath: from }, { clipPath: to }], { duration: LAB_SHIELD_MS, easing: 'cubic-bezier(0.05,0.7,0.1,1)' });
 }
 
-// FLIP: the flyer sits where the seal ends and starts from Check, LAB_FLIGHT_FROM_PX wide.
-// Outside the card, whose overflow:hidden would cut the flight.
-function labFly(seal) {
-  const to = seal.getBoundingClientRect();
-  const from = typeof runBtn !== 'undefined' && runBtn.getBoundingClientRect();
-  if (!from || !to.width || typeof seal.animate !== 'function') return;
-  const flyer = labEl('div', 'lab-seal-flyer');
-  flyer.setAttribute('aria-hidden', 'true');
-  flyer.appendChild(labCrestClone());
-  Object.assign(flyer.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px` });
-  document.body.appendChild(flyer);
-  const s = LAB_FLIGHT_FROM_PX / to.width;
-  const dx = from.left + from.width / 2 - (to.left + to.width / 2);
-  const dy = from.top + from.height / 2 - (to.top + to.height / 2);
-  flyer.animate([
-    { transform: `translate(${dx}px, ${dy}px) scale(${s})`, opacity: 0 },
-    { opacity: 1, offset: 0.15 },
-    { transform: 'none', opacity: 1 },
-  ], { duration: LAB_FLIGHT_MS, easing: LAB_FLIGHT_EASE, fill: 'forwards' });
-  labFlyer = flyer;
-  setTimeout(() => { if (labFlyer === flyer) { flyer.remove(); labFlyer = null; } }, LAB_FLIGHT_MS + 50);
+function labCardFx(mode) {
+  const card = typeof searchAnswer !== 'undefined' && searchAnswer.querySelector && searchAnswer.querySelector('.search-card');
+  if (!card) return false;
+  for (const old of card.querySelectorAll('.lab-mark, .lab-card-band, .lab-card-run')) old.remove();
+  card.classList.remove('lab-card', ...LAB_FX_MODES.map((m) => `lab-fx-${m}`));
+  const crest = labCrestClone();
+  if (!crest) return false;
+  const mark = labEl('div', 'lab-mark');
+  mark.setAttribute('aria-hidden', 'true');
+  mark.appendChild(crest);
+  const band = labEl('div', 'lab-card-band');
+  band.setAttribute('aria-hidden', 'true');
+  const run = labEl('div', 'lab-card-run');
+  run.setAttribute('aria-hidden', 'true');
+  run.appendChild(labEl('i'));
+  card.prepend(mark);
+  card.append(band, run);
+  void card.offsetWidth;
+  card.classList.add('lab-card', `lab-fx-${mode}`);
+  if (mode === 'shield') labOpenFromShield(card);
+  return true;
 }
 
 const labOrig = {
@@ -132,7 +130,7 @@ const labOrig = {
   onPointerDown: typeof onPointerDown === 'function' ? onPointerDown : null,
 };
 if (labOrig.startCharge) startCharge = () => { if (labPrefs.fx === 'today') labOrig.startCharge(); };
-if (labOrig.playFinale) playFinale = () => { if (labPrefs.fx === 'today') labOrig.playFinale(); else labSeal(labPrefs.fx); };
+if (labOrig.playFinale) playFinale = () => { if (labPrefs.fx === 'today') labOrig.playFinale(); else labCardFx(labPrefs.fx); };
 // The click shot is part of Today; a press on the panel never throws one.
 if (labOrig.onPointerDown) {
   onPointerDown = (e) => {
@@ -150,7 +148,7 @@ function labSimulateAnswer() {
     return;
   }
   const f = LAB_FX[labPrefs.fx];
-  labStatus(labSeal(labPrefs.fx) ? `Played: ${f.label} (${f.says}).` : 'Check a guild first: this replays the effect on its card.');
+  labStatus(labCardFx(labPrefs.fx) ? `Played: ${f.label} (${f.says}).` : 'Check a guild first: this replays the effect on its card.');
 }
 
 // ---- the panel ---------------------------------------------------------------------------
