@@ -228,7 +228,7 @@ test('the map badges\' repaint of every tier repaints the highlights; of one tie
   assert.equal(p.run('__painted'), 1);
 });
 
-test('the Leaders: only a metric with a value, and K/D from 500 deaths', () => {
+test('the Leaders: only a metric with a value, and K/D from the first death', () => {
   const p = fresh();
   const shorts = (m) => {
     p.run('newestMatches.clear()');
@@ -241,14 +241,13 @@ test('the Leaders: only a metric with a value, and K/D from 500 deaths', () => {
   for (const k of ['kills', 'deaths', 'victory_points']) for (const c of ['red', 'blue', 'green']) zero[k][c] = 0;
   for (const map of zero.maps) for (const o of map.objectives) o.points_tick = 0;
   assert.deepEqual(shorts(zero), []);
-  // Kills and deaths are in, VP not: the two metrics that have a value, K/D under its floor.
+  // Kills are in, VP not, and no team has a death: no K/D (nothing to divide by).
   const some = clone(zero);
   some.kills.red = 5;
-  some.deaths.red = 499;
   assert.deepEqual(shorts(some), ['Kills', 'Active']);
-  some.deaths.red = 500;
+  some.deaths.red = 1;
   assert.deepEqual(shorts(some), ['Kills', 'Active', 'K/D']);
-  // Every team over the floor but none with a kill: K/D 0 is no leader.
+  // Red's one death and no kill: K/D 0 is no leader.
   some.kills.red = 0;
   assert.deepEqual(shorts(some), ['Active']);
 });
@@ -323,9 +322,13 @@ test('the Leaders count the copy\'s capture points, and the Busiest its takes; w
   assert.equal(p.call('hlFlips').find((f) => f.m === list[2] && f.type === list[2].maps[0].type).split, false, 'the owners the page sees are no split of the server\'s number');
   seen.last_flipped = list[2].start_time;
   seen.owner = 'Red';
-  // A tier with no count among the others: the region's leader would be wrong, so no capture points at all.
-  takenFor(p, list[0], undefined);
-  assert.equal(p.call('hlLeaders').some((x) => x.short === 'Captures'), false, 'a tier without a count leaves the metric out');
+  // A tier with no count is left out until its own arrives: the leader comes from the tiers counted.
+  takenFor(p, list[1], undefined);
+  const without = p.call('hlLeaders').find((x) => x.short === 'Captures');
+  assert.equal(without.r.m.id, list[0].id, 'the uncounted tier is out of the count');
+  assert.equal(without.val(without.r), 300);
+  takenFor(p, list[1], { points: counts[1], flips: { red: 1, blue: 1, green: 1 }, maps: { [list[1].maps[0].id]: 5, [list[1].maps[1].id]: 1 } });
+  assert.equal(p.call('hlLeaders').find((x) => x.short === 'Captures').r.m.id, list[1].id, 'with its count back it is in the count');
   takenFor(p, list[0], { points: counts[0], flips: { red: 1, blue: 1, green: 1 }, maps: { [list[0].maps[0].id]: 4, [list[0].maps[1].id]: 1 } });
   // Only the maps with a take, by a plain id.
   takenFor(p, list[2], { points: { red: 1, blue: 1, green: 1 }, flips: { red: 1, blue: 1, green: 1 }, maps: { abc: 2, 7: 0, 8: 3, '123456': 1 } });
@@ -360,9 +363,10 @@ test('the copy\'s count stays with a later body of the same week, never with ano
   const iso = (t) => new Date(t).toISOString();
   const list = na();
   for (const m of list) { m.start_time = iso(now - 5 * 60 * MIN); m.end_time = iso(now + 7 * 24 * 60 * MIN); }
-  list.forEach((m, i) => takenFor(p, m, { points: { red: 9 + i, blue: 1, green: 1 }, flips: { red: 1, blue: 1, green: 1 }, maps: {}, by: {} }));
+  list.forEach((m, i) => takenFor(p, m, { points: { red: 20 - i, blue: 1, green: 1 }, flips: { red: 1, blue: 1, green: 1 }, maps: {}, by: {} }));
   keep(p, list);
-  const shown = () => p.call('hlLeaders').some((x) => x.short === 'Captures');
+  // The first tier leads when it has its count; without it another tier leads, the first is out of the metric.
+  const shown = () => p.call('hlLeaders').find((x) => x.short === 'Captures').r.m.id === list[0].id;
   assert.equal(shown(), true);
   // The game's next body of each match: another object, the same id and week.
   const later = clone(list);

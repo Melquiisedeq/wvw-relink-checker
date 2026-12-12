@@ -511,8 +511,8 @@ function hlClosestTile(c) {
 // pause button first in the box and in the Tab order. The pointer over the box, the keyboard focus in it, a touch
 // on it and the pause hold the turning; reduced motion starts it held, and the Play button turns it.
 const HL_TURN_MS = 5000;
-// The K/D leader needs this many deaths: a team that has barely played is no record.
-const HL_KD_MIN_DEATHS = 500;
+// The K/D leader needs a death: a team with none has no ratio.
+const HL_KD_MIN_DEATHS = 1;
 const HL_BOLT = ['M13 2 L4 14 h6 l-1 8 l9 -12 h-6 Z'];
 // What the teams of `m` took this week, from the copy's count for its week (latestTakenFor, js/api.js); null with none.
 const hlTaken = (m) => { const kept = latestTakenFor(m); return kept && kept.taken; };
@@ -530,8 +530,9 @@ function hlSvg(paths, cls) {
   return svg;
 }
 // The metrics with a value: the best team of each over the running matches of the region, none for a metric every
-// team is still at 0 on (the week's first minutes). Capture points come only from the copy's count: with none
-// there is no such metric, and its slide says the week is new only while no objective has been taken at all.
+// team is still at 0 on (the week's first minutes). Capture points come only from the copy's count, and a tier
+// without one weighs 0 until its own arrives; with no count anywhere, its slide says the week is new while no
+// objective has been taken.
 function hlLeaders() {
   const rows = [];
   for (const m of hlLive()) {
@@ -574,9 +575,7 @@ function hlLeaders() {
     { label: 'Best K/D', short: 'K/D', kd: true, r: top((r) => r.kills / r.deaths, (r) => r.deaths >= HL_KD_MIN_DEATHS),
       val: (r) => r.kills / r.deaths, big: (r) => (r.kills / r.deaths).toFixed(2), unit: 'kills per death', period: 'this week' },
   ];
-  // A tier with no count would enter with 0 and name the wrong leader of the region: no metric while any is without.
-  const counted = hlLive().every(hlTaken);
-  const shown = list.filter((x) => x.r && x.val(x.r) > 0 && (counted || x.short !== 'Captures'));
+  const shown = list.filter((x) => x.r && x.val(x.r) > 0);
   // No capture points yet and none taken this week by what the page can see: the slide says so, in the place of its number.
   if (shown.length && !shown.some((x) => x.short === 'Captures') && !hlLive().some(hlTaken)) {
     hlFlips();
