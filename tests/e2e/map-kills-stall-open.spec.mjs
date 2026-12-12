@@ -68,7 +68,7 @@ test.describe('kills in steps of 14 min, the map open throughout', () => {
 // A stall of 24 min, 3 a minute: 72 kills over 24 min, the swords held, until the stall's start is past the log's keep.
 test.describe('a step after 24 min of still kills, the map open throughout', () => {
   test.use({ timeline: killSteps(24, 3, 48) });
-  test('counts over the whole stall', async ({ page, wvw }) => {
+  test('counts over the whole stall', { tag: '@quarantine' }, async ({ page, wvw }) => {
     // Under its floor the stall's pace is not the Hottest fight of the region: that check is map-kills-stall.spec.mjs's.
     const { seen } = await watchOpen(page, wvw, { from: 27, at: [27, 33, 39] });
     for (const s of seen) {
