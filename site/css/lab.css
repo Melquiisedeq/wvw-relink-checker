@@ -1,0 +1,158 @@
+/* LAB - never merged. The 149-0 lab: the panel and the crest when a search answer lands. */
+/* ---- the panel ---------------------------------------------------- */
+.lab-panel{
+  position:fixed;right:12px;bottom:12px;z-index:80;
+  display:flex;flex-direction:column;align-items:flex-end;gap:6px;
+  font-size:.78rem;color:var(--text);
+}
+.lab-toggle{
+  padding:4px 12px;border-radius:999px;border:1px solid rgba(127,214,242,.35);
+  background:rgba(15,18,22,.88);color:var(--accent);font:inherit;font-weight:700;
+  letter-spacing:.06em;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);
+}
+/* No backdrop-filter on the button: one more layer, and perf-paint.spec's ceiling fails. */
+.lab-toggle:hover{color:var(--accent-bright);border-color:rgba(127,214,242,.6);}
+.lab-body{
+  width:min(270px, calc(100vw - 24px));max-height:calc(100vh - 70px);overflow-y:auto;
+  padding:10px 12px;border-radius:10px;border:1px solid var(--border);
+  background:rgba(23,27,33,.97);box-shadow:0 10px 30px rgba(0,0,0,.55);
+  display:flex;flex-direction:column;gap:5px;
+}
+.lab-body[hidden]{display:none;}
+.lab-head{margin-bottom:2px;color:var(--accent);}
+.lab-head strong{text-transform:uppercase;letter-spacing:.06em;font-size:.74rem;}
+.lab-check{display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;margin-top:4px;}
+.lab-check input,.lab-radios input{accent-color:var(--accent);margin:0;}
+.lab-sub{padding-left:20px;display:flex;flex-direction:column;gap:4px;}
+.lab-sub-row{flex-direction:row;align-items:center;flex-wrap:wrap;gap:4px 10px;}
+.lab-radios{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:2px 8px;}
+.lab-radios label{display:inline-flex;align-items:center;gap:3px;cursor:pointer;}
+.lab-sr-legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+.lab-btn{
+  align-self:flex-start;margin:2px 0;padding:3px 10px;border-radius:6px;
+  border:1px solid rgba(127,214,242,.3);background:var(--accent-soft);color:var(--accent);
+  font:inherit;font-size:.74rem;cursor:pointer;
+}
+.lab-btn:hover{color:var(--accent-bright);background:rgba(127,214,242,.24);}
+.lab-status{margin:4px 0 0;color:var(--muted);font-size:.7rem;min-height:1em;}
+.lab-muted{color:var(--muted);}
+.lab-cyan{color:var(--accent);}
+.lab-section{
+  margin-top:8px;padding-top:6px;border-top:1px solid var(--border);
+  font-size:.62rem;font-weight:800;color:#a3adbb;text-transform:uppercase;letter-spacing:.09em;
+}
+.lab-check-small{font-weight:500;font-size:.74rem;margin-top:2px;}
+/* "sim": the simulated summaries, said once and small. */
+.lab-simtag{
+  display:inline-block;margin-left:4px;padding:0 4px;border-radius:3px;
+  background:rgba(154,164,178,.16);color:#7e8899;font-size:.56rem;font-weight:700;
+  letter-spacing:.06em;text-transform:lowercase;vertical-align:1px;
+}
+
+.lab-radios-fx legend{width:100%;margin-bottom:2px;font-weight:600;}
+.lab-radios-fx label{min-height:24px;}
+
+/* ==== the crest when the answer lands ==================================================== */
+/* Outside Today the trebuchet, its round and the click shot are gone (js/lab.js). */
+html.lab-no-treb .trebuchet{display:none;}
+.lab-crest-sheen,.lab-crest-rim{position:absolute;left:25px;top:10.94px;width:150px;height:178.125px;opacity:0;pointer-events:none;}
+/* The crest's own shape (index.html's path at 150/160): the band never leaves the shield. */
+.lab-crest-sheen{
+  overflow:hidden;
+  clip-path:path('M9.375,9.375 H140.625 V89.06 C140.625,135.94 105,161.25 75,176.25 C45,161.25 9.375,135.94 9.375,89.06 Z');
+}
+/* The band is painted once; only its transform moves. */
+.lab-crest-sheen i{
+  position:absolute;inset:-20% -60%;
+  background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.55) 50%,transparent 60%);
+  transform:translateX(-70%);
+}
+.lab-crest-rim path{fill:none;stroke:#bdefff;stroke-width:5;}
+.impact-overlay.lab-fx{opacity:1;}
+.impact-overlay.lab-fx::before{opacity:0;will-change:opacity;}
+.impact-overlay.lab-fx .impact-stack{transform:none;will-change:transform,opacity;}
+.impact-overlay.lab-fx .crest-glow--whole{opacity:0;will-change:opacity;}
+/* One whole crest, not the two clipped halves: their shared edge shows as a hairline seam. */
+.impact-overlay.lab-fx .crest-half--l{clip-path:none;}
+.impact-overlay.lab-fx .crest-side--r{visibility:hidden;}
+.impact-overlay.lab-fx-light .impact-stack,
+.impact-overlay.lab-fx-sheen .impact-stack,
+.impact-overlay.lab-fx-rim .impact-stack{animation:lab-crest-life 1.9s ease-out both;}
+.impact-overlay.lab-fx-light::before,
+.impact-overlay.lab-fx-sheen::before,
+.impact-overlay.lab-fx-rim::before{animation:lab-wash 1.9s ease-out both;}
+@keyframes lab-crest-life{
+  0%{opacity:0;transform:scale(.92);}
+  18%{opacity:1;transform:scale(1);}
+  78%{opacity:1;transform:scale(1);}
+  100%{opacity:0;transform:scale(1);}
+}
+@keyframes lab-wash{0%{opacity:0;}18%,78%{opacity:.7;}100%{opacity:0;}}
+
+/* Lights up: the painted glow rises and fades; the crest keeps its size. */
+.impact-overlay.lab-fx-light .crest-glow--whole{animation:lab-glow-up 1.9s ease-out both;}
+@keyframes lab-glow-up{0%,16%{opacity:0;}50%{opacity:1;}78%{opacity:.85;}100%{opacity:0;}}
+
+/* Sheen: one diagonal band across the crest, a faint glow under it. */
+.impact-overlay.lab-fx-sheen .crest-glow--whole{animation:lab-glow-soft 1.9s ease-out both;}
+.impact-overlay.lab-fx-sheen .lab-crest-sheen{opacity:1;}
+.impact-overlay.lab-fx-sheen .lab-crest-sheen i{animation:lab-sheen-pass .9s ease-in-out .38s both;}
+@keyframes lab-sheen-pass{to{transform:translateX(70%);}}
+@keyframes lab-glow-soft{0%,16%{opacity:0;}45%,78%{opacity:.5;}100%{opacity:0;}}
+
+/* Rim pulse: the rim lights twice, in two steps of opacity; the answer card shines once. */
+.impact-overlay.lab-fx-rim .lab-crest-rim{animation:lab-rim 1.9s linear both;}
+@keyframes lab-rim{
+  0%,18%{opacity:0;}
+  28%{opacity:.95;}
+  40%{opacity:.25;}
+  52%{opacity:.95;}
+  78%{opacity:.6;}
+  100%{opacity:0;}
+}
+
+/* Settle: the crest comes down 14 px and touches at 160 ms, one small give, the sparks
+   (js/lab.js) leave its top edge; the glow flares on the touch, then about a second still. */
+.impact-overlay.lab-fx-settle .impact-stack{animation:lab-settle 2s linear both;}
+.impact-overlay.lab-fx-settle::before{animation:lab-settle-wash 2s ease-out both;}
+.impact-overlay.lab-fx-settle .crest-glow--whole{animation:lab-settle-glow 2s ease-out both;}
+@keyframes lab-settle{
+  0%{opacity:0;transform:translateY(-14px) scale(1.04);animation-timing-function:cubic-bezier(.5,0,1,1);}
+  8%{opacity:1;transform:translateY(0) scale(1);animation-timing-function:ease-out;}
+  12%{transform:translateY(-2px) scale(1);animation-timing-function:ease-in;}
+  16%{transform:translateY(0) scale(1);}
+  78%{opacity:1;transform:none;animation-timing-function:ease-in;}
+  100%{opacity:0;transform:none;}
+}
+@keyframes lab-settle-glow{0%,7%{opacity:0;}10%{opacity:.95;}35%,78%{opacity:.4;}100%{opacity:0;}}
+@keyframes lab-settle-wash{0%,7%{opacity:0;}10%{opacity:.8;}35%,78%{opacity:.5;}100%{opacity:0;}}
+
+/* Glint: the band crosses, and as it leaves the rim answers once; the card's sheen follows. */
+.impact-overlay.lab-fx-glint .impact-stack{animation:lab-glint-life 2.1s ease-out both;}
+.impact-overlay.lab-fx-glint::before{animation:lab-glint-wash 2.1s ease-out both;}
+.impact-overlay.lab-fx-glint .crest-glow--whole{animation:lab-glint-glow 2.1s ease-out both;}
+.impact-overlay.lab-fx-glint .lab-crest-sheen{opacity:1;}
+.impact-overlay.lab-fx-glint .lab-crest-sheen i{animation:lab-sheen-pass .85s ease-in-out .3s both;}
+.impact-overlay.lab-fx-glint .lab-crest-rim{animation:lab-glint-rim 2.1s linear both;}
+@keyframes lab-glint-life{
+  0%{opacity:0;transform:scale(.94);}
+  14%{opacity:1;transform:scale(1);}
+  80%{opacity:1;transform:scale(1);}
+  100%{opacity:0;transform:scale(1);}
+}
+@keyframes lab-glint-wash{0%{opacity:0;}14%,80%{opacity:.6;}100%{opacity:0;}}
+@keyframes lab-glint-glow{0%,14%{opacity:0;}40%{opacity:.35;}55%{opacity:.7;}80%{opacity:.4;}100%{opacity:0;}}
+@keyframes lab-glint-rim{
+  0%,46%{opacity:0;}
+  55%{opacity:1;}
+  80%{opacity:.35;}
+  100%{opacity:0;}
+}
+
+/* The answer card's sheen, the site's search-sheen without the jolt. */
+.search-card.lab-card-sheen::after,.search-card.lab-card-sheen-late::after{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.22) 50%,transparent 65%);
+  transform:translateX(-120%);animation:search-sheen 1s ease-in-out .2s 1 both;
+}
+.search-card.lab-card-sheen-late::after{animation-delay:1s;}
