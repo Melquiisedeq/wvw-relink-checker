@@ -8,14 +8,17 @@
 // steps), so the cenario skill's --congela can stop it at any instant.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 3;
+const LAB_VERSION = 4;
 
+// C (round 3's Crest light) and, beside it, C plus one thing each.
 const LAB_FX = {
   today: { label: 'Today', says: 'trebuchet, round and break, click shot' },
-  mark: { label: 'A · Watermark', says: 'the crest shows behind the text, a sheen crosses the card, it stays faint; 1 s' },
-  shield: { label: 'B · From the shield', says: 'the card opens out of the crest\'s shape, the crest stays faint; 0.9 s' },
-  light: { label: 'C · Crest light', says: 'a light in the crest\'s rim colours runs the edge once, the crest lights and settles; 1.1 s' },
-  rise: { label: 'D · Rise', says: 'the card rises and the crest behind it rises further, lit, then settles; 0.8 s' },
+  c: { label: 'C · Crest light', says: 'the light runs the edge once, the crest lights and settles; 1.1 s' },
+  c1: { label: 'C1 · + shield rim', says: 'C, and the crest\'s own rim lights with the run; 1.1 s' },
+  c2: { label: 'C2 · + sparks', says: 'C, and a few sparks off the crest as the lap closes; 1.7 s' },
+  c3: { label: 'C3 · + sheen', says: 'C, then a sheen across the card through the crest; 1.8 s' },
+  c4: { label: 'C4 · + glow', says: 'C, then the edge stays softly lit for a second and dims; 2 s' },
+  c5: { label: 'C5 · + lock', says: 'C, and the whole edge flashes once as the lap closes, the crest with it; 1.5 s' },
 };
 const LAB_FX_NAMES = Object.keys(LAB_FX);
 const labFxOptions = {};
@@ -68,8 +71,8 @@ function labStatus(text) {
 
 // ---- the card when the answer lands -------------------------------------------------------
 // Everything is inside the card, so it goes when the card closes or the next search clears it.
-const LAB_SHIELD_MS = 600;
 const LAB_FX_MODES = LAB_FX_NAMES.filter((k) => k !== 'today');
+const LAB_SHIELD_PATH = 'M10,10 H150 V95 C150,145 112,172 80,188 C48,172 10,145 10,95 Z';
 
 // The title's crest, without its <defs>: the gradients it names stay the title's (ids are
 // document-wide), and a second copy would repeat the ids.
@@ -84,43 +87,68 @@ function labCrestClone() {
   return svg;
 }
 
-// The crest's outline (index.html's 160x190 path, sampled) and, point for point, the card's
-// rectangle: two polygons with the same vertices, so one interpolates into the other.
-const LAB_SHIELD_PTS = [[10, 10], [80, 10], [150, 10], [150, 95], [140, 130], [118, 158], [80, 188], [42, 158], [20, 130], [10, 95]];
-const LAB_RECT_PTS = [[0, 0], [0.5, 0], [1, 0], [1, 0.5], [1, 0.8], [1, 1], [0.5, 1], [0, 1], [0, 0.8], [0, 0.5]];
-function labOpenFromShield(card) {
-  if (typeof card.animate !== 'function') return;
-  const w = card.offsetWidth;
-  const h = card.offsetHeight;
-  const k = (h * 0.9) / 190;
-  const x0 = w / 2 - 80 * k;
-  const y0 = h / 2 - 95 * k;
-  const poly = (pts) => `polygon(${pts.map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join(', ')})`;
-  const from = poly(LAB_SHIELD_PTS.map(([x, y]) => [x0 + x * k, y0 + y * k]));
-  const to = poly(LAB_RECT_PTS.map(([x, y]) => [x * w, y * h]));
-  card.animate([{ clipPath: from }, { clipPath: to }], { duration: LAB_SHIELD_MS, easing: 'cubic-bezier(0.05,0.7,0.1,1)' });
+// C1: the crest's outline alone, stroked with the title's rim gradient, over the faint crest.
+function labRimSvg() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 160 190');
+  svg.setAttribute('class', 'lab-mark-rim');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', LAB_SHIELD_PATH);
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', 'url(#crestrim)');
+  path.setAttribute('stroke-width', '8');
+  svg.appendChild(path);
+  return svg;
+}
+
+// C2: the site's sparksFrom off the crest's top edge, as the lap closes. Its own sparks are
+// removed by its 900 ms timer, before a 1 s delay is over: copies are kept instead, hidden
+// until their flight starts (the fill is `forwards`), and taken away here.
+const LAB_SPARKS_AT_S = 0.95;
+const LAB_SPARKS_KEPT = 7;
+function labLapSparks(mark) {
+  if (typeof sparksFrom !== 'function') return;
+  const r = mark.getBoundingClientRect();
+  const before = new Set(document.querySelectorAll('.btn-spark'));
+  sparksFrom({ getBoundingClientRect: () => ({ left: r.left + r.width * 0.25, top: r.top + 2, width: r.width * 0.5, height: 8 }) });
+  let kept = 0;
+  for (const spark of document.querySelectorAll('.btn-spark')) {
+    if (before.has(spark)) continue;
+    if (kept++ < LAB_SPARKS_KEPT) {
+      const copy = spark.cloneNode(false);
+      copy.style.opacity = '0';
+      copy.style.animationDelay = `${((parseFloat(spark.style.animationDelay) || 0) + LAB_SPARKS_AT_S).toFixed(2)}s`;
+      document.body.appendChild(copy);
+      setTimeout(() => copy.remove(), 2000);
+    }
+    spark.remove();
+  }
 }
 
 function labCardFx(mode) {
   const card = typeof searchAnswer !== 'undefined' && searchAnswer.querySelector && searchAnswer.querySelector('.search-card');
   if (!card) return false;
-  for (const old of card.querySelectorAll('.lab-mark, .lab-card-band, .lab-card-run')) old.remove();
-  card.classList.remove('lab-card', ...LAB_FX_MODES.map((m) => `lab-fx-${m}`));
+  for (const old of card.querySelectorAll('.lab-mark, .lab-mark-rim, .lab-card-band, .lab-card-run, .lab-card-glow')) old.remove();
+  card.classList.remove('lab-card', 'lab-fx-light', ...LAB_FX_MODES.map((m) => `lab-v-${m}`));
   const crest = labCrestClone();
   if (!crest) return false;
   const mark = labEl('div', 'lab-mark');
   mark.setAttribute('aria-hidden', 'true');
   mark.appendChild(crest);
-  const band = labEl('div', 'lab-card-band');
-  band.setAttribute('aria-hidden', 'true');
-  const run = labEl('div', 'lab-card-run');
-  run.setAttribute('aria-hidden', 'true');
-  run.appendChild(labEl('i'));
-  card.prepend(mark);
-  card.append(band, run);
+  const parts = [mark];
+  if (mode === 'c1') parts.push(labRimSvg());
+  card.prepend(...parts);
+  for (const cls of ['lab-card-band', 'lab-card-run', 'lab-card-glow']) {
+    const e = labEl('div', cls);
+    e.setAttribute('aria-hidden', 'true');
+    if (cls === 'lab-card-run') e.appendChild(labEl('i'));
+    card.appendChild(e);
+  }
   void card.offsetWidth;
-  card.classList.add('lab-card', `lab-fx-${mode}`);
-  if (mode === 'shield') labOpenFromShield(card);
+  card.classList.add('lab-card', 'lab-fx-light', `lab-v-${mode}`);
+  if (mode === 'c2') labLapSparks(mark);
   return true;
 }
 
