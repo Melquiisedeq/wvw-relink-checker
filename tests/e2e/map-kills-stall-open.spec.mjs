@@ -68,14 +68,17 @@ test.describe('kills in steps of 14 min, the map open throughout', () => {
 // A stall of 24 min, 3 a minute: 72 kills over 24 min, the swords held, until the stall's start is past the log's keep.
 test.describe('a step after 24 min of still kills, the map open throughout', () => {
   test.use({ timeline: killSteps(24, 3, 48) });
-  test('counts over the whole stall', { tag: '@quarantine' }, async ({ page, wvw }) => {
+  test('counts over the whole stall', async ({ page, wvw }) => {
+    test.setTimeout(90 * 1000);   // 78 half-minute steps, each settled
     // Under its floor the stall's pace is not the Hottest fight of the region: that check is map-kills-stall.spec.mjs's.
     const { seen } = await watchOpen(page, wvw, { from: 27, at: [27, 33, 39] });
     for (const s of seen) {
-      expect([s.kills, s.mins], `${s.at}: the corner's "${s.said}"`).toEqual([72, 24]);
+      // The span is between the page's own readings, each stamped on the pass that lands it: a pass late and the
+      // stall's 24 min read 24.5 or more, which the corner rounds to 25.
+      expect([s.kills, s.mins >= 24 && s.mins <= 25], `${s.at}: the corner's "${s.said}"`).toEqual([72, true]);
       expect(s.tab, `${s.at}: the tab's title, no swords`).toBe('Eternal Battlegrounds');
     }
     // Right after the step, while the step counted whole would light them.
-    expect(seen[0].tip, `${seen[0].at}: the corner's title names the stall that held the swords`).toMatch(/ No swords: the last jump came after 24 min without new kill data\.$/);
+    expect(seen[0].tip, `${seen[0].at}: the corner's title names the stall that held the swords`).toMatch(/ No swords: the last jump came after (?:24|25) min without new kill data\.$/);
   });
 });
