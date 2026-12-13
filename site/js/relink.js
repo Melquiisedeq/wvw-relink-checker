@@ -288,6 +288,86 @@ function buildRebuildBanner(naLeft, euLeft) {
   keepBeatInStep(inner);
 
   appendRelinkAlert('relink-alert', 'New link, new enemies, and a month of good fights ahead.');
+  relinkShine('rebuild');
+}
+
+// ---- The shine: a band of light across the last week's title, or the Relink word and its rules ----
+// On the compositor: a window a band wide (.relink-shine), its edges masked soft, slides across the holder carrying a light
+// copy of the holder's parts that slides back as far (.relink-shine-in), so the copy stays on the parts while the
+// band crosses them; the rules' lit layer (.relink-rule-lit) only fades. All of it exists for one pass only. Each
+// pass counts from the instant the state was first drawn: the bar is rebuilt every minute, and a redraw inside a
+// pass resumes it rather than starting it over. A repeat is a loop, so with reduced motion only the first pass
+// plays; with the tab hidden none starts and none is scheduled (showing it redraws the bar, which resumes it).
+const SHINE_SWEEP_MS = 1900;
+const SHINE = { week: { period: 4000, band: 36 }, rebuild: { period: 7000, band: 72 } };
+let shineState = null;
+let shineTimer = 0;
+// The pass under way: cancelled at every call of relinkShine, which every redraw of the bar makes, so a pass still
+// running on a bar drawn again lets that bar go whether or not a pass follows.
+let shinePass = [];
+
+// Where the shine stands at `now` for a state drawn since `since`: `play`, ms into a pass (null: none
+// runs), and `next`, ms to the next pass (null: none comes).
+function shineAt(since, now, period, hidden, reduced) {
+  const phase = reduced ? now - since : (now - since) % period;
+  return {
+    play: !hidden && phase < SHINE_SWEEP_MS ? phase : null,
+    next: hidden || reduced ? null : period - phase,
+  };
+}
+
+// `kind`: 'week', 'rebuild', or null for a bar with no shine.
+function relinkShine(kind) {
+  clearTimeout(shineTimer);
+  for (const a of shinePass.splice(0)) a.cancel();
+  if (!kind) { shineState = null; return; }
+  const now = performance.now();
+  if (!shineState || shineState.kind !== kind) shineState = { kind, since: now };
+  const at = shineAt(shineState.since, now, SHINE[kind].period, document.visibilityState === 'hidden',
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const holder = relinkBanner.querySelector(kind === 'week' ? '.relink-week .relink-stat-title' : '.relink-word');
+  if (at.play !== null && holder) shineSweep(holder, SHINE[kind].band, at.play);
+  if (at.next !== null) shineTimer = setTimeout(() => relinkShine(kind), at.next);
+}
+
+function shineSweep(holder, band, phase) {
+  for (const old of holder.querySelectorAll('.relink-shine, .relink-rule-lit')) old.remove();
+  const win = document.createElement('span');
+  win.className = 'relink-shine';
+  win.setAttribute('aria-hidden', 'true');
+  const copy = document.createElement('span');
+  copy.className = 'relink-shine-in';
+  // The text by attribute, drawn by ::before: the holder's textContent stays what it says.
+  for (const c of holder.children) {
+    const k = document.createElement('span');
+    if (c.classList.contains('swords-icon')) k.className = 'relink-shine-sword';
+    else if (c.classList.contains('relink-rule')) k.className = c.className.replace('relink-rule', 'relink-shine-rule');
+    else { k.className = 'relink-shine-text'; k.dataset.text = c.textContent; }
+    copy.appendChild(k);
+  }
+  win.appendChild(copy);
+  // The band crosses the rules and the word in the rebuild, every part in the week's title.
+  const parts = [...holder.children].filter((c) => !holder.classList.contains('relink-word') || !c.classList.contains('swords-icon'));
+  // The window is the band itself, so the layers that move are a band wide: from just before the first part to
+  // just past the last; the copy, the holder's width, is drawn where the holder is.
+  const box = holder.getBoundingClientRect();
+  const from = parts[0].getBoundingClientRect().left - box.left - band;
+  const to = parts[parts.length - 1].getBoundingClientRect().right - box.left;
+  copy.style.width = `${box.width}px`;
+  holder.appendChild(win);
+  const timing = { duration: SHINE_SWEEP_MS, delay: -phase, easing: 'cubic-bezier(.45,.05,.55,.95)' };
+  const pass = win.animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }], timing);
+  shinePass.push(pass, copy.animate([{ transform: `translateX(${-from}px)` }, { transform: `translateX(${-to}px)` }], timing));
+  const lit = [];
+  for (const rule of holder.querySelectorAll('.relink-rule')) {
+    const l = document.createElement('span');
+    l.className = 'relink-rule-lit';
+    rule.appendChild(l);
+    shinePass.push(l.animate([{ opacity: 0 }, { opacity: 1, offset: 0.5 }, { opacity: 0 }], timing));
+    lit.push(l);
+  }
+  const done = () => { win.remove(); for (const l of lit) l.remove(); };
+  pass.finished.then(done, done);
 }
 
 // ---- The teams notice -------------------------------------------------
@@ -572,6 +652,7 @@ function updateRelinkBanner() {
   if (d.kind === 'none') {
     relinkBanner.style.display = 'none';
     updateTeamsNotice(false);
+    relinkShine(null);
     return;
   }
   updateTeamsNotice(d.kind === 'rebuild');
@@ -597,7 +678,13 @@ function updateRelinkBanner() {
     );
     if (relinkWeek) {
       stat.classList.add('relink-week');
-      stat.querySelector('.relink-stat-title').prepend(swordsIcon());
+      // The text in a span of its own, so the shine can cross its letters; the swords are empty, read as nothing.
+      const title = stat.querySelector('.relink-stat-title');
+      const text = document.createElement('span');
+      text.className = 'relink-week-text';
+      text.textContent = title.textContent;
+      title.textContent = '';
+      title.append(swordsIcon(), text, swordsIcon());
     }
     if (resetAlone) ruleTitle(stat.querySelector('.relink-stat-title'));
     inner.appendChild(stat);
@@ -627,7 +714,7 @@ function updateRelinkBanner() {
   relinkBanner.classList.toggle('is-lockout', lockoutUrgent);
   relinkBanner.classList.toggle('is-urgent', relinkUrgent && !lockoutUrgent);
   relinkBanner.classList.toggle('is-reset-alone', resetAlone);
-  // The header rule's scan stands down (css/layout.css); the mark under Next Relink keeps the colours.
+  // The header rule's scan stands down (css/layout.css).
   relinkBanner.classList.toggle('is-relink-week', relinkWeek);
 
   relinkBanner.style.display = 'block';
@@ -648,4 +735,5 @@ function updateRelinkBanner() {
     // No instruction here; that is the lockout's line.
     appendRelinkAlert('relink-alert relink-alert--relink', 'Last week of the season. New teams at the next reset.');
   }
+  relinkShine(hasRelink && relinkWeek ? 'week' : null);
 }

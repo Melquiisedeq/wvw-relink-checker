@@ -20,6 +20,7 @@ test.use({ clock: 'playwright', timezoneId: 'UTC', locale: 'en-US', viewport: { 
 const banner = page => page.locator('#relinkBanner');
 
 const titles = page => banner(page).locator('.relink-stat-title');
+const ACCENT = 'rgb(102, 245, 255)';
 const alertLine = page => banner(page).locator('.relink-alert');
 
 async function open(page, wvw, state) {
@@ -89,11 +90,76 @@ test('the reset that opens the last week, the lockout far off: both blocks, the 
   await expect(banner(page)).toHaveClass(/is-relink-week/);
   await expect(banner(page)).not.toHaveClass(/is-reset-alone/);
   await expect(titles(page)).toHaveText(['Next Relink', 'Season Lockout']);
-  await expect(titles(page).first().locator('.swords-icon')).toHaveCount(1);
+  await expect(titles(page).first().locator('.swords-icon')).toHaveCount(2);
   await expect(banner(page).locator('.relink-stat--primary')).toHaveCount(0);
-  // The reset's underline marks the title of the window; the lockout's stays bare.
-  await expect(titles(page).first()).toHaveCSS('text-decoration-line', 'underline');
+  // The last week's title wears its own look over the reset's: no underline, no line under it, the accent.
+  await expect(titles(page).first()).toHaveCSS('text-decoration-line', 'none');
+  await expect(titles(page).first()).toHaveCSS('background-image', 'none');
+  await expect(titles(page).first()).toHaveCSS('color', ACCENT);
   await expect(titles(page).nth(1)).toHaveCSS('text-decoration-line', 'none');
+});
+
+// ---- The shine: a band across the last week's title or the Relink word, from the state's first instant ----
+// The state begins at the end of a jump with the clock stopped, so the jump's end is the shine's own zero and
+// each step after it is exact.
+async function enter(page, wvw, state) {
+  await open(page, wvw, state);
+  await page.clock.pauseAt(await wvw.now() + 1000);
+  await page.clock.fastForward(2 * MIN);
+  await wvw.settle();
+}
+// Where the band's middle is across its holder, 0 at the left edge and 1 at the right; null with no pass running.
+const bandOn = holder => holder.evaluate(e => {
+  const w = e.querySelector('.relink-shine');
+  if (!w) return null;
+  const a = e.getBoundingClientRect(), b = w.getBoundingClientRect();
+  return (b.left + b.width / 2 - a.left) / a.width;
+});
+// Two minutes before the last week, both regions' assignments inside it after the jump.
+const BEFORE_WEEK = { assign: { na: 7 * DAY + 1 * MIN, eu: 6 * DAY + 12 * HOUR },
+  na: { start: -2 * DAY, end: 3 * DAY + 3 * HOUR + S }, eu: { start: -2 * DAY, end: 3 * DAY + 3 * HOUR + S } };
+
+test('the last week\'s shine: a pass on entering, again at 4 s, and the minute\'s redraw resumes it', async ({ page, wvw }) => {
+  await enter(page, wvw, { ...BEFORE_WEEK, lockout: 3 * DAY + 10 * HOUR + S });
+  await expect(banner(page)).toHaveClass(/is-relink-week/);
+  const title = titles(page).first();
+  await page.clock.runFor(1000);
+  const mid = await bandOn(title);
+  expect(mid, 'the first pass, 1 s in').toBeGreaterThan(0.2);
+  await page.clock.runFor(1500);
+  expect(await bandOn(title), 'between passes, at 2.5 s').toBeNull();
+  await page.clock.runFor(2000);
+  expect(await bandOn(title), 'the second pass, at 4.5 s').toBeGreaterThan(0);
+  // The minute's tick falls inside the jump and runs at its end, 61 s: a pass 1 s in on the state's clock.
+  await titles(page).first().evaluate(e => e.setAttribute('data-before', ''));
+  await page.clock.fastForward(56500);
+  await expect(banner(page).locator('[data-before]'), 'the minute drew the bar again').toHaveCount(0);
+  expect(await bandOn(title), 'resumed 1 s in, not started over').toBeGreaterThan(mid - 0.15);
+});
+
+test('the last week\'s shine with the lockout inside 3 days: the title the same, the pass again at 4 s', async ({ page, wvw }) => {
+  await enter(page, wvw, { ...BEFORE_WEEK, lockout: 2 * DAY + 5 * HOUR + S });
+  await expect(banner(page)).toHaveClass(/is-lockout/);
+  await expect(banner(page)).toHaveClass(/is-relink-week/);
+  const title = titles(page).first();
+  await expect(title).toHaveCSS('color', ACCENT);
+  await expect(title.locator('.swords-icon').first()).toHaveCSS('opacity', '1');
+  await page.clock.runFor(1000);
+  expect(await bandOn(title), 'the first pass, 1 s in').toBeGreaterThan(0.2);
+  await page.clock.runFor(3500);
+  expect(await bandOn(title), 'the second pass, at 4.5 s').toBeGreaterThan(0);
+});
+
+test('the Relink bar\'s shine: a pass on entering across the rules, again at 7 s and not at 4', async ({ page, wvw }) => {
+  await enter(page, wvw, { lockout: 1 * MIN + S, assign: { na: 3 * DAY + 18 * HOUR, eu: 3 * DAY + 10 * HOUR } });
+  await expect(banner(page)).toHaveClass(/is-rebuild/);
+  const word = banner(page).locator('.relink-word');
+  await page.clock.runFor(1000);
+  expect(await bandOn(word), 'the first pass, 1 s in').toBeGreaterThan(0.2);
+  await page.clock.runFor(3500);
+  expect(await bandOn(word), 'at rest at 4.5 s').toBeNull();
+  await page.clock.runFor(3000);
+  expect(await bandOn(word), 'the second pass, at 7.5 s').toBeGreaterThan(0);
 });
 
 // The refreshes fail from the start, so nothing but the clock moves between the two sides of the
