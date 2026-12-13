@@ -7,6 +7,6 @@
   "listeners": 193,
   "paint": {
     "layers": 107,
-    "reasons": { "Viewport": 2, "OverflowScrolling": 7, "RootScroller": 4, "Overlap": 22, "Canvas": 3, "BackdropFilter": 5, "WillChangeTransform": 14, "FixedPosition": 1, "ActiveOpacityAnimation": 15, "ActiveTransformAnimation": 32 }
+    "reasons": { "Viewport": 2, "OverflowScrolling": 7, "RootScroller": 4, "Overlap": 22, "Canvas": 3, "BackdropFilter": 5, "WillChangeTransform": 16, "FixedPosition": 1, "ActiveOpacityAnimation": 15, "ActiveTransformAnimation": 32 }
   }
 }

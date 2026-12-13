@@ -34,12 +34,37 @@ function inert() {
   });
   return p;
 }
-// harness.mjs's stubEl, plus what the bar draws with: several classes removed at once, prepend, insertAdjacentHTML
-// and querySelector by one class.
+// harness.mjs's stubEl, plus what the bar draws with: several classes removed at once, prepend, insertAdjacentHTML,
+// children, and the shine's: a class set either way, children and selectors of classes (".a .b", ".a, .b") that skip
+// a removed node, animate (recorded in `anims`; `end()` finishes one, `cancel()` rejects it, handled, as the browser
+// does) and a box from `layout`.
+let layout = () => ({ left: 0, right: 0, width: 0 });
 function el(tag) {
   const n = stubEl(tag);
   const remove = n.classList.remove;
   n.classList.remove = (...cs) => cs.forEach((c) => remove(c));
+  const contains = n.classList.contains;
+  n.classList.contains = (c) => contains(c) || n.className.split(' ').includes(c);
+  const below = (m) => m.kids.filter((k) => !k.removed).flatMap((k) => [k, ...(k.kids ? below(k) : [])]);
+  const has = (c) => (k) => !!k.classList && k.classList.contains(c);
+  n.querySelectorAll = (sel) => [...new Set(sel.split(', ').flatMap((one) => {
+    const [first, ...rest] = one.split(' ').map((c) => c.slice(1));
+    let hits = below(n).filter(has(first));
+    for (const c of rest) hits = [...new Set(hits.flatMap((h) => below(h).filter(has(c))))];
+    return hits;
+  }))];
+  n.anims = [];
+  n.animate = (keyframes, timing) => {
+    let end;
+    let stop;
+    const finished = new Promise((r, j) => { end = r; stop = j; });
+    finished.catch(() => {});
+    const a = { keyframes, timing, cancelled: false, finished, cancel() { a.cancelled = true; stop(new Error('AbortError')); } };
+    a.end = () => end();
+    n.anims.push(a);
+    return a;
+  };
+  n.getBoundingClientRect = () => layout(n);
   n.prepend = (...xs) => {
     if (n.own !== null) n.kids = [{ textContent: n.own, kids: [] }];
     n.own = null;
@@ -47,6 +72,7 @@ function el(tag) {
   };
   n.insertAdjacentHTML = (where, html) => { n.html = html; };
   n.querySelector = (sel) => n.querySelectorAll(sel)[0] || null;
+  Object.defineProperty(n, 'children', { get: () => n.kids.filter((k) => !k.removed) });
   return n;
 }
 
@@ -169,6 +195,13 @@ test('the last week of the season: Next Relink once both regions are inside it, 
   assert.equal(decide(both).relinkWeek, true);
   assert.deepEqual(drawn(both), { shown: 'block', titles: ['Next Relink', 'Season Lockout'], values: ['NA 3d 3h · EU 3d 3h', '3d 10h'],
     lit: [], classes: ['is-relink-week'], alert: 'Last week of the season. New teams at the next reset.' });
+  // A sword each side of the text, both empty, and the shine's window, empty too: the title reads "Next Relink" once.
+  const p = relinkPage();
+  for (const [k, v] of Object.entries(figures(both))) p.set(k, v);
+  p.run('updateRelinkBanner()');
+  const title = p.banner.querySelectorAll('.relink-stat-title')[0];
+  assert.deepEqual(title.kids.map((k) => [k.className, k.textContent]),
+    [['swords-icon', ''], ['relink-week-text', 'Next Relink'], ['swords-icon', ''], ['relink-shine', '']]);
   // EU inside, NA's own relink 7 d 4 h away: nothing may say NA's teams are rebuilt at its next reset.
   const euOnly = { lockout, assign: { na: 7 * DAY + 4 * HOUR + S, eu: 6 * DAY + 20 * HOUR + S }, na: week, eu: week };
   assert.equal(decide(euOnly).relinkWeek, false, 'EU inside, NA beyond');
@@ -257,6 +290,148 @@ test('the Relink bar: from the lockout closing until NA lands, EU counted down t
   assert.equal(decide({ ...s, lockout: MIN }).kind, 'bar', 'the lockout still ahead');
   assert.equal(decide({ ...s, lockout: 0 }).kind, 'rebuild', 'the lockout at its instant');
   assert.equal(decide({ ...s, assign: { eu: DAY } }).kind, 'bar', 'no NA timer: nothing to wait for');
+});
+
+// ---- The shine (shineAt, relinkShine) ------------------------------------------------------------------------------------
+
+test('shineAt: a pass on entering, then one each period on the state\'s own clock; none in a hidden tab; reduced motion, the first only', () => {
+  const p = fresh();
+  const since = 5000;
+  const at = (gone, period, hidden = false, reduced = false) => ({ ...p.call('shineAt', since, since + gone, period, hidden, reduced) });
+  assert.deepEqual(at(0, 4000), { play: 0, next: 4000 }, 'the entry');
+  assert.deepEqual(at(900, 4000), { play: 900, next: 3100 }, 'a redraw inside the pass resumes it 900 ms in');
+  assert.deepEqual(at(1900, 4000), { play: null, next: 2100 }, 'the pass is over at 1.9 s');
+  assert.deepEqual(at(3000, 4000), { play: null, next: 1000 }, 'between passes');
+  assert.deepEqual(at(4500, 4000), { play: 500, next: 3500 }, 'the second pass');
+  assert.deepEqual(at(60000 + 900, 4000), { play: 900, next: 3100 }, 'a minute on, on the same beat');
+  assert.deepEqual(at(4500, 7000), { play: null, next: 2500 }, 'the rebuild\'s period: nothing at 4.5 s');
+  assert.deepEqual(at(7000 + 500, 7000), { play: 500, next: 6500 }, 'the rebuild\'s second pass');
+  assert.deepEqual(at(0, 4000, true), { play: null, next: null }, 'hidden: none starts, none is scheduled');
+  assert.deepEqual(at(900, 4000, true), { play: null, next: null }, 'hidden inside a pass');
+  assert.deepEqual(at(900, 4000, false, true), { play: 900, next: null }, 'reduced motion: the first pass plays');
+  assert.deepEqual(at(4500, 4000, false, true), { play: null, next: null }, 'reduced motion: no second');
+});
+
+test('relinkShine: the bar redrawn a minute on waits for the state\'s own beat; a hidden tab or reduced motion schedules nothing', () => {
+  const lastWeek = { lockout: 3 * DAY + 10 * HOUR + S, assign: { na: 6 * DAY + 20 * HOUR + S, eu: 6 * DAY + 12 * HOUR + S }, na: week, eu: week };
+  const p = relinkPage();
+  for (const [k, v] of Object.entries(figures(lastWeek))) p.set(k, v);
+  const due = [];
+  p.ctx.setTimeout = (fn, ms) => { due.push(ms); return due.length; };
+  p.run('updateRelinkBanner()');
+  p.clock.now += MIN + 900;
+  p.run('updateRelinkBanner()');
+  assert.deepEqual(due, [4000, 3100], 'the next pass 4 s after the first draw, then on that beat');
+  p.shown.hidden = true;
+  p.run('updateRelinkBanner()');
+  assert.equal(due.length, 2, 'hidden');
+  p.shown.hidden = false;
+  p.ctx.matchMedia = () => ({ matches: true, addEventListener() {} });
+  p.run('updateRelinkBanner()');
+  assert.equal(due.length, 2, 'reduced motion');
+});
+
+// The shine's pass on the parts the bar drew, each part's box from `boxes` by its className, the holder's own
+// included; a list gives parts of one className their boxes in order.
+function shinePage(state, boxes, t) {
+  let p;
+  const below = (m) => (m.kids || []).flatMap((k) => [k, ...below(k)]);
+  layout = (n) => {
+    const box = boxes[n.className];
+    if (!Array.isArray(box)) return box || { left: 0, right: 0, width: 0 };
+    const parent = below(p.banner).find((m) => m.kids && m.kids.includes(n));
+    return box[parent.kids.filter((k) => k.className === n.className).indexOf(n)];
+  };
+  t.after(() => { layout = () => ({ left: 0, right: 0, width: 0 }); });
+  p = relinkPage();
+  for (const [k, v] of Object.entries(figures(state))) p.set(k, v);
+  p.run('updateRelinkBanner()');
+  return p;
+}
+const plain = (x) => JSON.parse(JSON.stringify(x));
+const part = (left, right) => ({ left, right, width: right - left });
+// The window and its copy, as they stand in the holder.
+function shineIn(holder) {
+  const win = holder.querySelector('.relink-shine');
+  const copy = win && win.querySelector('.relink-shine-in');
+  return { win, copy, kids: copy ? copy.kids.map((k) => [k.className, k.dataset.text ?? null]) : null };
+}
+
+test('shineSweep: the rebuild\'s band crosses the rules and the word, the swords left out; the copy rides back as far; the rules\' light fades in and out', async (t) => {
+  const rebuild = { lockout: -HOUR, assign: { na: 2 * DAY + S, eu: 2 * DAY - 8 * HOUR + S } };
+  const p = shinePage(rebuild, {
+    'relink-word': part(100, 400), 'swords-icon': [part(100, 120), part(380, 400)], 'relink-rule': part(130, 180),
+    'relink-word-text': part(190, 310), 'relink-rule is-right': part(320, 370),
+  }, t);
+  const holder = p.banner.querySelector('.relink-word');
+  const { win, copy, kids } = shineIn(holder);
+  assert.equal(win.attrs['aria-hidden'], 'true', 'the window is read as nothing');
+  assert.equal(holder.textContent, 'Relink', 'the holder still says only its word: the copy\'s text is an attribute');
+  assert.deepEqual(kids, [['relink-shine-sword', null], ['relink-shine-rule', null], ['relink-shine-text', 'Relink'],
+    ['relink-shine-rule is-right', null], ['relink-shine-sword', null]], 'a light copy of each part, the side kept on the right rule');
+  assert.equal(copy.style.width, '300px', 'the copy as wide as the holder');
+  // The first part the band crosses is the left rule, at 30 px in: the band starts its own width (72) before it; the
+  // last is the right rule, ending 270 px in.
+  const [w] = win.anims;
+  assert.deepEqual(plain(w.keyframes), [{ transform: 'translateX(-42px)' }, { transform: 'translateX(270px)' }], 'the window');
+  assert.deepEqual(plain(copy.anims[0].keyframes), [{ transform: 'translateX(42px)' }, { transform: 'translateX(-270px)' }], 'the copy, back as far');
+  assert.deepEqual(plain(w.timing), { duration: 1900, delay: 0, easing: 'cubic-bezier(.45,.05,.55,.95)' }, 'from the start');
+  const lit = holder.querySelectorAll('.relink-rule-lit');
+  assert.equal(lit.length, 2, 'one lit layer in each rule');
+  for (const l of lit) assert.deepEqual(plain(l.anims[0].keyframes), [{ opacity: 0 }, { opacity: 1, offset: 0.5 }, { opacity: 0 }]);
+  w.end();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(holder.querySelectorAll('.relink-shine, .relink-rule-lit').length, 0, 'the pass over: the window and the rules\' light gone');
+});
+
+test('shineSweep: the week\'s band crosses every part, swords too; a redraw resumes the pass; the next pass lets the old go; a pass that ends leaves nothing', async (t) => {
+  const lastWeek = { lockout: 3 * DAY + 10 * HOUR + S, assign: { na: 6 * DAY + 20 * HOUR + S, eu: 6 * DAY + 12 * HOUR + S }, na: week, eu: week };
+  const p = shinePage(lastWeek, {
+    'relink-stat-title': part(50, 250), 'swords-icon': [part(60, 76), part(204, 220)], 'relink-week-text': part(80, 200),
+  }, t);
+  const first = shineIn(p.banner.querySelector('.relink-week .relink-stat-title'));
+  assert.deepEqual(first.kids, [['relink-shine-sword', null], ['relink-shine-text', 'Next Relink'], ['relink-shine-sword', null]]);
+  assert.deepEqual(plain(first.win.anims[0].keyframes), [{ transform: 'translateX(-26px)' }, { transform: 'translateX(170px)' }],
+    'from the band\'s width before the first sword to the last sword\'s end');
+
+  p.clock.now += 900;
+  p.run('updateRelinkBanner()');
+  const holder = p.banner.querySelector('.relink-week .relink-stat-title');
+  const again = shineIn(holder);
+  assert.equal(again.win.anims[0].timing.delay, -900, 'a redraw 900 ms in resumes the pass there');
+  assert.ok(first.win.anims[0].cancelled && first.copy.anims[0].cancelled, 'the old bar\'s pass is cancelled');
+  await new Promise((r) => setImmediate(r));
+  assert.ok(first.win.removed, 'the cancelled pass takes its window with it');
+
+  p.clock.now += 4000;
+  p.run("relinkShine('week')");
+  assert.equal(holder.querySelectorAll('.relink-shine').length, 1, 'the next pass on the same bar: one window, the old removed');
+  assert.ok(again.win.removed && again.win.anims[0].cancelled, 'the old window gone, its pass cancelled');
+  const last = shineIn(holder);
+  assert.deepEqual([last.kids, plain(last.win.anims[0].keyframes)], [again.kids, plain(again.win.anims[0].keyframes)],
+    'the same parts and the same band as the pass before: the old window is none of them');
+  last.win.anims[0].end();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(holder.querySelectorAll('.relink-shine').length, 0, 'the pass over: the window gone');
+});
+
+test('relinkShine: a redraw between passes cancels a pass still running on the old bar, so nothing holds that bar', async (t) => {
+  const rebuild = { lockout: -HOUR, assign: { na: 2 * DAY + S, eu: 2 * DAY - 8 * HOUR + S } };
+  const p = shinePage(rebuild, {
+    'relink-word': part(100, 400), 'swords-icon': [part(100, 120), part(380, 400)], 'relink-rule': part(130, 180),
+    'relink-word-text': part(190, 310), 'relink-rule is-right': part(320, 370),
+  }, t);
+  const old = p.banner.querySelector('.relink-word');
+  const { win, copy } = shineIn(old);
+  const lit = old.querySelectorAll('.relink-rule-lit');
+  // Past the pass's span by the page's clock, its animations not yet ended: the document's timeline stands still with the
+  // tab hidden, and a jump of the clock outruns it.
+  p.clock.now += 2500;
+  p.run('updateRelinkBanner()');
+  assert.equal(shineIn(p.banner.querySelector('.relink-word')).win, null, 'between passes the new bar has no window');
+  assert.ok([win, copy, ...lit].every((n) => n.anims[0].cancelled), 'every animation of the old pass is cancelled');
+  await new Promise((r) => setImmediate(r));
+  assert.ok(win.removed && [...lit].every((l) => l.removed), 'the old window and the rules\' light are gone');
 });
 
 test('updateRelinkFromMatches: a region that failed (null) keeps its figures, the other takes its newest week', () => {

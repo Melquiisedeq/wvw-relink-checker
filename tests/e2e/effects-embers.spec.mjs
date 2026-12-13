@@ -237,6 +237,29 @@ async function bar(page, wvw, { lockout, assign, na }) {
   await load(page, wvw);
 }
 
+// The relink bar's shines repeat on a timer, each pass run-once: with reduced motion the pass the state opens
+// with plays to its end, and no second comes. The state begins at the end of a jump with the clock stopped.
+test.describe('the relink bar\'s shines with reduced motion', () => {
+  test.use({ clock: 'playwright', reducedMotion: 'reduce' });
+  const week = { start: -2 * DAY, end: 3 * DAY };
+  for (const [name, state, part, period] of [
+    ['the last week\'s title', { lockout: 3 * DAY, assign: { na: 7 * DAY + 1 * MIN, eu: 6 * DAY }, na: week }, '.relink-week .relink-stat-title', 4000],
+    ['the Relink word', { lockout: 1 * MIN, assign: { na: 3 * DAY, eu: 3 * DAY }, na: week }, '.relink-word', 7000],
+  ]) {
+    test(`${name}: the first pass plays, the next does not`, async ({ page, wvw }) => {
+      await bar(page, wvw, state);
+      await page.clock.pauseAt(await wvw.now() + 1000);
+      await page.clock.fastForward(2 * MIN);
+      // The band lives for one pass: gone, it has played to its end.
+      const band = page.locator(`${part} .relink-shine`);
+      await expect(band, 'the first pass, under way').toHaveCount(1, { timeout: 500 });
+      await expect(band, 'the first pass, played to its end').toHaveCount(0);
+      await page.clock.fastForward(period + 500);
+      expect(await band.count(), 'no second pass').toBe(0);
+    });
+  }
+});
+
 test('the relink bar leaving reset night: its pulse, cancelled, does not come back', async ({ page, wvw }) => {
   // A new week just published: reset night for its first 5 minutes.
   await bar(page, wvw, { lockout: 6 * DAY, assign: { na: 10 * DAY, eu: 10 * DAY }, na: { start: -1 * MIN, end: 7 * DAY - 1 * MIN } });
