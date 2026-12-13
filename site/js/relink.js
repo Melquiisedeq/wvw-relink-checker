@@ -324,7 +324,7 @@ function relinkShine(kind) {
   const at = shineAt(shineState.since, now, SHINE[kind].period, document.visibilityState === 'hidden',
     window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const holder = relinkBanner.querySelector(kind === 'week' ? '.relink-week .relink-stat-title' : '.relink-word');
-  if (at.play !== null && holder && typeof holder.animate === 'function') shineSweep(holder, SHINE[kind].band, at.play);
+  if (at.play !== null && holder) shineSweep(holder, SHINE[kind].band, at.play);
   if (at.next !== null) shineTimer = setTimeout(() => relinkShine(kind), at.next);
 }
 
