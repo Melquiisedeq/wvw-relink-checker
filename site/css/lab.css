@@ -1,0 +1,151 @@
+/* LAB - never merged. The toggle panel; copy to site/css/lab.css on the lab branch. */
+/* ---- the panel ---------------------------------------------------- */
+.lab-panel{
+  position:fixed;right:12px;bottom:12px;z-index:80;
+  display:flex;flex-direction:column;align-items:flex-end;gap:6px;
+  font-size:.78rem;color:var(--text);
+}
+.lab-toggle{
+  padding:4px 12px;border-radius:999px;border:1px solid rgba(127,214,242,.35);
+  background:rgba(15,18,22,.88);color:var(--accent);font:inherit;font-weight:700;
+  letter-spacing:.06em;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);
+}
+/* No backdrop-filter on the button: one more layer, and perf-paint.spec's ceiling fails. */
+.lab-toggle:hover{color:var(--accent-bright);border-color:rgba(127,214,242,.6);}
+.lab-body{
+  width:min(270px, calc(100vw - 24px));max-height:calc(100vh - 70px);overflow-y:auto;
+  padding:10px 12px;border-radius:10px;border:1px solid var(--border);
+  background:rgba(23,27,33,.97);box-shadow:0 10px 30px rgba(0,0,0,.55);
+  display:flex;flex-direction:column;gap:5px;
+}
+.lab-body[hidden]{display:none;}
+.lab-head{margin-bottom:2px;color:var(--accent);}
+.lab-head strong{text-transform:uppercase;letter-spacing:.06em;font-size:.74rem;}
+.lab-check{display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;margin-top:4px;}
+.lab-check input,.lab-radios input{accent-color:var(--accent);margin:0;}
+.lab-sub{padding-left:20px;display:flex;flex-direction:column;gap:4px;}
+.lab-sub-row{flex-direction:row;align-items:center;flex-wrap:wrap;gap:4px 10px;}
+.lab-radios{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:2px 8px;}
+.lab-radios label{display:inline-flex;align-items:center;gap:3px;cursor:pointer;}
+.lab-sr-legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+.lab-btn{
+  align-self:flex-start;margin:2px 0;padding:3px 10px;border-radius:6px;
+  border:1px solid rgba(127,214,242,.3);background:var(--accent-soft);color:var(--accent);
+  font:inherit;font-size:.74rem;cursor:pointer;
+}
+.lab-btn:hover{color:var(--accent-bright);background:rgba(127,214,242,.24);}
+.lab-status{margin:4px 0 0;color:var(--muted);font-size:.7rem;min-height:1em;}
+.lab-muted{color:var(--muted);}
+.lab-cyan{color:var(--accent);}
+.lab-section{
+  margin-top:8px;padding-top:6px;border-top:1px solid var(--border);
+  font-size:.62rem;font-weight:800;color:#a3adbb;text-transform:uppercase;letter-spacing:.09em;
+}
+.lab-check-small{font-weight:500;font-size:.74rem;margin-top:2px;}
+/* "sim": the simulated summaries, said once and small. */
+.lab-simtag{
+  display:inline-block;margin-left:4px;padding:0 4px;border-radius:3px;
+  background:rgba(154,164,178,.16);color:#7e8899;font-size:.56rem;font-weight:700;
+  letter-spacing:.06em;text-transform:lowercase;vertical-align:1px;
+}
+
+
+.lab-btn.is-on{border-color:var(--accent);color:var(--accent-bright);}
+.lab-radios-block{flex-direction:column;align-items:flex-start;margin-top:4px;}
+.lab-radios-block legend{font-weight:600;margin-bottom:2px;}
+.lab-fold{
+  align-self:flex-start;margin-top:8px;padding:2px 0;border:0;background:none;color:var(--accent);
+  font:inherit;font-weight:700;cursor:pointer;
+}
+.lab-fine{display:flex;flex-direction:column;gap:5px;}
+.lab-fine[hidden]{display:none;}
+
+/* ---- the banner -------------------------------------------------- */
+.relink-banner .lab-banner-sim{position:absolute;right:8px;top:3px;margin:0;font-size:.5rem;opacity:.85;}
+
+/* ---- All banners ------------------------------------------------- */
+.lab-stack{
+  position:relative;z-index:1;width:100%;max-width:720px;margin:6px auto 14px;
+  padding:6px 0 10px;border-top:1px dashed rgba(127,214,242,.3);border-bottom:1px dashed rgba(127,214,242,.3);
+}
+.lab-stack-head{font-size:.62rem;font-weight:800;color:#a3adbb;text-transform:uppercase;letter-spacing:.09em;text-align:center;}
+.lab-stack-item{margin-top:10px;}
+.lab-stack-label{font-size:.66rem;color:#a3adbb;text-align:center;margin-bottom:-6px;}
+.lab-stack .relink-banner.lab-stack-bar{margin-top:8px;}
+
+/* ---- The last week's title: W1-W3 -------------------------------- */
+/* Shared: no spaced letters, no red-blue-green line under it, and not the urgent reset's underline
+   (the pulse and the lit time already say it). The selectors outrank facets.css's is-urgent rule. */
+.relink-banner:is(.lab-wk-W1,.lab-wk-W2,.lab-wk-W3) .relink-stat.relink-week:not(.relink-stat--primary) .relink-stat-title{
+  color:#8d97a6;letter-spacing:.1em;background:none;padding-bottom:0;text-decoration:none;gap:6px;
+}
+.relink-banner:is(.lab-wk-W1,.lab-wk-W3) .relink-stat.relink-week .relink-stat-title .swords-icon{color:var(--accent-bright);opacity:1;}
+/* W2: the title in the accent, like the lockout's when it leads; the time in the primary weight. */
+.relink-banner.lab-wk-W2 .relink-stat.relink-week:not(.relink-stat--primary) .relink-stat-title{
+  color:var(--accent);text-shadow:0 1px 0 rgba(0,0,0,.6);
+}
+.relink-banner.lab-wk-W2 .relink-stat.relink-week .relink-stat-value{
+  font-size:1.18rem;font-weight:700;letter-spacing:.2px;
+  text-shadow:0 1px 2px rgba(0,0,0,.7), 0 0 14px rgba(127,214,242,.35);
+}
+/* W3: three small pips in the teams' colours beside the title. */
+.relink-banner.lab-wk-W3 .lab-pips{display:inline-flex;align-items:center;gap:3px;margin-left:1px;}
+.relink-banner.lab-wk-W3 .lab-pips i{width:5px;height:5px;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.35);}
+.relink-banner.lab-wk-W3 .lab-pips .is-red{background:var(--red);}
+.relink-banner.lab-wk-W3 .lab-pips .is-blue{background:var(--blue);}
+.relink-banner.lab-wk-W3 .lab-pips .is-green{background:var(--green);}
+/* With the amber lockout up the title steps back, as today's does. */
+.relink-banner.is-lockout:is(.lab-wk-W1,.lab-wk-W2,.lab-wk-W3) .relink-stat.relink-week:not(.relink-stat--primary) .relink-stat-title{color:#aab4c1;}
+.relink-banner.is-lockout:is(.lab-wk-W1,.lab-wk-W2,.lab-wk-W3) .relink-week .relink-stat-title .swords-icon{opacity:.45;}
+.relink-banner.is-lockout.lab-wk-W2 .relink-stat.relink-week .relink-stat-value{font-size:.94rem;text-shadow:0 1px 2px rgba(0,0,0,.6);}
+.relink-banner.is-lockout.lab-wk-W3 .lab-pips{opacity:.6;}
+
+/* ---- The rebuild's Relink word: D8, D9 --------------------------- */
+/* The word as a clipped background, so a band of light can cross the letters. A drop-shadow, not a
+   text-shadow, which paints over a clipped background. */
+.relink-banner.is-rebuild:is(.lab-fx-D8,.lab-fx-D9) .relink-word-text{
+  color:transparent;text-shadow:none;
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,.9)) drop-shadow(0 0 10px rgba(205,235,255,.3));
+  background-repeat:no-repeat;-webkit-background-clip:text;background-clip:text;
+  --lab-base:linear-gradient(90deg, #a6d0de 0%, #8ad6ec 45%, var(--accent-bright) 100%);
+  --lab-band:#ffffff;
+}
+.relink-banner.is-rebuild.lab-tint-teams:is(.lab-fx-D8,.lab-fx-D9) .relink-word-text{
+  --lab-base:linear-gradient(90deg, #e9f0f7, #f7fbff 50%, #e9f0f7);
+}
+/* D8: one shine over the word; at rest the band lies off the word's right edge. */
+.relink-banner.is-rebuild.lab-fx-D8 .relink-word-text{
+  background-image:linear-gradient(105deg, transparent 40%, var(--lab-band) 50%, transparent 60%), var(--lab-base);
+  background-size:300% 100%, 100% 100%;background-position:0 0, 0 0;
+}
+.relink-banner.is-rebuild.lab-fx-D8.lab-tint-teams .relink-word-text{
+  background-image:linear-gradient(105deg, transparent 38%, #ff8a88 44%, #8fb6ff 50%, #7fe3b0 56%, transparent 62%), var(--lab-base);
+}
+/* Run-once, so it plays with reduced motion too (base.css pauses only the looping ones). */
+.relink-banner.is-rebuild.lab-fx-D8 .relink-word-text.lab-shine{animation:lab-shine 1.6s ease-in-out both;}
+@keyframes lab-shine{from{background-position:100% 0, 0 0;}to{background-position:0 0, 0 0;}}
+
+/* D9: the band, a layer of its own on each part, which lab.js moves in the rules' span; at rest it
+   sits off the part's left edge. */
+.relink-banner.is-rebuild.lab-fx-D9 .relink-word-text{background-image:var(--lab-base);}
+.relink-banner.is-rebuild.lab-fx-D9 .relink-word .lab-band{
+  background-size:72px 100%, 100% 100%;background-repeat:no-repeat;background-position:-72px 0, 0 0;
+}
+.relink-banner.is-rebuild.lab-fx-D9 .relink-word-text.lab-band{
+  background-image:linear-gradient(90deg, transparent, var(--lab-band) 50%, transparent), var(--lab-base);
+}
+.relink-banner.is-rebuild.lab-fx-D9 .relink-rule.lab-band{
+  background-image:linear-gradient(90deg, transparent, #e8fbff 50%, transparent), linear-gradient(90deg,transparent,rgba(214,238,250,.7));
+}
+.relink-banner.is-rebuild.lab-fx-D9 .relink-rule.is-right.lab-band{
+  background-image:linear-gradient(90deg, transparent, #e8fbff 50%, transparent), linear-gradient(90deg,rgba(214,238,250,.7),transparent);
+}
+.relink-banner.is-rebuild.lab-fx-D9.lab-tint-teams .relink-word-text.lab-band{
+  background-image:linear-gradient(90deg, transparent, #ff8a88 30%, #8fb6ff 50%, #7fe3b0 70%, transparent), var(--lab-base);
+}
+.relink-banner.is-rebuild.lab-fx-D9.lab-tint-teams .relink-rule.lab-band{
+  background-image:linear-gradient(90deg, transparent, #ff8a88 30%, #8fb6ff 50%, #7fe3b0 70%, transparent), linear-gradient(90deg,transparent,rgba(214,238,250,.7));
+}
+.relink-banner.is-rebuild.lab-fx-D9.lab-tint-teams .relink-rule.is-right.lab-band{
+  background-image:linear-gradient(90deg, transparent, #ff8a88 30%, #8fb6ff 50%, #7fe3b0 70%, transparent), linear-gradient(90deg,rgba(214,238,250,.7),transparent);
+}
