@@ -8,7 +8,7 @@
 // textContent; nothing here asks the network.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 10;
+const LAB_VERSION = 11;
 // The fake DOM of the unit tests has no MutationObserver: the hooks leave early there.
 const labLive = typeof MutationObserver === 'function' && typeof document.createElement === 'function';
 
@@ -57,11 +57,12 @@ const LAB_ITEMS = [
   { type: 'radio', key: 'tfx', label: 'Title effect', value: 'on', fine: true,
     options: { on: 'On', off: 'Off (the same title, still)' } },
   { type: 'radio', key: 'tep', label: 'Title shine repeats', value: '6s', fine: true,
-    options: { '4s': 'Every 4 s', '6s': 'Every 6 s', '8s': 'Every 8 s' } },
+    options: Object.fromEntries([3, 4, 5, 6, 7, 8, 10, 12, 15].map((n) => [`${n}s`, `${n} s`])) },
   { type: 'radio', key: 'fx', label: 'Rebuild: the Relink word', value: 'D9', fine: true,
     options: { none: 'Today (no shine)', D9: 'D9 · the shine runs the lines and the word' } },
   { type: 'radio', key: 'rep', label: 'Rebuild shine repeats', value: '20s', fine: true,
-    options: { once: 'Once, on entering the state', '20s': 'Every 20 s', '30s': 'Every 30 s', '45s': 'Every 45 s' } },
+    options: { once: 'Once', ...Object.fromEntries([5, 7, 10, 15, 20, 30, 45, 60].map((n) => [`${n}s`, `${n} s`])) } },
+  { type: 'check', key: 'rmo', label: 'Repeat even with reduced motion (lab only)', on: false },
 ];
 
 const labEl = (tag, cls, text) => {
@@ -124,6 +125,10 @@ function labBuildPanel() {
   const head = labEl('div', 'lab-head');
   head.append(labEl('strong', null, 'Lab'), labEl('span', 'lab-muted', ' · relink banners, preview only'));
   body.appendChild(head);
+  // Whether this device asks for reduced motion: then only the first pass plays, unless the lab's own switch says repeat.
+  body.appendChild(labEl('p', 'lab-muted', labReduced()
+    ? 'This device asks for reduced motion: the shine plays once. Tick "Repeat even with reduced motion" in Fine-tune to see the loop.'
+    : 'This device does not ask for reduced motion: the shine repeats.'));
   let into = body;
   for (const it of LAB_ITEMS) {
     if (it.type === 'section') into.appendChild(labEl('div', 'lab-section', it.label));
@@ -327,10 +332,10 @@ function labShineParts(bar, kind) {
 }
 
 function labShinePeriod(kind) {
-  if (labReduced()) return Infinity;
+  if (labReduced() && !labPrefs.rmo) return Infinity;
   const look = labLook();
-  if (kind === 'title') return { '4s': 4000, '6s': 6000, '8s': 8000 }[look.tep] || 6000;
-  return { '20s': 20000, '30s': 30000, '45s': 45000 }[look.rep] || Infinity;
+  const s = parseInt(kind === 'title' ? look.tep : look.rep, 10);
+  return s > 0 ? s * 1000 : kind === 'title' ? 6000 : Infinity;
 }
 
 function labShine(bar, key) {
