@@ -4,11 +4,11 @@
 // the two hours before it and while it resets. Hooks in js/relink.js: labTimes (simulated
 // timestamps), labDecided (the simulated "resetting") and labBannerDrawn (restyles what
 // updateRelinkBanner drew). In the reset's window with the lockout calm, the lockout steps aside
-// and the reset stands alone; D3, D4, D6 and D7 are its typographies, each no taller than round
+// and the reset stands alone; D4 and D6-D9 are its typographies, each no taller than round
 // 3's D. Everything the page shows goes through textContent.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 6;
+const LAB_VERSION = 7;
 // The fake DOM of the unit tests has no MutationObserver: the hooks leave early there.
 const labLive = typeof MutationObserver === 'function' && typeof document.createElement === 'function';
 
@@ -33,9 +33,10 @@ let labSim = null;   // { key, at }: not saved, a reload is live again
 
 const LAB_ITEMS = [
   { type: 'section', label: 'Setup' },
-  { type: 'radio', key: 'setup', label: 'Ready-made', value: 'D6',
+  { type: 'radio', key: 'setup', label: 'Ready-made', value: 'D8',
     options: {
-      today: 'Today (main)', D3: 'D3 · Shine', D4: 'D4 · Relink lines', D6: 'D6 · Lines + shine', D7: 'D7 · Shine runs the lines',
+      today: 'Today (main)', D4: 'D4 · Relink lines', D6: 'D6 · Lines + shine', D7: 'D7 · Shine runs the lines',
+      D8: 'D8 · Serif + shine', D9: 'D9 · Serif, shine runs the lines',
     } },
   { type: 'section', label: 'Simulate' },
   ...Object.entries(LAB_SIMS).map(([key, s]) => ({ type: 'button', label: `Simulate: ${s.label}`, sim: key, run: () => labSimulate(key) })),
@@ -237,19 +238,17 @@ function labBannerDrawn(d) {
     const text = labEl('span', 'lab-title-text', title.textContent);
     title.textContent = '';
     title.appendChild(text);
-    if (setup !== 'D3') {
-      title.prepend(labEl('span', 'relink-rule'));
-      title.append(labEl('span', 'relink-rule is-right'));
-    }
-    if (setup === 'D3' || setup === 'D6') shining = labShine(text);
-    if (setup === 'D7') shining = labSweep(title);
+    title.prepend(labEl('span', 'relink-rule'));
+    title.append(labEl('span', 'relink-rule is-right'));
+    if (setup === 'D6' || setup === 'D8') shining = labShine(text);
+    if (setup === 'D7' || setup === 'D9') shining = labSweep(title);
   } finally {
     if (!shining) labShineFrom = null;
   }
 }
-const LAB_TYPES = ['D3', 'D4', 'D6', 'D7'];
+const LAB_TYPES = ['D4', 'D6', 'D7', 'D8', 'D9'];
 
-// D3, D6, D7: the reflection crosses once on entering the window. The banner is rebuilt every
+// D6-D9: the reflection crosses once on entering the window. The banner is rebuilt every
 // minute and on every simulation, so a redraw inside the sweep resumes it with a negative delay
 // instead of starting over, and after it nothing plays again until the window is left.
 const LAB_SHINE_MS = 1600;
@@ -269,7 +268,7 @@ function labShine(text) {
   return true;
 }
 
-// D7: one band from the left rule's outer end, through the letters, to the right rule's. Each part
+// D7, D9: one band from the left rule's outer end, through the letters, to the right rule's. Each part
 // draws the band as its own background layer, placed in the title's coordinates, so the three
 // read as one movement; the rules also light up while it runs.
 const LAB_BAND_PX = 64;

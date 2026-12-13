@@ -94,7 +94,7 @@
 .relink-banner.is-lockout.lab-hot .relink-stat.lab-reset-hot .relink-stat-value{font-size:.94rem;}
 .relink-banner.lab-solo .relink-stat.lab-reset-hot .relink-stat-title{line-height:1.08;}
 
-/* ---- D3, D4, D6, D7: the type of the reset alone ----------------- */
+/* ---- D4, D6-D9: the type of the reset alone ------------------- */
 /* Shared: no rule under the title; the region a lighter, greyer cyan beside the time, which leads. */
 .relink-banner.lab-type .relink-stat.lab-reset-hot{gap:1px;}
 .relink-banner.lab-type .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-title{
@@ -105,61 +105,60 @@
   font-size:.74em;font-weight:500;letter-spacing:.08em;color:#8fbccb;text-shadow:0 1px 1px rgba(0,0,0,.5);
 }
 
-/* D3 · Shine, D6, D7: white to cyan through the letters. A drop-shadow, not a text-shadow, which
-   paints over a clipped background. */
-.relink-banner:is(.lab-D3,.lab-D6,.lab-D7) .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-title{
-  font-size:.8rem;line-height:1;font-weight:800;letter-spacing:.16em;
+/* D6-D9: light grey-cyan to cyan through the letters, the start dark enough for the reflection to
+   show over the first word. A drop-shadow, not a text-shadow, which paints over a clipped background. */
+.relink-banner:is(.lab-D6,.lab-D7,.lab-D8,.lab-D9) .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-title{
   filter:drop-shadow(0 1px 0 rgba(0,0,0,.55)) drop-shadow(0 0 6px rgba(102,245,255,.3));
 }
-.relink-banner:is(.lab-D3,.lab-D6,.lab-D7) .lab-title-text{
-  margin-right:-.16em;color:transparent;text-shadow:none;white-space:nowrap;
-  background-image:
-    linear-gradient(105deg, transparent 40%, #ffffff 50%, transparent 60%),
-    linear-gradient(90deg, #f2fbff 0%, #b8ecfb 45%, var(--accent-bright) 100%);
-  background-size:300% 100%, 100% 100%;background-repeat:no-repeat;background-position:0 0, 0 0;
-  -webkit-background-clip:text;background-clip:text;
+.relink-banner:is(.lab-D6,.lab-D7) .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-title{
+  font-size:.8rem;line-height:1;font-weight:800;letter-spacing:.16em;
 }
-/* D6, D7: the start of the gradient a step darker, so the reflection shows over its first word too. */
-.relink-banner:is(.lab-D6,.lab-D7) .lab-title-text{
+.relink-banner:is(.lab-D6,.lab-D7,.lab-D8,.lab-D9) .lab-title-text{
+  color:transparent;text-shadow:none;white-space:nowrap;
   background-image:
     linear-gradient(105deg, transparent 40%, #ffffff 50%, transparent 60%),
     linear-gradient(90deg, #a6d0de 0%, #8ad6ec 45%, var(--accent-bright) 100%);
+  background-size:300% 100%, 100% 100%;background-repeat:no-repeat;background-position:0 0, 0 0;
+  -webkit-background-clip:text;background-clip:text;
 }
+.relink-banner:is(.lab-D6,.lab-D7) .lab-title-text{margin-right:-.16em;}
 /* Run-once, so it plays with reduced motion too (base.css pauses only the looping ones). */
-.relink-banner:is(.lab-D3,.lab-D6) .lab-title-text.lab-shine{animation:lab-shine 1.6s ease-in-out both;}
+.relink-banner:is(.lab-D6,.lab-D8) .lab-title-text.lab-shine{animation:lab-shine 1.6s ease-in-out both;}
 @keyframes lab-shine{from{background-position:100% 0, 0 0;}to{background-position:0 0, 0 0;}}
 
-/* D4 · Relink lines, D6, D7: the Relink word's fading rules (facets.css, .relink-word), smaller and
-   in light cyan, without its three-colour pulse. */
-.relink-banner:is(.lab-D4,.lab-D6,.lab-D7) .relink-stat.lab-reset-hot{align-self:stretch;}
-.relink-banner:is(.lab-D4,.lab-D6,.lab-D7) .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-title{
+/* All: the Relink word's fading rules (facets.css, .relink-word), smaller and in light cyan,
+   without its three-colour pulse. */
+.relink-banner.lab-type .relink-stat.lab-reset-hot{align-self:stretch;}
+.relink-banner.lab-type .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-title{
   align-self:center;width:min(100%, 460px);gap:12px;
 }
-.relink-banner:is(.lab-D4,.lab-D6,.lab-D7) .relink-rule{background:linear-gradient(90deg,transparent,rgba(191,233,247,.65));}
-.relink-banner:is(.lab-D4,.lab-D6,.lab-D7) .relink-rule.is-right{background:linear-gradient(90deg,rgba(191,233,247,.65),transparent);}
-/* D4: the title in the Relink word's serif. */
-.relink-banner.lab-D4 .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-title{
+.relink-banner.lab-type .relink-rule{background:linear-gradient(90deg,transparent,rgba(191,233,247,.65));}
+.relink-banner.lab-type .relink-rule.is-right{background:linear-gradient(90deg,rgba(191,233,247,.65),transparent);}
+/* D4, D8, D9: the title in the Relink word's serif. */
+.relink-banner:is(.lab-D4,.lab-D8,.lab-D9) .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-title{
   font-family:Georgia,'Times New Roman',serif;font-size:.84rem;line-height:1;
-  font-weight:700;letter-spacing:.26em;color:#d8f3fc;
-  text-shadow:0 1px 2px rgba(0,0,0,.85), 0 0 16px rgba(127,214,242,.4);
+  font-weight:700;letter-spacing:.26em;
 }
-.relink-banner.lab-D4 .lab-title-text{white-space:nowrap;padding-left:.26em;}
+.relink-banner.lab-D4 .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-title{
+  color:#d8f3fc;text-shadow:0 1px 2px rgba(0,0,0,.85), 0 0 16px rgba(127,214,242,.4);
+}
+.relink-banner:is(.lab-D4,.lab-D8,.lab-D9) .lab-title-text{white-space:nowrap;padding-left:.26em;}
 
-/* D7: the band, a layer of its own on each part, which lab.js moves in the title's coordinates;
+/* D7, D9: the band, a layer of its own on each part, which lab.js moves in the title's coordinates;
    at rest it sits off the part's left edge. */
-.relink-banner.lab-D7 .relink-stat-title .lab-band{
+.relink-banner:is(.lab-D7,.lab-D9) .relink-stat-title .lab-band{
   background-size:64px 100%, 300% 100%;background-repeat:no-repeat;background-position:-64px 0, 0 0;
 }
-.relink-banner.lab-D7 .lab-title-text.lab-band{
+.relink-banner:is(.lab-D7,.lab-D9) .lab-title-text.lab-band{
   background-image:
     linear-gradient(90deg, transparent, #ffffff 50%, transparent),
     linear-gradient(90deg, #a6d0de 0%, #8ad6ec 45%, var(--accent-bright) 100%);
   background-size:64px 100%, 100% 100%;
 }
-.relink-banner.lab-D7 .relink-rule.lab-band{
+.relink-banner:is(.lab-D7,.lab-D9) .relink-rule.lab-band{
   background-image:linear-gradient(90deg, transparent, #e8fbff 50%, transparent), linear-gradient(90deg,transparent,rgba(191,233,247,.65));
   background-size:64px 100%, 100% 100%;
 }
-.relink-banner.lab-D7 .relink-rule.is-right.lab-band{
+.relink-banner:is(.lab-D7,.lab-D9) .relink-rule.is-right.lab-band{
   background-image:linear-gradient(90deg, transparent, #e8fbff 50%, transparent), linear-gradient(90deg,rgba(191,233,247,.65),transparent);
 }
