@@ -115,3 +115,51 @@ test('missedView: a kill history ahead of the body kept: the kills and the end a
   assert.equal(n.kills, 52, 'the 50 the body adds and the 2 the history has over it');
   assert.equal(n.end, rowAt);
 });
+
+// A summary rebuilt on a newer body (js/maps-early.js missedRefreshNote) after the readings that proved its start left the log.
+function refreshedAfterLoss({ proof, fresh }) {
+  const { p, id, now, after, offer, sample, history, M0 } = happened();
+  const lower = clone(M0); lower.maps[0].kills.red -= 5;
+  history(...proof(sample, lower, M0, now));
+  const first = after();
+  const note = offer(first.m, 12 * MIN, 30000);
+  const was = { since: note.since, sure: note.sure };
+  history(...fresh(sample, lower, M0, now));
+  const next = clone(first.m); next.maps[0].kills.red += 11;
+  p.ctx.__kept = { match: first.m, at: now };
+  p.call('missedMatchOffered', next, p.ctx.__kept);
+  const got = p.run(`missedNotes.get('${id}')`);
+  return { was, since: got.since, sure: got.sure, fresh: got !== note, now };
+}
+
+test('missedRefreshNote: a start proven by the readings stays sure and where it was when they leave the log (js/maps-early.js)', () => {
+  const proof = (sample, lower, M0, now) => [sample(now - 50 * MIN, lower), sample(now - 40 * MIN, M0)];
+  const r = refreshedAfterLoss({ proof, fresh: () => [] });
+  assert.equal(r.was.sure, true);
+  assert.equal(r.fresh, true, 'control: the summary was rebuilt');
+  assert.equal(r.sure, true);
+  assert.equal(r.since, r.now - 40 * MIN, 'the history\'s own time, not the 12 min of the body kept');
+});
+
+test('missedRefreshNote: a start that was only a bound stays a bound when the readings go (js/maps-early.js)', () => {
+  const proof = (sample, lower, M0, now) => [sample(now - 40 * MIN, M0)];
+  const r = refreshedAfterLoss({ proof, fresh: () => [] });
+  assert.equal(r.was.sure, false);
+  assert.equal(r.fresh, true);
+  assert.equal(r.sure, false);
+});
+
+test('missedRefreshNote: a start the newer readings put earlier is taken, not the one kept (js/maps-early.js)', () => {
+  const proof = (sample, lower, M0, now) => [sample(now - 50 * MIN, lower), sample(now - 40 * MIN, M0)];
+  const fresh = (sample, lower, M0, now) => [sample(now - 70 * MIN, lower), sample(now - 60 * MIN, M0)];
+  const r = refreshedAfterLoss({ proof, fresh });
+  assert.equal(r.sure, true);
+  assert.ok(r.since < r.was.since, 'the earlier proof wins');
+});
+
+test('missedRefreshNote: only the reading at the start is left: the start is still sure (js/maps-early.js)', () => {
+  const proof = (sample, lower, M0, now) => [sample(now - 50 * MIN, lower), sample(now - 40 * MIN, M0)];
+  const r = refreshedAfterLoss({ proof, fresh: (sample, lower, M0, now) => [sample(now - 40 * MIN, M0)] });
+  assert.equal(r.sure, true);
+  assert.equal(r.since, r.now - 40 * MIN);
+});
