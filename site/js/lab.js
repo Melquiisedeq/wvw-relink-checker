@@ -1,14 +1,14 @@
 'use strict';
 // LAB (never merged). The relink banner lab 152-0 (for card 151-1), round 2: six titles for the
-// season's last week (relinkWeek, W4-W9), each with its effect or still, and the D9 shine of lab 151-0
-// on the rebuild banner's Relink word, once or repeating. Hooks in js/relink.js: labTimes (simulated
+// season's last week (relinkWeek) is W9, cyan between two swords with the D9 shine of lab 151-0
+// repeating across them, and the same shine on the rebuild banner's Relink word, once or repeating. Hooks in js/relink.js: labTimes (simulated
 // timestamps), labDecided (the simulated "resetting") and labBannerDrawn (restyles what
 // updateRelinkBanner drew). "All banners" draws every simulated state through updateRelinkBanner
 // itself and moves each drawing into a stack under the live banner. Everything shown goes through
 // textContent; nothing here asks the network.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 9;
+const LAB_VERSION = 10;
 // The fake DOM of the unit tests has no MutationObserver: the hooks leave early there.
 const labLive = typeof MutationObserver === 'function' && typeof document.createElement === 'function';
 
@@ -32,28 +32,18 @@ const LAB_SIMS = {
 };
 let labSim = null;   // { key, at }: not saved, a reload is live again
 
-// The ready-made setups: one last-week title each; the rebuild is D9 everywhere, repeating every 12 s.
+// The ready-made setups: the rebuild is D9 everywhere, repeating every 20 s.
 const LAB_SETUPS = {
-  today: { week: 'today', tfx: 'on', fx: 'D9', rep: '12s' },
-  E: { week: 'W4', tfx: 'on', fx: 'D9', rep: '12s' },
-  F: { week: 'W5', tfx: 'on', fx: 'D9', rep: '12s' },
-  G: { week: 'W6', tfx: 'on', fx: 'D9', rep: '12s' },
-  H: { week: 'W7', tfx: 'on', fx: 'D9', rep: '12s' },
-  I: { week: 'W8', tfx: 'off', fx: 'D9', rep: '12s' },
-  J: { week: 'W9', tfx: 'on', fx: 'D9', rep: '12s' },
+  today: { week: 'today', tfx: 'on', tep: '6s', fx: 'D9', rep: '20s' },
+  J: { week: 'W9', tfx: 'on', tep: '6s', fx: 'D9', rep: '20s' },
 };
 
 const LAB_ITEMS = [
   { type: 'section', label: 'Setup' },
-  { type: 'radio', key: 'setup', label: 'Ready-made (each: rebuild D9, shine every 12 s)', value: 'E',
+  { type: 'radio', key: 'setup', label: 'Ready-made (each: rebuild D9, shine every 20 s)', value: 'J',
     options: {
       today: 'Today (main\'s last-week title)',
-      E: 'E · W4 Clash: the busiest map\'s striking swords',
-      F: 'F · W5 Pill: the title in a pill, a reflection every 6 s',
-      G: 'G · W6 Team letters: the teams\' colours run the letters',
-      H: 'H · W7 Comet: a light runs the border every 8 s',
-      I: 'I · W8 Tiles: the times as score tiles, still',
-      J: 'J · W9 Shine: the rebuild\'s shine on the title every 12 s',
+      J: 'J · W9 Shine: two swords, the shine every 6 s',
       custom: 'Custom (fine-tune below)',
     } },
   { type: 'check', key: 'stack', label: 'All banners (stacked under the bar)', on: true },
@@ -62,14 +52,16 @@ const LAB_ITEMS = [
   ...Object.entries(LAB_SIMS).map(([key, s]) => ({ type: 'button', label: `Simulate: ${s.label}`, sim: key, run: () => labSimulate(key) })),
   { type: 'button', label: 'Live', sim: 'live', run: () => labSimulate(null) },
   { type: 'fold', label: 'Fine-tune' },
-  { type: 'radio', key: 'week', label: 'Last week\'s title', value: 'W4', fine: true,
-    options: { today: 'Today', W4: 'W4 · Clash', W5: 'W5 · Pill', W6: 'W6 · Team letters', W7: 'W7 · Comet', W8: 'W8 · Tiles', W9: 'W9 · Shine' } },
+  { type: 'radio', key: 'week', label: 'Last week\'s title', value: 'W9', fine: true,
+    options: { today: 'Today', W9: 'W9 · Shine' } },
   { type: 'radio', key: 'tfx', label: 'Title effect', value: 'on', fine: true,
     options: { on: 'On', off: 'Off (the same title, still)' } },
+  { type: 'radio', key: 'tep', label: 'Title shine repeats', value: '6s', fine: true,
+    options: { '4s': 'Every 4 s', '6s': 'Every 6 s', '8s': 'Every 8 s' } },
   { type: 'radio', key: 'fx', label: 'Rebuild: the Relink word', value: 'D9', fine: true,
     options: { none: 'Today (no shine)', D9: 'D9 · the shine runs the lines and the word' } },
-  { type: 'radio', key: 'rep', label: 'Rebuild shine repeats', value: '12s', fine: true,
-    options: { once: 'Once, on entering the state', '12s': 'Every 12 s', '30s': 'Every 30 s' } },
+  { type: 'radio', key: 'rep', label: 'Rebuild shine repeats', value: '20s', fine: true,
+    options: { once: 'Once, on entering the state', '20s': 'Every 20 s', '30s': 'Every 30 s', '45s': 'Every 45 s' } },
 ];
 
 const labEl = (tag, cls, text) => {
@@ -101,7 +93,7 @@ function labSave() {
 }
 // What is drawn: the ready-made setup's, or the loose choices under "Custom".
 function labLook() {
-  return LAB_SETUPS[labPrefs.setup] || { week: labPrefs.week, tfx: labPrefs.tfx, fx: labPrefs.fx, rep: labPrefs.rep };
+  return LAB_SETUPS[labPrefs.setup] || { week: labPrefs.week, tfx: labPrefs.tfx, tep: labPrefs.tep, fx: labPrefs.fx, rep: labPrefs.rep };
 }
 function labChanged() {
   labSave();
@@ -265,7 +257,7 @@ if (labLive && typeof updateTeamsNotice === 'function') {
 }
 
 // ---- The banner, restyled after updateRelinkBanner drew it ----
-const LAB_WEEKS = ['W4', 'W5', 'W6', 'W7', 'W8', 'W9'];
+const LAB_WEEKS = ['W9'];
 const LAB_CLASSES = ['lab-fx-D9', 'lab-tfx-on', 'lab-tfx-off', ...LAB_WEEKS.map((w) => `lab-wk-${w}`)];
 let labCtx = 'live';
 let labStackBusy = false;
@@ -283,7 +275,7 @@ function labBannerDrawn(d) {
   const week = title && LAB_WEEKS.includes(look.week) ? look.week : null;
   if (week) {
     banner.classList.add(`lab-wk-${week}`, `lab-tfx-${look.tfx}`);
-    labDressTitle(banner, title, week);
+    labDressTitle(title);
   }
   if (!labWants(banner, 'title')) labShineStop(`${ctx}|title`);
   if (d.kind === 'rebuild' && look.fx === 'D9') banner.classList.add('lab-fx-D9');
@@ -296,134 +288,32 @@ function labBannerDrawn(d) {
 // Whether a bar moves: the rebuild's word (D9), or the week's title (on, and the amber lockout not up).
 function labWants(bar, kind) {
   if (kind === 'word') return bar.classList.contains('lab-fx-D9');
-  if (!bar.classList.contains('lab-tfx-on') || bar.classList.contains('is-lockout')) return false;
-  return kind === 'title' ? bar.classList.contains('lab-wk-W9') : bar.classList.contains('lab-wk-W7');
+  return bar.classList.contains('lab-wk-W9') && bar.classList.contains('lab-tfx-on') && !bar.classList.contains('is-lockout');
 }
 
 // After the bar is in its place (the live one, or a bar of the stack): what is measured or timed.
 function labMove(bar, ctx) {
   if (labWants(bar, 'word')) labShine(bar, `${ctx}|word`);
   if (labWants(bar, 'title')) labShine(bar, `${ctx}|title`);
-  if (labWants(bar, 'comet')) labComet(bar);
 }
 
-function labDressTitle(banner, title, week) {
+function labDressTitle(title) {
   // The title's text in a span of its own, so its letters can take a background; it reads the same.
   for (const n of [...title.childNodes]) {
     if (n.nodeType === 3 && n.textContent.trim()) n.replaceWith(labEl('span', 'lab-wk-text', n.textContent));
   }
-  const swords = title.querySelector('.swords-icon');
-  if (week === 'W4' && swords) {
-    const slot = labEl('span', 'lab-clash-slot');
-    slot.setAttribute('aria-hidden', 'true');
-    slot.appendChild(labClash());
-    swords.replaceWith(slot);
-  }
-  if (week === 'W7') {
-    const comet = labEl('span', 'lab-comet');
-    comet.setAttribute('aria-hidden', 'true');
-    banner.appendChild(comet);
-  }
-  if (week === 'W8') labTiles(title.parentElement.querySelector('.relink-stat-value'));
-}
-
-// The markup of maps.js's strikeSwords, the busiest map tab's swords: css/maps.css (loaded with the
-// page) holds its classes and keyframes, while maps.js itself loads only with the maps.
-function labClash() {
-  const box = labEl('span', 'wvw-clash');
-  for (const [cls, file] of [['is-back', 'back'], ['is-up', 'up']]) {
-    const im = labEl('img', `wvw-clash-sword ${cls}`);
-    im.src = `assets/icons/Event_Swords_${file}.webp`;
-    im.alt = '';
-    im.width = 14;
-    im.height = 14;
-    box.appendChild(im);
-  }
-  box.append(labEl('span', 'wvw-clash-flash'), labEl('span', 'wvw-clash-shine'));
-  for (let i = 0; i < 5; i++) box.appendChild(labEl('span', `wvw-clash-spark wvw-clash-spark-${i}`));
-  return box;
-}
-
-// W8: each word of the times ("NA", "6d", "23h") in a tile of its own; the words and spaces read the same.
-function labTiles(value) {
-  if (!value) return;
-  let i = 0;
-  for (const span of [...value.querySelectorAll('.region, .time')]) {
-    const text = span.textContent.trim();
-    if (!text || text === '·') continue;
-    span.textContent = '';
-    text.split(' ').forEach((word, k) => {
-      if (k) span.append(' ');
-      const tile = labEl('span', 'lab-tile', word);
-      tile.style.setProperty('--i', String(i++));
-      span.append(tile);
-    });
-    if (span.classList.contains('region')) span.after(' ');
-  }
-}
-
-// W7: a short light once round the bar's border, every 8 s. Transform and opacity only, so the
-// compositor runs it: the path is measured once per drawing (the bar is redrawn every minute), and
-// every comet keeps the same phase (startTime 0 on the document's timeline).
-const LAB_COMET_MS = 8000;
-const LAB_COMET_RUN = 0.4;
-const LAB_COMET_LEN = 34;
-function labComet(bar) {
-  const dot = bar.querySelector(':scope > .lab-comet');
-  if (!dot || typeof dot.animate !== 'function' || labReduced()) return;
-  const anim = dot.animate(labCometFrames(bar.clientWidth, bar.clientHeight), { duration: LAB_COMET_MS, iterations: Infinity });
-  anim.startTime = 0;
-}
-
-// The border's centre line, clockwise from the top-left corner: [x, y, heading in degrees].
-function labCometPath(w, h) {
-  const R = 9.5;
-  const x0 = -0.5;
-  const y0 = -0.5;
-  const x1 = w + 0.5;
-  const y1 = h + 0.5;
-  const pts = [[x0 + R, y0, 0]];
-  const line = (x, y, deg) => {
-    const [px, py] = pts[pts.length - 1];
-    const n = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) / 16));
-    for (let k = 1; k <= n; k++) pts.push([px + (x - px) * k / n, py + (y - py) * k / n, deg]);
-  };
-  const arc = (cx, cy, from) => {
-    for (let k = 1; k <= 4; k++) {
-      const phi = (from + k * 22.5) * Math.PI / 180;
-      pts.push([cx + R * Math.cos(phi), cy + R * Math.sin(phi), from + 90 + k * 22.5]);
-    }
-  };
-  line(x1 - R, y0, 0); arc(x1 - R, y0 + R, -90);
-  line(x1, y1 - R, 90); arc(x1 - R, y1 - R, 0);
-  line(x0 + R, y1, 180); arc(x0 + R, y1 - R, 90);
-  line(x0, y0 + R, 270); arc(x0 + R, y0 + R, 180);
-  return pts;
-}
-
-function labCometFrames(w, h) {
-  const pts = labCometPath(w, h);
-  const run = [0];
-  for (let i = 1; i < pts.length; i++) run.push(run[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-  const total = run[run.length - 1];
-  const at = ([x, y, deg]) => `translate(${(x - LAB_COMET_LEN).toFixed(2)}px, ${(y - 1).toFixed(2)}px) rotate(${deg}deg)`;
-  const frames = pts.map((p, i) => {
-    const s = run[i] / total;
-    return { offset: LAB_COMET_RUN * s, transform: at(p), opacity: Math.max(0, Math.min(1, s / 0.08, (1 - s) / 0.1)) };
-  });
-  frames.push({ offset: 1, transform: at(pts[pts.length - 1]), opacity: 0 });
-  return frames;
+  // A sword on each side, as the rebuild's word has; an empty span, so nothing more is read.
+  title.append(swordsIcon());
 }
 
 // The D9 band: a layer of its own on each part, moved through the parts' joint span so they read as
 // one movement. 'word': the rebuild's rules and Relink word (the rules light up while it runs);
-// 'title': W9's swords and text. It plays on entering the state and, repeating, every period from
+// 'title': W9's two swords and its text. It plays on entering the state and, repeating, every period from
 // that moment: the bar is rebuilt every minute and on every simulation, so a redraw inside a pass
 // resumes it with a negative delay instead of starting over. A repeat is a loop, so with reduced
 // motion only the first pass plays; with the tab hidden no pass plays.
 const LAB_SWEEP_MS = 1900;
 const LAB_BAND = { word: 72, title: 36 };
-const LAB_TITLE_EVERY_MS = 12000;
 const labShineAt = new Map();
 const labShineTimers = new Map();
 
@@ -438,8 +328,9 @@ function labShineParts(bar, kind) {
 
 function labShinePeriod(kind) {
   if (labReduced()) return Infinity;
-  if (kind === 'title') return LAB_TITLE_EVERY_MS;
-  return { '12s': 12000, '30s': 30000 }[labLook().rep] || Infinity;
+  const look = labLook();
+  if (kind === 'title') return { '4s': 4000, '6s': 6000, '8s': 8000 }[look.tep] || 6000;
+  return { '20s': 20000, '30s': 30000, '45s': 45000 }[look.rep] || Infinity;
 }
 
 function labShine(bar, key) {

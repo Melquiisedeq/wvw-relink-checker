@@ -73,7 +73,7 @@
 .lab-stack-label{font-size:.66rem;color:#a3adbb;text-align:center;margin-bottom:-6px;}
 .lab-stack .relink-banner.lab-stack-bar{margin-top:8px;}
 
-/* ---- The last week's title: W4-W9 -------------------------------- */
+/* ---- The last week's title: W9 ----------------------------------- */
 /* Shared: no spaced letters, no red-blue-green line under it, and not the urgent reset's underline
    (the pulse and the lit time already say it). The selectors outrank facets.css's is-urgent rule. */
 .relink-banner[class*="lab-wk-"] .relink-stat.relink-week:not(.relink-stat--primary) .relink-stat-title{
@@ -81,70 +81,7 @@
 }
 .relink-banner[class*="lab-wk-"] .relink-stat.relink-week .relink-stat-title .swords-icon{color:var(--accent-bright);opacity:1;}
 
-/* W4: the busiest map's striking swords (css/maps.css's .wvw-clash), in a slot the size of the icon;
-   the strike overflows it without growing the line. */
-.relink-banner.lab-wk-W4 .lab-clash-slot{position:relative;display:inline-block;flex:none;width:14px;height:1em;}
-.relink-banner.lab-wk-W4 .lab-clash-slot .wvw-clash{left:0;top:50%;margin-top:-7px;}
-.relink-banner.lab-wk-W4:is(.lab-tfx-off,.is-lockout) .lab-clash-slot :is(.wvw-clash,.wvw-clash-sword,.wvw-clash-flash,.wvw-clash-shine,.wvw-clash-spark){animation:none;}
-.relink-banner.lab-wk-W4.is-lockout .lab-clash-slot{opacity:.45;}
-
-/* W5: the title in a pill; a 1 px border in the teams' colours, a reflection across it every 6 s.
-   The negative margin gives back the pill's padding and border: the line is no taller. */
-.relink-banner.lab-wk-W5 .relink-stat.relink-week:not(.relink-stat--primary) .relink-stat-title{
-  position:relative;overflow:hidden;margin:-3px 0;padding:2px 10px 2px 8px;border-radius:999px;
-  border:1px solid transparent;color:#e6edf5;
-  background:linear-gradient(#121a22,#121a22) padding-box,
-    linear-gradient(90deg,var(--red),var(--blue),var(--green)) border-box;
-  box-shadow:0 1px 3px rgba(0,0,0,.45);
-}
-.relink-banner.lab-wk-W5.lab-tfx-on:not(.is-lockout) .relink-week .relink-stat-title::after{
-  content:"";position:absolute;top:0;bottom:0;left:0;width:45%;pointer-events:none;
-  background:linear-gradient(105deg,transparent 15%,rgba(255,255,255,.5) 50%,transparent 85%);
-  transform:translateX(-110%);animation:lab-pill-glint 6s ease-in-out infinite;
-}
-@keyframes lab-pill-glint{0%{transform:translateX(-110%);}18%,100%{transform:translateX(260%);}}
-.relink-banner.lab-wk-W5.is-lockout .relink-stat.relink-week:not(.relink-stat--primary) .relink-stat-title{
-  color:#aab4c1;background:linear-gradient(#121a22,#121a22) padding-box,
-    linear-gradient(90deg,rgba(170,180,193,.35),rgba(170,180,193,.35)) border-box;
-}
-
-/* W6: the letters in the teams' colours, light enough for the bar, running once round every 6 s. A
-   drop-shadow, not a text-shadow, which paints over a clipped background. */
-.relink-banner.lab-wk-W6 .relink-week .lab-wk-text{
-  color:transparent;text-shadow:none;filter:drop-shadow(0 1px 0 rgba(0,0,0,.6));
-  background:linear-gradient(90deg,rgb(255,150,148),rgb(160,196,255) 33.3%,rgb(140,232,186) 66.6%,rgb(255,150,148)) 0 0/200% 100% repeat-x;
-  -webkit-background-clip:text;background-clip:text;
-}
-.relink-banner.lab-wk-W6.lab-tfx-on:not(.is-lockout) .relink-week .lab-wk-text{animation:lab-team-run 6s linear infinite;}
-@keyframes lab-team-run{to{background-position:200% 0;}}
-.relink-banner.lab-wk-W6.is-lockout .relink-week .lab-wk-text{color:#aab4c1;background:none;filter:none;text-shadow:0 1px 0 rgba(0,0,0,.55);}
-
-/* W7: a short light, its head on the border's line, the tail behind; lab.js moves it. */
-.relink-banner .lab-comet{
-  position:absolute;left:0;top:0;width:34px;height:2px;border-radius:2px;pointer-events:none;opacity:0;
-  transform-origin:100% 50%;
-  background:linear-gradient(90deg,rgba(102,245,255,0),rgba(150,240,255,.7) 65%,#f4feff);
-  box-shadow:0 0 8px 1px rgba(102,245,255,.6);
-}
-
-/* W8: the times' words as small dark tiles, like a scoreboard. Inline blocks whose negative margin
-   gives back the border, so the line is no taller; a clip-path, not overflow, keeps the baseline. */
-.relink-banner.lab-wk-W8 .relink-week .lab-tile{
-  position:relative;display:inline-block;margin:-1px 1px;padding:0 4px;line-height:1.15;
-  border:1px solid rgba(160,205,225,.22);border-radius:3px;
-  background:linear-gradient(180deg,rgba(6,10,14,.62),rgba(12,18,24,.5));
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.05);clip-path:inset(0 round 3px);
-}
-.relink-banner.lab-wk-W8.lab-tfx-on:not(.is-lockout) .relink-week .lab-tile::after{
-  content:"";position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(105deg,transparent 25%,rgba(220,245,255,.3) 50%,transparent 75%);
-  transform:translateX(-110%);animation:lab-tile-glint 6s ease-in-out infinite;
-  animation-delay:calc(var(--i) * 110ms);
-}
-@keyframes lab-tile-glint{0%{transform:translateX(-110%);}10%,100%{transform:translateX(110%);}}
-.relink-banner.lab-wk-W8.is-lockout .relink-week .lab-tile{border-color:rgba(170,180,193,.18);}
-
-/* W9: the rebuild's D9 band on the title (lab.js moves it every 12 s); at rest off the left edge. */
+/* W9: the rebuild's D9 band across both swords and the text (lab.js moves it); at rest off each part's left edge. */
 .relink-banner.lab-wk-W9.lab-tfx-on:not(.is-lockout) .relink-week .lab-wk-text{
   color:transparent;text-shadow:none;filter:drop-shadow(0 1px 0 rgba(0,0,0,.6));
   background-image:linear-gradient(90deg,transparent,#ffffff 50%,transparent),linear-gradient(var(--accent-bright),var(--accent-bright));
@@ -159,14 +96,6 @@
 /* With the amber lockout up the title steps back, as today's does: still, and grey. */
 .relink-banner.is-lockout[class*="lab-wk-"] .relink-stat.relink-week:not(.relink-stat--primary) .relink-stat-title{color:#aab4c1;}
 .relink-banner.is-lockout[class*="lab-wk-"] .relink-week .relink-stat-title .swords-icon{opacity:.45;}
-
-/* The lab's own loops stand still with reduced motion; none rather than paused, so none is caught
-   mid-crossing. The clash's are paused by base.css. */
-@media (prefers-reduced-motion: reduce){
-  .relink-banner[class*="lab-wk-"] .relink-week .relink-stat-title::after,
-  .relink-banner[class*="lab-wk-"] .relink-week .lab-wk-text,
-  .relink-banner[class*="lab-wk-"] .relink-week .lab-tile::after{animation:none !important;}
-}
 
 /* ---- The rebuild's Relink word: D9 --------------------------------- */
 /* The word as a clipped background, so a band of light can cross the letters. A drop-shadow, not a
