@@ -147,7 +147,7 @@ function read(p) {
     titles: b.querySelectorAll('.relink-stat-title').map((n) => n.textContent),
     values: b.querySelectorAll('.relink-stat-value').map((n) => n.textContent),
     lit: b.querySelectorAll('.time').filter((n) => n.className === 'time is-now').map((n) => n.textContent),
-    classes: ['is-lockout', 'is-urgent', 'is-relink-week', 'is-rebuild'].filter((c) => b.classList.contains(c)),
+    classes: ['is-lockout', 'is-urgent', 'is-reset-alone', 'is-relink-week', 'is-rebuild'].filter((c) => b.classList.contains(c)),
     alert: alert ? alert.textContent : null,
   };
 }
@@ -156,7 +156,7 @@ test('decideRelinkBar: a normal month, nothing urgent, and the bar that says Nex
   const s = { lockout: 6 * DAY + 6 * HOUR + S, assign: { na: 10 * DAY + S, eu: 10 * DAY - 8 * HOUR + S }, na: week, eu: week };
   assert.deepEqual(decide(s), {
     kind: 'bar', hasRelink: true, hasLockout: true, relinkWeek: false, naUrgent: false, euUrgent: false,
-    lockoutLeft: 6 * DAY + 6 * HOUR + S, lockoutUrgent: false, relinkUrgent: false,
+    lockoutLeft: 6 * DAY + 6 * HOUR + S, lockoutUrgent: false, lockoutCalm: true, relinkUrgent: false, resetAlone: false,
     naLeft: week.end, euLeft: week.end, naResetting: false, euResetting: false,
   });
   assert.deepEqual(drawn(s), { shown: 'block', titles: ['Next Reset', 'Season Lockout'], values: ['NA 3d 3h · EU 3d 3h', '6d 6h'],
@@ -193,22 +193,48 @@ test('the lockout inside 3 days wins over a reset night: is-lockout, not is-urge
   assert.equal(decide({ ...s, lockout: 3 * DAY + 1 }).lockoutUrgent, false, 'past 3 days');
 });
 
-test('reset night: the region whose reset is near is named and lit, NA, EU or both', () => {
+test('reset night: the region whose reset is near is named and lit, NA or EU', () => {
   const near = { start: -2 * DAY, end: 1 * HOUR + 50 * MIN + S };
   const later = { start: -2 * DAY, end: 2 * HOUR + 10 * MIN + S };
   const na = drawn({ ...far, na: near, eu: later });
-  assert.deepEqual([na.classes, na.alert, na.lit], [['is-urgent'], 'NA reset night. Big fight, and the queue that comes with it.', ['1h 50m']]);
+  assert.deepEqual([na.classes, na.alert, na.lit], [['is-urgent', 'is-reset-alone'], 'NA reset night. Big fight, and the queue that comes with it.', ['1h 50m']]);
   const eu = drawn({ ...far, na: later, eu: near });
-  assert.deepEqual([eu.classes, eu.alert, eu.lit], [['is-urgent'], 'EU reset night. Big fight, and the queue that comes with it.', ['1h 50m']]);
-  const both = drawn({ ...far, na: { start: -2 * DAY, end: HOUR + S }, eu: { start: -2 * DAY, end: HOUR + S } });
-  assert.deepEqual([both.alert, both.lit], ['NA and EU reset night. Big fight, and the queue that comes with it.', ['1h 0m', '1h 0m']]);
+  assert.deepEqual([eu.classes, eu.alert, eu.lit], [['is-urgent', 'is-reset-alone'], 'EU reset night. Big fight, and the queue that comes with it.', ['1h 50m']]);
+  // No lockout to step aside: both regions stay in the row, and only the one in its window is lit.
+  const noLockout = { ...far, lockout: null };
+  const row = drawn({ ...noLockout, na: near, eu: later });
+  assert.deepEqual([row.values, row.lit], [['NA 1h 50m · EU 2h 10m'], ['1h 50m']], 'NA lit, EU not');
+  const rowEU = drawn({ ...noLockout, na: later, eu: near });
+  assert.deepEqual([rowEU.values, rowEU.lit], [['NA 2h 10m · EU 1h 50m'], ['1h 50m']], 'EU lit, NA not');
+});
+
+test('the lockout far off is calm; the reset stands alone only in a reset window with the lockout calm', () => {
+  const near = { start: -2 * DAY, end: 1 * HOUR + 50 * MIN + S };
+  const s = { ...far, na: near, eu: week };
+  const alone = drawn(s);
+  assert.deepEqual([alone.titles, alone.values, alone.lit], [['Next Reset'], ['NA 1h 50m'], ['1h 50m']], 'the lockout steps aside');
+  assert.deepEqual([decide(s).lockoutCalm, decide(s).resetAlone], [true, true]);
+  const lockout = (ms) => decide({ ...s, lockout: ms });
+  assert.deepEqual([lockout(3 * DAY + 1).lockoutCalm, lockout(3 * DAY + 1).resetAlone], [true, true], 'just past 3 days');
+  assert.deepEqual([lockout(3 * DAY).lockoutCalm, lockout(3 * DAY).resetAlone], [false, false], 'exactly 3 days: today\'s layout');
+  assert.deepEqual(drawn({ ...s, lockout: 2 * DAY }).titles, ['Next Reset', 'Season Lockout'], 'inside 3 days: both blocks');
+  const closed = decide({ ...s, lockout: -HOUR, assign: {} });
+  assert.deepEqual([closed.lockoutCalm, closed.resetAlone], [false, false], 'a lockout already closed, no rebuild');
+  assert.deepEqual(decide({ ...s, lockout: null }).resetAlone, false, 'no lockout to step aside');
+  // The reset that opens the season's last week, NA three minutes in: the lockout is 3d18h before NA's assignment.
+  const opening = { lockout: 3 * DAY + 5 * HOUR + 50 * MIN + S, assign: { na: 6 * DAY + 23 * HOUR + 40 * MIN + S, eu: 6 * DAY + 15 * HOUR + 40 * MIN + S },
+    na: { start: -3 * MIN, end: 7 * DAY - 3 * MIN + S }, eu: { start: -8 * HOUR, end: 7 * DAY - 8 * HOUR + S } };
+  const d = decide(opening);
+  assert.deepEqual([d.relinkWeek, d.relinkUrgent, d.lockoutCalm, d.resetAlone], [true, true, true, false], 'the last week keeps its two blocks');
+  const b = drawn(opening);
+  assert.deepEqual([b.titles, b.classes], [['Next Relink', 'Season Lockout'], ['is-urgent', 'is-relink-week']]);
 });
 
 test('the reset under way, every tier still on the old week: any moment now, and still reset night', () => {
   const s = { ...far, na: { start: -7 * DAY - 5 * MIN, end: -5 * MIN }, eu: week };
   const b = drawn(s);
-  assert.equal(b.values[0], 'NA any moment now · EU 3d 3h');
-  assert.deepEqual([b.classes, b.alert], [['is-urgent'], 'NA reset night. Big fight, and the queue that comes with it.']);
+  assert.equal(b.values[0], 'NA any moment now', 'the region that resets, alone');
+  assert.deepEqual([b.classes, b.alert], [['is-urgent', 'is-reset-alone'], 'NA reset night. Big fight, and the queue that comes with it.']);
 });
 
 test('a region with no clock says unknown and the other counts; no clock anywhere, no bar until a lockout turns up', () => {

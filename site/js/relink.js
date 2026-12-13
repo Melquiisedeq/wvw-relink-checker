@@ -126,6 +126,28 @@ function buildRelinkValue(naMs, euMs, naNow, euNow, naResetting, euResetting) {
     regionHalf('EU', euNow, countdownText(euMs, euResetting)));
 }
 
+// The one region in its window, its name beside the time.
+function buildAloneValue(isNA, ms, resetting) {
+  const [region, time] = regionHalf(isNA ? 'NA' : 'EU', true, countdownText(ms, resetting));
+  const frag = document.createDocumentFragment();
+  frag.append(region, time);
+  return frag;
+}
+
+// The title between two rules; the text keeps its own span so the rules take the free width.
+function ruleTitle(title) {
+  const text = document.createElement('span');
+  text.className = 'relink-stat-title-text';
+  text.textContent = title.textContent;
+  const rule = (right) => {
+    const r = document.createElement('span');
+    r.className = right ? 'relink-rule is-right' : 'relink-rule';
+    return r;
+  };
+  title.textContent = '';
+  title.append(rule(false), text, rule(true));
+}
+
 let lockoutTime = null;
 let timersLoaded = false;
 // Nothing is drawn until the timers answer or fail, or three seconds pass: the
@@ -527,9 +549,14 @@ function decideRelinkBar(now, t) {
   const euUrgent = regionIsUrgent(t.relinkEU, t.resetEU, now);
   const lockoutLeft = hasLockout ? t.lockoutTime - now : null;
   const lockoutUrgent = lockoutLeft !== null && lockoutLeft > 0 && lockoutLeft <= LOCKOUT_URGENT_MS;
+  const lockoutCalm = lockoutLeft !== null && lockoutLeft > LOCKOUT_URGENT_MS;
+  const relinkUrgent = naUrgent || euUrgent;
   return {
-    kind: 'bar', hasRelink, hasLockout, relinkWeek, naUrgent, euUrgent, lockoutLeft, lockoutUrgent,
-    relinkUrgent: naUrgent || euUrgent,
+    kind: 'bar', hasRelink, hasLockout, relinkWeek, naUrgent, euUrgent, lockoutLeft, lockoutUrgent, lockoutCalm,
+    relinkUrgent,
+    // In a reset's window with the lockout far off, the lockout steps aside and the reset stands alone;
+    // in the season's last week the bar keeps both blocks.
+    resetAlone: lockoutCalm && relinkUrgent && !relinkWeek,
     naLeft: hasRelink && t.relinkNA !== null ? t.relinkNA - now : null,
     euLeft: hasRelink && t.relinkEU !== null ? t.relinkEU - now : null,
     naResetting: hasRelink && regionResetting('NA', now, t.resetNA),
@@ -541,7 +568,7 @@ function updateRelinkBanner() {
   const now = Date.now() - steadyClockLead;
   const d = decideRelinkBar(now, { relinkNA, relinkEU, assignNA, assignEU, resetNA, resetEU, lockoutTime, timersLoaded });
   relinkBanner.textContent = '';
-  relinkBanner.classList.remove('is-lockout', 'is-urgent', 'is-relink-week', 'is-rebuild');
+  relinkBanner.classList.remove('is-lockout', 'is-urgent', 'is-reset-alone', 'is-relink-week', 'is-rebuild');
   if (d.kind === 'none') {
     relinkBanner.style.display = 'none';
     updateTeamsNotice(false);
@@ -552,7 +579,7 @@ function updateRelinkBanner() {
     buildRebuildBanner(d.assignNaLeft, d.assignEuLeft);
     return;
   }
-  const { hasRelink, hasLockout, relinkWeek, naUrgent, euUrgent, lockoutLeft, lockoutUrgent, relinkUrgent } = d;
+  const { hasRelink, hasLockout, relinkWeek, naUrgent, euUrgent, lockoutLeft, lockoutUrgent, lockoutCalm, relinkUrgent, resetAlone } = d;
 
   const inner = document.createElement('div');
   inner.className = 'relink-inner';
@@ -560,7 +587,9 @@ function updateRelinkBanner() {
   if (hasRelink) {
     const stat = buildRelinkStat(
       relinkWeek ? 'Next Relink' : 'Next Reset',
-      buildRelinkValue(d.naLeft, d.euLeft, naUrgent, euUrgent, d.naResetting, d.euResetting),
+      resetAlone
+        ? buildAloneValue(naUrgent, naUrgent ? d.naLeft : d.euLeft, naUrgent ? d.naResetting : d.euResetting)
+        : buildRelinkValue(d.naLeft, d.euLeft, naUrgent, euUrgent, d.naResetting, d.euResetting),
       false,
       relinkWeek
         ? 'The last reset of the season. At this one the teams themselves are rebuilt, not just the matchups.'
@@ -570,30 +599,34 @@ function updateRelinkBanner() {
       stat.classList.add('relink-week');
       stat.querySelector('.relink-stat-title').prepend(swordsIcon());
     }
+    if (resetAlone) ruleTitle(stat.querySelector('.relink-stat-title'));
     inner.appendChild(stat);
   }
-  if (hasRelink && hasLockout) {
+  if (hasRelink && hasLockout && !resetAlone) {
     const divider = document.createElement('div');
     divider.className = 'relink-divider';
     inner.appendChild(divider);
   }
-  if (hasLockout) {
+  if (hasLockout && !resetAlone) {
     // With the timestamp in the past there is no next value until teams are rebuilt.
     const lockoutValue = lockoutLeft > 0
       ? formatCountdown(lockoutLeft)
       : 'Locked until relink';
-    inner.appendChild(buildRelinkStat(
+    const lockoutStat = buildRelinkStat(
       'Season Lockout',
       lockoutValue,
-      true,
+      !lockoutCalm,
       'The last moment to set your WvW guild. After it passes your team for the next month is fixed and cannot be changed.',
       lockoutUrgent
-    ));
+    );
+    if (lockoutCalm) lockoutStat.classList.add('relink-stat--calm');
+    inner.appendChild(lockoutStat);
   }
 
   // Only one of the two pulses; the lockout wins.
   relinkBanner.classList.toggle('is-lockout', lockoutUrgent);
   relinkBanner.classList.toggle('is-urgent', relinkUrgent && !lockoutUrgent);
+  relinkBanner.classList.toggle('is-reset-alone', resetAlone);
   // The header rule's scan stands down (css/layout.css); the mark under Next Relink keeps the colours.
   relinkBanner.classList.toggle('is-relink-week', relinkWeek);
 
