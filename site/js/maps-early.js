@@ -653,7 +653,7 @@ function missedRingUntil(matchId, objId) {
 // page's own reading, or this close to the row before it, the start is fixed.
 const MISSED_BOUND_MS = 3 * 60 * 1000;
 
-function missedPeriod(before, after, since, back, changes = []) {
+function missedPeriod(before, after, since, back, changes = [], prior = null) {
   const need = missedKillTotal(before);
   const got = missedKillTotal(after);
   const list = fightSamples(after);
@@ -666,6 +666,9 @@ function missedPeriod(before, after, since, back, changes = []) {
     sure = i > 0 && (total(list[i]) === need || list[i].at - list[i - 1].at <= MISSED_BOUND_MS
       || list[i].at >= since - MISSED_BOUND_MS);
   }
+  // A rebuild (`prior`: the period it replaces) reads a log that has aged: a start proven before stays, unless the
+  // readings now show an earlier one.
+  if (prior && prior.sure && prior.start <= start) { start = prior.start; sure = true; }
   let oldest = Infinity;
   let newest = -Infinity;
   for (const c of changes) {
@@ -691,7 +694,7 @@ const MISSED_FOLD_MS = 2 * 60 * 60 * 1000;
 // From the summary's start to the return: over this (exactly this still shows) there is no summary, only the map as it stands.
 const MISSED_GONE_MS = 24 * 60 * 60 * 1000;
 
-function missedMakeNote(before, after, since, back, kind, endAt = back) {
+function missedMakeNote(before, after, since, back, kind, endAt = back, prior = null) {
   const all = missedOwnerChanges(before, after);
   const flippedAt = (c) => (Number.isFinite(c.flipped) ? c.flipped : -Infinity);
   const newest = new Set([...all].sort((a, b) => (flippedAt(b) - flippedAt(a)) || 0).slice(0, MISSED_CHANGES_MAX));
@@ -703,7 +706,7 @@ function missedMakeNote(before, after, since, back, kind, endAt = back) {
   for (const c of listed) { c.toName = name(c.to); c.fromName = name(c.from); }
   // The start is fixed here: the readings that prove it can age out of this
   // browser's log moments later.
-  const period = missedPeriod(before, after, since, endAt, listed);
+  const period = missedPeriod(before, after, since, endAt, listed, prior);
   if (back - period.start > MISSED_GONE_MS) { missedNotes.delete(after.id); return null; }
   const note = { kind, back, before, rawSince: since, after, endAt, listed, period,
     until: back + MISSED_SHOW_MS, open: false, wideOpen: true, moreMaps: new Set(),
@@ -748,13 +751,13 @@ function missedView(note) {
 
 // A newer body while the summary is up (the first answer after a gap may come
 // from the server group that is behind): the same body before, against this
-// one, so the kills and the period follow the newest data. What the reader
+// one, so the kills and the end follow the newest data (a proven start stays). What the reader
 // opened or folded stays, and so does the time it goes away.
 function missedRefreshNote(match, now) {
   const note = missedNoteFor(match.id);
   if (!note || !note.before || !missedBodyChanged(note.after, match)) return false;
   const old = note;
-  const fresh = missedMakeNote(old.before, match, old.rawSince, old.back, old.kind, now);
+  const fresh = missedMakeNote(old.before, match, old.rawSince, old.back, old.kind, now, old.period);
   if (!fresh) return true;
   Object.assign(fresh, { until: old.until, held: old.held, open: old.open, wideOpen: old.wideOpen, moreMaps: old.moreMaps });
   return true;
