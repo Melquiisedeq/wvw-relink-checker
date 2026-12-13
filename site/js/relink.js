@@ -539,7 +539,10 @@ function decideRelinkBar(now, t) {
 
 function updateRelinkBanner() {
   const now = Date.now() - steadyClockLead;
-  const d = decideRelinkBar(now, { relinkNA, relinkEU, assignNA, assignEU, resetNA, resetEU, lockoutTime, timersLoaded });
+  const t = { relinkNA, relinkEU, assignNA, assignEU, resetNA, resetEU, lockoutTime, timersLoaded };
+  if (typeof labTimes === 'function') labTimes(t, now); // LAB (never merged)
+  const d = decideRelinkBar(now, t);
+  if (typeof labDecided === 'function') labDecided(d); // LAB (never merged)
   relinkBanner.textContent = '';
   relinkBanner.classList.remove('is-lockout', 'is-urgent', 'is-relink-week', 'is-rebuild');
   if (d.kind === 'none') {
@@ -615,4 +618,5 @@ function updateRelinkBanner() {
     // No instruction here; that is the lockout's line.
     appendRelinkAlert('relink-alert relink-alert--relink', 'Last week of the season. New teams at the next reset.');
   }
+  if (typeof labBannerDrawn === 'function') labBannerDrawn(d, now); // LAB (never merged)
 }
