@@ -77,37 +77,32 @@
 }
 .relink-banner.lab-hot .relink-stat.lab-reset-hot .relink-stat-value .region.is-now{color:#a8b3c0;font-weight:600;}
 
-/* B: the reset on top at every width, only in that window. */
-.relink-banner.lab-stack .relink-inner{flex-direction:column;gap:8px;}
-.relink-banner.lab-stack .relink-divider{
-  width:50%;height:2px;margin:0;
-  background:linear-gradient(180deg, rgba(0,0,0,.5), rgba(180,225,245,.13));
-}
-
 /* "No pulse, only the glow". */
 .relink-banner.is-urgent.lab-still::before{animation:none;opacity:0;}
 
 /* The calm lockout's number in the reset's .time format. */
 .relink-banner .relink-stat.lab-lock-calm .relink-stat-value{font-weight:700;color:#f2f6fa;}
 
-/* C: the title larger, the resetting region big and centred, the other one small. */
-.relink-banner.lab-c .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-title{
-  font-size:.88rem;letter-spacing:.12em;text-decoration:none;
+/* D, E, F: one region in the value, in the primary style. */
+.relink-banner.lab-hot .relink-stat.lab-reset-hot .relink-stat-value.lab-one-region .region.is-now{
+  color:var(--accent);font-weight:600;
 }
-.relink-banner.lab-c .relink-stat.lab-reset-hot .relink-stat-value{
-  display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;column-gap:.35em;
-  font-size:.94rem;text-shadow:0 1px 2px rgba(0,0,0,.6);
+/* D: the lockout stepped aside, the reset alone in the middle. */
+.relink-banner.lab-solo .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-title{font-size:.74rem;}
+/* E: title and value as one phrase. */
+.lab-one{display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;column-gap:.5em;}
+.lab-one-label{
+  font-size:.66rem;font-weight:700;color:#bfe9f7;text-transform:uppercase;letter-spacing:.1em;
+  text-shadow:0 1px 0 rgba(0,0,0,.55);
 }
-.relink-banner.lab-c .relink-stat.lab-reset-hot .relink-stat-value.lab-c-below{flex-direction:column;align-items:center;}
-.relink-banner.lab-c .lab-c-main{font-size:1.7rem;line-height:1.15;white-space:nowrap;}
-.relink-banner.lab-c .relink-stat.lab-reset-hot .relink-stat-value .lab-c-main .region.is-now{
-  color:var(--accent);font-weight:700;
-  text-shadow:0 1px 2px rgba(0,0,0,.7), 0 0 12px rgba(127,214,242,.4);
+.lab-one-time{
+  font-size:1.18rem;font-weight:700;color:var(--accent-bright);letter-spacing:.2px;
+  font-variant-numeric:tabular-nums;
+  text-shadow:0 1px 2px rgba(0,0,0,.7), 0 0 14px rgba(102,245,255,.45);
 }
-.relink-banner.lab-c .relink-stat.lab-reset-hot .relink-stat-value .lab-c-main .time.is-now{
-  text-shadow:0 1px 2px rgba(0,0,0,.7), 0 0 16px rgba(102,245,255,.6);
-}
-.relink-banner.lab-c .lab-c-below .lab-c-other{font-size:.8rem;}
-@media (min-width:461px){
-  .relink-banner.lab-c .lab-c-main{font-size:1.95rem;}
-}
+/* Within today's height: A's two regions shrink on a narrow screen rather than wrap; with the
+   amber lockout up the reset keeps today's size (the lockout keeps the alarm); D's larger title
+   keeps the line box of today's .66rem one. */
+.relink-banner.lab-hot .relink-stat.lab-reset-hot .relink-stat-value:not(.lab-one-region){font-size:clamp(.94rem, 4.6vw, 1.18rem);}
+.relink-banner.is-lockout.lab-hot .relink-stat.lab-reset-hot .relink-stat-value{font-size:.94rem;}
+.relink-banner.lab-solo .relink-stat.lab-reset-hot .relink-stat-title{line-height:1.08;}

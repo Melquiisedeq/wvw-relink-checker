@@ -6,7 +6,7 @@
 // updateRelinkBanner drew). Everything the page shows goes through textContent.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 3;
+const LAB_VERSION = 4;
 // The fake DOM of the unit tests has no MutationObserver: the hooks leave early there.
 const labLive = typeof MutationObserver === 'function' && typeof document.createElement === 'function';
 
@@ -30,16 +30,14 @@ let labSim = null;   // { key, at }: not saved, a reload is live again
 
 const LAB_ITEMS = [
   { type: 'section', label: 'Setup' },
-  { type: 'radio', key: 'setup', label: 'Ready-made', value: 'C',
-    options: { today: 'Today (main)', A: 'A · Highlight in place', B: 'B · Highlight on top', C: 'C · Reset centered' } },
+  { type: 'radio', key: 'setup', label: 'Ready-made', value: 'D',
+    options: { today: 'Today (main)', A: 'A · Highlight in place', D: 'D · Lockout steps aside', E: 'E · One line', F: 'F · Swap' } },
   { type: 'section', label: 'Simulate' },
   ...Object.entries(LAB_SIMS).map(([key, s]) => ({ type: 'button', label: `Simulate: ${s.label}`, sim: key, run: () => labSimulate(key) })),
   { type: 'button', label: 'Live', sim: 'live', run: () => labSimulate(null) },
   { type: 'section', label: 'Fine-tune' },
   { type: 'radio', key: 'motion', label: 'Motion in the 2 h and while resetting', value: 'pulse',
     options: { pulse: 'Today\'s pulse', still: 'No pulse, only the glow' } },
-  { type: 'radio', key: 'other', label: 'Other region (C)', value: 'below',
-    options: { below: 'below, small', beside: 'beside, small' } },
 ];
 
 const labEl = (tag, cls, text) => {
@@ -190,12 +188,14 @@ function labDecided(d) {
 }
 
 // ---- The banner, restyled after updateRelinkBanner drew it ----
+// Every setup stays within the height today's banner has in the same state.
 function labBannerDrawn(d) {
   if (!labLive) return;
   const banner = relinkBanner;
-  banner.classList.remove('lab-on', 'lab-hot', 'lab-stack', 'lab-still', 'lab-c');
+  banner.classList.remove('lab-on', 'lab-hot', 'lab-still', 'lab-solo', 'lab-line', 'lab-one');
   if (labSim) banner.appendChild(labEl('span', 'lab-simtag lab-banner-sim', 'simulated'));
-  if (labPrefs.setup === 'today') return;
+  const setup = labPrefs.setup;
+  if (setup === 'today') return;
   banner.classList.add('lab-on');
   const inner = banner.querySelector('.relink-inner');
   if (!inner) return;
@@ -203,38 +203,55 @@ function labBannerDrawn(d) {
   const lock = stats.find((s) => s.classList.contains('relink-stat--primary'));
   const reset = stats.find((s) => !s.classList.contains('relink-stat--primary'));
   // Outside its last three days the lockout takes the plain style; inside them, today's.
-  if (lock && d.lockoutLeft !== null && d.lockoutLeft > LOCKOUT_URGENT_MS) {
+  const calm = !!lock && d.lockoutLeft !== null && d.lockoutLeft > LOCKOUT_URGENT_MS;
+  if (calm) {
     lock.classList.remove('relink-stat--primary');
     lock.classList.add('lab-lock-calm');
   }
   // relinkUrgent: the two hours before, the half hour past zero while the API catches up, and
   // the five minutes the new week's maps take to open (regionIsUrgent).
-  if (reset && d.relinkUrgent) {
-    reset.classList.add('lab-reset-hot');
-    banner.classList.add('lab-hot');
-    if (labPrefs.setup !== 'A') banner.classList.add('lab-stack');
-    if (labPrefs.setup === 'C') labCentre(banner, reset, d);
-    if (labPrefs.motion === 'still') banner.classList.add('lab-still');
+  if (!reset || !d.relinkUrgent) return;
+  reset.classList.add('lab-reset-hot');
+  banner.classList.add('lab-hot');
+  if (labPrefs.motion === 'still') banner.classList.add('lab-still');
+  if (setup === 'A') return;
+  const hot = labOnlyHot(reset, d);
+  if (!hot) return;
+  if (setup === 'D' && calm) {
+    lock.remove();
+    const divider = inner.querySelector('.relink-divider');
+    if (divider) divider.remove();
+    banner.classList.add('lab-solo');
+  } else if (setup === 'E') {
+    const title = reset.querySelector('.relink-stat-title');
+    const value = reset.querySelector('.relink-stat-value');
+    const name = hot.region.textContent.trim();
+    const text = hot.time.textContent;
+    const line = labEl('div', 'lab-one');
+    if (text === 'resetting') {
+      line.appendChild(labEl('span', 'lab-one-label', `${name} resetting`));
+    } else {
+      line.append(labEl('span', 'lab-one-label', text === 'any moment now' ? `${name} resets` : `${name} resets in`),
+        labEl('span', 'lab-one-time', text));
+    }
+    title.remove();
+    value.remove();
+    reset.appendChild(line);
+    banner.classList.add('lab-line');
   }
 }
 
-// C: the region that resets, with its label, big in the middle; the other one small.
-function labCentre(banner, reset, d) {
-  if (d.naUrgent && d.euUrgent) return;
+// D, E, F: the value keeps only the region that resets; the other is days away.
+function labOnlyHot(reset, d) {
+  if (d.naUrgent && d.euUrgent) return null;
   const value = reset.querySelector('.relink-stat-value');
-  const regions = [...value.querySelectorAll('.region')].filter((r) => r.nextElementSibling && r.nextElementSibling.classList.contains('time'));
-  const hot = regions.find((r) => r.classList.contains('is-now'));
-  const cold = regions.find((r) => r !== hot);
-  if (!hot || !cold) return;
-  banner.classList.add('lab-c');
-  const main = labEl('span', 'lab-c-main');
-  main.append(hot, hot.nextElementSibling);
-  const other = labEl('span', 'lab-c-other');
-  other.append(cold, cold.nextElementSibling);
+  const region = [...value.querySelectorAll('.region.is-now')][0];
+  const time = region && region.nextElementSibling;
+  if (!time || !time.classList.contains('time')) return null;
   value.textContent = '';
-  value.classList.add(labPrefs.other === 'beside' ? 'lab-c-beside' : 'lab-c-below');
-  if (labPrefs.other === 'beside') value.append(main, labEl('span', 'region lab-c-sep', '\u00b7'), other);
-  else value.append(main, other);
+  value.append(region, time);
+  value.classList.add('lab-one-region');
+  return { region, time };
 }
 
 labPanel = labBuildPanel();
