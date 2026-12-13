@@ -34,8 +34,8 @@ function inert() {
   });
   return p;
 }
-// harness.mjs's stubEl, plus what the bar draws with: several classes removed at once, prepend, insertAdjacentHTML
-// and querySelector by one class.
+// harness.mjs's stubEl, plus what the bar draws with: several classes removed at once, prepend, insertAdjacentHTML,
+// querySelector by one class, and children.
 function el(tag) {
   const n = stubEl(tag);
   const remove = n.classList.remove;
@@ -47,6 +47,7 @@ function el(tag) {
   };
   n.insertAdjacentHTML = (where, html) => { n.html = html; };
   n.querySelector = (sel) => n.querySelectorAll(sel)[0] || null;
+  Object.defineProperty(n, 'children', { get: () => n.kids });
   return n;
 }
 
@@ -169,6 +170,13 @@ test('the last week of the season: Next Relink once both regions are inside it, 
   assert.equal(decide(both).relinkWeek, true);
   assert.deepEqual(drawn(both), { shown: 'block', titles: ['Next Relink', 'Season Lockout'], values: ['NA 3d 3h · EU 3d 3h', '3d 10h'],
     lit: [], classes: ['is-relink-week'], alert: 'Last week of the season. New teams at the next reset.' });
+  // A sword each side of the text, both empty: the title reads "Next Relink" once.
+  const p = relinkPage();
+  for (const [k, v] of Object.entries(figures(both))) p.set(k, v);
+  p.run('updateRelinkBanner()');
+  const title = p.banner.querySelectorAll('.relink-stat-title')[0];
+  assert.deepEqual(title.kids.map((k) => [k.className, k.textContent]),
+    [['swords-icon', ''], ['relink-week-text', 'Next Relink'], ['swords-icon', '']]);
   // EU inside, NA's own relink 7 d 4 h away: nothing may say NA's teams are rebuilt at its next reset.
   const euOnly = { lockout, assign: { na: 7 * DAY + 4 * HOUR + S, eu: 6 * DAY + 20 * HOUR + S }, na: week, eu: week };
   assert.equal(decide(euOnly).relinkWeek, false, 'EU inside, NA beyond');
@@ -257,6 +265,45 @@ test('the Relink bar: from the lockout closing until NA lands, EU counted down t
   assert.equal(decide({ ...s, lockout: MIN }).kind, 'bar', 'the lockout still ahead');
   assert.equal(decide({ ...s, lockout: 0 }).kind, 'rebuild', 'the lockout at its instant');
   assert.equal(decide({ ...s, assign: { eu: DAY } }).kind, 'bar', 'no NA timer: nothing to wait for');
+});
+
+// ---- The shine (shineAt, relinkShine) ------------------------------------------------------------------------------------
+
+test('shineAt: a pass on entering, then one each period on the state\'s own clock; none in a hidden tab; reduced motion, the first only', () => {
+  const p = fresh();
+  const since = 5000;
+  const at = (gone, period, hidden = false, reduced = false) => ({ ...p.call('shineAt', since, since + gone, period, hidden, reduced) });
+  assert.deepEqual(at(0, 4000), { play: 0, next: 4000 }, 'the entry');
+  assert.deepEqual(at(900, 4000), { play: 900, next: 3100 }, 'a redraw inside the pass resumes it 900 ms in');
+  assert.deepEqual(at(1900, 4000), { play: null, next: 2100 }, 'the pass is over at 1.9 s');
+  assert.deepEqual(at(3000, 4000), { play: null, next: 1000 }, 'between passes');
+  assert.deepEqual(at(4500, 4000), { play: 500, next: 3500 }, 'the second pass');
+  assert.deepEqual(at(60000 + 900, 4000), { play: 900, next: 3100 }, 'a minute on, on the same beat');
+  assert.deepEqual(at(4500, 7000), { play: null, next: 2500 }, 'the rebuild\'s period: nothing at 4.5 s');
+  assert.deepEqual(at(7000 + 500, 7000), { play: 500, next: 6500 }, 'the rebuild\'s second pass');
+  assert.deepEqual(at(0, 4000, true), { play: null, next: null }, 'hidden: none starts, none is scheduled');
+  assert.deepEqual(at(900, 4000, true), { play: null, next: null }, 'hidden inside a pass');
+  assert.deepEqual(at(900, 4000, false, true), { play: 900, next: null }, 'reduced motion: the first pass plays');
+  assert.deepEqual(at(4500, 4000, false, true), { play: null, next: null }, 'reduced motion: no second');
+});
+
+test('relinkShine: the bar redrawn a minute on waits for the state\'s own beat; a hidden tab or reduced motion schedules nothing', () => {
+  const lastWeek = { lockout: 3 * DAY + 10 * HOUR + S, assign: { na: 6 * DAY + 20 * HOUR + S, eu: 6 * DAY + 12 * HOUR + S }, na: week, eu: week };
+  const p = relinkPage();
+  for (const [k, v] of Object.entries(figures(lastWeek))) p.set(k, v);
+  const due = [];
+  p.ctx.setTimeout = (fn, ms) => { due.push(ms); return due.length; };
+  p.run('updateRelinkBanner()');
+  p.clock.now += MIN + 900;
+  p.run('updateRelinkBanner()');
+  assert.deepEqual(due, [4000, 3100], 'the next pass 4 s after the first draw, then on that beat');
+  p.shown.hidden = true;
+  p.run('updateRelinkBanner()');
+  assert.equal(due.length, 2, 'hidden');
+  p.shown.hidden = false;
+  p.ctx.matchMedia = () => ({ matches: true, addEventListener() {} });
+  p.run('updateRelinkBanner()');
+  assert.equal(due.length, 2, 'reduced motion');
 });
 
 test('updateRelinkFromMatches: a region that failed (null) keeps its figures, the other takes its newest week', () => {
