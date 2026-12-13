@@ -83,26 +83,81 @@
 /* The calm lockout's number in the reset's .time format. */
 .relink-banner .relink-stat.lab-lock-calm .relink-stat-value{font-weight:700;color:#f2f6fa;}
 
-/* D, E, F: one region in the value, in the primary style. */
+/* D: one region in the value, in the primary style. */
 .relink-banner.lab-hot .relink-stat.lab-reset-hot .relink-stat-value.lab-one-region .region.is-now{
   color:var(--accent);font-weight:600;
 }
 /* D: the lockout stepped aside, the reset alone in the middle. */
 .relink-banner.lab-solo .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-title{font-size:.74rem;}
-/* E: title and value as one phrase. */
-.lab-one{display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;column-gap:.5em;}
-.lab-one-label{
-  font-size:.66rem;font-weight:700;color:#bfe9f7;text-transform:uppercase;letter-spacing:.1em;
-  text-shadow:0 1px 0 rgba(0,0,0,.55);
-}
-.lab-one-time{
-  font-size:1.18rem;font-weight:700;color:var(--accent-bright);letter-spacing:.2px;
-  font-variant-numeric:tabular-nums;
-  text-shadow:0 1px 2px rgba(0,0,0,.7), 0 0 14px rgba(102,245,255,.45);
-}
-/* Within today's height: A's two regions shrink on a narrow screen rather than wrap; with the
-   amber lockout up the reset keeps today's size (the lockout keeps the alarm); D's larger title
-   keeps the line box of today's .66rem one. */
-.relink-banner.lab-hot .relink-stat.lab-reset-hot .relink-stat-value:not(.lab-one-region){font-size:clamp(.94rem, 4.6vw, 1.18rem);}
+/* With the amber lockout up the reset keeps today's size (the lockout keeps the alarm); D's larger
+   title keeps the line box of today's .66rem one. */
 .relink-banner.is-lockout.lab-hot .relink-stat.lab-reset-hot .relink-stat-value{font-size:.94rem;}
 .relink-banner.lab-solo .relink-stat.lab-reset-hot .relink-stat-title{line-height:1.08;}
+
+/* ---- D1-D5: the type of D's window ------------------------------- */
+/* Shared: no rule under the title; the region a lighter, greyer cyan beside the time, which leads. */
+.relink-banner.lab-type .relink-stat.lab-reset-hot{gap:1px;}
+.relink-banner.lab-type .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-title{
+  text-decoration:none;display:inline-flex;align-items:center;justify-content:center;
+}
+.relink-banner.lab-type .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-value.lab-one-region{display:inline-flex;align-items:baseline;gap:.42em;}
+.relink-banner.lab-type .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-value.lab-one-region .region.is-now{
+  font-size:.74em;font-weight:500;letter-spacing:.08em;color:#8fbccb;text-shadow:0 1px 1px rgba(0,0,0,.5);
+}
+
+/* D1 · Serif: the h1's face, in its own case, a step larger, light cyan. */
+.relink-banner.lab-D1 .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-title{
+  font-family:Cambria,Georgia,'Times New Roman',serif;font-size:.92rem;line-height:.9;
+  font-weight:700;text-transform:none;letter-spacing:.03em;color:#cdeffa;
+  text-shadow:0 1px 1px rgba(0,0,0,.6), 0 0 10px rgba(127,214,242,.3);
+}
+
+/* D2 · Swords: open tracking, the swords first, the region in a thin chip. The trailing tracking
+   is padded back on the left of the text or it drifts off centre. */
+.relink-banner.lab-D2 .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-title{
+  font-size:.7rem;letter-spacing:.24em;color:#cdeffa;gap:7px;
+}
+.relink-banner.lab-D2 .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-title .lab-title-text{margin-right:-.24em;}
+.relink-banner.lab-D2 .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-title .swords-icon{
+  width:1.2em;height:1.2em;color:var(--accent-bright);filter:drop-shadow(0 0 4px rgba(102,245,255,.45));
+}
+.relink-banner.lab-D2 .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-value.lab-one-region{align-items:center;gap:.5em;}
+.relink-banner.lab-D2 .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-value.lab-one-region .region.is-now{
+  font-size:.6em;font-weight:600;letter-spacing:.1em;line-height:1;
+  padding:.22em .45em .2em .55em;border:1px solid rgba(127,214,242,.42);border-radius:5px;
+  background:rgba(127,214,242,.07);
+}
+
+/* D3 · Shine: white to cyan through the letters, and one reflection across them on entering the
+   window. A drop-shadow, not a text-shadow, which paints over a clipped background. */
+.relink-banner.lab-D3 .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-title{
+  font-size:.8rem;line-height:1;font-weight:800;letter-spacing:.16em;
+  filter:drop-shadow(0 1px 0 rgba(0,0,0,.55)) drop-shadow(0 0 6px rgba(102,245,255,.3));
+}
+.relink-banner.lab-D3 .lab-title-text{
+  margin-right:-.16em;color:transparent;text-shadow:none;
+  background-image:
+    linear-gradient(105deg, transparent 40%, #ffffff 50%, transparent 60%),
+    linear-gradient(90deg, #f2fbff 0%, #b8ecfb 45%, var(--accent-bright) 100%);
+  background-size:300% 100%, 100% 100%;background-repeat:no-repeat;background-position:0 0, 0 0;
+  -webkit-background-clip:text;background-clip:text;
+}
+/* Run-once, so it plays with reduced motion too (base.css pauses only the looping ones). */
+.relink-banner.lab-D3 .lab-title-text.lab-shine{animation:lab-shine 1.6s ease-in-out both;}
+@keyframes lab-shine{from{background-position:100% 0, 0 0;}to{background-position:0 0, 0 0;}}
+
+/* D4 · Relink lines, D5 · with the swords: the Relink word's drawing (facets.css, .relink-word),
+   smaller and in light cyan, without its three-colour pulse. */
+.relink-banner:is(.lab-D4,.lab-D5) .relink-stat.lab-reset-hot{align-self:stretch;}
+.relink-banner:is(.lab-D4,.lab-D5) .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-title{
+  align-self:center;width:min(100%, 460px);gap:12px;
+  font-family:Georgia,'Times New Roman',serif;font-size:.84rem;line-height:1;
+  font-weight:700;letter-spacing:.26em;color:#d8f3fc;
+  text-shadow:0 1px 2px rgba(0,0,0,.85), 0 0 16px rgba(127,214,242,.4);
+}
+.relink-banner:is(.lab-D4,.lab-D5) .lab-title-text{white-space:nowrap;padding-left:.26em;}
+.relink-banner:is(.lab-D4,.lab-D5) .relink-rule{background:linear-gradient(90deg,transparent,rgba(191,233,247,.65));}
+.relink-banner:is(.lab-D4,.lab-D5) .relink-rule.is-right{background:linear-gradient(90deg,rgba(191,233,247,.65),transparent);}
+.relink-banner.lab-D5 .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-title .swords-icon{
+  width:1.35em;height:1.35em;margin:-.2em 0;color:var(--accent-bright);
+}

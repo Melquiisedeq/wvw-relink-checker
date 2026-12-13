@@ -3,10 +3,11 @@
 // plain style outside its last three days, and the next reset takes the primary style in
 // the two hours before it and while it resets. Hooks in js/relink.js: labTimes (simulated
 // timestamps), labDecided (the simulated "resetting") and labBannerDrawn (restyles what
-// updateRelinkBanner drew). Everything the page shows goes through textContent.
+// updateRelinkBanner drew). Round 4: D's window in five typographies (D1-D5), each no taller
+// than D. Everything the page shows goes through textContent.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 4;
+const LAB_VERSION = 5;
 // The fake DOM of the unit tests has no MutationObserver: the hooks leave early there.
 const labLive = typeof MutationObserver === 'function' && typeof document.createElement === 'function';
 
@@ -25,13 +26,17 @@ const LAB_SIMS = {
   lock2d: { label: 'Lockout in 2d 10h', naR: 5 * D + 2 * H, euR: 4 * D + 18 * H, lock: 2 * D + 10 * H, naA: 5 * D + 2 * H, euA: 4 * D + 18 * H },
   lock2dNa2h: { label: 'Lockout in 2d 10h + NA reset in 1h 42m', naR: H + 42 * M, euR: 6 * D + 18 * H, lock: 2 * D + 10 * H, naA: 7 * D + H + 42 * M, euA: 6 * D + 18 * H },
   lastWeek: { label: 'Last week of the season (Next Relink)', naR: 6 * D + 4 * H, euR: 5 * D + 20 * H, lock: 4 * D + 2 * H, naA: 6 * D + 4 * H, euA: 5 * D + 20 * H },
+  rebuild: { label: 'Relink (teams being rebuilt)', naR: 20 * H, euR: 13 * H, lock: -2 * H, naA: 20 * H, euA: 13 * H },
 };
 let labSim = null;   // { key, at }: not saved, a reload is live again
 
 const LAB_ITEMS = [
   { type: 'section', label: 'Setup' },
-  { type: 'radio', key: 'setup', label: 'Ready-made', value: 'D',
-    options: { today: 'Today (main)', A: 'A · Highlight in place', D: 'D · Lockout steps aside', E: 'E · One line', F: 'F · Swap' } },
+  { type: 'radio', key: 'setup', label: 'Ready-made', value: 'D1',
+    options: {
+      today: 'Today (main)', D: 'D · Lockout steps aside (round 3)', D1: 'D1 · Serif', D2: 'D2 · Swords', D3: 'D3 · Shine',
+      D4: 'D4 · Relink lines', D5: 'D5 · Relink lines + swords',
+    } },
   { type: 'section', label: 'Simulate' },
   ...Object.entries(LAB_SIMS).map(([key, s]) => ({ type: 'button', label: `Simulate: ${s.label}`, sim: key, run: () => labSimulate(key) })),
   { type: 'button', label: 'Live', sim: 'live', run: () => labSimulate(null) },
@@ -160,6 +165,7 @@ function labRepaint() {
 
 // ---- Simulation: the timestamps decideRelinkBar reads, never the page's globals ----
 function labSimulate(key) {
+  labShineFrom = null;
   labSim = key ? { key, at: Date.now() - steadyClockLead } : null;
   labStatus(key ? `Simulating: ${LAB_SIMS[key].label}. Numbers are made up; the time runs from the click.` : 'Live data.');
   labPaintPanel();
@@ -192,56 +198,76 @@ function labDecided(d) {
 function labBannerDrawn(d) {
   if (!labLive) return;
   const banner = relinkBanner;
-  banner.classList.remove('lab-on', 'lab-hot', 'lab-still', 'lab-solo', 'lab-line', 'lab-one');
+  banner.classList.remove('lab-on', 'lab-hot', 'lab-still', 'lab-solo', 'lab-type', ...LAB_TYPES.map((t) => `lab-${t}`));
   if (labSim) banner.appendChild(labEl('span', 'lab-simtag lab-banner-sim', 'simulated'));
   const setup = labPrefs.setup;
-  if (setup === 'today') return;
-  banner.classList.add('lab-on');
-  const inner = banner.querySelector('.relink-inner');
-  if (!inner) return;
-  const stats = [...inner.querySelectorAll('.relink-stat')];
-  const lock = stats.find((s) => s.classList.contains('relink-stat--primary'));
-  const reset = stats.find((s) => !s.classList.contains('relink-stat--primary'));
-  // Outside its last three days the lockout takes the plain style; inside them, today's.
-  const calm = !!lock && d.lockoutLeft !== null && d.lockoutLeft > LOCKOUT_URGENT_MS;
-  if (calm) {
-    lock.classList.remove('relink-stat--primary');
-    lock.classList.add('lab-lock-calm');
-  }
-  // relinkUrgent: the two hours before, the half hour past zero while the API catches up, and
-  // the five minutes the new week's maps take to open (regionIsUrgent).
-  if (!reset || !d.relinkUrgent) return;
-  reset.classList.add('lab-reset-hot');
-  banner.classList.add('lab-hot');
-  if (labPrefs.motion === 'still') banner.classList.add('lab-still');
-  if (setup === 'A') return;
-  const hot = labOnlyHot(reset, d);
-  if (!hot) return;
-  if (setup === 'D' && calm) {
+  let shining = false;
+  try {
+    if (setup === 'today') return;
+    banner.classList.add('lab-on');
+    const inner = banner.querySelector('.relink-inner');
+    if (!inner) return;
+    const stats = [...inner.querySelectorAll('.relink-stat')];
+    const lock = stats.find((s) => s.classList.contains('relink-stat--primary'));
+    const reset = stats.find((s) => !s.classList.contains('relink-stat--primary'));
+    // Outside its last three days the lockout takes the plain style; inside them, today's.
+    const calm = !!lock && d.lockoutLeft !== null && d.lockoutLeft > LOCKOUT_URGENT_MS;
+    if (calm) {
+      lock.classList.remove('relink-stat--primary');
+      lock.classList.add('lab-lock-calm');
+    }
+    // relinkUrgent: the two hours before, the half hour past zero while the API catches up, and
+    // the five minutes the new week's maps take to open (regionIsUrgent).
+    if (!reset || !d.relinkUrgent) return;
+    reset.classList.add('lab-reset-hot');
+    banner.classList.add('lab-hot');
+    if (labPrefs.motion === 'still') banner.classList.add('lab-still');
+    const hot = labOnlyHot(reset, d);
+    // With the amber lockout up the lockout keeps the stage in every D.
+    if (!hot || !calm) return;
     lock.remove();
     const divider = inner.querySelector('.relink-divider');
     if (divider) divider.remove();
     banner.classList.add('lab-solo');
-  } else if (setup === 'E') {
+    if (!LAB_TYPES.includes(setup)) return;
+    // D1-D5: the region label steps back so the time leads; the gap replaces its trailing space.
+    banner.classList.add('lab-type', `lab-${setup}`);
+    hot.region.textContent = hot.region.textContent.trim();
     const title = reset.querySelector('.relink-stat-title');
-    const value = reset.querySelector('.relink-stat-value');
-    const name = hot.region.textContent.trim();
-    const text = hot.time.textContent;
-    const line = labEl('div', 'lab-one');
-    if (text === 'resetting') {
-      line.appendChild(labEl('span', 'lab-one-label', `${name} resetting`));
-    } else {
-      line.append(labEl('span', 'lab-one-label', text === 'any moment now' ? `${name} resets` : `${name} resets in`),
-        labEl('span', 'lab-one-time', text));
+    const text = labEl('span', 'lab-title-text', title.textContent);
+    title.textContent = '';
+    title.appendChild(text);
+    if (setup === 'D2') title.prepend(swordsIcon());
+    if (setup === 'D4' || setup === 'D5') {
+      const rule = (right) => labEl('span', right ? 'relink-rule is-right' : 'relink-rule');
+      title.prepend(rule(false));
+      title.append(rule(true));
+      if (setup === 'D5') { title.prepend(swordsIcon()); title.append(swordsIcon()); }
     }
-    title.remove();
-    value.remove();
-    reset.appendChild(line);
-    banner.classList.add('lab-line');
+    if (setup === 'D3') shining = labShine(text);
+  } finally {
+    if (!shining) labShineFrom = null;
   }
 }
+const LAB_TYPES = ['D1', 'D2', 'D3', 'D4', 'D5'];
 
-// D, E, F: the value keeps only the region that resets; the other is days away.
+// D3: the reflection crosses the title once on entering the window. The banner is rebuilt every
+// minute and on every simulation, so a redraw inside the sweep resumes it with a negative delay
+// instead of starting over, and after it nothing plays again until the window is left.
+const LAB_SHINE_MS = 1600;
+let labShineFrom = null;
+function labShine(text) {
+  const now = performance.now();
+  if (labShineFrom === null) labShineFrom = now;
+  const gone = now - labShineFrom;
+  if (gone < LAB_SHINE_MS) {
+    text.classList.add('lab-shine');
+    text.style.animationDelay = `${-gone}ms`;
+  }
+  return true;
+}
+
+// D: the value keeps only the region that resets; the other is days away.
 function labOnlyHot(reset, d) {
   if (d.naUrgent && d.euUrgent) return null;
   const value = reset.querySelector('.relink-stat-value');
