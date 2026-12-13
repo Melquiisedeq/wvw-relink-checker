@@ -54,7 +54,7 @@
 .lab-btn.is-on{border-color:var(--accent);color:var(--accent-bright);}
 
 /* ---- the banner -------------------------------------------------- */
-.relink-banner .lab-banner-sim{position:absolute;left:8px;bottom:3px;margin:0;font-size:.5rem;opacity:.85;}
+.relink-banner .lab-banner-sim{position:absolute;right:8px;top:3px;margin:0;font-size:.5rem;opacity:.85;}
 
 /* The lockout outside its last three days: the plain style, like Next Reset. The reset's
    urgent title rule matches every non-primary stat, so it is held off this one. */
@@ -86,3 +86,28 @@
 
 /* "No pulse, only the glow". */
 .relink-banner.is-urgent.lab-still::before{animation:none;opacity:0;}
+
+/* The calm lockout's number in the reset's .time format. */
+.relink-banner .relink-stat.lab-lock-calm .relink-stat-value{font-weight:700;color:#f2f6fa;}
+
+/* C: the title larger, the resetting region big and centred, the other one small. */
+.relink-banner.lab-c .relink-stat.lab-reset-hot:not(.relink-stat--primary) .relink-stat-title{
+  font-size:.88rem;letter-spacing:.12em;text-decoration:none;
+}
+.relink-banner.lab-c .relink-stat.lab-reset-hot .relink-stat-value{
+  display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;column-gap:.35em;
+  font-size:.94rem;text-shadow:0 1px 2px rgba(0,0,0,.6);
+}
+.relink-banner.lab-c .relink-stat.lab-reset-hot .relink-stat-value.lab-c-below{flex-direction:column;align-items:center;}
+.relink-banner.lab-c .lab-c-main{font-size:1.7rem;line-height:1.15;white-space:nowrap;}
+.relink-banner.lab-c .relink-stat.lab-reset-hot .relink-stat-value .lab-c-main .region.is-now{
+  color:var(--accent);font-weight:700;
+  text-shadow:0 1px 2px rgba(0,0,0,.7), 0 0 12px rgba(127,214,242,.4);
+}
+.relink-banner.lab-c .relink-stat.lab-reset-hot .relink-stat-value .lab-c-main .time.is-now{
+  text-shadow:0 1px 2px rgba(0,0,0,.7), 0 0 16px rgba(102,245,255,.6);
+}
+.relink-banner.lab-c .lab-c-below .lab-c-other{font-size:.8rem;}
+@media (min-width:461px){
+  .relink-banner.lab-c .lab-c-main{font-size:1.95rem;}
+}

@@ -6,7 +6,7 @@
 // updateRelinkBanner drew). Everything the page shows goes through textContent.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 2;
+const LAB_VERSION = 3;
 // The fake DOM of the unit tests has no MutationObserver: the hooks leave early there.
 const labLive = typeof MutationObserver === 'function' && typeof document.createElement === 'function';
 
@@ -20,6 +20,7 @@ const LAB_SIMS = {
   normal: { label: 'Normal (lockout 23d)', naR: 2 * D + 5 * H, euR: D + 13 * H, lock: 23 * D + 7 * H, naA: 30 * D, euA: 29 * D },
   na2h: { label: 'NA reset in 1h 42m', naR: H + 42 * M, euR: 5 * D + 3 * H, lock: 23 * D + 7 * H, naA: 28 * D, euA: 27 * D },
   naResetting: { label: 'NA resetting', naR: -2 * M, euR: 5 * D + 3 * H, lock: 23 * D + 7 * H, naA: 28 * D, euA: 27 * D, resetting: 'NA' },
+  naAnyMoment: { label: 'NA any moment now', naR: -2 * M, euR: 5 * D + 3 * H, lock: 23 * D + 7 * H, naA: 28 * D, euA: 27 * D },
   eu2h: { label: 'EU reset in 1h 42m', naR: 3 * D + 6 * H, euR: H + 42 * M, lock: 23 * D + 7 * H, naA: 28 * D, euA: 27 * D },
   lock2d: { label: 'Lockout in 2d 10h', naR: 5 * D + 2 * H, euR: 4 * D + 18 * H, lock: 2 * D + 10 * H, naA: 5 * D + 2 * H, euA: 4 * D + 18 * H },
   lock2dNa2h: { label: 'Lockout in 2d 10h + NA reset in 1h 42m', naR: H + 42 * M, euR: 6 * D + 18 * H, lock: 2 * D + 10 * H, naA: 7 * D + H + 42 * M, euA: 6 * D + 18 * H },
@@ -29,14 +30,16 @@ let labSim = null;   // { key, at }: not saved, a reload is live again
 
 const LAB_ITEMS = [
   { type: 'section', label: 'Setup' },
-  { type: 'radio', key: 'setup', label: 'Ready-made', value: 'A',
-    options: { today: 'Today (main)', A: 'A · Highlight in place', B: 'B · Highlight on top' } },
+  { type: 'radio', key: 'setup', label: 'Ready-made', value: 'C',
+    options: { today: 'Today (main)', A: 'A · Highlight in place', B: 'B · Highlight on top', C: 'C · Reset centered' } },
   { type: 'section', label: 'Simulate' },
   ...Object.entries(LAB_SIMS).map(([key, s]) => ({ type: 'button', label: `Simulate: ${s.label}`, sim: key, run: () => labSimulate(key) })),
   { type: 'button', label: 'Live', sim: 'live', run: () => labSimulate(null) },
   { type: 'section', label: 'Fine-tune' },
   { type: 'radio', key: 'motion', label: 'Motion in the 2 h and while resetting', value: 'pulse',
     options: { pulse: 'Today\'s pulse', still: 'No pulse, only the glow' } },
+  { type: 'radio', key: 'other', label: 'Other region (C)', value: 'below',
+    options: { below: 'below, small', beside: 'beside, small' } },
 ];
 
 const labEl = (tag, cls, text) => {
@@ -190,7 +193,7 @@ function labDecided(d) {
 function labBannerDrawn(d) {
   if (!labLive) return;
   const banner = relinkBanner;
-  banner.classList.remove('lab-on', 'lab-hot', 'lab-stack', 'lab-still');
+  banner.classList.remove('lab-on', 'lab-hot', 'lab-stack', 'lab-still', 'lab-c');
   if (labSim) banner.appendChild(labEl('span', 'lab-simtag lab-banner-sim', 'simulated'));
   if (labPrefs.setup === 'today') return;
   banner.classList.add('lab-on');
@@ -209,9 +212,29 @@ function labBannerDrawn(d) {
   if (reset && d.relinkUrgent) {
     reset.classList.add('lab-reset-hot');
     banner.classList.add('lab-hot');
-    if (labPrefs.setup === 'B') banner.classList.add('lab-stack');
+    if (labPrefs.setup !== 'A') banner.classList.add('lab-stack');
+    if (labPrefs.setup === 'C') labCentre(banner, reset, d);
     if (labPrefs.motion === 'still') banner.classList.add('lab-still');
   }
+}
+
+// C: the region that resets, with its label, big in the middle; the other one small.
+function labCentre(banner, reset, d) {
+  if (d.naUrgent && d.euUrgent) return;
+  const value = reset.querySelector('.relink-stat-value');
+  const regions = [...value.querySelectorAll('.region')].filter((r) => r.nextElementSibling && r.nextElementSibling.classList.contains('time'));
+  const hot = regions.find((r) => r.classList.contains('is-now'));
+  const cold = regions.find((r) => r !== hot);
+  if (!hot || !cold) return;
+  banner.classList.add('lab-c');
+  const main = labEl('span', 'lab-c-main');
+  main.append(hot, hot.nextElementSibling);
+  const other = labEl('span', 'lab-c-other');
+  other.append(cold, cold.nextElementSibling);
+  value.textContent = '';
+  value.classList.add(labPrefs.other === 'beside' ? 'lab-c-beside' : 'lab-c-below');
+  if (labPrefs.other === 'beside') value.append(main, labEl('span', 'region lab-c-sep', '\u00b7'), other);
+  else value.append(main, other);
 }
 
 labPanel = labBuildPanel();
