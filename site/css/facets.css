@@ -157,7 +157,7 @@
 }
 /* A rule under the word: at .66rem with .1em tracking a halo smudges, a text-stroke
    closes counters, a chip is too much. text-decoration adds no height. */
-.relink-banner.is-urgent .relink-stat:not(.relink-stat--primary) .relink-stat-title{
+.relink-banner.is-urgent .relink-stat:not(.relink-stat--primary):not(.relink-stat--calm) .relink-stat-title{
   /* A tinted white, neither the numbers' #f2f6fa nor the lockout title's accent; it
      sits in the cyan family the bar is pulsing in. The tracking opens up too: shape
      survives the corner of the eye. */
@@ -167,6 +167,29 @@
   text-decoration-color:var(--accent-bright);
   text-decoration-thickness:1px;
   text-underline-offset:4px;
+}
+/* The reset alone (lockout far off): the lockout's block is gone, the title sits in the Relink word's
+   serif between two rules, the time leads and the region steps back. These match the urgent rules'
+   specificity and come after them. */
+.relink-banner.is-reset-alone .relink-stat{align-self:stretch;gap:1px;}
+.relink-banner.is-reset-alone .relink-stat:not(.relink-stat--primary):not(.relink-stat--calm) .relink-stat-title{
+  display:inline-flex;align-items:center;justify-content:center;align-self:center;
+  width:min(100%,460px);gap:12px;
+  font-family:Georgia,'Times New Roman',serif;font-size:.84rem;line-height:1;
+  font-weight:700;letter-spacing:.26em;
+  color:#d8f3fc;text-shadow:0 1px 2px rgba(0,0,0,.85), 0 0 16px rgba(127,214,242,.4);
+  text-decoration:none;
+}
+.relink-banner.is-reset-alone .relink-stat-title-text{white-space:nowrap;padding-left:.26em;}
+.relink-banner.is-reset-alone .relink-rule{background:linear-gradient(90deg,transparent,rgba(191,233,247,.65));}
+.relink-banner.is-reset-alone .relink-rule.is-right{background:linear-gradient(90deg,rgba(191,233,247,.65),transparent);}
+.relink-banner.is-reset-alone .relink-stat-value{
+  display:inline-flex;align-items:baseline;gap:.42em;
+  font-size:1.18rem;font-weight:700;letter-spacing:.2px;
+  text-shadow:0 1px 2px rgba(0,0,0,.7), 0 0 14px rgba(127,214,242,.35);
+}
+.relink-banner.is-reset-alone .relink-stat:not(.relink-stat--primary) .relink-stat-value .region.is-now{
+  font-size:.74em;font-weight:500;letter-spacing:.08em;color:#8fbccb;text-shadow:0 1px 1px rgba(0,0,0,.5);
 }
 
 

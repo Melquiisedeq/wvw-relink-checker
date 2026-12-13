@@ -37,7 +37,13 @@ test('a normal month: Next Reset and the lockout counting, nothing shouting', as
   await expect(banner(page).locator('.relink-stat-value').first()).toHaveText('NA 3d 3h · EU 3d 3h');
   await expect(banner(page).locator('.relink-stat-value').nth(1)).toHaveText('6d 6h');
   await expect(alertLine(page)).toHaveCount(0);
-  await expect(banner(page)).not.toHaveClass(/is-(lockout|urgent|relink-week|rebuild)/);
+  await expect(banner(page)).not.toHaveClass(/is-(lockout|urgent|reset-alone|relink-week|rebuild)/);
+  // The lockout far off wears the plain style, its number the reset's .time format.
+  await expect(banner(page).locator('.relink-stat--primary')).toHaveCount(0);
+  const lockoutValue = banner(page).locator('.relink-stat-value').nth(1);
+  await expect(lockoutValue).toHaveCSS('color', 'rgb(242, 246, 250)');
+  await expect(lockoutValue).toHaveCSS('font-weight', '700');
+  await expect(lockoutValue).toHaveCSS('font-size', await banner(page).locator('.time').first().evaluate(n => getComputedStyle(n).fontSize));
 });
 
 test('the lockout inside 3 days: the alert line, and the relink stands down', async ({ page, wvw }) => {
@@ -45,24 +51,49 @@ test('the lockout inside 3 days: the alert line, and the relink stands down', as
     // NA's reset 90 min away would be a reset night on any other bar.
     na: { start: -2 * DAY, end: 90 * MIN + S }, eu: { start: -2 * DAY, end: 3 * DAY } });
   await expect(banner(page)).toHaveClass(/is-lockout/);
-  await expect(banner(page)).not.toHaveClass(/is-urgent/);
+  await expect(banner(page)).not.toHaveClass(/is-urgent|is-reset-alone/);
+  await expect(titles(page)).toHaveText(['Next Relink', 'Season Lockout']);
+  await expect(banner(page).locator('.relink-stat--primary .relink-stat-title')).toHaveText('Season Lockout');
   await expect(banner(page).locator('.relink-stat-value').nth(1)).toHaveText('2d 5h');
   await expect(alertLine(page)).toContainText('Set your WvW guild before the lockout — or pick a team');
   await expect(alertLine(page)).not.toContainText('reset night');
   await expect(titles(page).nth(1).locator('svg'), 'the warning on the lockout').toHaveCount(1);
 });
 
-test('reset night in one region only: its name in the line, its time lit', async ({ page, wvw }) => {
+test('reset night in one region only, the lockout far off: the reset stands alone, its region named and lit', async ({ page, wvw }) => {
   const lockout = 6 * DAY;
   const assign = { na: 10 * DAY, eu: 10 * DAY };
   const near = { start: -2 * DAY, end: 1 * HOUR + 50 * MIN + S };
   const far = { start: -2 * DAY, end: 2 * HOUR + 10 * MIN + S };
   await open(page, wvw, { lockout, assign, na: near, eu: far });
   await expect(banner(page)).toHaveClass(/is-urgent/);
+  await expect(banner(page)).toHaveClass(/is-reset-alone/);
   await expect(alertLine(page)).toContainText('NA reset night.');
   await expect(alertLine(page)).not.toContainText('EU');
+  await expect(titles(page)).toHaveText(['Next Reset']);
+  await expect(banner(page).locator('.relink-stat-value')).toHaveText('NA 1h 50m');
   await expect(banner(page).locator('.time.is-now')).toHaveText('1h 50m');
-  await expect(banner(page).locator('.time').nth(1)).toHaveText('2h 10m');
+  await expect(banner(page).locator('.relink-rule')).toHaveCount(2);
+  await expect(banner(page).locator('.relink-divider')).toHaveCount(0);
+  await expect(titles(page)).toHaveCSS('font-family', /Georgia/);
+  await expect(titles(page)).toHaveCSS('text-decoration-line', 'none');
+  await expect(banner(page).locator('.region')).toHaveCSS('color', 'rgb(143, 188, 203)');
+  await expect(banner(page).locator('.region')).toHaveCSS('font-weight', '500');
+});
+
+test('the reset that opens the last week, the lockout far off: both blocks, the swords, the lockout plain under the pulse', async ({ page, wvw }) => {
+  await open(page, wvw, { lockout: 3 * DAY + 5 * HOUR + 50 * MIN + S,
+    assign: { na: 6 * DAY + 23 * HOUR + 40 * MIN + S, eu: 6 * DAY + 15 * HOUR + 40 * MIN + S },
+    na: { start: -3 * MIN, end: 7 * DAY - 3 * MIN + S }, eu: { start: -8 * HOUR, end: 7 * DAY - 8 * HOUR + S } });
+  await expect(banner(page)).toHaveClass(/is-urgent/);
+  await expect(banner(page)).toHaveClass(/is-relink-week/);
+  await expect(banner(page)).not.toHaveClass(/is-reset-alone/);
+  await expect(titles(page)).toHaveText(['Next Relink', 'Season Lockout']);
+  await expect(titles(page).first().locator('.swords-icon')).toHaveCount(1);
+  await expect(banner(page).locator('.relink-stat--primary')).toHaveCount(0);
+  // The reset's underline marks the title of the window; the lockout's stays bare.
+  await expect(titles(page).first()).toHaveCSS('text-decoration-line', 'underline');
+  await expect(titles(page).nth(1)).toHaveCSS('text-decoration-line', 'none');
 });
 
 // The refreshes fail from the start, so nothing but the clock moves between the two sides of the

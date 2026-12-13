@@ -72,6 +72,8 @@ html[data-rail-first="eu"]:not(.rails-placed) .rail-right{order:1;}
   width:2px;height:26px;margin:0 20px;border-radius:1px;
   background:linear-gradient(90deg, rgba(0,0,0,.5), rgba(180,225,245,.13));
 }
+/* The lockout far off: Next Reset's plain style, its number in the .time format. */
+.relink-stat--calm .relink-stat-value{font-weight:700;}
 .relink-stat--primary .relink-stat-title{
   color:var(--accent);
   text-shadow:0 1px 0 rgba(0,0,0,.6);
