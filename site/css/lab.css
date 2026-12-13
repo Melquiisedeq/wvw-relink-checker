@@ -82,13 +82,13 @@
 .relink-banner[class*="lab-wk-"] .relink-stat.relink-week .relink-stat-title .swords-icon{color:var(--accent-bright);opacity:1;}
 
 /* W9: the rebuild's D9 band across both swords and the text (lab.js moves it); at rest off each part's left edge. */
-.relink-banner.lab-wk-W9.lab-tfx-on:not(.is-lockout) .relink-week .lab-wk-text{
+.relink-banner.lab-wk-W9.lab-tfx-on:is(:not(.is-lockout),.lab-lk-grey,.lab-lk-cyan) .relink-week .lab-wk-text{
   color:transparent;text-shadow:none;filter:drop-shadow(0 1px 0 rgba(0,0,0,.6));
   background-image:linear-gradient(90deg,transparent,#ffffff 50%,transparent),linear-gradient(var(--accent-bright),var(--accent-bright));
   background-size:36px 100%,100% 100%;background-repeat:no-repeat;background-position:-36px 0,0 0;
   -webkit-background-clip:text;background-clip:text;
 }
-.relink-banner.lab-wk-W9.lab-tfx-on:not(.is-lockout) .relink-week .relink-stat-title .swords-icon{
+.relink-banner.lab-wk-W9.lab-tfx-on:is(:not(.is-lockout),.lab-lk-grey,.lab-lk-cyan) .relink-week .relink-stat-title .swords-icon{
   background-image:linear-gradient(90deg,transparent,#ffffff 50%,transparent);
   background-size:36px 100%;background-repeat:no-repeat;background-position:-36px 0;
 }
@@ -96,6 +96,13 @@
 /* With the amber lockout up the title steps back, as today's does: still, and grey. */
 .relink-banner.is-lockout[class*="lab-wk-"] .relink-stat.relink-week:not(.relink-stat--primary) .relink-stat-title{color:#aab4c1;}
 .relink-banner.is-lockout[class*="lab-wk-"] .relink-week .relink-stat-title .swords-icon{opacity:.45;}
+/* Lab: the shine kept under the amber lockout, on the grey title, or with the title staying cyan. */
+.relink-banner.is-lockout.lab-lk-grey.lab-wk-W9.lab-tfx-on .relink-week .lab-wk-text{
+  background-image:linear-gradient(90deg,transparent,#ffffff 50%,transparent),linear-gradient(#aab4c1,#aab4c1);
+}
+.relink-banner.is-lockout.lab-lk-grey[class*="lab-wk-"] .relink-week .relink-stat-title .swords-icon{color:#aab4c1;opacity:.8;}
+.relink-banner.is-lockout.lab-lk-cyan[class*="lab-wk-"] .relink-stat.relink-week:not(.relink-stat--primary) .relink-stat-title{color:var(--accent-bright);}
+.relink-banner.is-lockout.lab-lk-cyan[class*="lab-wk-"] .relink-week .relink-stat-title .swords-icon{opacity:1;}
 
 /* ---- The rebuild's Relink word: D9 --------------------------------- */
 /* The word as a clipped background, so a band of light can cross the letters. A drop-shadow, not a

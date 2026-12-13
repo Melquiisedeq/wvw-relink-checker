@@ -8,7 +8,7 @@
 // textContent; nothing here asks the network.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 11;
+const LAB_VERSION = 12;
 // The fake DOM of the unit tests has no MutationObserver: the hooks leave early there.
 const labLive = typeof MutationObserver === 'function' && typeof document.createElement === 'function';
 
@@ -34,16 +34,16 @@ let labSim = null;   // { key, at }: not saved, a reload is live again
 
 // The ready-made setups: the rebuild is D9 everywhere, repeating every 20 s.
 const LAB_SETUPS = {
-  today: { week: 'today', tfx: 'on', tep: '6s', fx: 'D9', rep: '20s' },
-  J: { week: 'W9', tfx: 'on', tep: '6s', fx: 'D9', rep: '20s' },
+  today: { week: 'today', tfx: 'on', tep: '4s', lk: 'still', fx: 'D9', rep: '7s' },
+  J: { week: 'W9', tfx: 'on', tep: '4s', lk: 'grey', fx: 'D9', rep: '7s' },
 };
 
 const LAB_ITEMS = [
   { type: 'section', label: 'Setup' },
-  { type: 'radio', key: 'setup', label: 'Ready-made (each: rebuild D9, shine every 20 s)', value: 'J',
+  { type: 'radio', key: 'setup', label: 'Ready-made (each: rebuild D9, shine every 7 s)', value: 'J',
     options: {
       today: 'Today (main\'s last-week title)',
-      J: 'J · W9 Shine: two swords, the shine every 6 s',
+      J: 'J · W9 Shine: two swords, the shine every 4 s',
       custom: 'Custom (fine-tune below)',
     } },
   { type: 'check', key: 'stack', label: 'All banners (stacked under the bar)', on: true },
@@ -56,11 +56,13 @@ const LAB_ITEMS = [
     options: { today: 'Today', W9: 'W9 · Shine' } },
   { type: 'radio', key: 'tfx', label: 'Title effect', value: 'on', fine: true,
     options: { on: 'On', off: 'Off (the same title, still)' } },
-  { type: 'radio', key: 'tep', label: 'Title shine repeats', value: '6s', fine: true,
+  { type: 'radio', key: 'tep', label: 'Title shine repeats', value: '4s', fine: true,
     options: Object.fromEntries([3, 4, 5, 6, 7, 8, 10, 12, 15].map((n) => [`${n}s`, `${n} s`])) },
+  { type: 'radio', key: 'lk', label: 'With the lockout under 3 days', value: 'grey', fine: true,
+    options: { still: 'Still and grey', grey: 'Grey, with the shine', cyan: 'Cyan, with the shine' } },
   { type: 'radio', key: 'fx', label: 'Rebuild: the Relink word', value: 'D9', fine: true,
     options: { none: 'Today (no shine)', D9: 'D9 · the shine runs the lines and the word' } },
-  { type: 'radio', key: 'rep', label: 'Rebuild shine repeats', value: '20s', fine: true,
+  { type: 'radio', key: 'rep', label: 'Rebuild shine repeats', value: '7s', fine: true,
     options: { once: 'Once', ...Object.fromEntries([5, 7, 10, 15, 20, 30, 45, 60].map((n) => [`${n}s`, `${n} s`])) } },
   { type: 'check', key: 'rmo', label: 'Repeat even with reduced motion (lab only)', on: false },
 ];
@@ -94,7 +96,7 @@ function labSave() {
 }
 // What is drawn: the ready-made setup's, or the loose choices under "Custom".
 function labLook() {
-  return LAB_SETUPS[labPrefs.setup] || { week: labPrefs.week, tfx: labPrefs.tfx, tep: labPrefs.tep, fx: labPrefs.fx, rep: labPrefs.rep };
+  return LAB_SETUPS[labPrefs.setup] || { week: labPrefs.week, tfx: labPrefs.tfx, tep: labPrefs.tep, lk: labPrefs.lk, fx: labPrefs.fx, rep: labPrefs.rep };
 }
 function labChanged() {
   labSave();
@@ -263,7 +265,7 @@ if (labLive && typeof updateTeamsNotice === 'function') {
 
 // ---- The banner, restyled after updateRelinkBanner drew it ----
 const LAB_WEEKS = ['W9'];
-const LAB_CLASSES = ['lab-fx-D9', 'lab-tfx-on', 'lab-tfx-off', ...LAB_WEEKS.map((w) => `lab-wk-${w}`)];
+const LAB_CLASSES = ['lab-fx-D9', 'lab-tfx-on', 'lab-tfx-off', 'lab-lk-still', 'lab-lk-grey', 'lab-lk-cyan', ...LAB_WEEKS.map((w) => `lab-wk-${w}`)];
 let labCtx = 'live';
 let labStackBusy = false;
 const labReduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -279,7 +281,7 @@ function labBannerDrawn(d) {
   const title = d.kind === 'bar' && d.relinkWeek ? banner.querySelector('.relink-week .relink-stat-title') : null;
   const week = title && LAB_WEEKS.includes(look.week) ? look.week : null;
   if (week) {
-    banner.classList.add(`lab-wk-${week}`, `lab-tfx-${look.tfx}`);
+    banner.classList.add(`lab-wk-${week}`, `lab-tfx-${look.tfx}`, `lab-lk-${look.lk}`);
     labDressTitle(title);
   }
   if (!labWants(banner, 'title')) labShineStop(`${ctx}|title`);
@@ -293,7 +295,7 @@ function labBannerDrawn(d) {
 // Whether a bar moves: the rebuild's word (D9), or the week's title (on, and the amber lockout not up).
 function labWants(bar, kind) {
   if (kind === 'word') return bar.classList.contains('lab-fx-D9');
-  return bar.classList.contains('lab-wk-W9') && bar.classList.contains('lab-tfx-on') && !bar.classList.contains('is-lockout');
+  return bar.classList.contains('lab-wk-W9') && bar.classList.contains('lab-tfx-on') && (!bar.classList.contains('is-lockout') || !bar.classList.contains('lab-lk-still'));
 }
 
 // After the bar is in its place (the live one, or a bar of the stack): what is measured or timed.
