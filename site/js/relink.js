@@ -302,7 +302,8 @@ const SHINE_SWEEP_MS = 1900;
 const SHINE = { week: { period: 4000, band: 36 }, rebuild: { period: 7000, band: 72 } };
 let shineState = null;
 let shineTimer = 0;
-// The pass under way: cancelled when another starts or the shine stops, so a bar drawn again lets the old one go.
+// The pass under way: cancelled at every call of relinkShine, which every redraw of the bar makes, so a pass still
+// running on a bar drawn again lets that bar go whether or not a pass follows.
 let shinePass = [];
 
 // Where the shine stands at `now` for a state drawn since `since`: `play`, ms into a pass (null: none
@@ -318,7 +319,8 @@ function shineAt(since, now, period, hidden, reduced) {
 // `kind`: 'week', 'rebuild', or null for a bar with no shine.
 function relinkShine(kind) {
   clearTimeout(shineTimer);
-  if (!kind) { shineState = null; for (const a of shinePass.splice(0)) a.cancel(); return; }
+  for (const a of shinePass.splice(0)) a.cancel();
+  if (!kind) { shineState = null; return; }
   const now = performance.now();
   if (!shineState || shineState.kind !== kind) shineState = { kind, since: now };
   const at = shineAt(shineState.since, now, SHINE[kind].period, document.visibilityState === 'hidden',
@@ -329,7 +331,6 @@ function relinkShine(kind) {
 }
 
 function shineSweep(holder, band, phase) {
-  for (const a of shinePass.splice(0)) a.cancel();
   for (const old of holder.querySelectorAll('.relink-shine, .relink-rule-lit')) old.remove();
   const win = document.createElement('span');
   win.className = 'relink-shine';

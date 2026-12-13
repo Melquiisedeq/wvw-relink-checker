@@ -415,6 +415,25 @@ test('shineSweep: the week\'s band crosses every part, swords too; a redraw resu
   assert.equal(holder.querySelectorAll('.relink-shine').length, 0, 'the pass over: the window gone');
 });
 
+test('relinkShine: a redraw between passes cancels a pass still running on the old bar, so nothing holds that bar', async (t) => {
+  const rebuild = { lockout: -HOUR, assign: { na: 2 * DAY + S, eu: 2 * DAY - 8 * HOUR + S } };
+  const p = shinePage(rebuild, {
+    'relink-word': part(100, 400), 'swords-icon': [part(100, 120), part(380, 400)], 'relink-rule': part(130, 180),
+    'relink-word-text': part(190, 310), 'relink-rule is-right': part(320, 370),
+  }, t);
+  const old = p.banner.querySelector('.relink-word');
+  const { win, copy } = shineIn(old);
+  const lit = old.querySelectorAll('.relink-rule-lit');
+  // Past the pass's span by the page's clock, its animations not yet ended: the document's timeline stands still with the
+  // tab hidden, and a jump of the clock outruns it.
+  p.clock.now += 2500;
+  p.run('updateRelinkBanner()');
+  assert.equal(shineIn(p.banner.querySelector('.relink-word')).win, null, 'between passes the new bar has no window');
+  assert.ok([win, copy, ...lit].every((n) => n.anims[0].cancelled), 'every animation of the old pass is cancelled');
+  await new Promise((r) => setImmediate(r));
+  assert.ok(win.removed && [...lit].every((l) => l.removed), 'the old window and the rules\' light are gone');
+});
+
 test('updateRelinkFromMatches: a region that failed (null) keeps its figures, the other takes its newest week', () => {
   const p = relinkPage();
   const body = (start, end) => ({ start_time: new Date(NOW + start).toISOString(), end_time: new Date(NOW + end).toISOString() });
