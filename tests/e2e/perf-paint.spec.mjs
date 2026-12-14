@@ -27,12 +27,20 @@ test.describe.configure({ timeout: 120000 });
 
 const offCompositor = async page => (await compositorLook(page)).loopOff;
 
-// The load's run-once effects over (no animation with an end still playing) and the embers drawing: what
-// the counts below are taken against.
+// No animation with an end still playing (the Relink bar's shine pass, the turn's edge, a slide's mark coming in)
+// and the rotation's next turn more than 3 s away.
+const settled = page => page.evaluate(() => {
+  const fill = document.querySelector('.hl-step[aria-pressed="true"] .hl-step-fill');
+  const done = !document.getAnimations()
+    .some(a => a.playState === 'running' && Number.isFinite(a.effect && a.effect.getComputedTiming().endTime));
+  return done && !!fill && parseFloat(/scaleX\(([\d.]+)\)/.exec(fill.style.transform || '')?.[1] ?? 'NaN') <= 0.4;
+});
+
+// The highlights' panel arrived (it paints after the cards' slide) with its first slide's mark in, the page
+// settled and the embers drawing: what the counts below are taken against.
 async function warmed(page, drawing) {
-  await expect.poll(() => page.evaluate(() => document.getAnimations()
-    .filter(a => a.playState === 'running' && Number.isFinite(a.effect && a.effect.getComputedTiming().endTime)).length),
-  { message: 'run-once animations still playing', timeout: 15000 }).toBe(0);
+  await expect(page.locator('.hl-slide.is-in > .hl-deco-ic'), 'the highlights\' first slide in').toHaveCount(1, { timeout: 15000 });
+  await expect.poll(() => settled(page), { message: 'run-once animations still playing, or the next turn near', timeout: 15000 }).toBe(true);
   await expect.poll(() => page.evaluate(drawing), { message: 'the embers drawing' }).toBeGreaterThan(0);
 }
 
@@ -54,29 +62,49 @@ test('standing still and watched, the layers and the animations stay inside the 
   // The document first: a layer names its element only after the DOM domain has been asked for it.
   await cdp.send('DOM.enable');
   const root = (await cdp.send('DOM.getDocument', { depth: 0 })).root.nodeId;
-  await cdp.send('LayerTree.enable');
-  await expect.poll(() => layers.length, { message: 'LayerTree reported no layers' }).toBeGreaterThan(0);
-  // The first report names few of the elements; a second one names them all.
-  await cdp.send('LayerTree.disable');
-  layers = [];
-  await cdp.send('LayerTree.enable');
-  await expect.poll(() => layers.length, { message: 'LayerTree reported no layers' }).toBeGreaterThan(0);
   await cdp.send('Performance.enable');
 
-  // The layers, and why each exists.
-  const reasons = {};
-  // An element can own several layers (itself and what draws into it): its reasons are all of theirs.
-  const reasonsOf = new Map();
-  for (const l of layers) {
-    const r = await cdp.send('LayerTree.compositingReasons', { layerId: l.layerId });
-    for (const id of r.compositingReasonIds) reasons[id] = (reasons[id] || 0) + 1;
-    if (l.backendNodeId) reasonsOf.set(l.backendNodeId, [...(reasonsOf.get(l.backendNodeId) || []), ...r.compositingReasonIds]);
-  }
+  // The layers, and why each exists, read one by one from a report taken on a settled page. A layer of the report
+  // that is gone when it is asked about (the read ran into a shine pass or the next turn) makes the picture one that
+  // never was, so the report is taken again, and the count is of that report alone. The embers' layer not yet named in
+  // it is taken again too, but on the last round the report stands and the embers' own assertion says so.
+  const ROUNDS = 5;
+  let shot, reasons, reasonsOf, why = '';
   const ownLayer = async selector => {
     const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root, selector });
     const { node } = await cdp.send('DOM.describeNode', { nodeId });
     return reasonsOf.get(node.backendNodeId) || [];
   };
+  for (let round = 1; ; round++) {
+    await expect.poll(() => settled(page), { message: 'the page settling again', timeout: 7000 }).toBe(true);
+    await cdp.send('LayerTree.disable');
+    layers = [];
+    await cdp.send('LayerTree.enable');
+    await expect.poll(() => layers.length, { message: 'LayerTree reported no layers' }).toBeGreaterThan(0);
+    // The first report names few of the elements; a second one names them all.
+    await cdp.send('LayerTree.disable');
+    layers = [];
+    await cdp.send('LayerTree.enable');
+    await expect.poll(() => layers.length, { message: 'LayerTree reported no layers' }).toBeGreaterThan(0);
+    const report = layers;
+    reasons = {};
+    // An element can own several layers (itself and what draws into it): its reasons are all of theirs.
+    reasonsOf = new Map();
+    let gone = null;
+    for (const l of report) {
+      const r = await cdp.send('LayerTree.compositingReasons', { layerId: l.layerId })
+        .catch(e => { if (/No layer matching/.test(e.message)) return null; throw e; });
+      if (!r) { gone = l; break; }
+      for (const id of r.compositingReasonIds) reasons[id] = (reasons[id] || 0) + 1;
+      if (l.backendNodeId) reasonsOf.set(l.backendNodeId, [...(reasonsOf.get(l.backendNodeId) || []), ...r.compositingReasonIds]);
+    }
+    if (!gone) {
+      shot = report;
+      if ((await ownLayer('#fxEmbers')).length || round === ROUNDS) break;
+      why = 'the embers\' layer not named in the report';
+    } else why = `layer ${gone.layerId} (backend node ${gone.backendNodeId}) gone before it was asked about`;
+    expect(round, `no whole report in ${ROUNDS} rounds, the last: ${why}`).toBeLessThan(ROUNDS);
+  }
   const photo = await ownLayer('.fx-photo');
   // A filter or a blend mode on a full-viewport layer is redone on every frame.
   const photoStyle = await page.evaluate(() => {
@@ -104,12 +132,12 @@ test('standing still and watched, the layers and the animations stay inside the 
     windows.push({ raster: count('RasterTask'), paint: count('Paint'), updateLayer: count('UpdateLayer'), layout: d('LayoutCount'), style: d('RecalcStyleCount') });
   }
 
-  const line = `e2e paint: ${layers.length} layers, ${JSON.stringify(reasons)}, per 2 s: ${windows.map(w => `raster ${w.raster} paint ${w.paint} update ${w.updateLayer} layout ${w.layout} style ${w.style}`).join(' | ')}`;
+  const line = `e2e paint: ${shot.length} layers, ${JSON.stringify(reasons)}, per 2 s: ${windows.map(w => `raster ${w.raster} paint ${w.paint} update ${w.updateLayer} layout ${w.layout} style ${w.style}`).join(' | ')}`;
   console.log(line);
   if (process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${line}\n`);
 
   const RAISE = 'if the rise is on purpose, raise the ceiling in data/budget.json in the same PR';
-  expect(layers.length, `layers: ${layers.length}, ceiling ${budget.layers}; ${RAISE}`).toBeLessThanOrEqual(budget.layers);
+  expect(shot.length, `layers: ${shot.length}, ceiling ${budget.layers}; ${RAISE}`).toBeLessThanOrEqual(budget.layers);
   expect(Object.keys(reasons).filter(r => !(r in budget.reasons)), 'a reason for a layer with no ceiling in data/budget.json').toEqual([]);
   for (const [r, ceiling] of Object.entries(budget.reasons)) {
     expect(reasons[r] || 0, `layers for ${r}: ${reasons[r] || 0}, ceiling ${ceiling}; ${RAISE}`).toBeLessThanOrEqual(ceiling);
