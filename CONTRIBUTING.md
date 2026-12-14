@@ -29,7 +29,7 @@ site/          everything the browser downloads; Cloudflare serves it as it is
   css/         one stylesheet per concern
   js/          one file per concern, loaded in order; boot.js runs last,
                then js/maps.js, asked for by js/maps-early.js
-  assets/      map renders, game icons, and the link-preview card
+  assets/      map renders, game icons, the link-preview card and the search image
   _headers     response headers, the CSP among them
 worker/        wvwrelink.com/api: takes each script's signed results into a
                Cloudflare D1 database, says when each last reported
