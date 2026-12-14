@@ -28,6 +28,8 @@ standings and live maps that show where the fighting is, for every NA and EU mat
 | 🔍 | **Guild lookup** — type a name, get its team, tier and rivals |
 | 📊 | **Standings** — every NA and EU tier, updating on their own |
 | 🗺️ | **Live maps** — all four battlegrounds, showing where the fighting is |
+| 🔥 | **Highlights** — the hottest fight, busiest map, closest match and the week's leaders, per region |
+| 📰 | **Game updates** — the WvW lines of the game's update notes, from its wiki |
 | 📈 | **Match detail** — weekly skirmish scores, per-map K/D, alliances per server |
 | ⏱️ | **Timers** — relink and season lockout, each with its own warning beforehand |
 

@@ -47,36 +47,57 @@
 <meta property="og:image" content="https://wvwrelink.com/assets/social-card.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="WvW Relink Checker — Which WvW team did your guild land on? Type its name and find out.">
+<meta property="og:image:alt" content="WvW Relink Checker — Which WvW team did your guild land on? Plus live standings, maps and game updates.">
 <meta name="twitter:card" content="summary_large_image">
 <!--
   Renders nothing: tells a search engine what this page is and which game it
   covers. application/ld+json is a data block, so script-src never evaluates it.
   No FAQPage on purpose: Google requires that markup to match question-and-answer
   text visible on the page, and claiming it earns a manual action.
+  primaryImageOfPage is the square crest for the thumbnail beside the result,
+  since Google crops the middle out of the wide image; Google picks for itself,
+  so this is a preference.
 -->
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@type": "WebApplication",
-  "name": "WvW Relink Checker",
-  "alternateName": ["GW2 WvW Relink Checker", "Guild Wars 2 WvW Relink Checker"],
-  "url": "https://wvwrelink.com/",
-  "applicationCategory": "GameApplication",
-  "operatingSystem": "Any",
-  "browserRequirements": "Requires JavaScript",
-  "isAccessibleForFree": true,
-  "sameAs": "https://github.com/Melquiisedeq/wvw-relink-checker",
-  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
-  "description": "Check which Guild Wars 2 WvW team your guild landed on after the relink, with NA and EU tier standings, scores, and live maps that show where the fighting is.",
-  "about": {
-    "@type": "VideoGame",
-    "name": "Guild Wars 2",
-    "alternateName": "GW2",
-    "url": "https://www.guildwars2.com/",
-    "sameAs": "https://en.wikipedia.org/wiki/Guild_Wars_2"
-  },
-  "keywords": "GW2 WvW relink, Guild Wars 2 WvW, WvW teams, WvW servers, WvW matchmaking, World Restructuring"
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "https://wvwrelink.com/#page",
+      "url": "https://wvwrelink.com/",
+      "name": "WvW Relink Checker",
+      "primaryImageOfPage": {
+        "@type": "ImageObject",
+        "url": "https://wvwrelink.com/assets/search-image.jpg",
+        "width": 1200,
+        "height": 1200
+      },
+      "mainEntity": {"@id": "https://wvwrelink.com/#app"}
+    },
+    {
+      "@type": "WebApplication",
+      "@id": "https://wvwrelink.com/#app",
+      "name": "WvW Relink Checker",
+      "alternateName": ["GW2 WvW Relink Checker", "Guild Wars 2 WvW Relink Checker"],
+      "url": "https://wvwrelink.com/",
+      "applicationCategory": "GameApplication",
+      "operatingSystem": "Any",
+      "browserRequirements": "Requires JavaScript",
+      "isAccessibleForFree": true,
+      "sameAs": "https://github.com/Melquiisedeq/wvw-relink-checker",
+      "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+      "description": "Check which Guild Wars 2 WvW team your guild landed on after the relink, with NA and EU tier standings, scores, live maps that show where the fighting is, each region's highlights and the WvW lines of the game's update notes.",
+      "about": {
+        "@type": "VideoGame",
+        "name": "Guild Wars 2",
+        "alternateName": "GW2",
+        "url": "https://www.guildwars2.com/",
+        "sameAs": "https://en.wikipedia.org/wiki/Guild_Wars_2"
+      },
+      "keywords": "GW2 WvW relink, Guild Wars 2 WvW, WvW teams, WvW servers, WvW matchmaking, World Restructuring"
+    }
+  ]
 }
 </script>
 <!--
