@@ -27,18 +27,20 @@ test.describe.configure({ timeout: 120000 });
 
 const offCompositor = async page => (await compositorLook(page)).loopOff;
 
-// The highlights' panel arrived (it paints after the cards' slide) with its first slide's mark in, the load's
-// run-once effects over (no animation with an end still playing, the turn's edge among them), the rotation's
-// next turn still more than 3 s away (a turn's edge takes a layer and gives it back while the layers are read)
-// and the embers drawing: what the counts below are taken against.
+// No animation with an end still playing (the Relink bar's shine pass, the turn's edge, a slide's mark coming in)
+// and the rotation's next turn more than 3 s away.
+const settled = page => page.evaluate(() => {
+  const fill = document.querySelector('.hl-step[aria-pressed="true"] .hl-step-fill');
+  const done = !document.getAnimations()
+    .some(a => a.playState === 'running' && Number.isFinite(a.effect && a.effect.getComputedTiming().endTime));
+  return done && !!fill && parseFloat(/scaleX\(([\d.]+)\)/.exec(fill.style.transform || '')?.[1] ?? 'NaN') <= 0.4;
+});
+
+// The highlights' panel arrived (it paints after the cards' slide) with its first slide's mark in, the page
+// settled and the embers drawing: what the counts below are taken against.
 async function warmed(page, drawing) {
   await expect(page.locator('.hl-slide.is-in > .hl-deco-ic'), 'the highlights\' first slide in').toHaveCount(1, { timeout: 15000 });
-  await expect.poll(() => page.evaluate(() => {
-    const fill = document.querySelector('.hl-step[aria-pressed="true"] .hl-step-fill');
-    const done = !document.getAnimations()
-      .some(a => a.playState === 'running' && Number.isFinite(a.effect && a.effect.getComputedTiming().endTime));
-    return done && !!fill && parseFloat(/scaleX\(([\d.]+)\)/.exec(fill.style.transform || '')?.[1] ?? 'NaN') <= 0.4;
-  }), { message: 'run-once animations still playing, or the next turn near', timeout: 15000 }).toBe(true);
+  await expect.poll(() => settled(page), { message: 'run-once animations still playing, or the next turn near', timeout: 15000 }).toBe(true);
   await expect.poll(() => page.evaluate(drawing), { message: 'the embers drawing' }).toBeGreaterThan(0);
 }
 
@@ -60,29 +62,43 @@ test('standing still and watched, the layers and the animations stay inside the 
   // The document first: a layer names its element only after the DOM domain has been asked for it.
   await cdp.send('DOM.enable');
   const root = (await cdp.send('DOM.getDocument', { depth: 0 })).root.nodeId;
-  await cdp.send('LayerTree.enable');
-  await expect.poll(() => layers.length, { message: 'LayerTree reported no layers' }).toBeGreaterThan(0);
-  // The first report names few of the elements; a second one names them all.
-  await cdp.send('LayerTree.disable');
-  layers = [];
-  await cdp.send('LayerTree.enable');
-  await expect.poll(() => layers.length, { message: 'LayerTree reported no layers' }).toBeGreaterThan(0);
   await cdp.send('Performance.enable');
 
-  // The layers, and why each exists.
-  const reasons = {};
-  // An element can own several layers (itself and what draws into it): its reasons are all of theirs.
-  const reasonsOf = new Map();
-  for (const l of layers) {
-    const r = await cdp.send('LayerTree.compositingReasons', { layerId: l.layerId });
-    for (const id of r.compositingReasonIds) reasons[id] = (reasons[id] || 0) + 1;
-    if (l.backendNodeId) reasonsOf.set(l.backendNodeId, [...(reasonsOf.get(l.backendNodeId) || []), ...r.compositingReasonIds]);
-  }
+  // The layers, and why each exists, read one by one from a report taken on a settled page. A layer of the report that
+  // goes before it is asked about (a slow machine reads past the next turn's edge) makes the picture one that never
+  // was, so the report is taken again.
+  let reasons, reasonsOf;
   const ownLayer = async selector => {
     const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root, selector });
     const { node } = await cdp.send('DOM.describeNode', { nodeId });
     return reasonsOf.get(node.backendNodeId) || [];
   };
+  for (let attempt = 0; ; attempt++) {
+    await expect.poll(() => settled(page), { message: 'the page settling again', timeout: 15000 }).toBe(true);
+    await cdp.send('LayerTree.disable');
+    layers = [];
+    await cdp.send('LayerTree.enable');
+    await expect.poll(() => layers.length, { message: 'LayerTree reported no layers' }).toBeGreaterThan(0);
+    // The first report names few of the elements; a second one names them all.
+    await cdp.send('LayerTree.disable');
+    layers = [];
+    await cdp.send('LayerTree.enable');
+    await expect.poll(() => layers.length, { message: 'LayerTree reported no layers' }).toBeGreaterThan(0);
+    reasons = {};
+    // An element can own several layers (itself and what draws into it): its reasons are all of theirs.
+    reasonsOf = new Map();
+    let whole = true;
+    for (const l of layers) {
+      const r = await cdp.send('LayerTree.compositingReasons', { layerId: l.layerId })
+        .catch(e => { if (/No layer matching/.test(e.message)) return null; throw e; });
+      if (!r) { whole = false; break; }
+      for (const id of r.compositingReasonIds) reasons[id] = (reasons[id] || 0) + 1;
+      if (l.backendNodeId) reasonsOf.set(l.backendNodeId, [...(reasonsOf.get(l.backendNodeId) || []), ...r.compositingReasonIds]);
+    }
+    // A report that does not name the embers' layer yet (a slow page) is as unfit as one with a layer gone.
+    if (whole && (await ownLayer('#fxEmbers')).length) break;
+    expect(attempt, 'the layers never read whole').toBeLessThan(5);
+  }
   const photo = await ownLayer('.fx-photo');
   // A filter or a blend mode on a full-viewport layer is redone on every frame.
   const photoStyle = await page.evaluate(() => {
