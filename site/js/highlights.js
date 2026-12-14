@@ -29,6 +29,7 @@ const hlRegion = () => hlPick || railFirst().toUpperCase();
 // The region's kept bodies, last week's included; hlLive leaves only the weeks still running.
 function hlKept() {
   return [...newestMatches.values()].map((k) => k && k.match)
+    .map((m) => (typeof labMatch === 'function' ? labMatch(m) : m)) // LAB (never merged)
     .filter((m) => m && typeof m.id === 'string' && Array.isArray(m.maps) && hlRegionOf(m.id) === hlRegion())
     .sort((a, b) => (a.id < b.id ? -1 : 1));
 }

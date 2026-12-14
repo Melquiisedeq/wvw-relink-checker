@@ -1,0 +1,117 @@
+/* LAB - never merged. The toggle panel; copy to site/css/lab.css on the lab branch. */
+/* ---- the panel ---------------------------------------------------- */
+.lab-panel{
+  position:fixed;right:12px;bottom:12px;z-index:80;
+  display:flex;flex-direction:column;align-items:flex-end;gap:6px;
+  font-size:.78rem;color:var(--text);
+}
+.lab-toggle{
+  padding:4px 12px;border-radius:999px;border:1px solid rgba(127,214,242,.35);
+  background:rgba(15,18,22,.88);color:var(--accent);font:inherit;font-weight:700;
+  letter-spacing:.06em;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);
+}
+/* No backdrop-filter on the button: one more layer, and perf-paint.spec's ceiling fails. */
+.lab-toggle:hover{color:var(--accent-bright);border-color:rgba(127,214,242,.6);}
+.lab-body{
+  width:min(270px, calc(100vw - 24px));max-height:calc(100vh - 70px);overflow-y:auto;
+  padding:10px 12px;border-radius:10px;border:1px solid var(--border);
+  background:rgba(23,27,33,.97);box-shadow:0 10px 30px rgba(0,0,0,.55);
+  display:flex;flex-direction:column;gap:5px;
+}
+.lab-body[hidden]{display:none;}
+.lab-head{margin-bottom:2px;color:var(--accent);}
+.lab-head strong{text-transform:uppercase;letter-spacing:.06em;font-size:.74rem;}
+.lab-check{display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;margin-top:4px;}
+.lab-check input,.lab-radios input{accent-color:var(--accent);margin:0;}
+.lab-sub{padding-left:20px;display:flex;flex-direction:column;gap:4px;}
+.lab-sub-row{flex-direction:row;align-items:center;flex-wrap:wrap;gap:4px 10px;}
+.lab-radios{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:2px 8px;}
+.lab-radios label{display:inline-flex;align-items:center;gap:3px;cursor:pointer;}
+.lab-sr-legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+.lab-btn{
+  align-self:flex-start;margin:2px 0;padding:3px 10px;border-radius:6px;
+  border:1px solid rgba(127,214,242,.3);background:var(--accent-soft);color:var(--accent);
+  font:inherit;font-size:.74rem;cursor:pointer;
+}
+.lab-btn:hover{color:var(--accent-bright);background:rgba(127,214,242,.24);}
+.lab-status{margin:4px 0 0;color:var(--muted);font-size:.7rem;min-height:1em;}
+.lab-muted{color:var(--muted);}
+.lab-cyan{color:var(--accent);}
+.lab-section{
+  margin-top:8px;padding-top:6px;border-top:1px solid var(--border);
+  font-size:.62rem;font-weight:800;color:#a3adbb;text-transform:uppercase;letter-spacing:.09em;
+}
+.lab-check-small{font-weight:500;font-size:.74rem;margin-top:2px;}
+/* "sim": the simulated summaries, said once and small. */
+.lab-simtag{
+  display:inline-block;margin-left:4px;padding:0 4px;border-radius:3px;
+  background:rgba(154,164,178,.16);color:#7e8899;font-size:.56rem;font-weight:700;
+  letter-spacing:.06em;text-transform:lowercase;vertical-align:1px;
+}
+
+.lab-radios-col{flex-direction:column;}
+.lab-radios legend{font-size:.66rem;color:var(--muted);padding:0;margin-bottom:2px;}
+.lab-sim-mark[hidden]{display:none;}
+
+/* ---- Race mark: only on .skirmish-bar-row (js/lab.js, labMarkRow). Nothing here takes room:
+   the bars keep one length and the card one height with any mark or none. ---- */
+/* A · Chips: the race's "+N VP" boxes lit alike, a glint across them together every 6 s. */
+.skirmish-bar-row.lab-race-a .skirmish-gain:not(:empty){
+  position:relative;overflow:hidden;color:#f3c58c;
+  background:rgba(240,154,56,.13);box-shadow:inset 0 0 0 1px rgba(240,154,56,.5);
+}
+.skirmish-bar-row.lab-race-a .skirmish-gain:not(:empty)::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(115deg,transparent 25%,rgba(255,236,200,.5) 50%,transparent 75%);
+  transform:translateX(-110%);animation:lab-chip-shine 6s infinite;
+}
+@keyframes lab-chip-shine{
+  0%,78%{transform:translateX(-110%);animation-timing-function:ease-in-out;}
+  94%,100%{transform:translateX(110%);}
+}
+/* B · Spark: a glow at the end of the filled bar; every 5.6 s a strike there, the map tab's flash and sparks. */
+.skirmish-bar-row.lab-race-b .skirmish-bar-track{overflow:visible;}
+.skirmish-bar-row.lab-race-b .skirmish-bar-fill{position:relative;}
+.lab-spark{
+  position:absolute;right:-3px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle,#fffdf0 0%,rgba(255,220,130,.9) 35%,rgba(255,170,60,.35) 62%,transparent 76%);
+}
+.lab-spark-flash{
+  position:absolute;left:-2px;top:-2px;width:10px;height:10px;border-radius:50%;
+  background:radial-gradient(circle,#fffdf0 0%,rgba(255,220,130,.85) 30%,rgba(255,170,60,.35) 55%,transparent 72%);
+  opacity:0;animation:lab-spark-flash 5.6s infinite;
+}
+.lab-spark-bit{
+  position:absolute;left:3px;top:3px;width:4px;height:1.3px;margin-top:-.65px;border-radius:1px;
+  background:linear-gradient(90deg,rgba(255,150,40,0),#ffb347 45%,#fff8d6);transform-origin:0 50%;
+  opacity:0;animation:lab-spark-bit 5.6s infinite;
+}
+.lab-spark-bit-0{--a:-140deg;--d:7px;}
+.lab-spark-bit-1{--a:-70deg;--d:6px;animation-delay:20ms;}
+.lab-spark-bit-2{--a:-20deg;--d:7px;animation-delay:10ms;}
+.lab-spark-bit-3{--a:60deg;--d:5px;animation-delay:30ms;}
+@keyframes lab-spark-flash{
+  0%,7.9%{opacity:0;transform:scale(.4);}
+  8.2%{opacity:.9;transform:scale(1.3);}
+  11%,100%{opacity:0;transform:scale(1.8);}
+}
+@keyframes lab-spark-bit{
+  0%,7.9%{opacity:0;transform:rotate(var(--a)) translateX(1px) scaleX(.6);}
+  8%{opacity:1;transform:rotate(var(--a)) translateX(1.5px) scaleX(1);animation-timing-function:cubic-bezier(.15,.8,.35,1);}
+  10.3%{opacity:1;}
+  12.6%,100%{opacity:0;transform:rotate(var(--a)) translateX(var(--d)) scaleX(.5);}
+}
+/* C · Swords: the map's crossed swords, 10 px to fit the 12.6 px between "100.0%" and "+N VP", over nothing that takes room; one beat every 5.6 s. */
+.skirmish-bar-row.lab-race-c{position:relative;}
+.lab-swords{
+  position:absolute;right:calc(3.15rem + 1px);top:50%;width:10px;height:10px;margin-top:-5px;pointer-events:none;
+  filter:drop-shadow(0 1px 1px rgba(0,0,0,.7));transform-origin:50% 60%;animation:lab-swords-beat 5.6s infinite;
+}
+@keyframes lab-swords-beat{
+  0%,7.9%{transform:scale(1);}
+  8.7%{transform:scale(1.15);}
+  13%,100%{transform:scale(1);}
+}
+@media (prefers-reduced-motion: reduce){
+  .skirmish-bar-row.lab-race-a .skirmish-gain::after,.lab-spark-flash,.lab-spark-bit,.lab-swords{animation:none;}
+}

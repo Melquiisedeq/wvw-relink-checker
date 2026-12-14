@@ -24,6 +24,7 @@ function standingsBoard(matches) {
 }
 
 function renderStandingsRegion(gridEl, matches) {
+  if (typeof labMatch === 'function') matches = matches.map(labMatch); // LAB (never merged)
   const sorted = matches.length ? standingsBoard(matches) : [];
   if (patchStandingsRegion(gridEl, sorted)) return;
   gridEl.textContent = '';
@@ -424,6 +425,7 @@ function paintSkirmishGainsOf(box, m) {
     }
     setText(gain, gains[sideColorOf(side)]);
   }
+  if (typeof labRaceMark === 'function') labRaceMark(box, m); // LAB (never merged)
 }
 
 // When js/highlights.js has loaded: the VP of each place.
