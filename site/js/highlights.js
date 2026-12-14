@@ -251,12 +251,12 @@ function hlImg(file, cls, size) {
   img.height = size;
   return img;
 }
-// The live map's strike (.wvw-clash*, css/maps.css), its shine moved by transform (.hl-clash-band).
+// The live map's strike (.wvw-clash*, css/maps.css), its shine moved by transform (.wvw-clash-band).
 function hlClash() {
   const wrap = hlEl('span', 'hl-clash');
   const box = hlEl('span', 'wvw-clash');
   const shine = hlEl('span', 'wvw-clash-shine');
-  shine.appendChild(hlEl('span', 'hl-clash-band'));
+  shine.appendChild(hlEl('span', 'wvw-clash-band'));
   box.append(hlImg('Event_Swords_back', 'wvw-clash-sword is-back', 14), hlImg('Event_Swords_up', 'wvw-clash-sword is-up', 14),
     hlEl('span', 'wvw-clash-flash'), shine);
   for (let i = 0; i < 5; i++) box.appendChild(hlEl('span', `wvw-clash-spark wvw-clash-spark-${i}`));

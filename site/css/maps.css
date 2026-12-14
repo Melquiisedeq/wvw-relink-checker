@@ -36,7 +36,7 @@
 }
 .wvw-tab.is-lit{padding-left:22px;}
 /* The busiest map's tab: the icon cut in two swords that strike (the plain one stays under, hidden), and a line along its foot.
-   Transform and opacity move, and the shine moves its background, all inside the tab's bevel. On ::before: button:active::after is the press strip (css/controls.css). */
+   Only transform and opacity move, all inside the tab's bevel. On ::before: button:active::after is the press strip (css/controls.css). */
 .wvw-tab.is-striking .wvw-tab-swords{visibility:hidden;}
 .wvw-tab.is-striking::before{
   content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:#f09a38;pointer-events:none;
@@ -60,8 +60,12 @@
   position:absolute;left:0;top:0;width:14px;height:14px;pointer-events:none;
   -webkit-mask:url(../assets/icons/Event_Swords.webp) center/14px 14px no-repeat;
   mask:url(../assets/icons/Event_Swords.webp) center/14px 14px no-repeat;
-  background:linear-gradient(115deg, transparent 35%, rgba(255,240,200,.95) 50%, transparent 65%) 100% 0/300% 100% no-repeat;
-  animation:clash-shine 2.8s infinite;
+  overflow:hidden;
+}
+.wvw-clash-band{
+  position:absolute;inset:0;will-change:transform;
+  background:linear-gradient(115deg,transparent 5%,rgba(255,240,200,.95) 50%,transparent 95%);
+  transform:translateX(-100%);animation:clash-shine 2.8s infinite;
 }
 .wvw-clash-spark{
   position:absolute;left:6.8px;top:6px;width:4px;height:1.3px;margin-top:-.65px;border-radius:1px;
@@ -103,8 +107,12 @@
   25.14%,100%{opacity:0;transform:rotate(var(--a)) translateX(var(--d)) scaleX(.5);}
 }
 @keyframes clash-shine{
-  0%,33.93%{background-position:100% 0;animation-timing-function:ease-in-out;}
-  62.5%,100%{background-position:0 0;}
+  0%,33.93%{transform:translateX(-100%);animation-timing-function:ease-in-out;}
+  62.5%,100%{transform:translateX(100%);}
+}
+@keyframes clash-shine-copy{
+  0%,33.93%{transform:translateX(100%);animation-timing-function:ease-in-out;}
+  62.5%,100%{transform:translateX(-100%);}
 }
 @keyframes clash-line{
   0%,15.89%{opacity:.5;}
@@ -574,17 +582,23 @@
 .wvw-hud-l.is-dim .wvw-hud-small2{color:#ffb347;}
 .wvw-hud-swords{position:relative;display:block;flex:none;width:18px;height:18px;}
 /* The busiest map's corner: its tab's strike at 18/14 over the icon, and the shine crossing the number in step.
-   The number is painted by its background: the button's text-shadow would cover it, so a drop-shadow sits under it. */
+   One shadow on the number, not the button's two (the halo of .wvw-hud-btn). */
 .wvw-hud-l.is-striking .wvw-hud-swords > img{visibility:hidden;}
 .wvw-hud-clash{position:absolute;left:0;top:0;width:14px;height:14px;transform:scale(1.2857);transform-origin:0 0;pointer-events:none;}
 .wvw-hud-clash .wvw-clash{left:0;top:0;}
 .wvw-hud-l.is-striking .wvw-hud-big{
-  color:transparent;
-  background:linear-gradient(115deg, #ffb070 40%, #fff6e0 50%, #ffb070 60%) 100% 0/300% 100% no-repeat;
-  -webkit-background-clip:text;background-clip:text;
-  text-shadow:none;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.95));
-  animation:clash-shine 2.8s infinite;
+  position:relative;color:#ffb070;text-shadow:0 1px 1.5px rgba(0,0,0,.95);
 }
+.wvw-hud-shine{
+  position:absolute;inset:0;overflow:hidden;pointer-events:none;will-change:transform;
+  -webkit-mask-image:linear-gradient(115deg,transparent 20%,#000 50%,transparent 80%);mask-image:linear-gradient(115deg,transparent 20%,#000 50%,transparent 80%);
+  transform:translateX(-100%);animation:clash-shine 2.8s infinite;
+}
+.wvw-hud-shine-in{
+  position:absolute;inset:0;will-change:transform;color:#fff6e0;text-shadow:none;white-space:nowrap;
+  transform:translateX(100%);animation:clash-shine-copy 2.8s infinite;
+}
+.wvw-hud-shine-in::before{content:attr(data-text);}
 .wvw-hud-short{display:none;}
 /* Clipped, not hidden, so a screen reader still gets the turn. */
 .wvw-hud-live{

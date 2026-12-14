@@ -50,15 +50,11 @@
 .hl-shine-in{position:absolute;inset:0;color:#fff6e0;text-shadow:none;white-space:nowrap;transform:translateX(100%);animation:hl-shine-copy 2.8s infinite;}
 @keyframes hl-shine-band{0%,33.93%{transform:translateX(-100%);animation-timing-function:ease-in-out;}62.5%,100%{transform:translateX(100%);}}
 @keyframes hl-shine-copy{0%,33.93%{transform:translateX(100%);animation-timing-function:ease-in-out;}62.5%,100%{transform:translateX(-100%);}}
-/* The swords' own shine the same way: the band slides inside the swords' mask (.wvw-clash-shine, css/maps.css). */
-.hl-clash .wvw-clash-shine{background:none;animation:none;overflow:hidden;}
 /* The flash at its widest (1.45 times the map's), shrunk from there, and every moving part on a will-change layer:
    rastered once, not again at each size or sub-pixel offset. */
 .hl-clash .wvw-clash-flash{left:1px;top:.2px;width:11.6px;height:11.6px;animation-name:hl-clash-flash;}
 @keyframes hl-clash-flash{0%,15.89%{opacity:0;transform:scale(.275862);}16.46%{opacity:.85;transform:scale(.758621);}21.71%,100%{opacity:0;transform:scale(1);}}
-.hl-clash :is(.wvw-clash-sword,.wvw-clash-flash,.wvw-clash-spark,.hl-clash-band),.hl-shine,.hl-shine-in{will-change:transform;}
-.hl-clash-band{position:absolute;inset:0;background:linear-gradient(115deg,transparent 5%,rgba(255,240,200,.95) 50%,transparent 95%);
-  transform:translateX(-100%);animation:hl-shine-band 2.8s infinite;}
+.hl-clash :is(.wvw-clash-sword,.wvw-clash-flash,.wvw-clash-spark),.hl-shine,.hl-shine-in{will-change:transform;}
 /* No swords lit, or a number that is not a pace of now: grey swords at rest, the number white. */
 .hl-calm .hl-num,.hl-hot.hl-calm .hl-num{color:var(--text);text-shadow:none;}
 .hl-calm .hl-unit,.hl-hot.hl-calm .hl-unit{color:var(--muted);}
@@ -116,7 +112,7 @@
    (button:active::after, css/controls.css): it does not sink. */
 .hl-panel button.hl-tile:active{transform:none;}
 /* Reduced motion: drawn after the embers stopped, these never reach their clock (js/boot.js). */
-@media (prefers-reduced-motion: reduce){.hl-shine,.hl-shine-in,.hl-clash-band,.hl-pulse-ring,.hl-sc :is(.hl-sc-b,.hl-sc-l,.hl-sc-r){animation-play-state:paused;}}
+@media (prefers-reduced-motion: reduce){.hl-shine,.hl-shine-in,.hl-pulse-ring,.hl-sc :is(.hl-sc-b,.hl-sc-l,.hl-sc-r){animation-play-state:paused;}}
 .hl-last{font-size:1rem;font-weight:800;}
 /* The Leaders (hlLeadersBox): a box of its own above the tiles, the slides stacked in one cell, one shown. Its 5 s
    fill (.hl-step-fill) is moved by js/highlights.js on the embers' frames, on its own layer. */

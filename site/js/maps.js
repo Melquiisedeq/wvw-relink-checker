@@ -736,9 +736,24 @@ function strikeSwords() {
     e.className = cls;
     return e;
   };
-  box.append(part('is-back', 'back'), part('is-up', 'up'), dot('wvw-clash-flash'), dot('wvw-clash-shine'));
+  const shine = dot('wvw-clash-shine');
+  shine.appendChild(dot('wvw-clash-band'));
+  box.append(part('is-back', 'back'), part('is-up', 'up'), dot('wvw-clash-flash'), shine);
   for (let i = 0; i < 5; i++) box.appendChild(dot(`wvw-clash-spark wvw-clash-spark-${i}`));
   return box;
+}
+
+// The shine across the corner's number, moved by transform alone (perf-paint.spec.mjs): a window slides over it carrying a bright copy
+// that slides back as far (.wvw-hud-shine, css/maps.css). The copy's text is data-text, so the number's own text stays whole.
+function hudShine(text) {
+  const win = document.createElement('span');
+  win.className = 'wvw-hud-shine';
+  win.setAttribute('aria-hidden', 'true');
+  const copy = document.createElement('span');
+  copy.className = 'wvw-hud-shine-in';
+  copy.dataset.text = text;
+  win.appendChild(copy);
+  return win;
 }
 
 // The corner of the busiest map strikes with its tab. Called every second: only a change does anything.
@@ -748,7 +763,10 @@ function strikeCorner(hud, on, tab) {
   hud.classList.toggle('is-striking', on);
   const box = hud.querySelector('.wvw-hud-swords');
   const had = box.querySelector('.wvw-hud-clash');
-  if (!on) { if (had) had.remove(); return; }
+  const big = hud.querySelector('.wvw-hud-big');
+  const lit = big.querySelector('.wvw-hud-shine');
+  if (!on) { if (had) had.remove(); if (lit) lit.remove(); return; }
+  big.appendChild(hudShine(big.firstChild.textContent));
   const wrap = document.createElement('span');
   wrap.className = 'wvw-hud-clash';
   wrap.appendChild(strikeSwords());
@@ -831,6 +849,8 @@ function buildMapCorners(wrap, matchId) {
   // Line one: the number and "kills" with its window. Line two, only when the
   // number is old: where its data ends.
   const big = missedEl('span', 'wvw-hud-big');
+  const bigNum = missedEl('span');
+  big.appendChild(bigNum);
   const small = missedEl('span', 'wvw-hud-small');
   const smallSep = missedEl('span');
   const smallMins = missedEl('span');
@@ -888,7 +908,12 @@ function buildMapCorners(wrap, matchId) {
     // A window over 15 min takes two lines too: no data reached us for a while.
     const two = old || (!!line && view.long);
     const hole = !!line && view.longOk && !old;
-    put(big, line ? String(line.kills) : '–');
+    const kills = line ? String(line.kills) : '–';
+    if (bigNum.textContent !== kills) {
+      put(bigNum, kills);
+      const copy = big.querySelector('.wvw-hud-shine-in');
+      if (copy) copy.dataset.text = kills;
+    }
     smallTail.hidden = !line;
     left.classList.toggle('is-dim', odd);
     left.classList.toggle('is-two', two);
