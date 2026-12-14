@@ -646,7 +646,11 @@ function decideRelinkBar(now, t) {
 
 function updateRelinkBanner() {
   const now = Date.now() - steadyClockLead;
-  const d = decideRelinkBar(now, { relinkNA, relinkEU, assignNA, assignEU, resetNA, resetEU, lockoutTime, timersLoaded });
+  const t = { relinkNA, relinkEU, assignNA, assignEU, resetNA, resetEU, lockoutTime, timersLoaded };
+  if (typeof labTimes === 'function') labTimes(t); // LAB (never merged)
+  const d = decideRelinkBar(now, t);
+  if (typeof labDecided === 'function') labDecided(d); // LAB (never merged)
+  if (typeof labBannerCleared === 'function') labBannerCleared(); // LAB (never merged)
   relinkBanner.textContent = '';
   relinkBanner.classList.remove('is-lockout', 'is-urgent', 'is-reset-alone', 'is-relink-week', 'is-rebuild');
   if (d.kind === 'none') {
@@ -658,6 +662,7 @@ function updateRelinkBanner() {
   updateTeamsNotice(d.kind === 'rebuild');
   if (d.kind === 'rebuild') {
     buildRebuildBanner(d.assignNaLeft, d.assignEuLeft);
+    if (typeof labBannerDrawn === 'function') labBannerDrawn(d); // LAB (never merged)
     return;
   }
   const { hasRelink, hasLockout, relinkWeek, naUrgent, euUrgent, lockoutLeft, lockoutUrgent, lockoutCalm, relinkUrgent, resetAlone } = d;
@@ -736,4 +741,5 @@ function updateRelinkBanner() {
     appendRelinkAlert('relink-alert relink-alert--relink', 'Last week of the season. New teams at the next reset.');
   }
   relinkShine(hasRelink && relinkWeek ? 'week' : null);
+  if (typeof labBannerDrawn === 'function') labBannerDrawn(d); // LAB (never merged)
 }

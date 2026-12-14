@@ -1,0 +1,112 @@
+/* LAB - never merged. Lab 161-0 (card 144-5b): the tap explanations and the region label colour. */
+/* ---- the panel ---------------------------------------------------- */
+.lab-panel{
+  position:fixed;right:12px;bottom:12px;z-index:80;
+  display:flex;flex-direction:column;align-items:flex-end;gap:6px;
+  font-size:.78rem;color:var(--text);
+}
+.lab-toggle{
+  padding:4px 12px;border-radius:999px;border:1px solid rgba(127,214,242,.35);
+  background:rgba(15,18,22,.88);color:var(--accent);font:inherit;font-weight:700;
+  letter-spacing:.06em;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);
+}
+/* No backdrop-filter on the button: one more layer, and perf-paint.spec's ceiling fails. */
+.lab-toggle:hover{color:var(--accent-bright);border-color:rgba(127,214,242,.6);}
+.lab-body{
+  width:min(270px, calc(100vw - 24px));max-height:calc(100vh - 70px);overflow-y:auto;
+  padding:10px 12px;border-radius:10px;border:1px solid var(--border);
+  background:rgba(23,27,33,.97);box-shadow:0 10px 30px rgba(0,0,0,.55);
+  display:flex;flex-direction:column;gap:5px;
+}
+.lab-body[hidden]{display:none;}
+.lab-head{margin-bottom:2px;color:var(--accent);}
+.lab-head strong{text-transform:uppercase;letter-spacing:.06em;font-size:.74rem;}
+.lab-check{display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;margin-top:4px;}
+.lab-check input,.lab-radios input{accent-color:var(--accent);margin:0;}
+.lab-sub{padding-left:20px;display:flex;flex-direction:column;gap:4px;}
+.lab-sub-row{flex-direction:row;align-items:center;flex-wrap:wrap;gap:4px 10px;}
+.lab-radios{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:2px 8px;}
+.lab-radios label{display:inline-flex;align-items:center;gap:3px;cursor:pointer;}
+.lab-sr-legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+.lab-btn{
+  align-self:flex-start;margin:2px 0;padding:3px 10px;border-radius:6px;
+  border:1px solid rgba(127,214,242,.3);background:var(--accent-soft);color:var(--accent);
+  font:inherit;font-size:.74rem;cursor:pointer;
+}
+.lab-btn:hover{color:var(--accent-bright);background:rgba(127,214,242,.24);}
+.lab-status{margin:4px 0 0;color:var(--muted);font-size:.7rem;min-height:1em;}
+.lab-muted{color:var(--muted);}
+.lab-cyan{color:var(--accent);}
+.lab-section{
+  margin-top:8px;padding-top:6px;border-top:1px solid var(--border);
+  font-size:.62rem;font-weight:800;color:#a3adbb;text-transform:uppercase;letter-spacing:.09em;
+}
+.lab-check-small{font-weight:500;font-size:.74rem;margin-top:2px;}
+/* "sim": the simulated summaries, said once and small. */
+.lab-simtag{
+  display:inline-block;margin-left:4px;padding:0 4px;border-radius:3px;
+  background:rgba(154,164,178,.16);color:#7e8899;font-size:.56rem;font-weight:700;
+  letter-spacing:.06em;text-transform:lowercase;vertical-align:1px;
+}
+
+.lab-btn.is-on{color:var(--accent-bright);border-color:rgba(127,214,242,.7);}
+.lab-radios-block{flex-direction:column;}
+.relink-banner .lab-banner-sim{position:absolute;right:8px;top:3px;margin:0;font-size:.5rem;opacity:.85;}
+
+/* ---- The toggletip (A, B, C) ---------------------------------------- */
+/* The live region has no box; the bubble is fixed, over the page, placed by js/lab.js. */
+.lab-tip-live{position:fixed;left:0;top:0;width:0;height:0;z-index:55;}
+.lab-tip{
+  position:fixed;left:-9999px;top:0;
+  width:max-content;max-width:min(260px, calc(100vw - 16px));
+  /* .info-popover's surface (css/standings.css) */
+  background:linear-gradient(180deg, #232a34, #151a21 62%);
+  border:1px solid #333c48;border-top-color:rgba(255,255,255,.17);border-radius:10px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12), inset 0 -1px 0 rgba(0,0,0,.5), 0 18px 44px -12px rgba(0,0,0,.85);
+  padding:8px 12px;font-size:.78rem;line-height:1.42;font-weight:400;color:var(--text);
+  text-align:left;text-transform:none;letter-spacing:normal;white-space:normal;
+  text-shadow:0 1px 1px rgba(0,0,0,.5);
+}
+.lab-tip-target:focus{outline:none;}
+.lab-tip-target:focus-visible{outline:2px solid var(--accent-bright);outline-offset:2px;border-radius:4px;}
+.relink-stat.lab-tip-target{cursor:pointer;}
+
+/* The tier arrow (A, B): a 44 px target from a transparent box; the mark is drawn as before. */
+.movement-indicator.lab-tip-target{position:relative;cursor:pointer;}
+.movement-indicator.lab-tip-target::after{
+  content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%);
+}
+
+/* B: the "i" in a circle, in the title's colour, after the title's text. A zero-height box, so the title's
+   line keeps its height; the circle and the 44 px target hang from it. */
+button.lab-info,button.lab-info:hover,button.lab-info:active{
+  position:relative;display:inline-block;width:11px;height:0;margin:0 0 0 .55em;padding:0;
+  border:0;border-radius:0;background:none;box-shadow:none;filter:none;transform:none;transition:none;
+  color:inherit;font:inherit;text-shadow:inherit;vertical-align:baseline;cursor:pointer;
+}
+button.lab-info::before{
+  content:"i";position:absolute;left:0;top:calc(-.36em - 5.5px);box-sizing:border-box;
+  width:11px;height:11px;border:1px solid currentColor;border-radius:50%;
+  font:700 8px/9px system-ui,-apple-system,"Segoe UI",sans-serif;font-style:normal;
+  text-align:center;text-transform:none;letter-spacing:0;
+}
+button.lab-info::after,button.lab-info:active::after{
+  content:"";position:absolute;left:50%;right:auto;top:-.36em;width:44px;height:44px;transform:translate(-50%,-50%);
+}
+button.lab-info:focus-visible{outline:none;}
+button.lab-info:focus-visible::before{outline:2px solid var(--accent-bright);outline-offset:2px;}
+
+/* C: the line under each region's standings. */
+.lab-legend{margin:8px 0 0;font-size:.68rem;color:#a3adbb;text-align:center;}
+.lab-legend-up{color:var(--green-ink);}
+.lab-legend-down{color:var(--red-ink);}
+
+/* ---- The region label's colour, and the titles that share it ------------ */
+html.lab-rc-labels .relink-banner .relink-stat-value .region:not(.is-now){color:#a3adbb;}
+html.lab-rc-needed .relink-banner .relink-stat-value .region:not(.is-now){color:#98a1ae;}
+html.lab-titles.lab-rc-labels .relink-banner:not(.is-urgent):not(.is-reset-alone) .relink-stat:not(.relink-stat--primary):not(.relink-week) .relink-stat-title,
+html.lab-titles.lab-rc-labels .relink-banner .relink-stat.relink-stat--calm:not(.relink-week) .relink-stat-title{color:#a3adbb;}
+html.lab-titles.lab-rc-needed .relink-banner:not(.is-urgent):not(.is-reset-alone) .relink-stat:not(.relink-stat--primary):not(.relink-week) .relink-stat-title,
+html.lab-titles.lab-rc-needed .relink-banner .relink-stat.relink-stat--calm:not(.relink-week) .relink-stat-title{color:#98a1ae;}
+/* QA only: the 44 px targets off, to see what a press would hit without them. */
+.lab-nohit::after{display:none !important;}

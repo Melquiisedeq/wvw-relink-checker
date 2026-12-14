@@ -500,6 +500,7 @@ function buildMovementIndicator(regionCode, tierNum, rank, tied) {
     el.className = 'movement-indicator movement-tied';
     el.title = 'Tied on VP';
     el.appendChild(srOnly('Tied on VP'));
+    if (typeof labArrow === 'function') labArrow(el); // LAB (never merged)
     return el;
   }
   const maxTier = getMaxTierForRegion(regionCode);
@@ -515,6 +516,7 @@ function buildMovementIndicator(regionCode, tierNum, rank, tied) {
     el.textContent = MOVEMENT_SYMBOLS[dir];
   }
   if (label) el.appendChild(srOnly(label));
+  if (typeof labArrow === 'function') labArrow(el); // LAB (never merged)
   return el;
 }
 
