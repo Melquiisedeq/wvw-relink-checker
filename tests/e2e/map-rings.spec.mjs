@@ -7,7 +7,7 @@
 // LayerTree is an experimental CDP domain: a test that breaks after a Chrome
 // update points at the domain first, not at the page.
 import { test, expect } from './support/fixtures.mjs';
-import { load, firstTier, openMap, frame } from './support/steps.mjs';
+import { compositorLook, load, firstTier, openMap, frame } from './support/steps.mjs';
 import { FOCUS, MIN, hidden, missed, visible } from './support/scenarios.mjs';
 
 const POP = '.info-popover--maps';
@@ -97,6 +97,7 @@ test('the rings pulse without the maps popover being repainted on every frame', 
   const before = new Map(own().map(l => [l.layerId, l.paintCount]));
   await frame(page);
   const t0 = await ringTimes(page);
+  expect((await compositorLook(page)).off['wvw-ring'], 'the ring moves only what the compositor runs').toBeUndefined();
   // Real time is the measure: the repaints and the pulse are counted over 1.5 s of rings.
   await page.waitForTimeout(1500);
   const t1 = await ringTimes(page);

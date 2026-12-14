@@ -266,16 +266,47 @@ export const NOT_PROPERTIES = ['offset', 'easing', 'composite', 'computedOffset'
 // One read of every CSS animation running: the names, and name -> the properties off the compositor that its
 // keyframes move. One read, so none can end between two looks.
 export const compositorLook = page => page.evaluate(([ok, skip]) => {
-  const names = new Set(), off = {};
+  const names = new Set(), off = {}, loopOff = new Set();
   for (const a of document.getAnimations()) {
-    if (!a.animationName || !a.effect) continue;
+    if (!a.effect) continue;
+    const bad = new Set(), props = new Set();
+    for (const k of a.effect.getKeyframes()) for (const p of Object.keys(k)) if (!skip.includes(p)) { props.add(p); if (!ok.includes(p)) bad.add(p); }
+    if (bad.size && a.effect.getComputedTiming().iterations === Infinity) {
+      loopOff.add(a.animationName || `${a.effect.target && a.effect.target.getAttribute('class')} (${[...props].sort()})`);
+    }
+    if (!a.animationName) continue;
     names.add(a.animationName);
-    const bad = new Set();
-    for (const k of a.effect.getKeyframes()) for (const p of Object.keys(k)) if (!skip.includes(p) && !ok.includes(p)) bad.add(p);
     if (bad.size) off[a.animationName] = [...bad].sort();
   }
-  return { names: [...names], off };
+  return { names: [...names], off, loopOff: [...loopOff].sort() };
 }, [COMPOSITABLE, NOT_PROPERTIES]);
+
+// The effects that come back over `ms` of the page's clock, looked at every `step`, and the properties each moves
+// off the compositor: a finite animation that repeats (an iteration count above 1) or is started again once it ends
+// (a timer). A name is the animation's own (CSS) or its element's class and its keyframes' properties (script).
+// Looked at only every `step`: an effect with no fill that starts and ends between two looks is not seen, and a
+// script effect whose element's class changes each time is a new name each time.
+export async function comingBack(page, { ms, step }) {
+  const look = () => page.evaluate(([ok, skip]) => {
+    const seen = (window.__seen = window.__seen || { known: new WeakSet(), by: {} });
+    for (const a of document.getAnimations()) {
+      if (!a.effect) continue;
+      const iterations = a.effect.getComputedTiming().iterations;
+      if (iterations === Infinity) continue;
+      const props = new Set();
+      for (const k of a.effect.getKeyframes()) for (const p of Object.keys(k)) if (!skip.includes(p)) props.add(p);
+      const name = a.animationName || `${a.effect.target && a.effect.target.getAttribute('class')} (${[...props].sort()})`;
+      const e = (seen.by[name] = seen.by[name] || { starts: 0, iterations: 1, off: [] });
+      if (!seen.known.has(a)) { seen.known.add(a); e.starts++; }
+      e.iterations = Math.max(e.iterations, iterations);
+      e.off = [...props].filter(p => !ok.includes(p)).sort();
+    }
+  }, [COMPOSITABLE, NOT_PROPERTIES]);
+  for (let t = 0; t < ms; t += step) { await look(); await page.clock.runFor(step); }
+  await look();
+  return page.evaluate(() => Object.entries(window.__seen.by)
+    .filter(([, e]) => e.starts > 1 || e.iterations > 1).map(([name, e]) => ({ name, off: e.off })));
+}
 
 // The first compositorLook in which every name in `want` runs.
 export async function compositorLookWith(page, want) {

@@ -2,8 +2,9 @@
 // rather than timed. The compositor layers and why each exists, the looping
 // animations moving on the embers' clock (js/boot.js), the ones that cannot run
 // on the compositor (a new one is a new cost per frame: it fails until it is
-// named here), the embers on a layer of their own, and the photo on none and with
-// no filter and no blend mode (its effect is baked into the file). Raster, paint and
+// named here), the finite effects that come back (a timer, an iteration count) held to the
+// same, the embers on a layer of their own, and the photo on none and with no
+// filter and no blend mode (its effect is baked into the file). Raster, paint and
 // layout counts per 2 s go to one "e2e paint: ..." line, and to $GITHUB_STEP_SUMMARY on CI,
 // never to a failure: a count over a span of time is not a rule. Frames drawn are perf-frames.spec.mjs's.
 //
@@ -12,14 +13,10 @@
 import { appendFileSync, readFileSync } from 'node:fs';
 import { test, expect } from './support/fixtures.mjs';
 import { fightsOnThree, playing } from './support/scenarios.mjs';
-import { fightOn, load, looping } from './support/steps.mjs';
+import { comingBack, compositorLook, fightOn, load, looping, relinkWorld } from './support/steps.mjs';
 
 const budget = JSON.parse(readFileSync(new URL('./data/budget.json', import.meta.url), 'utf8')).paint;
 
-// Those the compositor can run without the main thread; an
-// infinite animation with any other property in a keyframe runs on the main thread.
-const COMPOSITABLE = ['opacity', 'transform', 'translate', 'rotate', 'scale', 'filter', 'backdropFilter'];
-const NOT_PROPERTIES = ['offset', 'easing', 'composite', 'computedOffset'];
 // The exact list: add a name here only on purpose.
 const OFF_COMPOSITOR = [];
 
@@ -28,10 +25,7 @@ test.use({
 });
 test.describe.configure({ timeout: 120000 });
 
-const offCompositor = page => page.evaluate(([ok, skip]) => [...new Set(document.getAnimations()
-  .filter(a => a.effect && a.effect.getComputedTiming().iterations === Infinity
-    && a.effect.getKeyframes().some(k => Object.keys(k).some(p => !skip.includes(p) && !ok.includes(p))))
-  .map(a => a.animationName))].sort(), [COMPOSITABLE, NOT_PROPERTIES]);
+const offCompositor = async page => (await compositorLook(page)).loopOff;
 
 // The load's run-once effects over (no animation with an end still playing) and the embers drawing: what
 // the counts below are taken against.
@@ -140,5 +134,28 @@ test.describe('a map open on a fight', () => {
     await page.locator('.info-popover .wvw-tab.is-striking').click();
     await expect(page.locator('.info-popover .wvw-hud-l.is-striking'), 'the corner strikes').toHaveCount(1);
     expect(await offCompositor(page), 'infinite animations off the compositor on a map with a fight').toEqual(OFF_COMPOSITOR);
+    const back = await comingBack(page, { ms: 10000, step: 1000 });
+    expect(back.filter(e => e.off.length), 'effects that come back off the compositor on a map with a fight').toEqual([]);
+  });
+});
+
+// The relink bar's shine is a finite pass started again by a timer, not infinite: what loops is not all that costs
+// a frame. The time is the bar's own, in milliseconds from the page's opening (`relinkWorld`). Both states draw
+// the pass through the same code, so one is watched.
+const DAY = 24 * 3600 * 1000, MIN = 60 * 1000;
+test.describe('the relink bar\'s shine', () => {
+  test.use({ clock: 'playwright' });
+
+  test('comes back on the compositor', async ({ page, wvw }) => {
+    await relinkWorld(page, wvw, {
+      lockout: 3 * DAY, assign: { na: 7 * DAY + 1 * MIN, eu: 6 * DAY },
+      na: { start: -2 * DAY, end: 3 * DAY }, eu: { start: -2 * DAY, end: 3 * DAY }, published: 0,
+    });
+    await load(page, wvw);
+    await page.clock.pauseAt(await wvw.now() + 1000);
+    await page.clock.fastForward(2 * MIN);
+    const back = await comingBack(page, { ms: 9000, step: 1000 });
+    expect(back.map(e => e.name).filter(n => n.startsWith('relink-shine')), 'the shine passing again').not.toEqual([]);
+    expect(back.filter(e => e.off.length), 'effects that come back off the compositor').toEqual([]);
   });
 });
