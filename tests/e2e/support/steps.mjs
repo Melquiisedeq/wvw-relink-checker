@@ -4,6 +4,7 @@ import { expect } from '@playwright/test';
 import { recording } from './recordings.mjs';
 import { boardBodies, loadNow, loadSettled, scoreOf } from './page.mjs';
 import { answer } from './faults.mjs';
+import { FOCUS } from './scenarios.mjs';
 
 // A phone's screen at `width`, with the protocol's device override, mobile on.
 // A page wider than the screen makes the layout widen to fit and innerWidth then differs: `exact` (default) says so, for the steps that
@@ -99,6 +100,17 @@ export async function load(page, wvw) {
   await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
   await expect(page.locator('#standingsGridEU > .standing-match')).toHaveCount(wvw.tiers.EU);
   await wvw.settle();
+}
+
+// The focus tier's map open, then its fight (fightsOnThree) played out in leaps of 2.5 min: the page's log needs a reading
+// 8 to 15 min back and the score seen rising in the last 3 (js/maps-early.js killView). Green BL ends up the hot tab.
+export async function fightOn(page, wvw) {
+  await load(page, wvw);
+  await page.locator(`.tier-map-btn[aria-label*="NA Tier ${FOCUS.split('-')[1]}"]`).click();
+  await expect(page.locator(".info-popover .wvw-plot g[role='button']").first()).toBeVisible();
+  await jump(page, wvw, 25 * 60 * 1000, { times: 10 });
+  await page.clock.fastForward(1000);
+  await expect(page.locator('.info-popover .wvw-tab[data-type="GreenHome"]')).toHaveClass(/is-hot/);
 }
 
 // A tier's map button and the match it is about (default: the first tier).

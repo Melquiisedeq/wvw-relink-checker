@@ -3,7 +3,7 @@
 // Green BL the busiest (14 kills a minute), EBG (8) and Red BL (6) past the floor of 50 in ten minutes,
 // Blue BL (4) under it. The map is open the whole time, so the page's one-second repaint runs over it.
 import { test, expect } from './support/fixtures.mjs';
-import { jump, load, looping } from './support/steps.mjs';
+import { fightOn, jump, load, looping } from './support/steps.mjs';
 import { FOCUS, fightOnOne, fightsOnThree } from './support/scenarios.mjs';
 
 test.describe.configure({ timeout: 90 * 1000 });
@@ -12,17 +12,6 @@ test.use({ clock: 'playwright', timeline: fightsOnThree(25), locale: 'en-US', vi
 const POP = '.info-popover';
 const tab = type => `${POP} .wvw-tab[data-type="${type}"]`;
 const hud = `${POP} .wvw-plot-wrap .wvw-hud-l`;
-
-// The map of the focus tier open, then the fight played out in leaps of 2.5 min: the page's log needs a reading
-// 8 to 15 min back and the score seen rising in the last 3 (js/maps-early.js killView).
-async function fightOn(page, wvw) {
-  await load(page, wvw);
-  await page.locator(`.tier-map-btn[aria-label*="NA Tier ${FOCUS.split('-')[1]}"]`).click();
-  await expect(page.locator(`${POP} .wvw-plot g[role='button']`).first()).toBeVisible();
-  await jump(page, wvw, 25 * 60 * 1000, { times: 10 });
-  await page.clock.fastForward(1000);
-  await expect(page.locator(tab('GreenHome'))).toHaveClass(/is-hot/);
-}
 
 // What a tab wears: the plain swords, the striking pair, and how many animations run inside it (the line under it included).
 const worn = (page, type) => page.evaluate(t => {
@@ -55,9 +44,10 @@ test('the corner is orange on every map with a fight and strikes only on the bus
   const corner = () => page.evaluate(sel => {
     const l = document.querySelector(sel);
     return { cold: l.classList.contains('is-cold'), striking: l.classList.contains('is-striking'),
-      clash: !!l.querySelector('.wvw-hud-clash'), moving: l.getAnimations({ subtree: true }).filter(a => a instanceof CSSAnimation).length,
+      clash: !!l.querySelector('.wvw-hud-clash'), shine: l.querySelectorAll('.wvw-hud-shine').length,
+      lit: (c => c ? c.dataset.text === l.querySelector('.wvw-hud-big').firstChild.textContent : null)(l.querySelector('.wvw-hud-shine-in')), moving: l.getAnimations({ subtree: true }).filter(a => a instanceof CSSAnimation).length,
       icon: getComputedStyle(l.querySelector('.wvw-hud-swords > img')).visibility, ...(n => ({
-        // The number painted by its background, the button's text-shadow gone, a drop-shadow under it.
+        // The number's colour and its own shadow; the light over it is the shine window.
         number: [n.color, n.webkitBackgroundClip, n.textShadow === 'none' ? 'none' : 'shadow', n.filter.startsWith('drop-shadow')].join('|') }))(getComputedStyle(l.querySelector('.wvw-hud-big'))) };
   }, hud);
   const states = {};
@@ -70,11 +60,34 @@ test('the corner is orange on every map with a fight and strikes only on the bus
   expect(states.GreenHome.striking && states.GreenHome.clash, 'strikes').toBe(true);
   expect(states.GreenHome.moving, 'the corner animates').toBeGreaterThan(5);
   expect(states.GreenHome.icon, 'the plain icon steps aside for the strike').toBe('hidden');
-  expect(states.GreenHome.number, 'the number is painted by its background').toBe('rgba(0, 0, 0, 0)|text|none|true');
+  expect(states.GreenHome.shine, 'a window of light over the number').toBe(1);
+  expect(states.GreenHome.lit, 'the light carries the number\'s digits').toBe(true);
+  expect(states.GreenHome.number, 'the number keeps its colour, under the shine').toBe('rgb(255, 176, 112)|border-box|shadow|false');
   for (const type of ['Center', 'RedHome']) {
-    expect(states[type], `${type}: orange and still`).toMatchObject({ cold: false, striking: false, clash: false, moving: 0, icon: 'visible', number: 'rgb(255, 176, 112)|border-box|shadow|false' });
+    expect(states[type], `${type}: orange and still`).toMatchObject({ cold: false, striking: false, clash: false, shine: 0, moving: 0, icon: 'visible', number: 'rgb(255, 176, 112)|border-box|shadow|false' });
   }
   expect(states.BlueHome, 'Blue BL: neutral as before').toMatchObject({ cold: true, striking: false, clash: false, moving: 0, icon: 'visible' });
+});
+
+test('the shine over the number follows the number while the corner keeps striking', async ({ page, wvw }) => {
+  await load(page, wvw);
+  await page.locator(`.tier-map-btn[aria-label*="NA Tier ${FOCUS.split('-')[1]}"]`).click();
+  await expect(page.locator(`${POP} .wvw-plot g[role='button']`).first()).toBeVisible();
+  await page.locator(tab('GreenHome')).click();
+  const read = () => page.evaluate(sel => {
+    const l = document.querySelector(sel);
+    const c = l.querySelector('.wvw-hud-shine-in');
+    return { striking: l.classList.contains('is-striking'), big: l.querySelector('.wvw-hud-big').firstChild.textContent, copy: c && c.dataset.text };
+  }, hud);
+  // Leaps of 30 s up to the first look with the corner striking, then on to the first count that moves.
+  let seen = await read();
+  for (let i = 0; i < 40 && !seen.striking; i++) { await jump(page, wvw, 30 * 1000); seen = await read(); }
+  expect(seen, 'the light carries the number').toMatchObject({ striking: true, copy: seen.big });
+  const first = seen;
+  for (let i = 0; i < 20 && seen.big === first.big && seen.striking; i++) { await jump(page, wvw, 30 * 1000); seen = await read(); }
+  expect(seen.striking, 'the corner still strikes').toBe(true);
+  expect(seen.big, 'the count moved').not.toBe(first.big);
+  expect(seen.copy, 'and the light moved with it').toBe(seen.big);
 });
 
 test('the strike is not rebuilt by the page\'s repaint, and the corner joins it in step', async ({ page, wvw }) => {

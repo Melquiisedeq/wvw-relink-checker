@@ -11,8 +11,8 @@
 // update points at the domain first, not at the page.
 import { appendFileSync, readFileSync } from 'node:fs';
 import { test, expect } from './support/fixtures.mjs';
-import { playing } from './support/scenarios.mjs';
-import { load, looping } from './support/steps.mjs';
+import { fightsOnThree, playing } from './support/scenarios.mjs';
+import { fightOn, load, looping } from './support/steps.mjs';
 
 const budget = JSON.parse(readFileSync(new URL('./data/budget.json', import.meta.url), 'utf8')).paint;
 
@@ -129,4 +129,16 @@ test('standing still and watched, the layers and the animations stay inside the 
   expect(loop.still, `looping animations standing still: ${JSON.stringify(loop)}`).toBe(0);
   expect(loop.onCss, 'looping animations left on CSS').toEqual([]);
   expect(off, 'infinite animations off the compositor (name a new one in OFF_COMPOSITOR only on purpose)').toEqual(OFF_COMPOSITOR);
+});
+
+// The map open on a fight: the busiest map's tab and the HUD's corner strike, and what they loop stays on the compositor.
+test.describe('a map open on a fight', () => {
+  test.use({ clock: 'playwright', timeline: fightsOnThree(25) });
+
+  test('the swords and the number loop on the compositor', async ({ page, wvw }) => {
+    await fightOn(page, wvw);
+    await page.locator('.info-popover .wvw-tab.is-striking').click();
+    await expect(page.locator('.info-popover .wvw-hud-l.is-striking'), 'the corner strikes').toHaveCount(1);
+    expect(await offCompositor(page), 'infinite animations off the compositor on a map with a fight').toEqual(OFF_COMPOSITOR);
+  });
 });
