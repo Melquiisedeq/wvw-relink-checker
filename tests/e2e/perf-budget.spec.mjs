@@ -44,13 +44,32 @@ const typeOf = (ct, url) => {
   return 'other';
 };
 
-test.use({ timeline: playing(150), clock: 'playwright', timezoneId: 'UTC', locale: 'en-US', viewport: { width: 1280, height: 900 } });
+// No trace: with one the node counter reads far higher, so the CI's retry (which traces) would fail the ceiling
+// every time.
+test.use({ timeline: playing(150), clock: 'playwright', timezoneId: 'UTC', locale: 'en-US', viewport: { width: 1280, height: 900 }, trace: 'off' });
 test.describe.configure({ timeout: 4 * 60 * 1000 });
 
 async function counters(cdp) {
   await cdp.send('HeapProfiler.collectGarbage');
   const c = await cdp.send('Memory.getDOMCounters');
   return { nodes: c.nodes, listeners: c.jsEventListeners };
+}
+
+// What a count must not catch mid-change, and what it must catch the same every time. A score delta floats on <body>
+// until its setTimeout (standings.js, 1700 ms); the Relink bar's shine (SHINE_SWEEP_MS, one pass per
+// SHINE.rebuild.period, relink.js) is elements on the page, and once over its animations keep them, detached, until the
+// bar's next redraw. So: the clock runs until a pass is on the page and no delta is (the last redraw then started a
+// pass); then the count waits for both to go with no further runFor: the delta's timer still fires on the real clock
+// and the pass is a Web Animation, which page.clock does not move.
+// 1000 ms steps are under SHINE_SWEEP_MS, so none skips a pass; 12 of them cover a period and a delta.
+async function quiet(page) {
+  let steady = false;
+  for (let i = 0; i < 12 && !steady; i++) {
+    steady = await page.locator('.relink-shine').count() > 0 && await page.locator('.delta').count() === 0;
+    if (!steady) await page.clock.runFor(1000);
+  }
+  expect(steady, 'no Relink shine pass without a delta in 12 s: is the bar drawn in this timeline?').toBe(true);
+  await expect(page.locator('.delta, .relink-shine')).toHaveCount(0);
 }
 
 function over(what, measured, ceiling) {
@@ -118,6 +137,7 @@ test('the load stays inside the budget, and 20 cycles leak nothing', async ({ pa
     await page.keyboard.press('Escape');
     await expect(page.locator('.info-popover')).toHaveCount(0);
     await wvw.settle();
+    await quiet(page);
     series.push(await counters(cdp));
   }
   console.log('e2e budget cycles: ' + series.map(s => `${s.nodes}/${s.listeners}`).join(' '));
