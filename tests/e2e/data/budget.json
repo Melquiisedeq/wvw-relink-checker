@@ -1,5 +1,5 @@
 {
-  "_note": "Ceilings for perf-budget.spec.mjs, reviewed by hand. One number per metric: a measure plus a margin (bytes +1 KB, rounded up to 100; requests and blocking scripts none, so one more fails; nodes and listeners +10 %). No fonts today: a font would fail until it gets a ceiling here. If a rise is on purpose, raise the number in the same PR. The paint block is perf-paint.spec.mjs's (1280x800, recorded data): layers and layers per compositing reason, the higher of the cloud's and CI's measure +10 % (none for a count of 5 or fewer), except the reasons the highlights panel's own layers added, kept at their old ceilings at their measure with no margin. The raster tasks per 2 s are not a ceiling: a count of time is only reported, in perf-paint.spec.mjs's summary line.",
+  "_note": "Ceilings for perf-budget.spec.mjs, reviewed by hand. One number per metric: a measure plus a margin (bytes +1 KB, rounded up to 100; requests and blocking scripts none, so one more fails; nodes and listeners +10 %). No fonts today: a font would fail until it gets a ceiling here. If a rise is on purpose, raise the number in the same PR. The paint block is perf-paint.spec.mjs's (1280x800, recorded data): layers and layers per compositing reason, the higher of the cloud's and CI's measure +10 % (none for a count of 5 or fewer), except the reasons the highlights panel's own layers added, at their measure with no margin (opacity 16, transform 33, the shown slide's faint mark among them: its finished entrance keeps its fill until the next turn). The raster tasks per 2 s are not a ceiling: a count of time is only reported, in perf-paint.spec.mjs's summary line.",
   "bytes": { "html": 6400, "js": 174500, "css": 41500, "image": 102200 },
   "requests": 44,
   "blockingScripts": 17,
@@ -7,6 +7,6 @@
   "listeners": 193,
   "paint": {
     "layers": 107,
-    "reasons": { "Viewport": 2, "OverflowScrolling": 7, "RootScroller": 4, "Overlap": 22, "Canvas": 3, "BackdropFilter": 5, "WillChangeTransform": 16, "FixedPosition": 1, "ActiveOpacityAnimation": 15, "ActiveTransformAnimation": 32 }
+    "reasons": { "Viewport": 2, "OverflowScrolling": 7, "RootScroller": 4, "Overlap": 22, "Canvas": 3, "BackdropFilter": 5, "WillChangeTransform": 16, "FixedPosition": 1, "ActiveOpacityAnimation": 16, "ActiveTransformAnimation": 33 }
   }
 }

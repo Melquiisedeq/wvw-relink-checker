@@ -27,12 +27,18 @@ test.describe.configure({ timeout: 120000 });
 
 const offCompositor = async page => (await compositorLook(page)).loopOff;
 
-// The load's run-once effects over (no animation with an end still playing) and the embers drawing: what
-// the counts below are taken against.
+// The highlights' panel arrived (it paints after the cards' slide) with its first slide's mark in, the load's
+// run-once effects over (no animation with an end still playing, the turn's edge among them), the rotation's
+// next turn still more than 3 s away (a turn's edge takes a layer and gives it back while the layers are read)
+// and the embers drawing: what the counts below are taken against.
 async function warmed(page, drawing) {
-  await expect.poll(() => page.evaluate(() => document.getAnimations()
-    .filter(a => a.playState === 'running' && Number.isFinite(a.effect && a.effect.getComputedTiming().endTime)).length),
-  { message: 'run-once animations still playing', timeout: 15000 }).toBe(0);
+  await expect(page.locator('.hl-slide.is-in > .hl-deco-ic'), 'the highlights\' first slide in').toHaveCount(1, { timeout: 15000 });
+  await expect.poll(() => page.evaluate(() => {
+    const fill = document.querySelector('.hl-step[aria-pressed="true"] .hl-step-fill');
+    const done = !document.getAnimations()
+      .some(a => a.playState === 'running' && Number.isFinite(a.effect && a.effect.getComputedTiming().endTime));
+    return done && !!fill && parseFloat(/scaleX\(([\d.]+)\)/.exec(fill.style.transform || '')?.[1] ?? 'NaN') <= 0.4;
+  }), { message: 'run-once animations still playing, or the next turn near', timeout: 15000 }).toBe(true);
   await expect.poll(() => page.evaluate(drawing), { message: 'the embers drawing' }).toBeGreaterThan(0);
 }
 
