@@ -94,3 +94,4 @@ button.news-filter.lab-has-dot{position:relative;}
   transform:translateX(-120%);animation:lab-sheen 1s ease-in-out .1s 1 both;
 }
 @keyframes lab-sheen{to{transform:translateX(120%);}}
+.lab-pill.lab-pill-low{top:auto;bottom:calc(16px + env(safe-area-inset-bottom));}

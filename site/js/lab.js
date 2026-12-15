@@ -4,7 +4,7 @@
 // textContent.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 1;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 2;          // bump when the defaults change: older saved choices are dropped
 const LAB_SEEN_MS = 2000;       // on screen this long (half of it or more, tab visible) = seen
 const LAB_FADE_MS = 2000;       // option (i): the badge fades this long after the line was seen
 const LAB_DAYS_MS = 3 * 864e5;  // option (iii)
@@ -12,10 +12,10 @@ const LAB_COPY_DAY = Date.UTC(2026, 11, 15);
 
 // The ready-made setups; a box changed by hand shows "Custom".
 const LAB_SETUPS = {
-  quiet: { mark: true, place: 'line', dot: true, notice: false, reread: true, after: '0', fade: 'seen' },
-  notice: { mark: true, place: 'line', dot: true, notice: true, reread: true, after: '0', fade: 'seen' },
-  day: { mark: true, place: 'day', dot: true, notice: true, reread: true, after: '0', fade: 'visit' },
-  today: { mark: false, place: 'line', dot: false, notice: false, reread: false, after: '0', fade: 'seen' },
+  quiet: { mark: true, place: 'line', dot: true, notice: false, reread: true, after: '0', fade: 'seen', where: 'top' },
+  notice: { mark: true, place: 'line', dot: true, notice: true, reread: true, after: '0', fade: 'seen', where: 'top' },
+  day: { mark: true, place: 'day', dot: true, notice: true, reread: true, after: '0', fade: 'visit', where: 'top' },
+  today: { mark: false, place: 'line', dot: false, notice: false, reread: false, after: '0', fade: 'seen', where: 'top' },
 };
 
 const LAB_ITEMS = [
@@ -31,6 +31,7 @@ const LAB_ITEMS = [
     options: { seen: '(i) 2 s after it is seen', visit: '(ii) next visit, once seen', days: '(iii) 3 days after the note' } },
   { type: 'section', label: '2 · Notice at the top' },
   { type: 'check', key: 'notice', label: 'Small notice when the panel is off screen', on: false },
+  { type: 'radio', key: 'where', label: 'Where', sub: true, value: 'top', options: { top: 'Below the relink bar', bottom: 'Bottom of the screen' } },
   { type: 'section', label: '3 · Read again on tab return' },
   { type: 'check', key: 'reread', label: 'Read the notes again when the tab comes back', on: true },
   { type: 'radio', key: 'after', label: 'If the last read is older than', sub: true, value: '0', options: { 0: '0 min (lab)', 10: '10 min', 30: '30 min' } },
@@ -341,6 +342,12 @@ function labPillSoon() {
   if (labPillFrame) return;
   labPillFrame = requestAnimationFrame(() => { labPillFrame = 0; labPillUpdate(); });
 }
+// Under the relink bar while it is on screen, in the gap above the title; then under the teams notice.
+function labPillTop() {
+  const bar = document.querySelector('.relink-banner');
+  const r = bar && bar.getBoundingClientRect();
+  return Math.max(labNoticeBottom() + 8, r && r.height > 0 ? r.bottom + 4 : 0);
+}
 function labNoticeBottom() {
   const n = document.getElementById('teamsNotice');
   const r = n && n.getBoundingClientRect();
@@ -357,7 +364,9 @@ function labPillUpdate() {
   const waiting = Object.keys(labNews.seen).some((k) => labUnseen(k) && (labVisibleKeys.has(k) || !labAnnounced.has(k)));
   const show = labPrefs.notice && waiting && !on;
   if (show) {
-    labPill.style.top = `${Math.round(top + 8)}px`;
+    const low = labPrefs.where === 'bottom';
+    labPill.classList.toggle('lab-pill-low', low);
+    labPill.style.top = low ? '' : `${Math.round(labPillTop())}px`;
     labPill.textContent = `New in game updates ${r.top >= innerHeight - need ? '↓' : '↑'}`;
   }
   if (show && !labPillShown) {
