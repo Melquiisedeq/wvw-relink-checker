@@ -45,6 +45,44 @@ test.describe('a side\'s VP moves on a refresh', () => {
   });
 });
 
+// The tier arrow's sentence, which the mouse reads in its `title`, opens on a tap (js/dom.js, js/panels.js); a
+// refresh that reorders the sides replaces the arrow, and its bubble goes with it.
+test.describe('the tier arrow on a touch screen', () => {
+  test.use({ timeline: playing(10), viewport: { width: 390, height: 844 }, hasTouch: true });
+  test('a tap opens its sentence, and the arrow replaced by a new order takes it away', async ({ page, wvw }) => {
+    await page.goto(wvw.url);
+    const match = page.locator(`.standing-match[data-match-id="${FOCUS}"]`);
+    await expect(match.locator('.standing-side')).toHaveCount(3);
+    await wvw.settle();
+    const first = match.locator('.standing-side').filter({ has: page.locator('.rank-badge', { hasText: /^1$/ }) });
+    const arrow = first.locator('.standing-vp').getByRole('button');
+    const sentence = await arrow.getAttribute('title');
+    expect(sentence, 'the leader\'s arrow explains itself').toMatch(/tier/);
+    // Beside the 20 px mark, inside the 44 px the finger gets.
+    const box = await arrow.boundingBox();
+    await arrow.tap({ position: { x: -10, y: box.height / 2 } });
+    await expect(page.getByRole('status').getByText(sentence, { exact: true })).toBeVisible();
+
+    const url = 'https://api.guildwars2.com/v2/wvw/matches?ids=all';
+    const list = await page.evaluate(async u => (await fetch(u)).json(), url);
+    const mine = list.find(m => m.id === FOCUS);
+    const top = Math.max(...Object.values(mine.victory_points));
+    const leader = Object.keys(mine.victory_points).find(c => mine.victory_points[c] === top);
+    const other = Object.keys(mine.victory_points).find(c => c !== leader);
+    mine.victory_points[other] = top + 50;
+    await answer(page, /^https:\/\/api\.guildwars2\.com\/v2\/wvw\/matches\?ids=/, u => {
+      const want = new URL(u).searchParams.get('ids');
+      const ids = want === 'all' ? null : want.split(',');
+      return list.filter(m => !ids || ids.includes(m.id));
+    }, { contentType: 'application/json' });
+    await loadNow(page, 'manual');
+    await expect(match.locator(`.side-${leader} .rank-badge`), 'the leader overtaken').toHaveText('2');
+    await expect(page.getByRole('status').getByText(sentence, { exact: true }), 'its arrow replaced').toHaveCount(0);
+    await expect(match.locator(`.side-${leader} .standing-vp`).getByRole('button'), 'the focus the tap gave moves to the new arrow')
+      .toBeFocused();
+  });
+});
+
 // Only the focus match plays in this world; in the game all nine move, so the
 // others are marked as seen rising at the return, as the game's answer would have them.
 test.describe('a skirmish ends while the tab is away', () => {

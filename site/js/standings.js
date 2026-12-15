@@ -1064,7 +1064,9 @@ function patchStandingSide(match, color, side, rankByColor, leaders, leaderScore
   const had = vpEl.querySelector('.movement-indicator');
   if (!had) vpEl.appendChild(move);
   else if (had.className !== move.className || had.title !== move.title || had.textContent !== move.textContent) {
+    const focused = had === document.activeElement;
     had.replaceWith(move);
+    if (focused) move.focus({ preventScroll: true });
   }
 
   const values = side.querySelectorAll('.standing-side-stats .stat-value');

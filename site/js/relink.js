@@ -51,6 +51,7 @@ function buildRelinkStat(title, value, isPrimary, tooltip, warn) {
   const stat = document.createElement('div');
   stat.className = isPrimary ? 'relink-stat relink-stat--primary' : 'relink-stat';
   stat.title = tooltip;
+  makeTipTarget(stat);
   const titleEl = document.createElement('div');
   titleEl.className = 'relink-stat-title';
   titleEl.textContent = title;
@@ -647,7 +648,10 @@ function decideRelinkBar(now, t) {
 function updateRelinkBanner() {
   const now = Date.now() - steadyClockLead;
   const d = decideRelinkBar(now, { relinkNA, relinkEU, assignNA, assignEU, resetNA, resetEU, lockoutTime, timersLoaded });
+  // The blocks are drawn anew: the keyboard's focus goes to the same place in the new ones.
+  const focused = [...relinkBanner.querySelectorAll('.relink-stat')].indexOf(document.activeElement);
   relinkBanner.textContent = '';
+  dropLostTip();
   relinkBanner.classList.remove('is-lockout', 'is-urgent', 'is-reset-alone', 'is-relink-week', 'is-rebuild');
   if (d.kind === 'none') {
     relinkBanner.style.display = 'none';
@@ -719,6 +723,10 @@ function updateRelinkBanner() {
 
   relinkBanner.style.display = 'block';
   relinkBanner.appendChild(inner);
+  if (focused >= 0) {
+    const stats = inner.querySelectorAll('.relink-stat');
+    stats[Math.min(focused, stats.length - 1)].focus({ preventScroll: true });
+  }
 
   if (lockoutUrgent) {
     // Guild or team, not both: a player with a WvW guild cannot pick a team.
