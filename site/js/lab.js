@@ -4,16 +4,13 @@
 // textContent.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 5;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 6;          // bump when the defaults change: older saved choices are dropped
 const LAB_SEEN_MS = 2000;       // on screen this long (half of it or more, tab visible) = seen
 const LAB_FADE_MS = 2000;       // option (i): the badge fades this long after the line was seen
 const LAB_DAYS_MS = 3 * 864e5;  // option (iii)
 const LAB_COPY_DAY = Date.UTC(2026, 11, 15);
 const LAB_SHEEN_EVERY_MS = 4000; // the solid notice's sheen, again while it stays (the relink title's period)
 const LAB_SHEEN_MS = 1100;
-const LAB_AWAY_READ_MS = 30 * 60000; // box 4: a hidden tab reads the notes again this often
-const LAB_TAB_TITLE = '\u{1F514} New game update';
-const LAB_TAB_FLIP_MS = 2000;
 
 // The ready-made setups; a box changed by hand shows "Custom".
 const LAB_SETUPS = {
@@ -35,6 +32,7 @@ const LAB_ITEMS = [
   { type: 'radio', key: 'place', label: 'Where', sub: true, value: 'line', options: { line: 'On the line', day: 'On the day', both: 'Both' } },
   { type: 'radio', key: 'badge', label: 'Badge style', sub: true, value: 'solid', options: { outline: 'Outline', solid: 'Solid' } },
   { type: 'check', key: 'dot', label: 'Dot on a filter that hides something new', on: true },
+  { type: 'check', key: 'bell', label: 'Bell on the panel heading while something is new', on: true },
   { type: 'radio', key: 'fade', label: 'The badge goes', block: true, value: 'seen',
     options: { seen: '(i) 2 s after it is seen', visit: '(ii) next visit, once seen', days: '(iii) 3 days after the note' } },
   { type: 'section', label: '2 · Notice when the panel is off screen' },
@@ -45,8 +43,6 @@ const LAB_ITEMS = [
   { type: 'section', label: '3 · Read again on tab return' },
   { type: 'check', key: 'reread', label: 'Read the notes again when the tab comes back', on: true },
   { type: 'radio', key: 'after', label: 'If the last read is older than', sub: true, value: '0', options: { 0: '0 min (lab)', 10: '10 min', 30: '30 min' } },
-  { type: 'section', label: '4 · Mark the tab when an update comes while you are away' },
-  { type: 'check', key: 'tab', label: 'Mark the tab (dot on the icon, title flips)', on: true },
   { type: 'more', label: 'More' },
   { type: 'button', label: 'Simulate hotfix on a day already seen', close: true, run: () => labSimulate('hotfix') },
   { type: 'button', label: 'Simulate first visit', close: true, run: () => labFirstVisit() },
@@ -213,6 +209,7 @@ function labNewsBuilt(panel, lead, rest, leadPage) {
   labSync();
   labHosts = [];
   labFilterBtns = rec.filters;
+  labBellFor(panel);
   if (labCopyUsed) {
     const head = panel.querySelector('.news-src-text');
     if (head) head.after(labSimTag());
@@ -279,9 +276,17 @@ function labAfterPaint() {
 }
 function labSeenWatch(entries) {
   for (const e of entries) {
-    if (e.intersectionRatio >= 0.5) { labOnScreen.add(e.target); labStartTimer(e.target); }
+    if (e.intersectionRatio >= 0.5) {
+      labOnScreen.add(e.target);
+      labStartTimer(e.target);
+      if (!document.hidden && !labPrefs.open) { labGlimpse(e.target); }
+    }
     else { labOnScreen.delete(e.target); clearTimeout(labTimers.get(e.target)); labTimers.delete(e.target); }
   }
+}
+function labGlimpse(el) {
+  for (const h of labHosts) if (h.el === el) for (const k of h.keys) labGlimpsed.add(k);
+  labDots();
 }
 function labStartTimer(el) {
   if (document.hidden || labPrefs.open || labTimers.has(el)) return;
@@ -312,22 +317,55 @@ function labLive() {
     }
   }
   labDots();
+  labBellUpdate();
   labPillUpdate();
   labReadout();
 }
 
-function labShownKeys(filter, rest) {
+// The heading's page icon becomes the bell with a dot while a line any filter draws is new and not seen.
+const LAB_BELL_PATHS = ['M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9', 'M13.73 21a2 2 0 0 1-3.46 0'];
+let labHeadMark = null;   // { page: the site's icon, bell: ours }
+function labBellUpdate() {
+  if (!labHeadMark || typeof newsItems === 'undefined') return;
+  const lead = newsLeadOf(newsItems);
+  const rest = newsItems.filter((i) => i !== lead);
+  const on = labPrefs.bell && Object.keys(NEWS_FILTERS).some((f) => [...labShownKeys(f, rest, lead)].some(labUnseen));
+  const { page, bell } = labHeadMark;
+  if (on && page.isConnected) page.replaceWith(bell);
+  else if (!on && bell.isConnected) bell.replaceWith(page);
+}
+function labBellFor(panel) {
+  const page = panel.querySelector('.news-src > .news-mark');
+  if (!page) { labHeadMark = null; return; }
+  const bell = labEl('span', 'lab-bell');
+  bell.append(newsIcon(LAB_BELL_PATHS, 'news-mark'), labEl('span', 'lab-bell-dot'), labEl('span', 'lab-sr', ' (new)'));
+  bell.firstChild.nextSibling.setAttribute('aria-hidden', 'true');
+  labHeadMark = { page, bell };
+}
+
+// The lines a filter draws, as js/news.js's newsBuild and newsTimeline pick them: the lead, then the first
+// days, two lines a day (the heaviest, then one of another kind).
+function labShownKeys(filter, rest, lead) {
   const was = newsFilter;
   newsFilter = filter;
-  try { return new Set(newsShown(rest).flatMap(labKeysOf)); } finally { newsFilter = was; }
+  try {
+    const drawn = lead ? [lead] : [];
+    for (const list of newsByDay(rest).slice(0, lead ? 2 : 3)) {
+      const ranked = list.slice().sort((a, b) => (NEWS_KIND_WEIGHT[b.kind] || 0) - (NEWS_KIND_WEIGHT[a.kind] || 0));
+      drawn.push(...ranked.slice(0, 1).concat(ranked.slice(1).find((i) => i.kind !== ranked[0].kind) || ranked.slice(1, 2)));
+    }
+    return new Set(drawn.flatMap(labKeysOf));
+  } finally { newsFilter = was; }
 }
+// Lines that came on screen: the dots stop pointing at them at once (the badge keeps its 2 s).
+const labGlimpsed = new Set();
 function labDots() {
   if (typeof newsItems === 'undefined') return;
   const lead = newsLeadOf(newsItems);
   const rest = newsItems.filter((i) => i !== lead);
-  const here = labShownKeys(newsFilter, rest);
+  const here = labShownKeys(newsFilter, rest, lead);
   for (const { el, key } of labFilterBtns) {
-    const dot = labPrefs.dot && key !== newsFilter && [...labShownKeys(key, rest)].some((k) => labUnseen(k) && !here.has(k));
+    const dot = labPrefs.dot && key !== newsFilter && [...labShownKeys(key, rest, lead)].some((k) => labUnseen(k) && !labGlimpsed.has(k) && !here.has(k));
     const had = el.querySelector('.lab-dot');
     if (dot && !had) {
       el.classList.add('lab-has-dot');
@@ -512,72 +550,6 @@ function labPillGo() {
   newsPanel.focus({ preventScroll: true });
 }
 
-// ---- 4 · the tab marked while away (a copy of js/relink.js's markTab, its own title) ----
-// The icon links are swapped, not their href changed (Firefox for Android ignores a changed href); the old
-// links leave before the new one goes in (Chromium redraws on an insert, not on a removal).
-let labTab = null;
-function labMarkTab() {
-  if (labTab || (typeof tabMark !== 'undefined' && tabMark)) return;
-  const icons = [...document.querySelectorAll('link[rel="icon"]')];
-  const dot = document.createElement('link');
-  dot.rel = 'icon';
-  dot.type = 'image/png';
-  dot.href = 'assets/favicon-dot.png';
-  labTab = { title: document.title, icons, dot, flip: null };
-  icons.forEach((l) => l.remove());
-  document.head.append(dot);
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    document.title = `${LAB_TAB_TITLE} — ${labTab.title}`;
-  } else {
-    let showing = true;
-    document.title = LAB_TAB_TITLE;
-    labTab.flip = setInterval(() => {
-      showing = !showing;
-      document.title = showing ? LAB_TAB_TITLE : labTab.title;
-    }, LAB_TAB_FLIP_MS);
-  }
-}
-function labUnmarkTab() {
-  if (!labTab) return;
-  const { title, icons, dot, flip } = labTab;
-  labTab = null;
-  clearInterval(flip);
-  dot.remove();
-  document.head.append(...icons);
-  document.title = title;
-}
-// Hidden, with box 4 on: one read of the notes every LAB_AWAY_READ_MS, counted from the last read.
-let labAwayTimer = 0;
-function labAwaySchedule() {
-  clearTimeout(labAwayTimer);
-  if (!document.hidden || !labPrefs.tab || typeof newsPanel === 'undefined' || !newsPanel) return;
-  labAwayTimer = setTimeout(async () => { await labReread(); labAwaySchedule(); },
-    Math.max(0, labLastRead + LAB_AWAY_READ_MS - Date.now()));
-}
-let labAwayArmed = null;
-function labAwayArm(within) {
-  if (labAwayArmed) document.removeEventListener('visibilitychange', labAwayArmed);
-  const until = within ? Date.now() + within : Infinity;
-  labAwayArmed = () => {
-    if (Date.now() > until) { document.removeEventListener('visibilitychange', labAwayArmed); labAwayArmed = null; return; }
-    if (document.visibilityState !== 'hidden') return;
-    document.removeEventListener('visibilitychange', labAwayArmed);
-    labAwayArmed = null;
-    setTimeout(labAwayArrive, 5000);
-  };
-  document.addEventListener('visibilitychange', labAwayArmed);
-  if (within) return;
-  labStatus('Armed. Switch to another tab now and wait 10 s: this tab gets the dot and the title flips. Then come back.');
-}
-function labAwayArrive() {
-  labAddSim('all');
-  const before = new Set(Object.keys(labNews.seen));
-  if (!labReadAgainNow()) return;
-  const fresh = Object.keys(labNews.seen).some((k) => !before.has(k));
-  if (fresh && document.hidden && labPrefs.tab) labMarkTab();
-  labStatus(`A new note came in while away (sim)${labTab ? ': the tab was marked' : document.hidden ? ': box 4 is off, the tab stays as it is' : ', but the tab was already back'}.`);
-}
-
 // ---- 3 · reading again on the tab's return -------------------------------
 async function labReread() {
   labLastRead = Date.now();
@@ -590,7 +562,6 @@ async function labReread() {
   newsItems = newsRead(body);
   labRefreshNews();
   const fresh = Object.keys(labNews.seen).filter((k) => !before.has(k)).length;
-  if (fresh && document.hidden && labPrefs.tab) labMarkTab();
   labStatus(`Read again at ${new Date().toTimeString().slice(0, 5)}${copy ? ' (the copy: no /api here)' : ''}: ${fresh} new line${fresh === 1 ? '' : 's'}.`);
 }
 function labOnReturn() {
@@ -598,11 +569,8 @@ function labOnReturn() {
     for (const t of labTimers.values()) clearTimeout(t);
     labTimers.clear();
     clearTimeout(labSheenTimer);
-    labAwaySchedule();
     return;
   }
-  clearTimeout(labAwayTimer);
-  labUnmarkTab();
   labSheenRun();
   for (const el of labOnScreen) labStartTimer(el);
   if (!labPrefs.reread || typeof newsRead !== 'function' || !newsPanel) return;
@@ -663,18 +631,19 @@ function labSimulate(id) {
   if (labReadAgainNow()) labStatus(`Simulated ${LAB_SIM_NAMES[id]} (sim). The page did not scroll.`);
 }
 // The one button: to the top (the panel off screen, so the notice shows), then a new update of today
-// that every ticked box answers; with box 4 on, leaving the tab in the next minute brings another and marks it.
+// that every ticked box answers. The notice is drawn afresh, in the style chosen now.
 function labSimulateAll() {
   scrollTo({ top: 0, behavior: 'smooth' });
+  if (labShownAs) labNoticeHide();
   labAddSim('all');
   if (!labReadAgainNow()) return;
-  if (labPrefs.tab) labAwayArm(60000);
-  labStatus(`Simulated ${LAB_SIM_NAMES.all} (sim).${labPrefs.tab ? ' Leave this tab within a minute: 5 s later another update comes and the tab is marked.' : ''}`);
+  labStatus(`Simulated ${LAB_SIM_NAMES.all} (sim), notice ${labPrefs.style.toUpperCase()}.`);
 }
 function labFirstVisit() {
   labNews.seen = {};
   labNews.started = false;
   labAnnounced.clear();
+  labGlimpsed.clear();
   labSave();
   if (labReadAgainNow()) labStatus('First visit: everything recorded as seen, nothing marked.');
 }
@@ -759,7 +728,12 @@ function labBuildPanel() {
         r.type = 'radio';
         r.name = `lab-${it.key}`;
         r.value = k;
-        r.addEventListener('change', () => { if (r.checked) labSet(it.key, k); });
+        r.addEventListener('change', () => {
+          if (!r.checked) return;
+          labSet(it.key, k);
+          // The Lab covers the notice on a phone: a new style with a notice up closes it, so the redraw is seen.
+          if (it.key === 'style' && labShownAs) { labOpen(false); labNoticeHide(); labPillUpdate(); }
+        });
         rl.append(r, ` ${text}`);
         fs.appendChild(rl);
       }
@@ -783,7 +757,7 @@ function labOpen(open) {
   labSave();
   labPaintPanel();
   if (open) { for (const t of labTimers.values()) clearTimeout(t); labTimers.clear(); }
-  else for (const el of labOnScreen) labStartTimer(el);
+  else for (const el of labOnScreen) { labStartTimer(el); labGlimpse(el); }
 }
 
 function labPaintPanel() {

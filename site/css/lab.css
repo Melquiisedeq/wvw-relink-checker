@@ -205,3 +205,10 @@ button.news-filter.lab-has-dot{position:relative;}
 .lab-more{margin-top:8px;padding-top:6px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:5px;}
 .lab-more > summary{cursor:pointer;font-size:.62rem;font-weight:800;color:#a3adbb;text-transform:uppercase;letter-spacing:.09em;}
 .lab-more[open]{display:flex;}
+
+/* the panel heading's icon while something is new: the teams notice's bell, a dot like the filters' */
+.lab-bell{position:relative;display:inline-flex;flex:none;}
+.lab-bell-dot{
+  position:absolute;top:-2px;right:-3px;width:7px;height:7px;border-radius:50%;
+  background:var(--accent);box-shadow:0 0 0 2px var(--card);pointer-events:none;
+}
