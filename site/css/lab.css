@@ -193,3 +193,15 @@ button.news-filter.lab-has-dot{position:relative;}
   .lab-strip-go{font-size:.78rem;letter-spacing:0;gap:9px;justify-content:flex-start;}
   .lab-strip-close{width:28px;height:28px;right:5px;}
 }
+
+/* the one Simulate button, first in the panel */
+.lab-btn.lab-btn-big{
+  align-self:stretch;margin:2px 0 0;padding:10px 12px;border-radius:8px;
+  border-color:var(--accent);background:var(--accent);color:#06212b;
+  font-size:.9rem;font-weight:800;letter-spacing:.04em;
+}
+.lab-btn.lab-btn-big:hover{background:var(--accent-bright);color:#000;}
+.lab-note{margin:0;color:var(--muted);font-size:.68rem;line-height:1.35;}
+.lab-more{margin-top:8px;padding-top:6px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:5px;}
+.lab-more > summary{cursor:pointer;font-size:.62rem;font-weight:800;color:#a3adbb;text-transform:uppercase;letter-spacing:.09em;}
+.lab-more[open]{display:flex;}

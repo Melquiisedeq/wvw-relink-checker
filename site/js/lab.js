@@ -4,7 +4,7 @@
 // textContent.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 4;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 5;          // bump when the defaults change: older saved choices are dropped
 const LAB_SEEN_MS = 2000;       // on screen this long (half of it or more, tab visible) = seen
 const LAB_FADE_MS = 2000;       // option (i): the badge fades this long after the line was seen
 const LAB_DAYS_MS = 3 * 864e5;  // option (iii)
@@ -24,8 +24,10 @@ const LAB_SETUPS = {
 };
 
 const LAB_ITEMS = [
+  { type: 'button', label: 'Simulate', big: true, close: true, run: () => labSimulateAll() },
+  { type: 'note', label: 'A new WvW line, a fix and a balance change of today: everything ticked below shows.' },
   { type: 'section', label: 'Setups' },
-  { type: 'radio', key: 'setup', label: 'Setup', block: true, value: 'quiet',
+  { type: 'radio', key: 'setup', label: 'Setup', block: true, value: 'notice',
     options: { quiet: 'A · Quiet: badge on the line, dot on the filter, re-read', notice: 'B · Notice: A + the strip (S4)',
       day: 'C · Day: badge on the day, gone next visit, the strip (S4)', today: 'D · Today: the site now, nothing new', custom: 'Custom' } },
   { type: 'section', label: '1 · The "New" badge' },
@@ -36,7 +38,7 @@ const LAB_ITEMS = [
   { type: 'radio', key: 'fade', label: 'The badge goes', block: true, value: 'seen',
     options: { seen: '(i) 2 s after it is seen', visit: '(ii) next visit, once seen', days: '(iii) 3 days after the note' } },
   { type: 'section', label: '2 · Notice when the panel is off screen' },
-  { type: 'check', key: 'notice', label: 'Notice when the panel is off screen', on: false },
+  { type: 'check', key: 'notice', label: 'Notice when the panel is off screen', on: true },
   { type: 'radio', key: 'style', label: 'Notice style', block: true, value: 's4',
     options: { s1: 'S1 · Pill (round 4)', s2: 'S2 · Solid pill', s3: 'S3 · Solid + sparks', s4: 'S4 · Strip like the teams notice' } },
   { type: 'radio', key: 'where', label: 'Where', sub: true, value: 'top', options: { top: 'Top', bottom: 'Bottom of the screen' } },
@@ -45,11 +47,7 @@ const LAB_ITEMS = [
   { type: 'radio', key: 'after', label: 'If the last read is older than', sub: true, value: '0', options: { 0: '0 min (lab)', 10: '10 min', 30: '30 min' } },
   { type: 'section', label: '4 · Mark the tab when an update comes while you are away' },
   { type: 'check', key: 'tab', label: 'Mark the tab (dot on the icon, title flips)', on: true },
-  { type: 'button', label: 'Simulate an update while you are away', close: true, run: () => labAwayArm() },
-  { type: 'section', label: 'Simulate (marked sim)' },
-  { type: 'button', label: 'Simulate new WvW note', close: true, run: () => labSimulate('wvw') },
-  { type: 'button', label: 'Simulate new fix', close: true, run: () => labSimulate('fix') },
-  { type: 'button', label: 'Simulate mixed update', close: true, run: () => labSimulate('mixed') },
+  { type: 'more', label: 'More' },
   { type: 'button', label: 'Simulate hotfix on a day already seen', close: true, run: () => labSimulate('hotfix') },
   { type: 'button', label: 'Simulate first visit', close: true, run: () => labFirstVisit() },
   { type: 'button', label: 'Simulate next visit', close: true, run: () => labNextVisit() },
@@ -61,17 +59,15 @@ const LAB_ITEMS = [
 const LAB_MAPS = ['Eternal Battlegrounds', 'Red Desert Borderlands', 'Green Alpine Borderlands', 'Blue Alpine Borderlands', 'Edge of the Mists'];
 const labMap = (n) => `${LAB_MAPS[(n - 1) % LAB_MAPS.length]}${n > LAB_MAPS.length ? ` (${n})` : ''}`;
 const LAB_SIMS = {
-  wvw: [{ section: 'World vs. World', type: 'wvw_rule', text: (n) => `Stonemist Castle: Now awards ${5 * n} more war score per tick while fully upgraded.` }],
-  fix: [{ section: 'Bug Fixes', type: 'bug', text: (n) => `Fixed an issue that could stop siege golems from moving after being knocked off a ledge in the ${labMap(n)}.` }],
-  mixed: [
-    { section: 'World vs. World', type: 'wvw_rule', text: (n) => `Supply camps: Now hold ${100 + 20 * n} supply when fully upgraded.` },
-    { section: 'Bug Fixes', type: 'bug', text: (n) => `Fixed a bug that let players pass through the outer gate of a keep in the ${labMap(n)} while it was contested.` },
+  all: [
+    { section: 'World vs. World', type: 'wvw_rule', text: (n) => `Stonemist Castle: Now awards ${5 * n} more war score per tick while fully upgraded.` },
+    { section: 'Bug Fixes', type: 'bug', text: (n) => `Fixed an issue that could stop siege golems from moving after being knocked off a ledge in the ${labMap(n)}.` },
     { section: 'Profession Skills', sub: 'Guardian', type: 'buff', text: (n) => `Shield of Absorption: Increased the barrier from 1,200 to ${(1200 + 300 * n).toLocaleString('en-US')} in WvW only.` },
   ],
   hotfix: [{ section: 'Bug Fixes', type: 'bug', text: (n) => `Fixed an issue that caused the Watchtower mastery to reveal enemies inside allied towers in the ${labMap(n)}.`, hotfix: true }],
   queued: [{ section: 'World vs. World', type: 'reward', text: (n) => `Skirmish chest: Now also awards ${n} Memor${n === 1 ? 'y' : 'ies'} of Battle for each tier reached.` }],
 };
-const LAB_SIM_NAMES = { wvw: 'a new WvW note', fix: 'a new fix', mixed: 'a mixed update', hotfix: 'a hotfix on a day already seen', queued: 'the queued note' };
+const LAB_SIM_NAMES = { all: 'a new update (WvW, fix, balance)', hotfix: 'a hotfix on a day already seen', queued: 'the queued note' };
 
 let labOn = false;
 let labPanel = null;
@@ -135,6 +131,7 @@ function labSave() {
 
 function labSet(key, value) {
   labPrefs[key] = value;
+  if (key === 'style') labPrefs.notice = true;
   if (key === 'setup') {
     if (Object.hasOwn(LAB_SETUPS, value)) Object.assign(labPrefs, LAB_SETUPS[value]);
   } else {
@@ -558,19 +555,22 @@ function labAwaySchedule() {
     Math.max(0, labLastRead + LAB_AWAY_READ_MS - Date.now()));
 }
 let labAwayArmed = null;
-function labAwayArm() {
+function labAwayArm(within) {
   if (labAwayArmed) document.removeEventListener('visibilitychange', labAwayArmed);
+  const until = within ? Date.now() + within : Infinity;
   labAwayArmed = () => {
+    if (Date.now() > until) { document.removeEventListener('visibilitychange', labAwayArmed); labAwayArmed = null; return; }
     if (document.visibilityState !== 'hidden') return;
     document.removeEventListener('visibilitychange', labAwayArmed);
     labAwayArmed = null;
     setTimeout(labAwayArrive, 5000);
   };
   document.addEventListener('visibilitychange', labAwayArmed);
+  if (within) return;
   labStatus('Armed. Switch to another tab now and wait 10 s: this tab gets the dot and the title flips. Then come back.');
 }
 function labAwayArrive() {
-  labAddSim('wvw');
+  labAddSim('all');
   const before = new Set(Object.keys(labNews.seen));
   if (!labReadAgainNow()) return;
   const fresh = Object.keys(labNews.seen).some((k) => !before.has(k));
@@ -662,6 +662,15 @@ function labSimulate(id) {
   labAddSim(id);
   if (labReadAgainNow()) labStatus(`Simulated ${LAB_SIM_NAMES[id]} (sim). The page did not scroll.`);
 }
+// The one button: to the top (the panel off screen, so the notice shows), then a new update of today
+// that every ticked box answers; with box 4 on, leaving the tab in the next minute brings another and marks it.
+function labSimulateAll() {
+  scrollTo({ top: 0, behavior: 'smooth' });
+  labAddSim('all');
+  if (!labReadAgainNow()) return;
+  if (labPrefs.tab) labAwayArm(60000);
+  labStatus(`Simulated ${LAB_SIM_NAMES.all} (sim).${labPrefs.tab ? ' Leave this tab within a minute: 5 s later another update comes and the tab is marked.' : ''}`);
+}
 function labFirstVisit() {
   labNews.seen = {};
   labNews.started = false;
@@ -715,14 +724,22 @@ function labBuildPanel() {
   const head = labEl('div', 'lab-head');
   head.append(labEl('strong', null, 'Lab'), labEl('span', 'lab-muted', ' · what is new in game updates'));
   body.appendChild(head);
+  let into = body;
   for (const it of LAB_ITEMS) {
-    if (it.type === 'section') body.appendChild(labEl('div', 'lab-section', it.label));
+    if (it.type === 'section') into.appendChild(labEl('div', 'lab-section', it.label));
+    if (it.type === 'note') into.appendChild(labEl('p', 'lab-note', it.label));
+    if (it.type === 'more') {
+      const d = labEl('details', 'lab-more');
+      d.appendChild(labEl('summary', null, it.label));
+      body.appendChild(d);
+      into = d;
+    }
     if (it.type === 'button') {
-      const b = labEl('button', 'lab-btn', it.label);
+      const b = labEl('button', it.big ? 'lab-btn lab-btn-big' : 'lab-btn', it.label);
       b.type = 'button';
       b.addEventListener('click', () => { if (it.close) labOpen(false); it.run(); });
       if (it.show) b.dataset.show = it.label;
-      body.appendChild(b);
+      into.appendChild(b);
     }
     if (it.type === 'check') {
       const l = labEl('label', 'lab-check');
@@ -731,7 +748,7 @@ function labBuildPanel() {
       c.dataset.toggle = it.key;
       c.addEventListener('change', () => labSet(it.key, c.checked));
       l.append(c, ` ${it.label}`);
-      body.appendChild(l);
+      into.appendChild(l);
     }
     if (it.type === 'radio') {
       const fs = labEl('fieldset', `lab-radios${it.block ? ' lab-radios-block' : ''}${it.sub ? ' lab-sub lab-sub-row' : ''}`);
@@ -746,7 +763,7 @@ function labBuildPanel() {
         rl.append(r, ` ${text}`);
         fs.appendChild(rl);
       }
-      body.appendChild(fs);
+      into.appendChild(fs);
     }
   }
   body.appendChild(labEl('p', 'lab-readout'));
