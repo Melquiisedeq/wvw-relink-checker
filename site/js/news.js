@@ -139,6 +139,7 @@ function newsGroup(items) {
 }
 
 function newsRead(body) {
+  if (typeof labNewsBody === 'function') body = labNewsBody(body); // LAB (never merged)
   const list = body && Array.isArray(body.notes) ? body.notes.slice(0, NEWS_MAX_ITEMS) : [];
   const items = newsGroup(list.map((r) => (r && typeof r === 'object' ? newsItem(r) : null)).filter(Boolean));
   // The wiki may give the map's title and its beta date as two lines of one update: the title takes the
@@ -288,6 +289,7 @@ function newsLead(lead, page) {
   if (!lead.name && sentences[1]) body.appendChild(newsEl('p', 'news-lead-line', sentences[1]));
   if (newsLive(lead)) body.appendChild(newsEl('span', 'news-pill', newsPillText(lead)));
   box.appendChild(body);
+  if (typeof labNewsMark === 'function') labNewsMark(box, [lead], 'lead'); // LAB (never merged)
   return box;
 }
 
@@ -307,6 +309,7 @@ function newsTimeline(items, days, leadPage) {
       const d = tl.appendChild(newsEl('div', page ? 'news-d news-d-link' : 'news-d'));
       if (page) d.appendChild(newsDayLink(list[0].at, page, newsDayYear(list[0].at)));
       else d.appendChild(newsEl('span', 'news-dt', newsDayYear(list[0].at)));
+      if (typeof labNewsMark === 'function') labNewsMark(d, list, 'day'); // LAB (never merged)
     }
     // Two a day, of two kinds when the day has them: a balance line under a rule, not two rules.
     const ranked = list.slice().sort((a, b) => (NEWS_KIND_WEIGHT[b.kind] || 0) - (NEWS_KIND_WEIGHT[a.kind] || 0));
@@ -317,6 +320,7 @@ function newsTimeline(items, days, leadPage) {
       const desc = newsDesc(i);
       if (desc) r.appendChild(desc);
       tl.appendChild(r);
+      if (typeof labNewsMark === 'function') labNewsMark(r, [i], 'row'); // LAB (never merged)
     }
   }
   if (!byDay.length) tl.appendChild(newsEl('p', 'news-empty', 'Nothing of this kind in the recent updates.'));
@@ -335,6 +339,7 @@ function newsTimeline(items, days, leadPage) {
       newsPanel.querySelector('[aria-pressed="true"]').focus();
     });
     group.appendChild(b);
+    if (typeof labNewsMark === 'function') labNewsMark(b, k, 'filter'); // LAB (never merged)
   }
   box.appendChild(group);
   return box;
@@ -350,6 +355,7 @@ function newsBuild() {
   const leadPage = newsLeadPage(lead, rest);
   if (lead) panel.appendChild(newsLead(lead, leadPage));
   panel.appendChild(newsTimeline(rest, lead ? 2 : 3, leadPage));
+  if (typeof labNewsBuilt === 'function') labNewsBuilt(panel, lead, rest, leadPage); // LAB (never merged)
   return panel;
 }
 function newsPaint() {
@@ -395,6 +401,7 @@ function newsMount() {
 async function startNews() {
   try {
     newsItems = newsRead(await fetchOwnApi(NEWS_URL));
-  } catch { return; }
+  } catch { if (typeof labNewsCopy !== 'function') return; } // LAB (never merged): was `catch { return; }`
+  if (!newsItems.length && typeof labNewsCopy === 'function') newsItems = newsRead(labNewsCopy()); // LAB (never merged)
   if (newsItems.length) newsMount();
 }

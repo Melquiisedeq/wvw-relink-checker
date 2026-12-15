@@ -84,6 +84,7 @@ and the other three are a single value each that gets overwritten.
 | `wvw-rail-first` | Which region's standings column you put on the left, `na` or `eu` |
 | `wvw-relink-checker:news-filter` | Which list the game-updates panel shows, `wvw`, `all` or `fix`, so a reload keeps it |
 | `wvw-relink-checker:teams-notice` | Which relink's "the new teams are out" notice you dismissed, so it stays dismissed until the next one |
+| `wvw-lab-v1` | Preview lab only (never on the live site): the lab panel's choices and which game-update lines this browser has seen |
 
 <details>
 <summary><b>About the visit counter</b></summary>
