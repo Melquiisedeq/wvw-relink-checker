@@ -1,0 +1,9 @@
+/* LAB (never merged): the rehearsal's control, out of the page's way at the bottom left. */
+.lab-rehearsal { position: fixed; left: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 9999;
+  display: flex; flex-direction: column; gap: 4px; max-width: min(300px, calc(100vw - 16px));
+  padding: 8px; border-radius: 8px; background: rgba(10, 14, 20, .92); border: 1px dashed #d9a441;
+  font: 12px/1.35 system-ui, sans-serif; color: #e8e8e8; }
+.lab-rehearsal button { min-height: 36px; padding: 6px 10px; border-radius: 6px; border: 1px solid #d9a441;
+  background: #2a2112; color: #ffd98a; font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
+.lab-rehearsal .lab-rehearsal-over { border-color: #555; background: #1b1f26; color: #c8c8c8; font-weight: 400; }
+.lab-rehearsal p { margin: 0; color: #b8b8b8; }
