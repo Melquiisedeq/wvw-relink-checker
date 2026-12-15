@@ -41,6 +41,7 @@ const LAB_ITEMS = [
   { type: 'button', label: 'Simulate mixed update', close: true, run: () => labSimulate('mixed') },
   { type: 'button', label: 'Simulate hotfix on a day already seen', close: true, run: () => labSimulate('hotfix') },
   { type: 'button', label: 'Simulate first visit', close: true, run: () => labFirstVisit() },
+  { type: 'button', label: 'Simulate next visit', close: true, run: () => labNextVisit() },
   { type: 'button', label: 'Queue a note for the next tab return', close: true, show: () => labPrefs.reread, run: () => labQueue() },
   { type: 'button', label: 'Back to real', run: () => labBackToReal() },
 ];
@@ -478,6 +479,12 @@ function labFirstVisit() {
   labAnnounced.clear();
   labSave();
   if (labReadAgainNow()) labStatus('First visit: everything recorded as seen, nothing marked.');
+}
+// The panel as the next load would draw it, the invented lines kept: only the visit number moves.
+function labNextVisit() {
+  labNews.visit += 1;
+  labSave();
+  if (labReadAgainNow()) labStatus(`Visit ${labNews.visit}: drawn as the next visit sees it.`);
 }
 function labQueue() {
   labQueued = true;
