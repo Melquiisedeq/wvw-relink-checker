@@ -1,9 +1,9 @@
 // /api down so that the page falls back to the sheets.
 import { test, expect } from './support/fixtures.mjs';
 import { answer, fail, stall } from './support/faults.mjs';
-import { firstTier, load, openMap } from './support/steps.mjs';
+import { firstTier, load, openMap, play } from './support/steps.mjs';
 import { allQuietNow, askKills, forgetCommunityGuilds, quietFor } from './support/page.mjs';
-import { killRows } from './support/scenarios.mjs';
+import { killRows, playing, visible } from './support/scenarios.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -54,5 +54,35 @@ test.describe('a sheet that never answers', () => {
     await btn.click();
     await btn.click();
     await expect(page.locator('.info-popover--guilds .guild-line').first(), 'the next opening reads again and lists').toBeVisible();
+  });
+});
+
+// Both sources of the kill history down while the page loads (a tab reopened before the network), then back: the
+// tab shown and the network returning each ask at once, and the Hottest fight counts without a map opened
+// (js/maps-early.js, askKillSheetBack). The retry timer is maps-early.test.mjs's.
+test.describe('the kill history down at the load, then back', () => {
+  test.use({ clock: 'playwright', locale: 'en-US', timezoneId: 'UTC', reducedMotion: 'reduce', timeline: playing(40) });
+
+  test('the tab shown and the network back ask for the history at once, and the Hottest fight counts', async ({ page, wvw }) => {
+    const own = await fail(page, wvw, /\/api\/kills$/);
+    const sheet = await fail(page, wvw, /^https:\/\/docs\.google\.com\/spreadsheets\/.*sheet=kills/);
+    await load(page, wvw);
+    const panel = page.getByRole('region', { name: /^Highlights, / });
+    const wait = panel.getByText(/^Counting since .* · ready about \d\d:\d\d [AP]M$/);
+    const hot = panel.getByRole('button', { name: /^Hottest fight, .* kills per 10 minutes on / });
+    await play(page, 60e3);
+    await expect(wait, 'the state: the tile waits, the history out').toHaveCount(1);
+    const before = own.reads;
+    expect(before + sheet.reads, 'the state: both sources were asked and refused').toBeGreaterThan(1);
+    await visible(page);
+    await play(page, 1e3);
+    expect(own.reads, 'the tab shown asked at once, the retry not yet due').toBeGreaterThan(before);
+    own.off();
+    sheet.off();
+    await page.context().setOffline(true);
+    await page.context().setOffline(false);
+    await play(page, 2e3);
+    await expect(hot, 'the network back asked, and the tile counts from the history').toBeVisible();
+    await expect(wait, 'no wait is promised any more').toHaveCount(0);
   });
 });
