@@ -4,37 +4,48 @@
 // textContent.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 3;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 4;          // bump when the defaults change: older saved choices are dropped
 const LAB_SEEN_MS = 2000;       // on screen this long (half of it or more, tab visible) = seen
 const LAB_FADE_MS = 2000;       // option (i): the badge fades this long after the line was seen
 const LAB_DAYS_MS = 3 * 864e5;  // option (iii)
 const LAB_COPY_DAY = Date.UTC(2026, 11, 15);
+const LAB_SHEEN_EVERY_MS = 4000; // the solid notice's sheen, again while it stays (the relink title's period)
+const LAB_SHEEN_MS = 1100;
+const LAB_AWAY_READ_MS = 30 * 60000; // box 4: a hidden tab reads the notes again this often
+const LAB_TAB_TITLE = '\u{1F514} New game update';
+const LAB_TAB_FLIP_MS = 2000;
 
 // The ready-made setups; a box changed by hand shows "Custom".
 const LAB_SETUPS = {
-  quiet: { mark: true, place: 'line', dot: true, notice: false, reread: true, after: '0', fade: 'seen', where: 'top' },
-  notice: { mark: true, place: 'line', dot: true, notice: true, reread: true, after: '0', fade: 'seen', where: 'top' },
-  day: { mark: true, place: 'day', dot: true, notice: true, reread: true, after: '0', fade: 'visit', where: 'top' },
-  today: { mark: false, place: 'line', dot: false, notice: false, reread: false, after: '0', fade: 'seen', where: 'top' },
+  quiet: { mark: true, place: 'line', dot: true, notice: false, style: 's4', reread: true, after: '0', fade: 'seen', where: 'top' },
+  notice: { mark: true, place: 'line', dot: true, notice: true, style: 's4', reread: true, after: '0', fade: 'seen', where: 'top' },
+  day: { mark: true, place: 'day', dot: true, notice: true, style: 's4', reread: true, after: '0', fade: 'visit', where: 'top' },
+  today: { mark: false, place: 'line', dot: false, notice: false, style: 's4', reread: false, after: '0', fade: 'seen', where: 'top' },
 };
 
 const LAB_ITEMS = [
   { type: 'section', label: 'Setups' },
   { type: 'radio', key: 'setup', label: 'Setup', block: true, value: 'quiet',
-    options: { quiet: 'A · Quiet: badge on the line, dot on the filter, re-read', notice: 'B · Notice: A + the notice at the top',
-      day: 'C · Day: badge on the day, gone next visit, notice', today: 'D · Today: the site now, nothing new', custom: 'Custom' } },
+    options: { quiet: 'A · Quiet: badge on the line, dot on the filter, re-read', notice: 'B · Notice: A + the strip (S4)',
+      day: 'C · Day: badge on the day, gone next visit, the strip (S4)', today: 'D · Today: the site now, nothing new', custom: 'Custom' } },
   { type: 'section', label: '1 · The "New" badge' },
   { type: 'check', key: 'mark', label: 'New badge', on: true },
   { type: 'radio', key: 'place', label: 'Where', sub: true, value: 'line', options: { line: 'On the line', day: 'On the day', both: 'Both' } },
+  { type: 'radio', key: 'badge', label: 'Badge style', sub: true, value: 'solid', options: { outline: 'Outline', solid: 'Solid' } },
   { type: 'check', key: 'dot', label: 'Dot on a filter that hides something new', on: true },
   { type: 'radio', key: 'fade', label: 'The badge goes', block: true, value: 'seen',
     options: { seen: '(i) 2 s after it is seen', visit: '(ii) next visit, once seen', days: '(iii) 3 days after the note' } },
-  { type: 'section', label: '2 · Notice at the top' },
-  { type: 'check', key: 'notice', label: 'Small notice when the panel is off screen', on: false },
-  { type: 'radio', key: 'where', label: 'Where', sub: true, value: 'top', options: { top: 'Below the relink bar', bottom: 'Bottom of the screen' } },
+  { type: 'section', label: '2 · Notice when the panel is off screen' },
+  { type: 'check', key: 'notice', label: 'Notice when the panel is off screen', on: false },
+  { type: 'radio', key: 'style', label: 'Notice style', block: true, value: 's4',
+    options: { s1: 'S1 · Pill (round 4)', s2: 'S2 · Solid pill', s3: 'S3 · Solid + sparks', s4: 'S4 · Strip like the teams notice' } },
+  { type: 'radio', key: 'where', label: 'Where', sub: true, value: 'top', options: { top: 'Top', bottom: 'Bottom of the screen' } },
   { type: 'section', label: '3 · Read again on tab return' },
   { type: 'check', key: 'reread', label: 'Read the notes again when the tab comes back', on: true },
   { type: 'radio', key: 'after', label: 'If the last read is older than', sub: true, value: '0', options: { 0: '0 min (lab)', 10: '10 min', 30: '30 min' } },
+  { type: 'section', label: '4 · Mark the tab when an update comes while you are away' },
+  { type: 'check', key: 'tab', label: 'Mark the tab (dot on the icon, title flips)', on: true },
+  { type: 'button', label: 'Simulate an update while you are away', close: true, run: () => labAwayArm() },
   { type: 'section', label: 'Simulate (marked sim)' },
   { type: 'button', label: 'Simulate new WvW note', close: true, run: () => labSimulate('wvw') },
   { type: 'button', label: 'Simulate new fix', close: true, run: () => labSimulate('fix') },
@@ -78,7 +89,6 @@ let labIO = null;
 const labTimers = new Map();
 const labOnScreen = new Set();
 let labPanelOnScreen = false;
-let labPillShown = false;
 
 const labEl = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -256,7 +266,7 @@ function labNewsBuilt(panel, lead, rest, leadPage) {
   setTimeout(labAfterPaint, 0);
 }
 
-const labBadge = () => labEl('span', 'lab-new', 'New');
+const labBadge = () => labEl('span', labPrefs.badge === 'solid' ? 'lab-new lab-new-solid' : 'lab-new', 'New');
 function labSimTag() { return labEl('span', 'lab-simtag', 'sim'); }
 
 // Once the panel is on the page: watch what is new, put the dots, place the notice.
@@ -335,7 +345,7 @@ function labDots() {
   }
 }
 
-// ---- 2 · the notice at the top ---------------------------------------------
+// ---- 2 · the notice: S1-S3 a pill (labPill), S4 a strip (labStrip) --------
 function labBuildPill() {
   const b = labEl('button', 'lab-pill');
   b.type = 'button';
@@ -346,6 +356,31 @@ function labBuildPill() {
   addEventListener('resize', labPillSoon, { passive: true });
   return b;
 }
+const LAB_BELL = ['M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9', 'M13.73 21a2 2 0 0 1-3.46 0'];
+function labBuildStrip() {
+  const strip = labEl('div', 'lab-strip');
+  strip.hidden = true;
+  const go = labEl('button', 'lab-strip-go');
+  go.type = 'button';
+  go.addEventListener('click', labPillGo);
+  const mark = labEl('span', 'lab-strip-mark');
+  mark.appendChild(newsIcon(LAB_BELL, 'lab-strip-svg'));
+  const text = labEl('span', 'lab-strip-text');
+  text.append(labEl('strong', null, 'New game update'), labEl('span', 'lab-strip-sep', '·'),
+    labEl('span', 'lab-strip-what'), labEl('span', 'lab-strip-sep', '·'), labEl('span', 'lab-strip-see', 'See ↓'));
+  go.append(mark, text);
+  const close = labEl('button', 'lab-strip-close');
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Dismiss this notice');
+  close.appendChild(newsIcon(['M6 6l12 12', 'M18 6L6 18'], 'lab-strip-x'));
+  close.addEventListener('click', () => { labStripShut = true; labPillUpdate(); });
+  strip.append(go, close);
+  document.body.appendChild(strip);
+  return strip;
+}
+let labStrip = null;
+let labStripShut = false;   // x: gone for this visit (page memory only)
+let labShownAs = '';        // the style on screen now, '' for none
 let labPillFrame = 0;
 function labPillSoon() {
   if (labPillFrame) return;
@@ -362,8 +397,17 @@ function labNoticeBottom() {
   const r = n && n.getBoundingClientRect();
   return r && r.height > 0 && r.bottom > 0 ? r.bottom : 0;
 }
+// What the strip names: the weightiest of the new lines not seen yet, the newest first.
+function labNewestTitle() {
+  if (typeof newsItems === 'undefined') return '';
+  const fresh = newsItems.filter((i) => labKeysOf(i).some(labUnseen));
+  const top = newsLeadOf(fresh) || fresh.sort((a, b) => b.at - a.at || (NEWS_KIND_WEIGHT[b.kind] || 0) - (NEWS_KIND_WEIGHT[a.kind] || 0))[0];
+  return top ? top.text : '';
+}
 function labPillUpdate() {
   if (!labPill || typeof newsPanel === 'undefined' || !newsPanel || !newsPanel.isConnected) return;
+  // Built here, not at the start: its icons are js/news.js's, which loads after the first standings.
+  if (!labStrip) labStrip = labBuildStrip();
   const r = newsPanel.getBoundingClientRect();
   const top = labNoticeBottom();
   const need = Math.min(80, r.height);
@@ -371,21 +415,97 @@ function labPillUpdate() {
   if (on && !labPanelOnScreen) for (const k of Object.keys(labNews.seen)) if (labUnseen(k)) labAnnounced.add(k);
   labPanelOnScreen = on;
   const waiting = Object.keys(labNews.seen).some((k) => labUnseen(k) && (labVisibleKeys.has(k) || !labAnnounced.has(k)));
-  const show = labPrefs.notice && waiting && !on;
-  if (show) {
-    const low = labPrefs.where === 'bottom';
+  const style = labPrefs.style;
+  const show = labPrefs.notice && waiting && !on && !(style === 's4' && labStripShut);
+  const as = show ? style : '';
+  if (labShownAs && labShownAs !== as) labNoticeHide();
+  if (!show) return;
+  const low = labPrefs.where === 'bottom';
+  const arrow = r.top >= innerHeight - need ? '↓' : '↑';
+  if (style === 's4') {
+    labStrip.classList.toggle('lab-strip-low', low);
+    labStrip.style.top = low ? '' : `${Math.round(top)}px`;
+    labStrip.querySelector('.lab-strip-what').textContent = labNewestTitle();
+    labStrip.querySelector('.lab-strip-see').textContent = `See ${arrow}`;
+  } else {
     labPill.classList.toggle('lab-pill-low', low);
     labPill.style.top = low ? '' : `${Math.round(labPillTop())}px`;
-    labPill.textContent = `New in game updates ${r.top >= innerHeight - need ? '↓' : '↑'}`;
+    const label = style === 's1' ? `New in game updates ${arrow}` : `New game update ${arrow}`;
+    if (labShownAs === style) (labPill.querySelector('.lab-pill-text') || labPill).textContent = label;
+    else labPillDraw(style, label);
   }
-  if (show && !labPillShown) {
-    labPill.hidden = false;
-    labPill.classList.remove('lab-pill-in');
-    void labPill.offsetWidth;
-    labPill.classList.add('lab-pill-in');
+  if (labShownAs !== style) labNoticeShow(style);
+  labShownAs = style;
+}
+function labPillDraw(style, label) {
+  labPill.textContent = '';
+  labPill.className = 'lab-pill';
+  if (style === 's1') { labPill.textContent = label; return; }
+  labPill.classList.add('lab-pill-solid');
+  const glint = labEl('span', 'lab-glint');
+  glint.setAttribute('aria-hidden', 'true');
+  glint.appendChild(labEl('span', 'lab-glint-band'));
+  labPill.append(glint, newsIcon(NEWS_ICONS.notes, 'lab-pill-ic'), labEl('span', 'lab-pill-text', label));
+}
+function labNoticeShow(style) {
+  const el = style === 's4' ? labStrip : labPill;
+  el.hidden = false;
+  const cls = style === 's4' ? 'lab-strip-in' : style === 's1' ? 'lab-pill-in' : '';
+  if (cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+  if (style === 's3') labStrike();
+  if (style === 's2' || style === 's3') {
+    labSheenK = -1;
+    labPill.dataset.passes = '0';
+    // S3: the strike first, the sheen right after it, as the swords and their shine.
+    labSheenSince = performance.now() + (style === 's3' ? 450 : 100);
+    labSheenRun();
   }
-  if (!show && labPillShown) labPill.hidden = true;
-  labPillShown = show;
+}
+function labNoticeHide() {
+  clearTimeout(labSheenTimer);
+  if (labSheenAnim) { labSheenAnim.cancel(); labSheenAnim = null; }
+  labPill.hidden = true;
+  if (labStrip) labStrip.hidden = true;
+  labShownAs = '';
+}
+// S3's strike as it appears: the pill punches, sparks fly off the icon (the map's clash sparks, larger). Runs once.
+function labStrike() {
+  labPill.classList.remove('lab-pill-strike');
+  void labPill.offsetWidth;
+  labPill.classList.add('lab-pill-strike');
+  const ic = labPill.querySelector('.lab-pill-ic');
+  const box = labEl('span', 'lab-sparks');
+  box.setAttribute('aria-hidden', 'true');
+  box.appendChild(labEl('span', 'lab-spark-flash'));
+  for (let i = 0; i < 7; i++) box.appendChild(labEl('span', `lab-spark lab-spark-${i}`));
+  (ic ? ic.parentNode : labPill).insertBefore(box, ic ? ic.nextSibling : null);
+  setTimeout(() => box.remove(), 900);
+}
+// The sheen of S2/S3: a pass at the start, then one every LAB_SHEEN_EVERY_MS counted from it, by the page's
+// clock; with the tab hidden none starts and none is scheduled (labOnReturn calls this again); with reduced
+// motion only the first.
+let labSheenSince = 0;
+let labSheenTimer = 0;
+let labSheenAnim = null;
+let labSheenK = -1;
+function labSheenRun() {
+  clearTimeout(labSheenTimer);
+  if (!labPill || labPill.hidden || !labPill.classList.contains('lab-pill-solid')) return;
+  const phase = performance.now() - labSheenSince;
+  if (phase < 0) { labSheenTimer = setTimeout(labSheenRun, -phase); return; }
+  const k = Math.floor(phase / LAB_SHEEN_EVERY_MS);
+  const within = phase % LAB_SHEEN_EVERY_MS;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced && k > 0) return;
+  const band = labPill.querySelector('.lab-glint-band');
+  if (!document.hidden && within < LAB_SHEEN_MS && k !== labSheenK && band) {
+    labSheenK = k;
+    labPill.dataset.passes = String(Number(labPill.dataset.passes || 0) + 1);
+    labSheenAnim = band.animate([{ transform: 'translateX(-100%)' }, { transform: 'translateX(100%)' }],
+      { duration: LAB_SHEEN_MS, delay: -within, easing: 'ease-in-out' });
+  }
+  if (document.hidden || reduced) return;
+  labSheenTimer = setTimeout(labSheenRun, LAB_SHEEN_EVERY_MS - within);
 }
 function labPillGo() {
   if (!newsPanel) return;
@@ -393,6 +513,69 @@ function labPillGo() {
   scrollTo({ top: scrollY + r.top - labNoticeBottom() - 12, behavior: 'smooth' });
   newsPanel.setAttribute('tabindex', '-1');
   newsPanel.focus({ preventScroll: true });
+}
+
+// ---- 4 · the tab marked while away (a copy of js/relink.js's markTab, its own title) ----
+// The icon links are swapped, not their href changed (Firefox for Android ignores a changed href); the old
+// links leave before the new one goes in (Chromium redraws on an insert, not on a removal).
+let labTab = null;
+function labMarkTab() {
+  if (labTab || (typeof tabMark !== 'undefined' && tabMark)) return;
+  const icons = [...document.querySelectorAll('link[rel="icon"]')];
+  const dot = document.createElement('link');
+  dot.rel = 'icon';
+  dot.type = 'image/png';
+  dot.href = 'assets/favicon-dot.png';
+  labTab = { title: document.title, icons, dot, flip: null };
+  icons.forEach((l) => l.remove());
+  document.head.append(dot);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.title = `${LAB_TAB_TITLE} — ${labTab.title}`;
+  } else {
+    let showing = true;
+    document.title = LAB_TAB_TITLE;
+    labTab.flip = setInterval(() => {
+      showing = !showing;
+      document.title = showing ? LAB_TAB_TITLE : labTab.title;
+    }, LAB_TAB_FLIP_MS);
+  }
+}
+function labUnmarkTab() {
+  if (!labTab) return;
+  const { title, icons, dot, flip } = labTab;
+  labTab = null;
+  clearInterval(flip);
+  dot.remove();
+  document.head.append(...icons);
+  document.title = title;
+}
+// Hidden, with box 4 on: one read of the notes every LAB_AWAY_READ_MS, counted from the last read.
+let labAwayTimer = 0;
+function labAwaySchedule() {
+  clearTimeout(labAwayTimer);
+  if (!document.hidden || !labPrefs.tab || typeof newsPanel === 'undefined' || !newsPanel) return;
+  labAwayTimer = setTimeout(async () => { await labReread(); labAwaySchedule(); },
+    Math.max(0, labLastRead + LAB_AWAY_READ_MS - Date.now()));
+}
+let labAwayArmed = null;
+function labAwayArm() {
+  if (labAwayArmed) document.removeEventListener('visibilitychange', labAwayArmed);
+  labAwayArmed = () => {
+    if (document.visibilityState !== 'hidden') return;
+    document.removeEventListener('visibilitychange', labAwayArmed);
+    labAwayArmed = null;
+    setTimeout(labAwayArrive, 5000);
+  };
+  document.addEventListener('visibilitychange', labAwayArmed);
+  labStatus('Armed. Switch to another tab now and wait 10 s: this tab gets the dot and the title flips. Then come back.');
+}
+function labAwayArrive() {
+  labAddSim('wvw');
+  const before = new Set(Object.keys(labNews.seen));
+  if (!labReadAgainNow()) return;
+  const fresh = Object.keys(labNews.seen).some((k) => !before.has(k));
+  if (fresh && document.hidden && labPrefs.tab) labMarkTab();
+  labStatus(`A new note came in while away (sim)${labTab ? ': the tab was marked' : document.hidden ? ': box 4 is off, the tab stays as it is' : ', but the tab was already back'}.`);
 }
 
 // ---- 3 · reading again on the tab's return -------------------------------
@@ -407,14 +590,20 @@ async function labReread() {
   newsItems = newsRead(body);
   labRefreshNews();
   const fresh = Object.keys(labNews.seen).filter((k) => !before.has(k)).length;
+  if (fresh && document.hidden && labPrefs.tab) labMarkTab();
   labStatus(`Read again at ${new Date().toTimeString().slice(0, 5)}${copy ? ' (the copy: no /api here)' : ''}: ${fresh} new line${fresh === 1 ? '' : 's'}.`);
 }
 function labOnReturn() {
   if (document.hidden) {
     for (const t of labTimers.values()) clearTimeout(t);
     labTimers.clear();
+    clearTimeout(labSheenTimer);
+    labAwaySchedule();
     return;
   }
+  clearTimeout(labAwayTimer);
+  labUnmarkTab();
+  labSheenRun();
   for (const el of labOnScreen) labStartTimer(el);
   if (!labPrefs.reread || typeof newsRead !== 'function' || !newsPanel) return;
   if (Date.now() - labLastRead >= Number(labPrefs.after) * 60000) labReread();

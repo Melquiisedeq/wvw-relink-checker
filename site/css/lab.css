@@ -95,3 +95,101 @@ button.news-filter.lab-has-dot{position:relative;}
 }
 @keyframes lab-sheen{to{transform:translateX(120%);}}
 .lab-pill.lab-pill-low{top:auto;bottom:calc(16px + env(safe-area-inset-bottom));}
+
+/* 1 · the solid badge: the accent filled, dark text; the sheen once as it appears */
+.lab-new.lab-new-solid{
+  position:relative;overflow:hidden;isolation:isolate;
+  background:var(--accent);border-color:var(--accent);color:#06212b;
+}
+.lab-new.lab-new-solid::after{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.75) 50%,transparent 70%);
+  transform:translateX(-120%);animation:lab-sheen .9s ease-in-out .3s 1 both;
+}
+
+/* 2 · S2 and S3: the solid pill, the notes' page icon before the words */
+.lab-pill.lab-pill-solid{
+  display:inline-flex;align-items:center;gap:7px;overflow:visible;
+  padding:7px 16px 7px 12px;border-color:var(--accent);background:var(--accent);
+  color:#06212b;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.55),0 0 14px rgba(127,214,242,.35);
+}
+.lab-pill.lab-pill-solid:hover,.lab-pill.lab-pill-solid:focus-visible{color:#000;background:var(--accent-bright);border-color:var(--accent-bright);}
+.lab-pill-ic{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;}
+/* the sheen's window: clipped to the pill, so the sparks may leave it */
+.lab-glint{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;}
+.lab-glint-band{
+  position:absolute;inset:0;transform:translateX(-100%);
+  background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.7) 50%,transparent 70%);
+}
+/* S3: the strike, once, as it appears (a run-once effect: it plays under reduced motion too) */
+.lab-pill.lab-pill-strike{animation:lab-punch .45s ease-out 1;}
+@keyframes lab-punch{0%{scale:.92;}30%{scale:1.08;}100%{scale:1;}}
+.lab-sparks{position:absolute;left:20px;top:50%;width:0;height:0;pointer-events:none;}
+.lab-spark-flash{
+  position:absolute;left:-14px;top:-14px;width:28px;height:28px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,248,214,.95) 0%,rgba(255,179,71,.55) 40%,rgba(255,150,40,0) 70%);
+  opacity:0;animation:lab-flash .5s ease-out 1;
+}
+.lab-spark{
+  position:absolute;left:0;top:0;width:9px;height:2px;margin-top:-1px;border-radius:1px;
+  background:linear-gradient(90deg,rgba(255,150,40,0),#ffb347 45%,#fff8d6);transform-origin:0 50%;
+  opacity:0;animation:lab-spark .6s cubic-bezier(.15,.8,.35,1) 1;
+}
+.lab-spark-0{--a:-160deg;--d:22px;}
+.lab-spark-1{--a:-120deg;--d:18px;animation-delay:20ms;}
+.lab-spark-2{--a:-80deg;--d:20px;animation-delay:10ms;}
+.lab-spark-3{--a:-40deg;--d:18px;animation-delay:30ms;}
+.lab-spark-4{--a:165deg;--d:16px;animation-delay:15ms;}
+.lab-spark-5{--a:120deg;--d:14px;animation-delay:25ms;}
+.lab-spark-6{--a:60deg;--d:14px;animation-delay:5ms;}
+@keyframes lab-spark{
+  0%{opacity:1;transform:rotate(var(--a)) translateX(3px) scaleX(1);}
+  45%{opacity:1;}
+  100%{opacity:0;transform:rotate(var(--a)) translateX(var(--d)) scaleX(.5);}
+}
+@keyframes lab-flash{0%{opacity:0;transform:scale(.4);}12%{opacity:.9;transform:scale(1.05);}100%{opacity:0;transform:scale(1.5);}}
+
+/* 2 · S4: a strip in the teams notice's dress, fixed (it covers, never pushes), one line */
+.lab-strip{
+  position:fixed;left:0;right:0;top:0;z-index:41;
+  display:flex;align-items:center;overflow:hidden;isolation:isolate;
+  padding:0 46px;
+  background:radial-gradient(120% 220% at 50% 0%,rgba(38,44,54,.97) 0%,rgba(20,24,30,.97) 55%,rgba(11,13,17,.97) 100%);
+  border-bottom:1px solid #2c333d;border-top:1px solid rgba(127,214,242,.35);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 8px 24px -12px rgba(0,0,0,.9);
+}
+.lab-strip[hidden]{display:none;}
+.lab-strip.lab-strip-low{top:auto;bottom:0;padding-bottom:env(safe-area-inset-bottom);border-bottom:0;}
+.lab-strip-go{
+  display:flex;align-items:center;justify-content:center;gap:11px;
+  width:100%;max-width:1040px;min-width:0;margin:0 auto;padding:9px 0;
+  background:none;border:0;box-shadow:none;text-shadow:0 1px 2px rgba(0,0,0,.45);
+  color:#eaf1f7;font:inherit;font-size:.82rem;letter-spacing:.02em;cursor:pointer;
+}
+.lab-strip-go:active{transform:none;box-shadow:none;}
+.lab-strip-mark{display:flex;flex:none;color:var(--accent);}
+.lab-strip-svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;}
+.lab-strip-text{display:flex;align-items:baseline;gap:6px;min-width:0;white-space:nowrap;line-height:1.45;}
+.lab-strip-text strong{flex:none;color:#fff;font-weight:700;}
+.lab-strip-sep{flex:none;color:var(--muted);}
+.lab-strip-what{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.lab-strip-see{flex:none;color:var(--accent);font-weight:700;}
+.lab-strip-go:hover .lab-strip-see{color:var(--accent-bright);}
+.lab-strip-close{
+  position:absolute;top:50%;right:8px;transform:translateY(-50%);
+  width:30px;height:30px;padding:0;display:flex;align-items:center;justify-content:center;
+  background:none;border:none;border-radius:7px;box-shadow:none;color:#9aa4b2;cursor:pointer;
+}
+.lab-strip-close:hover{background:rgba(255,255,255,.07);color:#fff;}
+.lab-strip-close:active{transform:translateY(-50%);box-shadow:none;}
+.lab-strip-x{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;}
+.lab-strip.lab-strip-in::after{
+  content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(115deg,transparent 40%,rgba(127,214,242,.22) 50%,transparent 60%);
+  transform:translateX(-120%);animation:lab-sheen 1.3s ease-in-out .1s 1 both;
+}
+@media (max-width:600px){
+  .lab-strip{padding:0 38px 0 12px;}
+  .lab-strip-go{font-size:.78rem;letter-spacing:0;gap:9px;justify-content:flex-start;}
+  .lab-strip-close{width:28px;height:28px;right:5px;}
+}
