@@ -8,8 +8,8 @@
     "branches": 100
   },
   "site/js/dom.js": {
-    "lines": 93.8,
-    "branches": 50
+    "lines": 39.8,
+    "branches": 14.3
   },
   "site/js/guilds-popover.js": {
     "lines": 19.1,

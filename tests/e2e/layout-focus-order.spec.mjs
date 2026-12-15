@@ -19,15 +19,18 @@ async function tabStops(page) {
       const [l, r] = ['.rail-left', '.rail-right'].map(s => document.querySelector(s).getBoundingClientRect());
       const inMain = !!el.closest('main');
       const column = el.closest('.rail') || inMain ? (mid < l.right ? 'left' : mid > r.left ? 'right' : 'middle') : 'outside';
-      return { column, top: b.top + scrollY, name: `${el.tagName}.${el.className}` };
+      return { column, top: b.top + scrollY, bottom: b.bottom + scrollY, left: b.left, right: b.right, name: `${el.tagName}.${el.className}` };
     });
     if (!at) return stops;
     stops.push(at);
   }
   throw new Error('Tab never left the page');
 }
-// Stops that sit above the one before (a pixel or two of rounding between neighbours is not that).
-const risers = stops => stops.filter(s => s.column !== 'outside').filter((s, i, all) => i && s.top < all[i - 1].top - 2).map(s => s.name);
+// Stops that sit above the one before (a pixel or two of rounding between neighbours is not that), unless on the
+// same line and to its right, as a raised tier arrow after the guilds button.
+const sameLineAfter = (s, p) => s.top < p.bottom && s.bottom > p.top && s.left >= p.right - 2;
+const risers = stops => stops.filter(s => s.column !== 'outside')
+  .filter((s, i, all) => i && s.top < all[i - 1].top - 2 && !sameLineAfter(s, all[i - 1])).map(s => s.name);
 const columns = stops => stops.map(s => s.column).filter((c, i, all) => c !== all[i - 1] && c !== 'outside');
 
 test.describe('wide', () => {

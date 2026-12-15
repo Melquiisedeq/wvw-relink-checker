@@ -1,5 +1,5 @@
 'use strict';
-// DOM handles looked up once, plus the in-memory caches shared across requests.
+// DOM handles looked up once, the in-memory caches shared across requests, and the explanation bubble.
 
 const guildInput  = document.getElementById('guildInput');
 const runBtn      = document.getElementById('runBtn');
@@ -17,3 +17,99 @@ let wvwMapCachedAt = 0;
 const guildNameCache = new Map();    // guildId -> { ok, data } | { ok: false, error }
 const teamToMatchId = new Map();     // teamId -> matchId
 const matchDataCache = new Map();    // matchId -> match object from the API
+
+// ---- The explanation bubble ----
+// A touch screen and a keyboard never show a `title`: the sentences that live in one (the relink bar's blocks, a
+// tier arrow) open from the text itself. The live region is in the page before the press, so a screen reader
+// reads what fills it.
+const tipLive = document.createElement('div');
+tipLive.className = 'explain-tip-live';
+tipLive.setAttribute('role', 'status');
+document.body.appendChild(tipLive);
+let tipAnchor = null;
+
+// Under the box, centred on it, held 8 px inside the window; over it when only there it fits.
+function tipSpot(box, w, h, vw, vh) {
+  const left = Math.max(8, Math.min(box.left + box.width / 2 - w / 2, vw - w - 8));
+  let top = box.bottom + 8;
+  if (top + h > vh - 8 && box.top - h - 8 >= 8) top = box.top - h - 8;
+  return { left: Math.round(left), top: Math.round(top) };
+}
+
+function closeTip() {
+  if (tipAnchor) tipAnchor.setAttribute('aria-expanded', 'false');
+  tipAnchor = null;
+  tipLive.textContent = '';
+}
+
+function placeTip() {
+  const tip = tipLive.firstChild;
+  if (!tipAnchor || !tip) return;
+  if (!tipAnchor.isConnected) { closeTip(); return; }
+  const spot = tipSpot(tipAnchor.getBoundingClientRect(), tip.offsetWidth, tip.offsetHeight,
+    document.documentElement.clientWidth, window.innerHeight);
+  // Through the CSSOM: the CSP refuses a style attribute, not el.style.
+  tip.style.left = `${spot.left}px`;
+  tip.style.top = `${spot.top}px`;
+}
+
+function openTip(anchor) {
+  closeTip();
+  const tip = document.createElement('div');
+  tip.className = 'explain-tip';
+  tip.textContent = anchor.title;
+  tipLive.appendChild(tip);
+  tipAnchor = anchor;
+  anchor.setAttribute('aria-expanded', 'true');
+  placeTip();
+}
+
+// A redrawn bar or a replaced arrow takes its bubble with it.
+function dropLostTip() {
+  if (tipAnchor && !tipAnchor.isConnected) closeTip();
+}
+
+function makeTipTarget(el) {
+  el.classList.add('explain-target');
+  el.setAttribute('role', 'button');
+  el.tabIndex = 0;
+  el.setAttribute('aria-expanded', 'false');
+  Promise.resolve().then(dropLostTip);
+}
+
+const tipTargetOf = (node) => (node && node.closest ? node.closest('.explain-target') : null);
+
+document.addEventListener('click', (e) => {
+  const t = tipTargetOf(e.target);
+  if (!t) return;
+  if (tipAnchor === t) closeTip();
+  else openTip(t);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  if (e.key === 'Escape' && tipAnchor) {
+    const a = tipAnchor;
+    closeTip();
+    a.focus();
+    return;
+  }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target === tipTargetOf(e.target)) {
+    e.preventDefault();
+    e.target.click();
+  }
+});
+// In capture: it closes before any button's own click listener runs.
+document.addEventListener('pointerdown', (e) => {
+  if (tipAnchor && !tipAnchor.contains(e.target)) closeTip();
+}, true);
+// Focus gone to another element (Tab); a press is the listener above's, and the window losing focus keeps it.
+document.addEventListener('focusout', (e) => {
+  if (e.target === tipAnchor && e.relatedTarget) closeTip();
+});
+let tipFrame = 0;
+const followTip = () => {
+  if (!tipAnchor || tipFrame) return;
+  tipFrame = requestAnimationFrame(() => { tipFrame = 0; placeTip(); });
+};
+window.addEventListener('scroll', followTip, { passive: true });
+window.addEventListener('resize', followTip);

@@ -514,7 +514,10 @@ function buildMovementIndicator(regionCode, tierNum, rank, tied) {
   } else if (dir !== 'unknown') {
     el.textContent = MOVEMENT_SYMBOLS[dir];
   }
-  if (label) el.appendChild(srOnly(label));
+  if (label) {
+    el.appendChild(srOnly(label));
+    makeTipTarget(el);
+  }
   return el;
 }
 
