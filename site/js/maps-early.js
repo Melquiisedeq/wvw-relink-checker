@@ -172,6 +172,13 @@ function ageFromHistory(byMatch) {
 // (js/maps.js, pullFresh), and a failed read leaves killSheetAt where it was.
 let killSheetAskedAt = 0;
 
+// Reads in a row that failed in both sources. Then the history is asked again after KILLS_RETRY_MS, doubling each
+// failure up to KILLS_SHEET_TTL_MS: a tab reopened before the network leaves the Hottest fight at
+// "Counting since" until a read lands.
+const KILLS_RETRY_MS = 15 * 1000;
+let killSheetFailures = 0;
+let killRetryTimer = 0;
+
 // `maxAge`: how old the copy in hand may be. A copy is as old as its ask: an answer held by a frozen tab or a
 // sleeping computer arrives old, and `killSheetAt` must not make it new.
 async function getKillSheet(maxAge = KILLS_SHEET_TTL_MS) {
@@ -187,9 +194,16 @@ async function getKillSheet(maxAge = KILLS_SHEET_TTL_MS) {
       killSheetAt = askedAt;
       ageFromHistory(killSheet);
       if (fromSheet) ageByScoreSum(killSheet);
+      killSheetFailures = 0;
     } catch {
       // The local log still answers; only a cold visit loses out.
       if (!killSheet) killSheet = new Map();
+      killSheetFailures++;
+      clearTimeout(killRetryTimer);
+      killRetryTimer = setTimeout(() => {
+        const read = keepKillSheet();
+        if (read) read.then(() => paintMapBadges());
+      }, killSheetWait());
     }
     killSheetInFlight = null;
     return killSheet;
@@ -197,14 +211,26 @@ async function getKillSheet(maxAge = KILLS_SHEET_TTL_MS) {
   return killSheetInFlight;
 }
 
+function killSheetWait() {
+  return killSheetFailures ? Math.min(KILLS_RETRY_MS * 2 ** (killSheetFailures - 1), KILLS_SHEET_TTL_MS) : KILLS_SHEET_TTL_MS;
+}
+
 // The standings' reads of our copy enter the fight log at their own date, and
 // readings past FIGHT_STALE_MS leave the count: with the tab visible the history is asked again once the last
-// ask, answered or not, is KILLS_SHEET_TTL_MS old; hidden, never. Null when it does not ask; else
-// getKillSheet's promise.
+// ask, answered or not, is KILLS_SHEET_TTL_MS old (killSheetWait after a failed read); hidden, never. Null when it
+// does not ask; else getKillSheet's promise.
 function keepKillSheet() {
-  if (document.visibilityState !== 'visible' || Date.now() - killSheetAskedAt < KILLS_SHEET_TTL_MS) return null;
+  if (document.visibilityState !== 'visible' || Date.now() - killSheetAskedAt < killSheetWait()) return null;
   return getKillSheet();
 }
+
+// The tab or the network back after a failed read: asked at once.
+function askKillSheetBack() {
+  if (!killSheetFailures || document.visibilityState !== 'visible') return;
+  getKillSheet().then(() => paintMapBadges());
+}
+document.addEventListener('visibilitychange', askKillSheetBack);
+addEventListener('online', askKillSheetBack);
 
 // One reading into the map both sources fill: match id to samples.
 function addKillSample(by, at, id, counts, score) {
