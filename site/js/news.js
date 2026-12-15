@@ -1,8 +1,10 @@
 'use strict';
-// The news panel under the search: the WvW lines of the game's update notes (/api/notes), read once
-// after the standings are painted. Everything in the answer is a stranger's text: it goes in by
+// The news panel under the search: the WvW lines of the game's update notes (/api/notes), read
+// after the standings are painted and again when the tab comes back (newsOnShow). Everything in the answer is a stranger's text: it goes in by
 // textContent, and a link is used only when it is a page of the wiki's own host. With no usable
-// answer the panel is never made.
+// answer the panel is never made. A line that came after this browser's first visit is new until it has
+// been on screen for NEWS_SEEN_MS: the "New" badge on it, the dot on another filter that draws it, the
+// bell in the header and the pill at the top all read that one rule (newsUnseen).
 
 const NEWS_URL = '/api/notes';
 const NEWS_WIKI = 'https://wiki.guildwars2.com';
@@ -31,6 +33,26 @@ try {
 let newsPanel = null;
 let newsTimer = 0;
 let newsPainted = 0;   // how many dates were ahead when the panel was last drawn
+const NEWS_SEEN_KEY = 'wvw-relink-checker:news-seen';
+const NEWS_SEEN_MS = 2000;
+const NEWS_REREAD_MS = 10 * 60 * 1000;
+const NEWS_SHEEN_EVERY_MS = 4000;
+const NEWS_SHEEN_MS = 1100;
+// The keys of the lines seen in this browser; null on a first visit (nothing kept, storage off, or a broken value).
+let newsSeen = null;
+try {
+  const kept = JSON.parse(localStorage.getItem(NEWS_SEEN_KEY));
+  if (Array.isArray(kept)) newsSeen = new Set(kept.filter((k) => typeof k === 'string'));
+} catch { /* a first visit: every line is taken as seen */ }
+let newsReadAt = 0;
+let newsWaiting = false;   // the last drawing had an unseen line in some filter
+let newsFresh = [];        // [element, key] of the unseen lines the last drawing holds
+let newsIO = null;
+const newsInView = new Set();
+const newsSeenTimers = new Map();
+let newsAlert = null;
+let newsAlertFrame = 0;
+let newsSheenTimer = 0;
 
 // The profession icons are the game's own (/v2/professions, icon); the page picks one by the
 // profession's name, never by an address the answer carries. The elite specialisations name their profession.
@@ -182,12 +204,14 @@ function newsIcon(paths, cls) {
   }
   return svg;
 }
-// Our own drawings: a castle for a map, a flag for an event, a shield for a rule, the notes' page for the header.
+// Our own drawings: a castle for a map, a flag for an event, a shield for a rule, the notes' page for the header
+// (the bell while something is new).
 const NEWS_ICONS = {
   map: ['M4 20V9l4-3 4 3 4-3 4 3v11', 'M9 20v-5h6v5'],
   event: ['M5 21V4', 'M5 4h11l-2 4 2 4H5'],
   rule: ['M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6Z', 'M9 12l2 2 4-4'],
   notes: ['M6 3h9l4 4v14H6Z', 'M14 3v5h5', 'M9 12h7', 'M9 16h7'],
+  bell: ['M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9', 'M13.73 21a2 2 0 0 1-3.46 0'],
 };
 
 function newsTag(i) {
@@ -231,7 +255,10 @@ function newsDesc(i) {
 
 function newsHead() {
   const h = newsEl('div', 'news-src');
-  h.appendChild(newsIcon(NEWS_ICONS.notes, 'news-mark'));
+  if (newsWaiting) {
+    const bell = h.appendChild(newsEl('span', 'news-bell'));
+    bell.append(newsIcon(NEWS_ICONS.bell, 'news-mark'), newsDot());
+  } else h.appendChild(newsIcon(NEWS_ICONS.notes, 'news-mark'));
   const t = newsEl('span', 'news-src-text');
   t.append(newsEl('b', null, 'Guild Wars 2 Wiki'), ' · Game updates · WvW');
   h.appendChild(t);
@@ -261,9 +288,9 @@ function newsDayLink(at, page, dayText) {
   return a;
 }
 // The days of the timeline, newest first, each a list of lines; and the page of a day's notes, if any line has it.
-function newsByDay(items) {
+function newsByDay(items, filter = newsFilter) {
   const byDay = new Map();
-  for (const i of newsShown(items).sort((a, b) => b.at - a.at)) {
+  for (const i of newsShown(items, filter).sort((a, b) => b.at - a.at)) {
     const k = newsDayKey(i.at);
     if (!byDay.has(k)) byDay.set(k, []);
     byDay.get(k).push(i);
@@ -288,13 +315,19 @@ function newsLead(lead, page) {
   if (!lead.name && sentences[1]) body.appendChild(newsEl('p', 'news-lead-line', sentences[1]));
   if (newsLive(lead)) body.appendChild(newsEl('span', 'news-pill', newsPillText(lead)));
   box.appendChild(body);
+  if (newsUnseen(lead)) newsMarkNew(box, dt, lead);
   return box;
 }
 
-function newsShown(items) {
-  if (newsFilter === 'fix') return items.filter((i) => i.kind === 'fix');
-  if (newsFilter === 'wvw') return items.filter((i) => i.kind !== 'fix' && (i.kind === 'map' || i.kind === 'event' || i.kind === 'rule' || i.kind === 'reward' || i.only));
+function newsShown(items, filter = newsFilter) {
+  if (filter === 'fix') return items.filter((i) => i.kind === 'fix');
+  if (filter === 'wvw') return items.filter((i) => i.kind !== 'fix' && (i.kind === 'map' || i.kind === 'event' || i.kind === 'rule' || i.kind === 'reward' || i.only));
   return items;
+}
+// Two a day, of two kinds when the day has them: a balance line under a rule, not two rules.
+function newsTwo(list) {
+  const ranked = list.slice().sort((a, b) => (NEWS_KIND_WEIGHT[b.kind] || 0) - (NEWS_KIND_WEIGHT[a.kind] || 0));
+  return ranked.slice(0, 1).concat(ranked.slice(1).find((i) => i.kind !== ranked[0].kind) || ranked.slice(1, 2));
 }
 function newsTimeline(items, days, leadPage) {
   const byDay = newsByDay(items);
@@ -308,12 +341,10 @@ function newsTimeline(items, days, leadPage) {
       if (page) d.appendChild(newsDayLink(list[0].at, page, newsDayYear(list[0].at)));
       else d.appendChild(newsEl('span', 'news-dt', newsDayYear(list[0].at)));
     }
-    // Two a day, of two kinds when the day has them: a balance line under a rule, not two rules.
-    const ranked = list.slice().sort((a, b) => (NEWS_KIND_WEIGHT[b.kind] || 0) - (NEWS_KIND_WEIGHT[a.kind] || 0));
-    const two = ranked.slice(0, 1).concat(ranked.slice(1).find((i) => i.kind !== ranked[0].kind) || ranked.slice(1, 2));
-    for (const i of two) {
+    for (const i of newsTwo(list)) {
       const r = newsEl('div', 'news-r');
-      r.appendChild(newsLine(i));
+      const line = r.appendChild(newsLine(i));
+      if (newsUnseen(i)) newsMarkNew(r, line, i);
       const desc = newsDesc(i);
       if (desc) r.appendChild(desc);
       tl.appendChild(r);
@@ -328,6 +359,7 @@ function newsTimeline(items, days, leadPage) {
     const b = newsEl('button', 'news-filter', label);
     b.type = 'button';
     b.setAttribute('aria-pressed', newsFilter === k ? 'true' : 'false');
+    if (k !== newsFilter && newsDrawn(k).some(newsUnseen)) b.appendChild(newsDot());
     b.addEventListener('click', () => {
       newsFilter = k;
       try { localStorage.setItem(NEWS_FILTER_KEY, k); } catch { /* the choice just won't stay */ }
@@ -342,6 +374,8 @@ function newsTimeline(items, days, leadPage) {
 
 function newsBuild() {
   newsPainted = newsItems.filter(newsLive).length;
+  newsFresh = [];
+  newsWaiting = Object.keys(NEWS_FILTERS).some((k) => newsDrawn(k).some(newsUnseen));
   const panel = newsEl('section', 'news-panel frame-a');
   panel.setAttribute('aria-label', 'Game updates for WvW');
   panel.appendChild(newsHead());
@@ -349,12 +383,183 @@ function newsBuild() {
   const rest = newsItems.filter((i) => i !== lead);
   const leadPage = newsLeadPage(lead, rest);
   if (lead) panel.appendChild(newsLead(lead, leadPage));
-  panel.appendChild(newsTimeline(rest, lead ? 2 : 3, leadPage));
+  panel.appendChild(newsTimeline(rest, newsDays(lead), leadPage));
   return panel;
 }
+const newsDays = (lead) => (lead ? 2 : 3);
 function newsPaint() {
   const next = newsBuild();
   newsPanel.replaceChildren(...next.childNodes);
+  newsWatch();
+  newsAlertUpdate();
+}
+// Drawn again where it stands: what had the focus gets it back, found by its link and words (a read may
+// add lines above it), by its place when it is gone.
+function newsRedraw() {
+  const was = document.activeElement;
+  const spot = [...newsPanel.querySelectorAll('a, button')].indexOf(was);
+  newsPaint();
+  if (spot < 0) return;
+  const now = [...newsPanel.querySelectorAll('a, button')];
+  const same = (e) => e.tagName === was.tagName && e.getAttribute('href') === was.getAttribute('href')
+    && e.firstChild?.textContent === was.firstChild?.textContent;
+  (now.find(same) || now[spot])?.focus();
+}
+
+// ---- what is new -------------------------------------------------------------------------------------
+// A line's key: its day and its words (each row of a value table), hashed (FNV-1a) to keep the storage small.
+function newsKey(i) {
+  const s = `${newsDayKey(i.at)}|${(i.rows || [i]).map((r) => r.text).join('|')}`;
+  let h = 0x811c9dc5;
+  for (let n = 0; n < s.length; n++) h = Math.imul(h ^ s.charCodeAt(n), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+// What another tab saw is read in before writing, so it is not lost; only lines the answer still lists are kept.
+function newsSave() {
+  const listed = new Set(newsItems.map(newsKey));
+  try {
+    const kept = JSON.parse(localStorage.getItem(NEWS_SEEN_KEY));
+    if (Array.isArray(kept)) for (const k of kept) newsSeen.add(k);
+  } catch { /* a broken value: this tab's lines alone */ }
+  newsSeen = new Set([...newsSeen].filter((k) => listed.has(k)));
+  try { localStorage.setItem(NEWS_SEEN_KEY, JSON.stringify([...newsSeen])); } catch { /* lines seen here will be new again */ }
+}
+// After each read: a first visit takes every line as seen.
+function newsKnow() {
+  if (newsSeen === null) newsSeen = new Set(newsItems.map(newsKey));
+  newsSave();
+}
+const newsUnseen = (i) => newsSeen !== null && !newsSeen.has(newsKey(i));
+// The lines filter `k` draws: the lead, then the first days, two lines a day (newsBuild, newsTimeline).
+function newsDrawn(k) {
+  const lead = newsLeadOf(newsItems);
+  const days = newsByDay(newsItems.filter((i) => i !== lead), k).slice(0, newsDays(lead));
+  return (lead ? [lead] : []).concat(...days.map(newsTwo));
+}
+function newsDot() {
+  const dot = newsEl('span', 'news-dot');
+  dot.appendChild(newsEl('span', 'sr-only', ' (new)'));
+  return dot;
+}
+function newsMarkNew(host, where, i) {
+  where.prepend(newsEl('span', 'news-new', 'New'));
+  newsFresh.push([host, newsKey(i)]);
+}
+
+// Half of an unseen line or more on screen, with the tab visible, for NEWS_SEEN_MS: then it is seen, and the
+// panel is drawn again (badge, dots, bell and pill follow). A timer outlives a drawing while its line is
+// drawn again, so switching filters does not start the count over.
+function newsWatch() {
+  if (newsIO) newsIO.disconnect();
+  const host = new Map(newsFresh);
+  const keys = new Set(host.values());
+  for (const [k, t] of newsSeenTimers) if (!keys.has(k)) { clearTimeout(t); newsSeenTimers.delete(k); }
+  for (const k of newsInView) if (!keys.has(k)) newsInView.delete(k);
+  if (!host.size || typeof IntersectionObserver !== 'function') return;
+  newsIO = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      const k = host.get(e.target);
+      if (e.isIntersecting && e.intersectionRatio >= 0.5) { newsInView.add(k); newsSeenSoon(k); }
+      else { newsInView.delete(k); clearTimeout(newsSeenTimers.get(k)); newsSeenTimers.delete(k); }
+    }
+  }, { threshold: 0.5 });
+  for (const el of host.keys()) newsIO.observe(el);
+}
+function newsSeenSoon(k) {
+  if (document.hidden || newsSeenTimers.has(k)) return;
+  newsSeenTimers.set(k, setTimeout(() => {
+    newsSeenTimers.delete(k);
+    newsSeen.add(k);
+    newsSave();
+    newsRedraw();
+  }, NEWS_SEEN_MS));
+}
+
+// The pill at the top while something is new and the panel is off screen; a tap brings the panel.
+function newsNoticeBottom() {
+  const r = document.getElementById('teamsNotice')?.getBoundingClientRect();
+  return r && r.height > 0 && r.bottom > 0 ? r.bottom : 0;
+}
+function newsAlertMake() {
+  const b = newsEl('button', 'news-alert');
+  b.type = 'button';
+  b.hidden = true;
+  const glint = b.appendChild(newsEl('span', 'news-alert-glint'));
+  glint.setAttribute('aria-hidden', 'true');
+  glint.appendChild(newsEl('span', 'news-alert-band'));
+  b.append(newsIcon(NEWS_ICONS.notes, 'news-alert-ic'), newsEl('span', 'news-alert-text'));
+  b.addEventListener('click', () => {
+    scrollTo({ top: scrollY + newsPanel.getBoundingClientRect().top - newsNoticeBottom() - 12, behavior: 'smooth' });
+    newsPanel.setAttribute('tabindex', '-1');
+    newsPanel.focus({ preventScroll: true });
+  });
+  // Next to the teams notice, the first element: early in the Tab order.
+  const notice = document.getElementById('teamsNotice');
+  if (notice) notice.after(b);
+  else document.body.prepend(b);
+  return b;
+}
+const newsAlertSoon = () => {
+  if (!newsAlertFrame) newsAlertFrame = requestAnimationFrame(() => { newsAlertFrame = 0; newsAlertUpdate(); });
+};
+function newsAlertUpdate() {
+  if (!newsWaiting && !newsAlert) return;
+  if (!newsAlert) {
+    newsAlert = newsAlertMake();
+    addEventListener('scroll', newsAlertSoon, { passive: true });
+    addEventListener('resize', newsAlertSoon, { passive: true });
+  }
+  const r = newsPanel.getBoundingClientRect();
+  const top = newsNoticeBottom();
+  const need = Math.min(80, r.height);
+  const below = r.top >= innerHeight - need;
+  const show = newsWaiting && (below || r.bottom <= top + need);
+  if (!show) {
+    newsAlert.hidden = true;
+    clearTimeout(newsSheenTimer);
+    return;
+  }
+  const bar = document.getElementById('relinkBanner')?.getBoundingClientRect();
+  newsAlert.style.top = `${Math.round(Math.max(top + 8, bar && bar.height > 0 ? bar.bottom + 4 : 0))}px`;
+  newsAlert.querySelector('.news-alert-text').textContent = `New game update ${below ? '↓' : '↑'}`;
+  if (newsAlert.hidden) {
+    newsAlert.hidden = false;
+    newsSheen();
+  }
+}
+// A pass of light over the pill every NEWS_SHEEN_EVERY_MS while it shows: a looping effect, so none with
+// reduced motion, and stopped while the tab is hidden (newsOnShow stops it and starts it again).
+function newsSheen() {
+  clearTimeout(newsSheenTimer);
+  if (!newsAlert || newsAlert.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  newsAlert.querySelector('.news-alert-band').animate([{ transform: 'translateX(-100%)' }, { transform: 'translateX(100%)' }],
+    { duration: NEWS_SHEEN_MS, easing: 'ease-in-out' });
+  newsSheenTimer = setTimeout(newsSheen, NEWS_SHEEN_EVERY_MS);
+}
+
+// The tab seen again: the countdown, the lines on screen, the sheen, and the notes once more when the last
+// read is NEWS_REREAD_MS old. Hidden, nothing counts towards "seen".
+function newsOnShow() {
+  if (document.hidden) {
+    for (const t of newsSeenTimers.values()) clearTimeout(t);
+    newsSeenTimers.clear();
+    clearTimeout(newsSheenTimer);
+    return;
+  }
+  if (newsTimer) newsTick();
+  for (const k of newsInView) newsSeenSoon(k);
+  newsSheen();
+  if (Date.now() - newsReadAt >= NEWS_REREAD_MS) newsReadAgain();
+}
+async function newsReadAgain() {
+  newsReadAt = Date.now();
+  let items;
+  try { items = newsRead(await fetchOwnApi(NEWS_URL)); } catch { return; }
+  if (!items.length) return;
+  newsItems = items;
+  newsKnow();
+  newsRedraw();
+  if (!newsTimer && newsItems.some(newsLive)) newsTimer = setInterval(newsTick, NEWS_TICK_MS);
 }
 
 // The countdown follows the clock, a minute at a time, by its text alone: no node is replaced and the focus
@@ -364,11 +569,8 @@ function newsPaint() {
 function newsTick() {
   if (document.hidden) return;
   const live = newsItems.filter(newsLive).length;
-  if (live < newsPainted) {
-    const spot = [...newsPanel.querySelectorAll('a, button')].indexOf(document.activeElement);
-    newsPaint();
-    if (spot >= 0) newsPanel.querySelectorAll('a, button')[spot]?.focus();
-  } else {
+  if (live < newsPainted) newsRedraw();
+  else {
     const lead = newsLeadOf(newsItems);
     const pill = newsPanel.querySelector('.news-pill');
     if (pill && lead && newsLive(lead)) pill.textContent = newsPillText(lead);
@@ -384,17 +586,20 @@ function newsMount() {
   sheet.addEventListener('load', () => {
     newsPanel = newsBuild();
     document.querySelector('.search-panel').after(newsPanel);
-    if (newsItems.some(newsLive)) {
-      newsTimer = setInterval(newsTick, NEWS_TICK_MS);
-      document.addEventListener('visibilitychange', () => { if (newsTimer && !document.hidden) newsTick(); });
-    }
+    newsWatch();
+    newsAlertUpdate();
+    if (newsItems.some(newsLive)) newsTimer = setInterval(newsTick, NEWS_TICK_MS);
+    document.addEventListener('visibilitychange', newsOnShow);
   }, { once: true });
   document.head.appendChild(sheet);
 }
 
 async function startNews() {
+  newsReadAt = Date.now();
   try {
     newsItems = newsRead(await fetchOwnApi(NEWS_URL));
   } catch { return; }
-  if (newsItems.length) newsMount();
+  if (!newsItems.length) return;
+  newsKnow();
+  newsMount();
 }

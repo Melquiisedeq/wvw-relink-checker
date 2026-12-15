@@ -260,6 +260,20 @@ export async function countFailedLoads(page) {
   return () => page.evaluate(() => window.__failedLoads);
 }
 
+// Counts the passes of light over the news pill (each an animate() on its band), from each load;
+// returns the count's reader. The browser's own frames, not the fake clock, would end a pass.
+export async function countSheens(page) {
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate;
+    window.__sheens = 0;
+    Element.prototype.animate = function (...a) {
+      if (this.classList.contains('news-alert-band')) window.__sheens++;
+      return animate.apply(this, a);
+    };
+  });
+  return () => page.evaluate(() => window.__sheens);
+}
+
 // ---- the push ---------------------------------------------------------------
 // The newest version (the `at`, in seconds) the page heard by a push.
 export const pushHeardAt = page => page.evaluate(() => pushHeard);
