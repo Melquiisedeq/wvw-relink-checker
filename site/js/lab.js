@@ -4,7 +4,7 @@
 // textContent.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 2;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 3;          // bump when the defaults change: older saved choices are dropped
 const LAB_SEEN_MS = 2000;       // on screen this long (half of it or more, tab visible) = seen
 const LAB_FADE_MS = 2000;       // option (i): the badge fades this long after the line was seen
 const LAB_DAYS_MS = 3 * 864e5;  // option (iii)
@@ -36,26 +36,28 @@ const LAB_ITEMS = [
   { type: 'check', key: 'reread', label: 'Read the notes again when the tab comes back', on: true },
   { type: 'radio', key: 'after', label: 'If the last read is older than', sub: true, value: '0', options: { 0: '0 min (lab)', 10: '10 min', 30: '30 min' } },
   { type: 'section', label: 'Simulate (marked sim)' },
-  { type: 'button', label: 'Simulate new WvW note', run: () => labSimulate('wvw') },
-  { type: 'button', label: 'Simulate new fix', run: () => labSimulate('fix') },
-  { type: 'button', label: 'Simulate mixed update', run: () => labSimulate('mixed') },
-  { type: 'button', label: 'Simulate hotfix on a day already seen', run: () => labSimulate('hotfix') },
-  { type: 'button', label: 'Simulate first visit', run: () => labFirstVisit() },
-  { type: 'button', label: 'Queue a note for the next tab return', show: () => labPrefs.reread, run: () => labQueue() },
+  { type: 'button', label: 'Simulate new WvW note', close: true, run: () => labSimulate('wvw') },
+  { type: 'button', label: 'Simulate new fix', close: true, run: () => labSimulate('fix') },
+  { type: 'button', label: 'Simulate mixed update', close: true, run: () => labSimulate('mixed') },
+  { type: 'button', label: 'Simulate hotfix on a day already seen', close: true, run: () => labSimulate('hotfix') },
+  { type: 'button', label: 'Simulate first visit', close: true, run: () => labFirstVisit() },
+  { type: 'button', label: 'Queue a note for the next tab return', close: true, show: () => labPrefs.reread, run: () => labQueue() },
   { type: 'button', label: 'Back to real', run: () => labBackToReal() },
 ];
 
-// The invented lines, shaped as /api/notes serves them. The day is set when simulated.
+// The invented lines, shaped as /api/notes serves them; n, the press, makes each one a new line.
+const LAB_MAPS = ['Eternal Battlegrounds', 'Red Desert Borderlands', 'Green Alpine Borderlands', 'Blue Alpine Borderlands', 'Edge of the Mists'];
+const labMap = (n) => `${LAB_MAPS[(n - 1) % LAB_MAPS.length]}${n > LAB_MAPS.length ? ` (${n})` : ''}`;
 const LAB_SIMS = {
-  wvw: [{ section: 'World vs. World', type: 'wvw_rule', text: 'Stonemist Castle: 35 → 40 (points per tick)' }],
-  fix: [{ section: 'Bug Fixes', type: 'bug', text: 'Fixed an issue that could stop siege golems from moving after being knocked off a ledge in the Eternal Battlegrounds.' }],
+  wvw: [{ section: 'World vs. World', type: 'wvw_rule', text: (n) => `Stonemist Castle: Now awards ${5 * n} more war score per tick while fully upgraded.` }],
+  fix: [{ section: 'Bug Fixes', type: 'bug', text: (n) => `Fixed an issue that could stop siege golems from moving after being knocked off a ledge in the ${labMap(n)}.` }],
   mixed: [
-    { section: 'World vs. World', type: 'wvw_rule', text: 'Camp supply capacity: 100 → 120' },
-    { section: 'Bug Fixes', type: 'bug', text: 'Fixed a bug that let players pass through the outer gate of Bay while it was contested.' },
-    { section: 'Profession Skills', sub: 'Guardian', type: 'buff', text: 'Shield of Absorption: Increased the barrier from 1,200 to 1,500 in WvW only.' },
+    { section: 'World vs. World', type: 'wvw_rule', text: (n) => `Supply camps: Now hold ${100 + 20 * n} supply when fully upgraded.` },
+    { section: 'Bug Fixes', type: 'bug', text: (n) => `Fixed a bug that let players pass through the outer gate of a keep in the ${labMap(n)} while it was contested.` },
+    { section: 'Profession Skills', sub: 'Guardian', type: 'buff', text: (n) => `Shield of Absorption: Increased the barrier from 1,200 to ${(1200 + 300 * n).toLocaleString('en-US')} in WvW only.` },
   ],
-  hotfix: [{ section: 'Bug Fixes', type: 'bug', text: 'Fixed an issue that caused the Watchtower mastery to reveal enemies standing inside allied towers.', hotfix: true }],
-  queued: [{ section: 'World vs. World', type: 'reward', text: 'Skirmish chest: Now also awards one Memory of Battle for each tier reached.' }],
+  hotfix: [{ section: 'Bug Fixes', type: 'bug', text: (n) => `Fixed an issue that caused the Watchtower mastery to reveal enemies inside allied towers in the ${labMap(n)}.`, hotfix: true }],
+  queued: [{ section: 'World vs. World', type: 'reward', text: (n) => `Skirmish chest: Now also awards ${n} Memor${n === 1 ? 'y' : 'ies'} of Battle for each tier reached.` }],
 };
 const LAB_SIM_NAMES = { wvw: 'a new WvW note', fix: 'a new fix', mixed: 'a mixed update', hotfix: 'a hotfix on a day already seen', queued: 'the queued note' };
 
@@ -88,7 +90,7 @@ const labEl = (tag, cls, text) => {
 function labReadAll() {
   const p = { open: false };
   for (const it of LAB_ITEMS) if ('key' in it) p[it.key] = it.type === 'check' ? !!it.on : it.value;
-  let news = { visit: 0, started: false, seen: {}, sims: [] };
+  let news = { visit: 0, started: false, seen: {} };
   try {
     const v = JSON.parse(localStorage.getItem(LAB_KEY) || 'null');
     if (v && v.v === LAB_VERSION) {
@@ -99,8 +101,7 @@ function labReadAll() {
       }
       const n = v.news;
       if (n && typeof n === 'object' && n.seen && typeof n.seen === 'object') {
-        news = { visit: Number(n.visit) || 0, started: n.started === true, seen: n.seen,
-          sims: Array.isArray(n.sims) ? n.sims.filter((s) => s && Object.hasOwn(LAB_SIMS, s.id) && /^\d{4}-\d\d-\d\d$/.test(s.day)) : [] };
+        news = { visit: Number(n.visit) || 0, started: n.started === true, seen: n.seen };
       }
     }
   } catch { /* storage off or corrupt: the defaults */ }
@@ -110,8 +111,15 @@ const labLoaded = labReadAll();
 const labPrefs = labLoaded.p;
 // seen[key] = [came after the first visit (0/1), when seen (0 = not yet), the visit it was seen in]
 const labNews = labLoaded.news;
+// The invented lines live in the page only: neither they nor their "seen" reach the storage.
+let labSims = [];
+let labSimCount = 0;
+const labSimTexts = new Set();
+const labSimKeys = new Set();
 function labSave() {
-  try { localStorage.setItem(LAB_KEY, JSON.stringify({ v: LAB_VERSION, ...labPrefs, news: labNews })); } catch { /* fine */ }
+  const seen = {};
+  for (const [k, r] of Object.entries(labNews.seen)) if (!labSimKeys.has(k)) seen[k] = r;
+  try { localStorage.setItem(LAB_KEY, JSON.stringify({ v: LAB_VERSION, ...labPrefs, news: { ...labNews, seen } })); } catch { /* fine */ }
 }
 
 function labSet(key, value) {
@@ -222,7 +230,7 @@ function labNewsBuilt(panel, lead, rest, leadPage) {
       const keys = r.items.flatMap(labKeysOf);
       const badge = onLine && r.items.some(labBadged) ? labBadge() : null;
       if (badge) { const line = r.el.querySelector('.news-line'); (line || r.el).prepend(badge); }
-      if (r.items.some((i) => LAB_SIM_TEXTS.has(i.text))) (r.el.querySelector('.news-line') || r.el).appendChild(labSimTag());
+      if (r.items.some((i) => labSimTexts.has(i.text))) (r.el.querySelector('.news-line') || r.el).appendChild(labSimTag());
       labHosts.push({ el: r.el, keys, badge, fading: false });
     }
     if (!gr.host) continue;
@@ -232,7 +240,7 @@ function labNewsBuilt(panel, lead, rest, leadPage) {
       const leadKeys = labKeysOf(lead).concat(onDay ? leadDay.flatMap(labKeysOf) : []);
       const badge = place !== 'off' && (leadNew || dayNew) ? labBadge() : null;
       if (badge) (gr.host.el.querySelector('.news-dt') || gr.host.el).prepend(badge);
-      if (LAB_SIM_TEXTS.has(lead.text)) (gr.host.el.querySelector('.news-dt') || gr.host.el).appendChild(labSimTag());
+      if (labSimTexts.has(lead.text)) (gr.host.el.querySelector('.news-dt') || gr.host.el).appendChild(labSimTag());
       labHosts.push({ el: gr.host.el, keys: leadKeys, badge, fading: false });
       continue;
     }
@@ -268,7 +276,7 @@ function labSeenWatch(entries) {
   }
 }
 function labStartTimer(el) {
-  if (document.hidden || labTimers.has(el)) return;
+  if (document.hidden || labPrefs.open || labTimers.has(el)) return;
   labTimers.set(el, setTimeout(() => { labTimers.delete(el); labMarkSeen(el); }, LAB_SEEN_MS));
 }
 function labMarkSeen(el) {
@@ -429,7 +437,6 @@ function labRepaint() {
 }
 
 // ---- the simulations -------------------------------------------------------
-const LAB_SIM_TEXTS = new Set(Object.values(LAB_SIMS).flat().map((n) => n.text));
 function labRealDays() {
   const days = (labRealBody && Array.isArray(labRealBody.notes) ? labRealBody.notes : []).map((n) => n && n.day).filter((d) => typeof d === 'string').sort();
   return days[days.length - 1] || labDayKey(Date.now());
@@ -441,16 +448,18 @@ function labSimDay() {
   return today > labRealDays() ? today : next;
 }
 function labAddSim(id) {
-  if (labNews.sims.some((s) => s.id === id)) return;
-  labNews.sims.push({ id, day: id === 'hotfix' ? labRealDays() : labSimDay() });
-  labSave();
+  labSimCount += 1;
+  labSims.unshift({ id, n: labSimCount, day: id === 'hotfix' ? labRealDays() : labSimDay() });
 }
 function labSimNotes() {
-  return labNews.sims.flatMap((s) => LAB_SIMS[s.id].map((n) => {
+  return labSims.flatMap((s) => LAB_SIMS[s.id].map((t) => {
     const [y, m, d] = s.day.split('-').map(Number);
     const name = `${NEWS_MONTHS[m - 1]} ${d}, ${y}`;
-    return { day: s.day, update: `Update - ${name}`, section: n.section, sub: n.sub || '', text: n.text, type: n.type,
-      hotfix: n.hotfix === true, page: `${NEWS_WIKI}/wiki/Game_updates/${s.day}`, link: null };
+    const text = t.text(s.n);
+    labSimTexts.add(text);
+    labSimKeys.add(labHash(`${s.day}|${text}`));
+    return { day: s.day, update: `Update - ${name}`, section: t.section, sub: t.sub || '', text, type: t.type,
+      hotfix: t.hotfix === true, page: `${NEWS_WIKI}/wiki/Game_updates/${s.day}`, link: null };
   }));
 }
 function labReadAgainNow() {
@@ -475,7 +484,7 @@ function labQueue() {
   labStatus('Queued. Switch to another app or tab, then come back.');
 }
 function labBackToReal() {
-  labNews.sims = [];
+  labSims = [];
   labQueued = false;
   labSave();
   if (labReadAgainNow()) labStatus('Back to real: the invented lines are gone.');
@@ -504,7 +513,7 @@ function labBuildPanel() {
   const toggle = labEl('button', 'lab-toggle', 'Lab');
   toggle.type = 'button';
   toggle.setAttribute('aria-controls', 'lab-body');
-  toggle.addEventListener('click', () => { labPrefs.open = !labPrefs.open; labSave(); labPaintPanel(); });
+  toggle.addEventListener('click', () => labOpen(!labPrefs.open));
   const body = labEl('div', 'lab-body');
   body.id = 'lab-body';
   const head = labEl('div', 'lab-head');
@@ -515,7 +524,7 @@ function labBuildPanel() {
     if (it.type === 'button') {
       const b = labEl('button', 'lab-btn', it.label);
       b.type = 'button';
-      b.addEventListener('click', it.run);
+      b.addEventListener('click', () => { if (it.close) labOpen(false); it.run(); });
       if (it.show) b.dataset.show = it.label;
       body.appendChild(b);
     }
@@ -553,6 +562,15 @@ function labBuildPanel() {
   for (const c of root.querySelectorAll('button, input')) c.tabIndex = -1;
   document.body.appendChild(root);
   return root;
+}
+
+// Open, the Lab covers the screen on a phone: nothing behind it counts as seen until it closes.
+function labOpen(open) {
+  labPrefs.open = open;
+  labSave();
+  labPaintPanel();
+  if (open) { for (const t of labTimers.values()) clearTimeout(t); labTimers.clear(); }
+  else for (const el of labOnScreen) labStartTimer(el);
 }
 
 function labPaintPanel() {
