@@ -2,7 +2,7 @@
 // bodies from the e2e recording, mutated by a fixed-seed PRNG where a test says so (page/harness.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { recordedAt, matches, prng, MIN, clone, fresh, state, openMatch, OPEN_ID, stepOf, FLIP_TO, happened } from './harness.mjs';
+import { recordedAt, matches, prng, MIN, clone, fresh, timers, state, openMatch, OPEN_ID, stepOf, FLIP_TO, happened } from './harness.mjs';
 
 // A live match whose four maps carry `perType` kills (all on the red side).
 function liveWith(base, perType) {
@@ -970,7 +970,7 @@ function historyReads(rows = null) {
   return { p, reads, ask: () => p.run('keepKillSheet()'), asks: () => reads.own };
 }
 
-test('keepKillSheet: visible, the history is asked again once the last ask is 5 min old, answered or not; hidden, never (js/maps-early.js)', async () => {
+test('keepKillSheet: visible, the history is asked again once the last ask is 5 min old; hidden, never (js/maps-early.js)', async () => {
   const { p, ask, asks } = historyReads([[recordedAt, OPEN_ID, 1, 2, 3, 4]]);
   const ttl = p.run('KILLS_SHEET_TTL_MS');
   assert.equal(ttl, 5 * MIN);
@@ -985,14 +985,74 @@ test('keepKillSheet: visible, the history is asked again once the last ask is 5 
   p.clock.now += 60 * MIN;
   assert.equal(ask(), null, 'hidden: never');
   assert.equal(asks(), 2);
-  // An ask that fails leaves the copy as old as it was: the wait still counts from the ask.
-  const out = historyReads(null);
-  await out.ask();
-  out.p.clock.now += 4 * MIN;
-  assert.equal(out.ask(), null, 'a failed ask 4 min ago: no ask');
-  out.p.clock.now += MIN;
-  await out.ask();
-  assert.equal(out.asks(), 2, 'a failed ask 5 min ago: asked again');
+});
+
+// ---- A read that failed in both sources is asked again soon (js/maps-early.js) -----------------------------
+// Both sources down until `net.up`; each ask counts. A repaint of the badges and highlights is counted too.
+function bothDown() {
+  const p = fresh();
+  const net = { up: false, asks: 0, paints: 0 };
+  p.ctx.AbortController = AbortController;
+  p.ctx.fetch = async () => { if (!net.up) throw new Error('down'); return { ok: true, text: async () => '' }; };
+  p.set('fetchOwnApi', async () => { net.asks++; if (!net.up) throw new Error('down'); return { rows: [[recordedAt, OPEN_ID, 1, 2, 3, 4]] }; });
+  p.ctx.document = { visibilityState: 'visible', addEventListener() {} };
+  p.set('paintMapBadges', () => { net.paints++; });
+  return { p, net, t: timers(p), ask: () => p.run('keepKillSheet()') };
+}
+const SEC = 1000;
+
+test('keepKillSheet: after a read that failed in both sources the wait is 15 s, doubling per failure up to the 5 min TTL (js/maps-early.js)', async () => {
+  const { p, net, ask } = bothDown();
+  await ask();
+  assert.equal(net.asks, 1);
+  const gaps = [];
+  for (let i = 0; i < 6; i++) {
+    let waited = 0;
+    while (ask() === null) { p.clock.now += SEC; waited += SEC; assert.ok(waited <= 6 * MIN, 'asks within the TTL'); }
+    await p.run('killSheetInFlight');
+    gaps.push(waited / SEC);
+  }
+  assert.deepEqual(gaps, [15, 30, 60, 120, 240, 300], 'each wait twice the last, ending at KILLS_SHEET_TTL_MS');
+  assert.equal(p.run('killSheetWait()'), 5 * MIN, 'and stays there');
+});
+
+test('keepKillSheet: a read that answers returns the wait to the TTL and the tile is repainted by the timer that retried (js/maps-early.js)', async () => {
+  const { p, net, t, ask } = bothDown();
+  await ask();
+  t.run(14 * SEC);
+  assert.equal(net.asks, 1, 'the retry is not due at 14 s');
+  t.run(SEC);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(net.asks, 2, 'the timer asked again at 15 s with nothing else calling');
+  net.up = true;
+  const paintedBefore = net.paints;
+  t.run(30 * SEC);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(net.asks, 3, 'the doubled wait: asked at 30 s more');
+  assert.ok(net.paints > paintedBefore, 'the answer repaints the badges and the Hottest fight');
+  assert.equal(p.run('killSheetWait()'), 5 * MIN, 'answered: the TTL again');
+  p.clock.now += 5 * MIN - SEC;
+  assert.equal(ask(), null, 'answered: not asked before the TTL');
+});
+
+test('askKillSheetBack: the network or the tab back asks at once after a failed read, never hidden, never in flight, never after an answer (js/maps-early.js)', async () => {
+  const { p, net, ask } = bothDown();
+  await ask();
+  net.up = true;
+  p.ctx.document.visibilityState = 'hidden';
+  p.run('askKillSheetBack()');
+  assert.equal(net.asks, 1, 'hidden: no ask');
+  p.ctx.document.visibilityState = 'visible';
+  p.run('askKillSheetBack()');
+  p.run('askKillSheetBack()');
+  assert.equal(net.asks, 2, 'back: asked at once, 1 s after the failure, and a second event joins the read in flight');
+  await p.run('killSheetInFlight');
+  p.run('askKillSheetBack()');
+  assert.equal(net.asks, 2, 'after an answer: no ask before the TTL');
+  assert.ok(net.paints >= 1, 'repainted');
+  p.clock.now += 6 * MIN;
+  p.run('askKillSheetBack()');
+  assert.equal(net.asks, 2, 'after an answer, even a copy past its TTL waits for keepKillSheet, not the tab or the network');
 });
 
 test('getKillSheet: an open map counting from its own readings asks again by the minute, not the 5 min of the cache (js/maps.js KILLS_ASK_AGAIN_MS)', async () => {
