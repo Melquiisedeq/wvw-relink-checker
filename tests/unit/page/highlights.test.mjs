@@ -199,6 +199,28 @@ test('the Busiest map counts the last 30 min\'s takes, else the week\'s newest, 
   assert.equal(flips[0].last.type, 'Tower');
 });
 
+test('the Busiest map drops the stamp a map opens with, 3 min 41 s after the week starts, and counts the takes after it', () => {
+  const p = fresh();
+  const now = p.clock.now;
+  const list = na();
+  const iso = (t) => new Date(t).toISOString();
+  for (const m of list) {
+    m.start_time = iso(now - 10 * MIN);
+    for (const map of m.maps) for (const o of map.objectives) { o.owner = 'Red'; o.last_flipped = iso(now - 10 * MIN + 221000); }
+  }
+  keep(p, list);
+  assert.equal(p.call('hlFlips').length, 0, 'every objective stamped at the opening, none taken');
+  assert.equal(p.run('hlNewest'), null, 'the opening is no take, for the quiet tile either');
+  const tower = list[0].maps.find((x) => x.type === 'BlueHome').objectives.find((o) => o.type === 'Tower');
+  tower.owner = 'Blue';
+  tower.last_flipped = iso(now - 5 * MIN);
+  keep(p, list);
+  const flips = p.call('hlFlips');
+  assert.equal(flips.length, 1);
+  assert.equal(flips[0].n, 1, 'the real take counts');
+  assert.equal(p.run('hlNewest.objective'), 'Tower');
+});
+
 test('the Closest match: the fewest VP apart, a new week on 0 VP, the skirmish if it ended now', () => {
   const p = fresh();
   const list = na();

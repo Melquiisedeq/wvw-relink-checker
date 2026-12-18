@@ -91,7 +91,7 @@ function hlFightWhen(f) {
 // Worker's: every take, an objective taken twice twice, and the bar who took them, only when its teams' takes
 // (`taken.by`) add up to that number; else the number alone. With none, inferred from `last_flipped`: an
 // objective's owner now is the team that took it last, one taken twice counts once, and the bar says who holds
-// those objectives now. The week's first minute is the reset.
+// those objectives now. The week's first minute is the reset, and so is each map's opening stamp (openingStamp).
 const HL_FLIPS_MS = 30 * HL_MIN;
 // hlNewest: the newest take of the week in the region, whatever its age, for a Busiest map with none in 30 min.
 let hlNewest = null;
@@ -107,9 +107,10 @@ function hlFlips() {
       const by = { red: 0, blue: 0, green: 0 };
       let n = 0;
       let last = null;
+      const opening = openingStamp(map);
       for (const o of map.objectives || []) {
         const at = Date.parse(o && o.last_flipped);
-        if (!Number.isFinite(at) || o.type === 'Ruins' || o.type === 'Spawn' || at > t || at <= week + HL_MIN) continue;
+        if (!Number.isFinite(at) || o.type === 'Ruins' || o.type === 'Spawn' || at > t || at <= week + HL_MIN || at === opening) continue;
         const c = String(o.owner || '').toLowerCase();
         if (!(c in by)) continue;
         if (!hlNewest || at > hlNewest.at) hlNewest = { m, type: map.type, at, objective: o.type, color: c };
