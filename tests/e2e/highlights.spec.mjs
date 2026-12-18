@@ -5,7 +5,7 @@
 import { test, expect } from './support/fixtures.mjs';
 import { load, phone, search } from './support/steps.mjs';
 import { loadNow, loadSettled } from './support/page.mjs';
-import { MIN, copyTaken, frozenMidFight, longTeams, oneTakeAgo, playing, redOnly, weekAtZero } from './support/scenarios.mjs';
+import { MIN, copyTaken, downAtOpen, frozenMidFight, longTeams, oneTakeAgo, playing, redOnly, regionGoneAtOpen, turnRegionGone, weekAtZero } from './support/scenarios.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -156,6 +156,66 @@ test.describe('a week\'s first minutes', () => {
     await expect(panel(page).getByText('Reading the kills…')).toHaveCount(0);
     await expect(busy(page), 'the objectives the reset handed out are no take').toHaveCount(0);
     await expect(panel(page).getByText('Busiest map')).toBeVisible();
+  });
+});
+
+test.describe('the region with no match on the page', () => {
+  // EU first, opened with the game's list lacking its matches: `load` waits for every tier, these never come yet.
+  async function openEuFirst(page, wvw) {
+    await page.addInitScript(() => localStorage.setItem('wvw-rail-first', 'eu'));
+    await page.goto(wvw.url);
+    await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
+    await wvw.settle();
+  }
+
+  test.describe('at the turn of the week', () => {
+    test.use({ timeline: turnRegionGone(3, 6) });
+
+    test('the panel, its switch and the waiting lines stand, and the numbers come in with the week', async ({ page, wvw }) => {
+      await openEuFirst(page, wvw);
+      await expect(panel(page)).toBeVisible();
+      await expect(panel(page)).toHaveAccessibleName('Highlights, EU');
+      await expect(panel(page).getByText('Counting starts about 10 min after the reset')).toBeVisible();
+      await expect(panel(page).getByText('New week · first numbers soon'), 'the Busiest map, the Closest match, the Leaders').toHaveCount(3);
+      await expect(panel(page).getByText('Waiting on the game')).toHaveCount(0);
+      await expect(regionBtn(page, 'NA')).toBeVisible();
+      await regionBtn(page, 'NA').click();
+      await expect(panel(page)).toHaveAccessibleName('Highlights, NA');
+      await regionBtn(page, 'EU').click();
+      await readAgain(page, wvw, wvw.recordedAt + wvw.timeline.end - await wvw.now());
+      await expect(hot(page)).toBeVisible();
+      await expect(panel(page).getByText('Counting starts about 10 min after the reset')).toHaveCount(0);
+    });
+  });
+
+  test.describe('outside the turn', () => {
+    test.use({ timeline: regionGoneAtOpen(5) });
+
+    test('the head and the switch stay, the tiles give way to "Waiting on the game"', async ({ page, wvw }) => {
+      await openEuFirst(page, wvw);
+      await expect(panel(page)).toHaveAccessibleName('Highlights, EU');
+      await expect(panel(page).getByText('Waiting on the game')).toBeVisible();
+      await expect(panel(page).getByText('New week · first numbers soon')).toHaveCount(0);
+      await expect(panel(page).getByText('Counting starts about 10 min after the reset')).toHaveCount(0);
+      await expect(hot(page)).toHaveCount(0);
+      await expect(regionBtn(page, 'NA')).toBeVisible();
+      await regionBtn(page, 'NA').click();
+      await expect(panel(page)).toHaveAccessibleName('Highlights, NA');
+      await expect(hot(page)).toBeVisible();
+    });
+  });
+});
+
+test.describe('standings that never answered', () => {
+  test.use({ timeline: downAtOpen(5) });
+
+  test('the panel stays out, with no "Waiting on the game" for a region nobody heard of', async ({ page, wvw }) => {
+    await page.addInitScript(() => localStorage.setItem('wvw-rail-first', 'eu'));
+    await page.goto(wvw.url);
+    await expect(page.getByText(/Couldn't load/).first()).toBeVisible();
+    await wvw.settle();
+    await expect(page.locator('.hl-box')).toBeEmpty();
+    await expect(page.getByText('Waiting on the game')).toHaveCount(0);
   });
 });
 

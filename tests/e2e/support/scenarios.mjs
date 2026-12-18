@@ -62,6 +62,17 @@ export const weekAtZero = (min = 6, id = FOCUS) => opened(id).newWeek().advance(
 // A week's first minutes with nothing happening (`quiet` of them: no kill, no score), then `min` minutes of play.
 export const weekFirstKill = (quiet = 2, min = 4, id = FOCUS) => opened(id).newWeek().advance(quiet, { kills: {}, score: {} }).advance(min, { kills: UNEVEN_KILLS });
 
+// The turn of an EU week with the game's list still without the region when the page opens (our copy down as long):
+// `gone` minutes of it, then both back and `min` minutes of the new week's play.
+export const turnRegionGone = (gone = 3, min = 6, id = '2-1') => gw2.match(id).resetOnTime().advance(12).newWeek().regionGone('2').latestStatus(503).pageOpens()
+  .advance(gone).regionGone(null).latestStatus(null).advance(min, { kills: UNEVEN_KILLS });
+
+// Mid-week, the page opening with the game's list without the EU matches and our copy down.
+export const regionGoneAtOpen = (min = 5, id = '2-1') => gw2.match(id).advance(12).regionGone('2').latestStatus(503).pageOpens().advance(min);
+
+// Mid-week, the game's API and our copy both down when the page opens: no standings ever answer.
+export const downAtOpen = (min = 5, id = '2-1') => gw2.match(id).advance(12).status(503).latestStatus(503).pageOpens().advance(min);
+
 // Victory points by a table the site does not know (gw2.vpTableChanged), `min` minutes of play.
 export const vpTableChanged = (min = 10, id) => opened(id).vpTableChanged().advance(min);
 
