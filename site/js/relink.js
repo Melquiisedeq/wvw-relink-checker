@@ -176,9 +176,25 @@ function msOrNull(iso) {
   return Number.isFinite(t) ? t : null;
 }
 
+// How old a clock answer is when it arrives: Expires minus max-age is when the API made it. null when either is missing.
+function timerAnswerAgeMs(headers, now) {
+  const expires = Date.parse(headers.get('Expires'));
+  const maxAge = /max-age=(\d+)/.exec(headers.get('Cache-Control') || '');
+  if (!Number.isFinite(expires) || !maxAge) return null;
+  return now - (expires - Number(maxAge[1]) * 1000);
+}
+
+// The preload and a restored tab hand over the copy the browser kept, however old: an old answer is read again, past the cache.
+async function readTimer(url) {
+  let age = null;
+  const first = await fetchJson(url, 0, 'no-store', REQUEST_TIMEOUT_MS, (h) => { age = timerAnswerAgeMs(h, steadyNow()); });
+  if (!(age > TIMERS_STALE_MS)) return first;   // null (unknown) is not stale
+  return fetchJson(`${url}?fresh=${Date.now()}`).catch(() => first);   // an old copy beats none
+}
+
 async function fetchTimers() {
   try {
-    const lockoutRaw = await fetchJson(`${API_BASE}/wvw/timers/lockout`);
+    const lockoutRaw = await readTimer(`${API_BASE}/wvw/timers/lockout`);
     const lockout = Array.isArray(lockoutRaw) ? lockoutRaw[0] : lockoutRaw;
     // One timestamp is kept for both regions.
     lockoutTime = msOrNull(lockout?.na) ?? msOrNull(lockout?.eu);
@@ -188,7 +204,7 @@ async function fetchTimers() {
   }
   // Its own try: one endpoint failing must not cost the other its figures.
   try {
-    const raw = await fetchJson(`${API_BASE}/wvw/timers/teamAssignment`);
+    const raw = await readTimer(`${API_BASE}/wvw/timers/teamAssignment`);
     const at = Array.isArray(raw) ? raw[0] : raw;
     assignNA = msOrNull(at?.na);
     assignEU = msOrNull(at?.eu);

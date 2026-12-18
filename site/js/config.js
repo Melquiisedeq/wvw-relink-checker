@@ -84,6 +84,7 @@ const RAIL_FIRST_KEY = 'wvw-rail-first';
 // Both refreshes below run only while the tab is visible; lockout changes least, so it is checked less often.
 const STANDINGS_REFRESH_MS = 5 * 60 * 1000;  // match scores, kills/deaths, VP, relink
 const TIMERS_REFRESH_MS = 10 * 60 * 1000;    // season lockout
+const TIMERS_STALE_MS = 60 * 1000;           // a clock answer older than this is read again
 // Community sheet is edited by hand; re-fetched on click with a short TTL.
 const COMMUNITY_SHEET_TTL_MS = 5 * 60 * 1000;
 const WVW_MAP_TTL_MS = 10 * 60 * 1000;       // the guild-to-team table
