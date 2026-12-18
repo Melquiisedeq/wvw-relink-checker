@@ -26,7 +26,9 @@ if (pageWhole) {
   showStandingsSkeleton(standingsGridNA);
   showStandingsSkeleton(standingsGridEU);
   refreshStandings().then(loadPanels, loadPanels); // the highlights and the news come once the standings are in
-  fetchTimers();
+  // A tab restored by the browser gets index.html's preloads from its cache, however old: the standings copy corrects the board, the clocks are read again.
+  const restored = typeof performance !== 'undefined' && performance.getEntriesByType?.('navigation')[0]?.type === 'back_forward';
+  fetchTimers().then(() => { if (restored) fetchTimers(); });
   setInterval(updateRelinkBanner, 60000); // countdown display, and the pace of the teams notice's reads
   startPeeking(); // starts the /api peek timer and opens the socket; reads nothing itself (js/standings.js)
   standingsTick = schedulePeriodicRefresh(refreshStandings, STANDINGS_REFRESH_MS);
