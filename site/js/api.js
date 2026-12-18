@@ -31,7 +31,7 @@ async function fetchWithTimeout(url, options, ms, read) {
  * (respecting Retry-After), 5xx server errors, and network failures.
  * Does not retry other 4xx codes since those won't succeed on retry.
  */
-async function fetchJson(url, attempt = 0, cacheMode = 'no-store', timeoutMs = REQUEST_TIMEOUT_MS) {
+async function fetchJson(url, attempt = 0, cacheMode = 'no-store', timeoutMs = REQUEST_TIMEOUT_MS, onHeaders = null) {
   let waitMs = null;   // set when the answer asks for another try
   try {
     const body = await fetchWithTimeout(url, { cache: cacheMode }, timeoutMs, async (res) => {
@@ -42,6 +42,7 @@ async function fetchJson(url, attempt = 0, cacheMode = 'no-store', timeoutMs = R
         err.status = res.status;   // so a caller can tell 404 from 503
         throw err;
       }
+      if (onHeaders) onHeaders(res.headers);   // the answer that is used, not one that is retried
       return await res.json();
     });
     if (waitMs === null) return body;
@@ -54,14 +55,14 @@ async function fetchJson(url, attempt = 0, cacheMode = 'no-store', timeoutMs = R
     if (err instanceof TypeError) {
       if (attempt < MAX_RETRIES) {
         await sleep(500 * (attempt + 1));
-        return fetchJson(url, attempt + 1, cacheMode, timeoutMs);
+        return fetchJson(url, attempt + 1, cacheMode, timeoutMs, onHeaders);
       }
       err.network = true;
     }
     throw err;
   }
   await sleep(waitMs);
-  return fetchJson(url, attempt + 1, cacheMode, timeoutMs);
+  return fetchJson(url, attempt + 1, cacheMode, timeoutMs, onHeaders);
 }
 
 // wvwrelink.com/api reads. One try, no retry (the caller's fallback is the sheet); throws on anything but a 200 with JSON.
@@ -95,8 +96,9 @@ function floorClock() {
   const floor = Date.now() - latestHeldAt * 1000;
   if (floor < steadyClockLead - CLOCK_BAND_MS) moveClock(floor, false);
 }
-// 'no-cache' by default, but a tab restored with the browser (or discarded and shown again) gets from the HTTP cache
-// every read made before its load event, a 'no-cache' one too if the answer is cacheable: what the page reads
+// 'no-cache' by default, but a tab restored with the browser (or discarded and shown again) gets from the HTTP cache a read
+// made before its load event however old the copy, and after it, for the page's life, while the copy is fresh: a
+// 'no-cache' one too if the answer is cacheable. What the page reads
 // 'no-cache' is answered 'no-store' by the Worker. 'default' only where a stale answer is read again (latestJoin);
 // 'no-store' also sets the server clock from the answer's Date.
 async function fetchOwnApi(url, cache = 'no-cache', raw = false) {

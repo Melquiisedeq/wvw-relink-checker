@@ -639,3 +639,66 @@ test('updateTeamsNotice: the notice goes up only for this window\'s count, publi
   await shown.ask(false);
   assert.deepEqual([shown.up(), shown.p.notice.textContent], [false, ''], 'down with the Relink bar');
 });
+
+// A fake wire for the two clock endpoints: each answer says how old it is through Expires and Cache-Control.
+function timersWire(page, { ageMs, headers = true, freshFails = false }) {
+  const urls = [];
+  page.ctx.AbortController = AbortController;
+  page.ctx.fetch = async (url) => {
+    urls.push(url);
+    const fresh = url.includes('fresh=');
+    if (fresh && freshFails) throw new TypeError('offline');
+    const h = {};
+    if (headers) {
+      h['Cache-Control'] = 'private,max-age=3600';
+      h.Expires = new Date(page.clock.now - (fresh ? 0 : ageMs) + 3600 * 1000).toUTCString();
+    }
+    const day = fresh ? '2026-12-02T00:00:00Z' : '2026-11-01T00:00:00Z';
+    const body = [{ na: day, eu: day }];
+    return { ok: true, status: 200, headers: { get: (k) => h[k] ?? null }, json: async () => body };
+  };
+  return urls;
+}
+
+test('fetchTimers: a clock answer older than a minute is read again with ?fresh=, and the second read stands (js/relink.js)', async () => {
+  const page = fresh();
+  const urls = timersWire(page, { ageMs: 10 * MIN });
+  await page.run('fetchTimers()');
+  assert.equal(urls.length, 4);
+  assert.equal(urls.filter((u) => /\?fresh=\d+$/.test(u)).length, 2);
+  assert.ok(urls[0].endsWith('/timers/lockout') && urls[1].includes('/timers/lockout?fresh='));
+  assert.ok(urls[2].endsWith('/timers/teamAssignment') && urls[3].includes('/timers/teamAssignment?fresh='));
+  assert.equal(page.run('lockoutTime'), Date.UTC(2026, 11, 2));
+  assert.equal(page.run('assignNA'), Date.UTC(2026, 11, 2));
+});
+
+test('fetchTimers: when the second read fails, the first answer stands (js/relink.js)', async () => {
+  const page = fresh();
+  timersWire(page, { ageMs: 10 * MIN, freshFails: true });
+  await page.run('fetchTimers()');
+  assert.equal(page.run('lockoutTime'), Date.UTC(2026, 10, 1));
+  assert.equal(page.run('assignNA'), Date.UTC(2026, 10, 1));
+});
+
+test('fetchTimers: a clock answer made just now, or without Expires and max-age, is read once (js/relink.js)', async () => {
+  for (const opts of [{ ageMs: 1000 }, { ageMs: 0, headers: false }]) {
+    const page = fresh();
+    const urls = timersWire(page, opts);
+    await page.run('fetchTimers()');
+    assert.equal(urls.length, 2);
+    assert.ok(!urls.some((u) => u.includes('fresh=')));
+    assert.equal(page.run('lockoutTime'), Date.UTC(2026, 10, 1));
+  }
+});
+
+test('timerAnswerAgeMs: now minus (Expires minus max-age); null without either (js/relink.js)', () => {
+  const page = fresh();
+  const h = (o) => ({ get: (k) => o[k] ?? null });
+  const exp = new Date(Date.UTC(2026, 11, 1, 13)).toUTCString();
+  const now = Date.UTC(2026, 11, 1, 12, 10);
+  const age = (o) => { page.ctx.__h = h(o); page.ctx.__n = now; return page.run('timerAnswerAgeMs(__h, __n)'); };
+  assert.equal(age({ Expires: exp, 'Cache-Control': 'private,max-age=3600' }), 10 * MIN);
+  assert.equal(age({ 'Cache-Control': 'private,max-age=3600' }), null);
+  assert.equal(age({ Expires: exp, 'Cache-Control': 'no-store' }), null);
+  assert.equal(age({ Expires: 'junk', 'Cache-Control': 'max-age=3600' }), null);
+});
