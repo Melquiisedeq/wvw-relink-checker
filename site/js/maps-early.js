@@ -611,6 +611,20 @@ const missedMaps = (m) => (m && Array.isArray(m.maps) ? m.maps : []);
 const missedObjectives = (map) => (map && Array.isArray(map.objectives) ? map.objectives : []);
 const missedKillTotal = (m) => missedMaps(m).reduce((n, map) => n + colorSum(map && map.kills), 0);
 
+// The game stamps every objective of a map with the second the map opened, with
+// no capture; that stamp is the map's oldest last_flipped, shared by at least this many.
+const OPENING_STAMP_MIN = 3;
+// The opening stamp of one map's objectives, or NaN.
+function openingStamp(map) {
+  let min = Infinity, n = 0;
+  for (const o of missedObjectives(map)) {
+    const at = Date.parse(o && o.last_flipped);
+    if (!Number.isFinite(at)) continue;
+    if (at < min) { min = at; n = 1; } else if (at === min) n++;
+  }
+  return n >= OPENING_STAMP_MIN ? min : NaN;
+}
+
 function missedMapOpenFor(matchId) {
   return !!missedOpen && missedOpen.matchId === matchId && activeTrigger === missedOpen.trigger
     && document.visibilityState === 'visible';
