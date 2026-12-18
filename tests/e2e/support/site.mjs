@@ -53,8 +53,8 @@ function siteFiles() {
   return map;
 }
 
-// The Worker's reads that go through the browser's HTTP cache, with the Worker's max-age
-// (worker/index.mjs). Answered here, through the network, only while a test hands an answer
+// The Worker's reads the page makes 'no-cache', answered cacheable here (the Worker says no-store, asserted by
+// tests/unit/worker/), so a spec sees what the page's own read mode lets the cache give. Answered here, through the network, only while a test hands an answer
 // (fixtures.mjs, `httpCache`): an answer the interception gives never enters the HTTP cache.
 const CACHED_API = new Set(['/api/kills', '/api/relink']);
 const CACHED_API_HEADERS = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=60' };

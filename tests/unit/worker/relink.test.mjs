@@ -12,7 +12,7 @@ test('/api/relink gives A1 as two integers, and 503 when it cannot', async () =>
   await w.post('relink', w.relink({ published: 1790700000 }));
   const r = await w.get('/api/relink');
   assert.equal(r.body, '{"window":1790992800,"published":1790700000}');
-  assert.equal(r.headers.get('cache-control'), 'public, max-age=60');
+  assert.equal(r.headers.get('cache-control'), 'no-store');
   // A1 not parsing reaches D1 as nulls; the page refuses it from the sheet too.
   w.advance(1000);
   await w.post('relink', w.relink({ window: null, published: null }));

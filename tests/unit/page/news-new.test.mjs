@@ -46,7 +46,8 @@ function newsPage(storage = {}) {
   p.ctx.IntersectionObserver = class { constructor(cb) { p.io = { cb, seen: [] }; } observe(e) { p.io.seen.push(e); } disconnect() {} };
   p.timers = timers(p);
   p.reads = [];
-  p.ctx.fetchOwnApi = async (url) => { p.reads.push(url); return { notes: p.notes }; };
+  p.modes = [];
+  p.ctx.fetchOwnApi = async (url, mode) => { p.reads.push(url); p.modes.push(mode); return { notes: p.notes }; };
   return p;
 }
 const kept = (p) => JSON.parse(p.ctx.localStorage.getItem(KEY));
@@ -255,4 +256,16 @@ test('the notes are read again on the tab\'s return only once the last read is 1
   assert.deepEqual([badges(p), bell(p)], [['Fixed an issue with the camp.'], true], 'the new line drawn');
   p.call('newsOnShow');
   assert.deepEqual(p.reads, ['/api/notes'], 'not again right away');
+});
+
+test('both reads of the notes are made no-store: a tab restored with the browser gets even a no-cache read from its cache (js/news.js)', async () => {
+  const first = newsPage();
+  first.notes = OLD;
+  first.ctx.document.head = el('head');
+  await first.run('startNews()');
+  assert.deepEqual([first.reads, first.modes], [['/api/notes'], ['no-store']], 'the first read');
+  const again = returning(OLD, 'all');
+  again.notes = [...OLD, FIX];
+  await again.run('newsReadAgain()');
+  assert.deepEqual([again.reads, again.modes], [['/api/notes'], ['no-store']], 'the read of the return');
 });

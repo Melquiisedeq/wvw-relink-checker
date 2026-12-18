@@ -48,7 +48,7 @@ test('/api/kills gives the last 30 minutes, one row of D1, as the page reads it'
   assert.equal(await w.post('kills', { rows: w.rows(w.now).map((r) => [r[0], r[1], r[2] + 14 * 288, ...r.slice(3)]) }), 200);
   const r = await w.get('/api/kills?at=0&match=1-1');
   assert.equal(r.status, 200);
-  assert.equal(r.headers.get('cache-control'), 'public, max-age=60');
+  assert.equal(r.headers.get('cache-control'), 'no-store');
   assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
   const rows = JSON.parse(r.body).rows;
   // Strictly newer than 30 minutes: the ticks at 0, 5 ... 25 minutes back,

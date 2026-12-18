@@ -1070,14 +1070,14 @@ const READS = {
     const r = await env.DB.prepare('SELECT at, rows FROM recent WHERE id = 1').first();
     if (!r || Date.now() - r.at > STALE_KILLS_S * 1000 || r.rows === '[]') return text(503, 'stale');
     // Built by rebuildRecent from rows the entrance checked, as JSON by SQLite.
-    return json('{"rows":' + r.rows + '}', 60);
+    return json('{"rows":' + r.rows + '}', 0);
   },
 
   '/api/relink': async (env) => {
     const r = await env.DB.prepare('SELECT beat, window_at, published FROM relink WHERE id = 1').first();
     // A1 not parsing is refused here as the page refuses it from the sheet.
     if (!r || nowS() - r.beat > STALE_RELINK_S || r.window_at === null) return text(503, 'stale');
-    return json(JSON.stringify({ window: r.window_at, published: r.published }), 60);
+    return json(JSON.stringify({ window: r.window_at, published: r.published }), 0);
   },
 
   // One query, and the answer kept by Cloudflare's cache under a fixed
@@ -1293,11 +1293,12 @@ function nowS() {
   return Math.floor(Date.now() / 1000);
 }
 
+// A max-age of 0 is no-store: a tab restored with the browser reads even a revalidating fetch from its cache.
 function json(body, maxAge) {
   return new Response(body, {
     headers: {
       'content-type': 'application/json',
-      'cache-control': 'public, max-age=' + maxAge,
+      'cache-control': maxAge === 0 ? 'no-store' : 'public, max-age=' + maxAge,
       'x-content-type-options': 'nosniff'
     }
   });
