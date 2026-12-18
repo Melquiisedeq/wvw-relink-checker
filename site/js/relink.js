@@ -193,23 +193,23 @@ async function readTimer(url) {
 }
 
 async function fetchTimers() {
-  try {
-    const lockoutRaw = await readTimer(`${API_BASE}/wvw/timers/lockout`);
+  // Both reads start together; each settles on its own, so one failing must not cost the other its figures.
+  const [lockoutRead, assignRead] = await Promise.allSettled([
+    readTimer(`${API_BASE}/wvw/timers/lockout`),
+    readTimer(`${API_BASE}/wvw/timers/teamAssignment`),
+  ]);
+  // On a failure the last known figures stand.
+  if (lockoutRead.status === 'fulfilled') {
+    const lockoutRaw = lockoutRead.value;
     const lockout = Array.isArray(lockoutRaw) ? lockoutRaw[0] : lockoutRaw;
     // One timestamp is kept for both regions.
     lockoutTime = msOrNull(lockout?.na) ?? msOrNull(lockout?.eu);
     timersLoaded = true;
-  } catch {
-    // Keep showing the last known value; the banner just skips this cycle.
   }
-  // Its own try: one endpoint failing must not cost the other its figures.
-  try {
-    const raw = await readTimer(`${API_BASE}/wvw/timers/teamAssignment`);
-    const at = Array.isArray(raw) ? raw[0] : raw;
+  if (assignRead.status === 'fulfilled') {
+    const at = Array.isArray(assignRead.value) ? assignRead.value[0] : assignRead.value;
     assignNA = msOrNull(at?.na);
     assignEU = msOrNull(at?.eu);
-  } catch {
-    // The last figures stand.
   }
   bannerMayDraw = true;
   updateRelinkBanner();

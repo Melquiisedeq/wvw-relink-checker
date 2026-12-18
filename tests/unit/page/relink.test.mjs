@@ -666,8 +666,8 @@ test('fetchTimers: a clock answer older than a minute is read again with ?fresh=
   await page.run('fetchTimers()');
   assert.equal(urls.length, 4);
   assert.equal(urls.filter((u) => /\?fresh=\d+$/.test(u)).length, 2);
-  assert.ok(urls[0].endsWith('/timers/lockout') && urls[1].includes('/timers/lockout?fresh='));
-  assert.ok(urls[2].endsWith('/timers/teamAssignment') && urls[3].includes('/timers/teamAssignment?fresh='));
+  assert.ok(urls.some((u) => u.endsWith('/timers/lockout')) && urls.some((u) => u.includes('/timers/lockout?fresh=')));
+  assert.ok(urls.some((u) => u.endsWith('/timers/teamAssignment')) && urls.some((u) => u.includes('/timers/teamAssignment?fresh=')));
   assert.equal(page.run('lockoutTime'), Date.UTC(2026, 11, 2));
   assert.equal(page.run('assignNA'), Date.UTC(2026, 11, 2));
 });
@@ -689,6 +689,27 @@ test('fetchTimers: a clock answer made just now, or without Expires and max-age,
     assert.ok(!urls.some((u) => u.includes('fresh=')));
     assert.equal(page.run('lockoutTime'), Date.UTC(2026, 10, 1));
   }
+});
+
+test('fetchTimers: both clocks are asked before either answers, and one failing keeps the other (js/relink.js)', async () => {
+  const page = fresh();
+  const asked = [];
+  let releaseFirst;
+  const held = new Promise((r) => { releaseFirst = r; });
+  page.ctx.AbortController = AbortController;
+  page.ctx.fetch = async (url) => {
+    asked.push(url);
+    if (url.endsWith('/timers/lockout')) { await held; throw new TypeError('offline'); }
+    const body = [{ na: '2026-12-02T00:00:00Z', eu: '2026-12-02T00:00:00Z' }];
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => body };
+  };
+  const done = page.run('fetchTimers()');
+  await new Promise((r) => setImmediate(r));
+  assert.ok(asked.some((u) => u.endsWith('/timers/teamAssignment')), 'teamAssignment asked while lockout is still held');
+  releaseFirst();
+  await done;
+  assert.equal(page.run('lockoutTime'), null);
+  assert.equal(page.run('assignNA'), Date.UTC(2026, 11, 2));
 });
 
 test('timerAnswerAgeMs: now minus (Expires minus max-age); null without either (js/relink.js)', () => {
