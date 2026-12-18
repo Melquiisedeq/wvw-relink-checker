@@ -21,8 +21,8 @@
 //             for code that runs only on the site's own address (the push).
 //   httpCache false (default): page.route answers, the browser's cache off. true:
 //             the same answers through DevTools' Fetch domain, the cache on, and
-//             /api/kills and /api/relink served by the site server with the
-//             Worker's max-age (support/faults.mjs's page.route turns it off again).
+//             /api/kills and /api/relink served by the site server cacheable,
+//             max-age=60 (support/faults.mjs's page.route turns it off again).
 // A device clock ahead of the servers': wvw.ahead(ms) jumps the page's clock
 // by ms and answers the timeline at the page's time minus the total, so the
 // servers' time stays what it was (wvw.skew moves both).

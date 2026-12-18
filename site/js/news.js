@@ -554,7 +554,7 @@ function newsOnShow() {
 async function newsReadAgain() {
   newsReadAt = Date.now();
   let items;
-  try { items = newsRead(await fetchOwnApi(NEWS_URL)); } catch { return; }
+  try { items = newsRead(await fetchOwnApi(NEWS_URL, 'no-store')); } catch { return; }
   if (!items.length) return;
   newsItems = items;
   newsKnow();
@@ -597,7 +597,7 @@ function newsMount() {
 async function startNews() {
   newsReadAt = Date.now();
   try {
-    newsItems = newsRead(await fetchOwnApi(NEWS_URL));
+    newsItems = newsRead(await fetchOwnApi(NEWS_URL, 'no-store'));
   } catch { return; }
   if (!newsItems.length) return;
   newsKnow();
