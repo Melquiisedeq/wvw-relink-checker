@@ -188,7 +188,8 @@ function hlSkirmishNow(m) {
 }
 // The fewest VP apart between two neighbours (1st and 2nd, or 2nd and 3rd) over the running matches; a tie goes to
 // the pair at the top, then to the match first in order. `place` is 1 or 2, the place the pair holds. { fresh }
-// while every running match is on 0 VP or a kept week is over; else null.
+// while every running match is on 0 VP, a kept week is over, or the region is in its reset window with nothing kept;
+// else null.
 function hlClosest() {
   let best = null;
   let any = false;
@@ -202,7 +203,7 @@ function hlClosest() {
       if (!best || gap < best.gap || (gap === best.gap && place < best.place)) best = { m, gap, place, a: r[place - 1], b: r[place] };
     }
   }
-  if (!best) return any || hlKept().length ? { fresh: true } : null;
+  if (!best) return any || hlKept().length || regionResetting(hlRegion(), steadyNow()) ? { fresh: true } : null;
   const s = hlSkirmishNow(best.m);
   if (s) {
     const { a, b } = best;
@@ -817,15 +818,24 @@ function hlRegionSwitch(region) {
   }
   return group;
 }
-// The panel for the region on show, or null with no match of it kept. The fight and the busiest map side by side,
-// the fight's own map included, the Closest match under them.
+// The panel for the region on show. The fight and the busiest map side by side, the fight's own map included, the
+// Closest match under them. With no match of the region kept it still draws its head and switch: in the reset window
+// the tiles wait for the new week; outside it, once the standings have answered for the region, one line says the
+// game lists nothing of it; with the region's standings never answered, null.
 function hlPanel() {
   const region = hlRegion();
-  if (!hlKept().length) return null;
+  const kept = hlKept().length > 0;
+  const code = region === 'NA' ? '1' : '2';
+  const gone = !kept && !regionResetting(region, steadyNow());
+  if (gone && !standingsRegions.has(code)) return null;
   const panel = hlEl('section', 'hl-panel frame-a');
   panel.setAttribute('aria-label', `Highlights, ${region}`);
   const head = hlEl('div', 'hl-head');
   head.append(hlEl('span', null, `Highlights · ${region}`), hlRegionSwitch(region));
+  if (gone) {
+    panel.append(head, hlEl('p', 'hl-map hl-wait', 'Waiting on the game'));
+    return panel;
+  }
   const grid = hlEl('div', 'hl-grid');
   const f = hlHot();
   const flip = hlFlips()[0];
