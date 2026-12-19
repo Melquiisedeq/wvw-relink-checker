@@ -81,10 +81,12 @@ html.lab-d7 .skirmish-gain{
 }
 /* A narrow tier: the VP box on its own line under the name; smaller brackets. */
 @container labtier (max-width:240px){
-  html.lab-d7 .standing-side{--arm:11px;padding:7px 6px 7px 8px;column-gap:4px;}
+  html.lab-d7 .standing-side{--arm:11px;--lab-gap:2px;padding:7px 3px 7px 6px;column-gap:4px;}
   html.lab-d7 .standing-vp{grid-column:1 / -1;grid-row:2;justify-self:end;}
   html.lab-d7 .standing-side-stats{grid-row:3;padding:0;}
-  html.lab-d7 .lab-cell{padding:1px 3px 2px 6px;}
+  html.lab-d7 .lab-cell{padding:1px 1px 2px 4px;}
+  html.lab-d7 .lab-cell::before{transform:skewX(-6deg);}
+  html.lab-d7 .lab-cell > .stat-value{gap:1px;letter-spacing:-.02em;}
   html.lab-d7 .lab-cell > .stat-label{text-transform:none;letter-spacing:0;font-size:.6rem;}
   html.lab-d7 .skirmish-bar-row{grid-row:4;}
 }

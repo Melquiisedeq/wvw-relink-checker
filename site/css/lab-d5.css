@@ -76,7 +76,7 @@ html.lab-d5 .skirmish-gain{
   html.lab-d5 .standing-vp{grid-column:1 / -1;grid-row:2;justify-self:end;padding:0;}
   html.lab-d5 .standing-side-stats{grid-row:3;padding-top:2px;}
   html.lab-d5 .skirmish-bar-row{grid-row:4;}
-  html.lab-d5 .lab-cols{column-gap:4px;padding:0 0 0 1px;letter-spacing:.02em;}
+  html.lab-d5 .lab-cols{column-gap:4px;padding:0 5px 0 7px;letter-spacing:.02em;}
   html.lab-d5 .lab-cell > .stat-value{font-size:.66rem;}
   html.lab-d5 .lab-mark{font-size:76px;}
 }

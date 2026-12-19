@@ -68,6 +68,7 @@ html.lab-d9 .lab-col-vp{text-align:right;}
   html.lab-d9 .standing-vp{grid-column:1 / -1;grid-row:3;}
   html.lab-d9 .standing-vp .stat-label{position:static;width:auto;height:auto;clip-path:none;margin-right:3px;color:#d3d8de;}
   html.lab-d9 .standing-side-stats{grid-column:1 / -1;}
+  html.lab-d9 .lab-cell > .stat-value{font-size:.64rem;gap:2px;}
   html.lab-d9 .skirmish-bar-pct{grid-column:1 / -1;grid-row:3;justify-self:start;align-self:center;margin:0;}
   html.lab-d9 .skirmish-gain{grid-column:1 / -1;grid-row:3;justify-self:start;align-self:center;margin-left:2.8rem;}
 }
