@@ -1,0 +1,216 @@
+/* LAB (never merged). The 111-2 lab, round 2: the panel, the lab's nodes and what every design shares.
+   Each design lives in css/lab-dN.css and applies only under html.lab-dN; html.lab-new is on for every
+   design but Today. css/lab-d1.css is the worked example.
+
+   THE STRUCTURE (marked by js/lab.js after every paint; the site's own nodes are moved, never recreated)
+   html.lab-dN, html.lab-new        the design picked; zoom on <html> for Text size 110/130.
+   .standing-match                  the tier box: container `labtier` (inline-size) under lab-new.
+     .standing-match-title          "TIER 1" span, then:
+       .lab-actions                 the button strip: .tier-map-btn (Live maps) then .lab-fbtn × 0/3/5
+                                    (svg + .lab-fbtn-label); display:contents under lab-new, so the buttons
+                                    wrap as the title's flex items, right-aligned.
+       .lab-cols  [aria-hidden]     column header, display:none by default; one .lab-col per stat,
+                                    .lab-col-skirmish / -activity / -kd / -vp, in the rows' order.
+     .standing-side.side-{red|blue|green}[data-rank="1|2|3"]   one row; style="--lab-pct:66.6" (0-100,
+                                    the skirmish share; absent before a skirmish has a score):
+                                    use calc(var(--lab-pct,0) * 1%).
+                                    Team vars from the site: --side-rail (pure hue), --side-edge (hue 45 %),
+                                    --side-fill (today's tinted fill), --side-glow. Lab vars below: --lab-hue-rgb.
+       .lab-deco.lab-deco-a|b|c [aria-hidden]   empty, display:none; under lab-new already
+                                    position:absolute, z-index:1 (over the ::after fill, under the content),
+                                    pointer-events:none. Put one behind a region: inset/top/left by hand, or,
+                                    with the row as a grid, grid-area (an absolute child of a grid takes the
+                                    area as its box; give both lines, `1 / 2`: an auto end is the padding edge).
+       .lab-mark [aria-hidden]      the rank number as text, same as .lab-deco (for a watermark).
+       .standing-side-top           .rank-badge.rank-N, .dot, .standing-side-name, .server-guilds-btn (NA
+                                    only), .standing-vp (.stat-label "VP ", .stat-value, .movement-indicator).
+                                    display:contents on it makes those grid items of the row.
+       .standing-side-stats         under lab-new: a grid, var(--lab-cols) columns, gap var(--lab-gap).
+         .lab-cell.lab-cell-{skirmish|activity|kd}   flex column: .stat-label over .stat-value.
+           .stat-value              its number is its first text node (never wrap it); then the button:
+                                    .activity-btn (Skirmish trend), .activity-info-btn, .map-kd-btn.
+                                    Classes the site toggles: .kd-good / .kd-bad, .stat-leader, .value-changed.
+       .skirmish-bar-row            .skirmish-bar-track > .skirmish-bar-fill, .skirmish-bar-pct,
+                                    .skirmish-gain ("+N VP").
+   Labels: every cell keeps its own (the default). For the header instead: show .lab-cols as a grid with
+   the same columns and side padding as the stats, and clip the cells' labels with the .lab-sr snippet:
+   html.lab-dN .lab-cell > .stat-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+   Shared knobs (set on .standing-side or deeper): --lab-cols, --lab-gap, --lab-indent (stats' left pad),
+   --lab-key-bg / --lab-key-edge / --lab-key-ink (the stat buttons), --lab-kd-good / --lab-kd-bad.
+   Narrow: @container labtier (max-width:240px) is 360 px with Text size 130 (the box ~205 CSS px): there
+   the common rules take the rows 6 px into the tier's padding each side; with 7 + 5 px of row padding a
+   cell has ~55 px for a five-character number and its 24 px key, and the name, the guilds key and the VP do not fit one line.
+   Wide: @container labtier (min-width:460px) is the tier stacked under the centre at 1280.
+   Limits: animate only opacity/transform; no backdrop-filter; textures by gradients; 4.5:1 for numbers. */
+/* ---- the panel ---------------------------------------------------- */
+.lab-panel{
+  position:fixed;right:12px;bottom:12px;z-index:80;
+  display:flex;flex-direction:column;align-items:flex-end;gap:6px;
+  font-size:.78rem;color:var(--text);
+}
+.lab-toggle{
+  padding:4px 12px;border-radius:999px;border:1px solid rgba(127,214,242,.35);
+  background:rgba(15,18,22,.88);color:var(--accent);font:inherit;font-weight:700;
+  letter-spacing:.06em;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);
+}
+/* No backdrop-filter on the button: one more layer, and perf-paint.spec's ceiling fails. */
+.lab-toggle:hover{color:var(--accent-bright);border-color:rgba(127,214,242,.6);}
+.lab-body{
+  width:min(270px, calc(100vw - 24px));max-height:calc(100vh - 70px);overflow-y:auto;
+  padding:10px 12px;border-radius:10px;border:1px solid var(--border);
+  background:rgba(23,27,33,.97);box-shadow:0 10px 30px rgba(0,0,0,.55);
+  display:flex;flex-direction:column;gap:5px;
+}
+.lab-body[hidden]{display:none;}
+.lab-head{margin-bottom:2px;color:var(--accent);}
+.lab-head strong{text-transform:uppercase;letter-spacing:.06em;font-size:.74rem;}
+.lab-check{display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;margin-top:4px;}
+.lab-check input,.lab-radios input{accent-color:var(--accent);margin:0;}
+.lab-sub{padding-left:20px;display:flex;flex-direction:column;gap:4px;}
+.lab-sub-row{flex-direction:row;align-items:center;flex-wrap:wrap;gap:4px 10px;}
+.lab-radios{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:2px 8px;}
+.lab-radios label{display:inline-flex;align-items:center;gap:3px;cursor:pointer;}
+.lab-sr-legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+.lab-btn{
+  align-self:flex-start;margin:2px 0;padding:3px 10px;border-radius:6px;
+  border:1px solid rgba(127,214,242,.3);background:var(--accent-soft);color:var(--accent);
+  font:inherit;font-size:.74rem;cursor:pointer;
+}
+.lab-btn:hover{color:var(--accent-bright);background:rgba(127,214,242,.24);}
+.lab-status{margin:4px 0 0;color:var(--muted);font-size:.7rem;min-height:1em;}
+.lab-muted{color:var(--muted);}
+.lab-cyan{color:var(--accent);}
+.lab-section{
+  margin-top:8px;padding-top:6px;border-top:1px solid var(--border);
+  font-size:.62rem;font-weight:800;color:#a3adbb;text-transform:uppercase;letter-spacing:.09em;
+}
+.lab-check-small{font-weight:500;font-size:.74rem;margin-top:2px;}
+/* "sim": the simulated summaries, said once and small. */
+.lab-simtag{
+  display:inline-block;margin-left:4px;padding:0 4px;border-radius:3px;
+  background:rgba(154,164,178,.16);color:#7e8899;font-size:.56rem;font-weight:700;
+  letter-spacing:.06em;text-transform:lowercase;vertical-align:1px;
+}
+
+
+.lab-radios legend{font-size:.7rem;color:var(--muted);margin-bottom:1px;}
+.lab-radios-block{flex-direction:column;}
+.lab-toast{
+  position:fixed;left:50%;bottom:56px;z-index:81;transform:translateX(-50%);max-width:calc(100vw - 24px);
+  padding:5px 12px;border-radius:8px;border:1px solid rgba(127,214,242,.35);background:rgba(15,18,22,.95);
+  color:var(--text);font-size:.74rem;opacity:0;pointer-events:none;transition:opacity .2s ease;
+}
+
+/* ==== the lab's nodes: hidden unless a design asks ============================================ */
+.lab-cell{display:contents;}
+.lab-deco,.lab-mark,.lab-cols{display:none;}
+.lab-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px 12px;min-width:0;}
+.lab-fbtn{
+  display:inline-flex;align-items:center;gap:3px;padding:0;border:0;background:none;cursor:pointer;font:inherit;
+  font-size:.64rem;font-weight:400;color:#b1b8c2;line-height:18px;white-space:nowrap;
+}
+.lab-fbtn svg{width:14px;height:14px;color:var(--accent);}
+
+/* ==== every design (html.lab-new) ============================================================= */
+html.lab-new .standing-match{container:labtier / inline-size;}
+html.lab-new .standing-side{
+  --lab-cols:repeat(3,minmax(0,1fr));--lab-gap:6px;--lab-indent:27px;
+  --lab-key-bg:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.07) 55%,rgba(255,255,255,.03));
+  --lab-key-edge:rgba(255,255,255,.2);--lab-key-ink:var(--accent);
+  --lab-kd-good:#62dca2;--lab-kd-bad:#ff9a97;
+}
+.side-red{--lab-hue-rgb:225,92,92;}
+.side-blue{--lab-hue-rgb:91,143,240;}
+.side-green{--lab-hue-rgb:76,175,125;}
+/* With display:contents on .standing-side-top its children leave `.standing-side > *`: they keep its layer. */
+html.lab-new .standing-side-top > *{position:relative;z-index:1;}
+html.lab-new .standing-side > .lab-deco,html.lab-new .standing-side > .lab-mark{
+  position:absolute;z-index:1;pointer-events:none;
+}
+
+/* The tier header: "TIER N" on the left, the buttons at the right, wrapping inside their own strip. */
+/* The strip's buttons are the title's own flex items: as many as fit beside "TIER N", the rest on the
+   next line at the right. */
+html.lab-new .standing-match-title{flex-wrap:wrap;justify-content:flex-end;gap:5px;margin-bottom:8px;}
+html.lab-new .standing-match-title > span:first-child{line-height:28px;margin-right:auto;}
+html.lab-new .lab-actions{display:contents;}
+html.lab-new .lab-fbtn svg{width:13px;height:13px;}
+html.lab-new .lab-cols{flex:1 0 100%;order:3;}
+html.lab-new .tier-map-btn,html.lab-new .lab-fbtn{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;position:relative;
+  height:28px;padding:0 8px;margin:0;border-radius:6px;transform:none;opacity:1;
+  font-size:.66rem;font-weight:600;line-height:1;white-space:nowrap;cursor:pointer;color:#e4e9ef;
+  border:1px solid rgba(255,255,255,.15);border-top-color:rgba(255,255,255,.26);border-bottom-color:rgba(0,0,0,.5);
+  background:linear-gradient(180deg,#2b323c,#1c2129);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 1px 2px rgba(0,0,0,.55);
+  transition:transform .1s ease;
+}
+html.lab-new .tier-map-btn{
+  border-color:rgba(127,214,242,.5);border-top-color:rgba(166,232,255,.7);border-bottom-color:rgba(20,60,75,.9);
+  background:linear-gradient(180deg,#244251,#16283a);color:var(--accent);
+}
+html.lab-new .tier-map-btn .tier-map-label{font-size:.66rem;font-weight:700;color:#e9f8ff;transform:none;}
+html.lab-new .tier-map-btn svg{width:16px;height:16px;opacity:1;}
+html.lab-new .tier-map-btn:hover,html.lab-new .tier-map-btn.active{transform:none;}
+/* Hover: a light painted once, only its opacity moves. */
+html.lab-new .tier-map-btn::after,html.lab-new .lab-fbtn::after{
+  content:'';position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;
+  border:1px solid rgba(102,245,255,.75);background:rgba(127,214,242,.08);opacity:0;transition:opacity .15s ease;
+}
+html.lab-new .tier-map-btn:hover::after,html.lab-new .tier-map-btn.active::after,html.lab-new .lab-fbtn:hover::after{opacity:1;}
+html.lab-new .tier-map-btn:active,html.lab-new .lab-fbtn:active{
+  transform:translateY(1px);box-shadow:inset 0 2px 3px rgba(0,0,0,.55);
+}
+
+/* The stats: three equal columns, the label over the number, the number and its button on one line. */
+html.lab-new .standing-side-stats{
+  display:grid;grid-template-columns:var(--lab-cols);column-gap:var(--lab-gap);align-items:end;
+  padding-left:var(--lab-indent);font-size:.72rem;
+}
+html.lab-new .standing-side-stats .sep{display:none;}
+html.lab-new .lab-cell{display:flex;flex-direction:column;gap:1px;min-width:0;}
+html.lab-new .lab-cell > .stat-label{
+  font-size:.62rem;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+html.lab-new .lab-cell > .stat-value{
+  display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;
+  white-space:nowrap;font-size:.8rem;
+}
+html.lab-new .standing-side .stat-value,html.lab-new .skirmish-bar-pct,html.lab-new .skirmish-gain{
+  font-variant-numeric:tabular-nums;
+}
+/* The stat buttons and the guilds shield: the site's glyphs in a key with a bevel, pressed in on :active. */
+html.lab-new .standing-side-stats .icon-btn,html.lab-new .standing-side-top .server-guilds-btn{
+  width:26px;height:24px;margin:0;flex:none;border-radius:6px;position:relative;transform:none;
+  color:var(--lab-key-ink);background:var(--lab-key-bg);
+  border:1px solid var(--lab-key-edge);border-top-color:rgba(255,255,255,.32);border-bottom-color:rgba(0,0,0,.55);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 1px 2px rgba(0,0,0,.5);
+}
+html.lab-new .standing-side-top .server-guilds-btn{width:24px;margin-left:-3px;}
+html.lab-new .standing-side-top{gap:6px;}
+html.lab-new .movement-indicator{width:16px;margin-left:5px;}
+html.lab-new .standing-side-stats .icon-btn svg{width:14px;height:14px;}
+html.lab-new .standing-side-top .server-guilds-btn svg{width:15px;height:17px;}
+html.lab-new .standing-side-stats .icon-btn:hover,html.lab-new .standing-side-stats .icon-btn.active,
+html.lab-new .standing-side-top .server-guilds-btn:hover,html.lab-new .standing-side-top .server-guilds-btn.active{transform:none;}
+html.lab-new .standing-side-stats .icon-btn::after,html.lab-new .standing-side-top .server-guilds-btn::after{
+  content:'';position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;
+  border:1px solid rgba(102,245,255,.85);opacity:0;transition:opacity .15s ease;
+}
+html.lab-new .standing-side-stats .icon-btn:hover::after,html.lab-new .standing-side-stats .icon-btn.active::after,
+html.lab-new .standing-side-top .server-guilds-btn:hover::after,html.lab-new .standing-side-top .server-guilds-btn.active::after{opacity:1;}
+html.lab-new .standing-side-stats .icon-btn:active,html.lab-new .standing-side-top .server-guilds-btn:active{
+  transform:translateY(1px);box-shadow:inset 0 2px 3px rgba(0,0,0,.6);background:rgba(0,0,0,.22);
+}
+html.lab-new .standing-vp .stat-label{color:#d3d8de;}
+/* The K/D's two inks, lightened in their own hue to 4.5:1 on the tinted rows. */
+html.lab-new .standing-side .kd-good{color:var(--lab-kd-good)!important;}
+html.lab-new .standing-side .kd-bad{color:var(--lab-kd-bad)!important;}
+
+/* A narrow tier: a phone at 320 px, or 360 px with the text at 130 %. Keys stay at 24 px. */
+@container labtier (max-width:240px){
+  html.lab-new .standing-side{--lab-indent:0px;--lab-gap:4px;margin-left:-6px;margin-right:-6px;}
+  html.lab-new .lab-cell > .stat-value{font-size:.64rem;gap:1px;letter-spacing:-.01em;}
+  html.lab-new .standing-side-stats .icon-btn{width:24px;}
+  html.lab-new .tier-map-btn,html.lab-new .lab-fbtn{padding:0 7px;}
+}
