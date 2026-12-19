@@ -71,7 +71,7 @@ async function openedEnd(live, peer) {
   return pair[1];
 }
 
-const notifyLive = (live, matches) => live.fetch(new Request('https://live/notify', { method: 'POST', body: JSON.stringify({ matches }) }));
+const notifyLive = (live, matches) => live.notify({ matches });
 
 const PEER_A = 'aaaaaaaaaaaaaaaa';
 
@@ -112,7 +112,7 @@ test('the socket: an Origin that is not the site is 403, before the object; the 
   assert.match(req.headers.get('x-live-peer'), /^[0-9a-f]{16}$/);
   assert.notEqual(req.headers.get('x-live-peer'), forged, 'the visitor\'s own is never passed on');
   // Without the binding: 503, and the page peeks as before.
-  assert.equal((await setup().fetch(wsRequest(SITE))).status, 503);
+  assert.equal((await setup({ env: { LIVE: undefined } }).fetch(wsRequest(SITE))).status, 503);
 });
 
 test('the object: a socket is hibernatable, and "ping" is answered by the runtime, never by the object', async () => {
@@ -149,7 +149,7 @@ test('the object: the version named by the ingest goes out with the notice and t
     const live = new Live(state);
     const at = Math.floor(Date.now() / 1000);
     const m = (a) => ({ id: '1-1', start: NA_WEEK, score: 6000, at: a });
-    const notice = (body) => live.fetch(new Request('https://live/notify', { method: 'POST', body: JSON.stringify(body) }));
+    const notice = (body) => live.notify(body);
     await openWs(live);
     assert.equal((await notice({ matches: [m(at)], version: vname(at) })).status, 200);
     assert.deepEqual(JSON.parse(state.sockets[0].sent[0]), { matches: [m(at)], version: vname(at) });
@@ -171,7 +171,7 @@ test('the object: of two crossed notices only the newer match and version are ke
     const live = new Live(state);
     const at = Math.floor(Date.now() / 1000);
     const m = (a, score, id = '1-1') => ({ id, start: NA_WEEK, score, at: a });
-    const notice = (body) => live.fetch(new Request('https://live/notify', { method: 'POST', body: JSON.stringify(body) }));
+    const notice = (body) => live.notify(body);
     await openWs(live);
     await notice({ matches: [m(at + 2, 6200)], version: vname(at + 2) });
     assert.equal((await notice({ matches: [m(at + 1, 6100)], version: vname(at + 1) })).status, 200);
@@ -196,7 +196,7 @@ test('the object: of two crossed notices only the newer match and version are ke
   });
 });
 
-test('the object: a request that is neither an upgrade nor a notice is 404', async () => {
+test('the object: a request that is neither an upgrade nor a relayed message is 404', async () => {
   await withRuntime(async () => {
     const state = fakeState();
     const live = new Live(state);
@@ -321,7 +321,7 @@ test('the object: a notice goes to every socket as numbers, and a new socket get
       for (const ws of state.sockets) assert.deepEqual(ws.sent.map((m) => JSON.parse(m)), [{ matches: [a, b] }]);
       assert.equal((await notifyLive(live, [{ id: 'x', start: 1, score: 1, at }])).status, 400);
       for (const body of ['null', '{"matches":5}', '[]']) {
-        assert.equal((await live.fetch(new Request('https://live/notify', { method: 'POST', body }))).status, 400, body);
+        assert.equal((await live.notify(JSON.parse(body))).status, 400, body);
       }
       assert.ok(state.sockets.every((ws) => ws.sent.length === 1), 'nothing sent for nothing valid');
       // A socket that closed meanwhile does not stop the others.
@@ -377,7 +377,6 @@ test('the ingest tells the object after D1, outside the answer, only what was ap
   assert.deepEqual(writesAtNotice, { board: 1, history: NA_DONE, kills: 2, recent: w.now }, 'and every other write of the message');
   assert.deepEqual(await live.requests[0].json(), { matches: [
     { id: '1-1', start: NA_WEEK, score: 6000, at }, { id: '1-2', start: NA_WEEK, score: 6000, at }] });
-  assert.equal(live.requests[0].url, 'https://live/notify');
   release();
   await Promise.all(waits);
   assert.ok(!lines.some((l) => l.push));

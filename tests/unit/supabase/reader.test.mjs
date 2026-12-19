@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fakeD1 } from '../../worker-fakes/fake-d1.mjs';
 import { postSigned, signHeaders } from '../../worker-fakes/signed.mjs';
+import { fakeLive } from '../worker/harness.mjs';
 import {
   REGIONS, regionFor, checkMatch, checkRead, checkSummaryBody, pickNewer, buildMessages, sign, sameSecret, handle, boardOf,
   splitMatch, MAX_MESSAGE
@@ -95,6 +96,7 @@ test('only what is newer than the Worker holds is sent', () => {
 function door(now = NOW) {
   const { sql, DB } = fakeD1();
   const env = { DB, INGEST_LATEST_SUPA_US: SECRET['us-east-1'], INGEST_LATEST_SUPA_EU: SECRET['eu-central-1'] };
+  env.LIVE = fakeLive(undefined, { env }).ns;
   return {
     sql,
     async push(region, body, t = Math.floor(now / 1000)) {

@@ -1,6 +1,6 @@
 // A Worker (worker/index.mjs) with its database and a clock the test moves:
 // Date.now reads that clock only while a request is being handled.
-import worker from '../../../worker/index.mjs';
+import worker, { Live } from '../../../worker/index.mjs';
 import { fakeD1 } from '../../worker-fakes/fake-d1.mjs';
 import { createHash, createHmac } from 'node:crypto';
 import { signHeaders } from '../../worker-fakes/signed.mjs';
@@ -10,10 +10,14 @@ import { signHeaders } from '../../worker-fakes/signed.mjs';
 export function workerHarness({ start, secrets = {}, env: extra, ctx: defaultCtx, d1 } = {}) {
   const { sql, ran, DB } = fakeD1(d1);
   const env = { DB, ...secrets, ...extra };
+  // With no LIVE given, the real object over this env; `live` is its handle.
+  const live = 'LIVE' in env ? null : fakeLive();
+  if (live) env.LIVE = live.ns;
   let clock = start;
   const call = async (req, ctx = defaultCtx) => {
     const real = Date.now;
     Date.now = () => clock;
+    env.LIVE?.serve?.(env, ctx);
     try {
       return await worker.fetch(req, env, ctx);
     } finally {
@@ -24,6 +28,7 @@ export function workerHarness({ start, secrets = {}, env: extra, ctx: defaultCtx
     sql,
     ran,
     env,
+    live,
     call,
     get now() { return clock; },
     advance(ms) { clock += ms; }
@@ -165,17 +170,77 @@ export async function withCache(fn) {
   }
 }
 
-// The push. A namespace whose one object is a stub the test writes, counting each time it is reached.
-export function fakeLive(fetch = async () => new Response('ok')) {
-  const live = { got: 0, requests: [], names: [] };
+// The push. A namespace whose one object is the real Live for what the Worker relays (/ingest),
+// over the Worker's env (its fake D1), and a stub the test writes for the rest: the upgrade, and
+// the object's notice to its sockets, handed to the stub as a POST carrying its body.
+// `requests` holds what the stub got, `relayed` the relayed requests, `object()` is the real Live;
+// `relay(request, pass)` stands in for the object's answer (a throw is the runtime's). The
+// Worker's ctx.waitUntil, when its call has one, is the object's. workerHarness serves its env;
+// any other caller passes `env`.
+export function fakeLive(fetch = async () => new Response('ok'), { relay, env } = {}) {
+  const live = { got: 0, requests: [], names: [], relayed: [] };
+  let bound = { env, ctx: undefined };
+  const state = {
+    storage: fakeStorage(),
+    getWebSockets: () => [],
+    setWebSocketAutoResponse() {},
+    get waitUntil() {
+      const { ctx } = bound;
+      return ctx && ctx.waitUntil ? (p) => ctx.waitUntil(p) : undefined;
+    }
+  };
+  let object = null;
+  const real = () => {
+    if (!object) {
+      object = withPair(() => new Live(state, bound.env));
+      object.notify = async (body) => {
+        const r = new Request('https://live/notify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+        live.requests.push(r);
+        return fetch(r.clone());
+      };
+    }
+    return object;
+  };
+  live.object = real;
   live.ns = {
+    serve: (e, ctx) => { bound = { env: e, ctx }; },
     idFromName: (name) => { live.names.push(name); return name; },
     get: () => {
       live.got++;
-      return { fetch: async (url, init) => { const r = new Request(url, init); live.requests.push(r); return fetch(r); } };
+      return {
+        fetch: async (url, init) => {
+          const r = new Request(url, init);
+          if (new URL(r.url).pathname !== '/ingest') {
+            live.requests.push(r);
+            return fetch(r);
+          }
+          live.relayed.push(r.clone());
+          return relay ? relay(r, () => real().fetch(r)) : real().fetch(r);
+        }
+      };
     }
   };
   return live;
+}
+
+function fakeStorage() {
+  const store = new Map();
+  return {
+    get: async (k) => (store.has(k) ? structuredClone(store.get(k)) : undefined),
+    put: async (k, v) => { store.set(k, structuredClone(v)); }
+  };
+}
+
+// The constructor names the runtime's WebSocketRequestResponsePair, which Node lacks.
+function withPair(make) {
+  const pair = globalThis.WebSocketRequestResponsePair;
+  if (typeof pair === 'function') return make();
+  globalThis.WebSocketRequestResponsePair = class {};
+  try {
+    return make();
+  } finally {
+    globalThis.WebSocketRequestResponsePair = pair;
+  }
 }
 
 // The version name the ingest mints: <at>.<first 128 bits of HMAC-SHA-256('latest-version:' + at) under VERSION_KEY>.

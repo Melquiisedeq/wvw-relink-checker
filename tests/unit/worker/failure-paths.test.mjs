@@ -4,7 +4,7 @@
 // Run: node --test "tests/unit/**/*.test.mjs"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NA_WEEK, setup, workerHarness, SUPA_ENV, v2Body, pushV2, quiet, withCache, liveOf } from './harness.mjs';
+import { NA_WEEK, setup, workerHarness, SUPA_ENV, SUPA, v2Body, pushV2, quiet, withCache, liveOf, fakeLive } from './harness.mjs';
 
 const latestRow = (w) => ({ ...w.sql.prepare("SELECT taken_red r, taken_blue b, taken_green g, flips_red fr, flips_blue fb, flips_green fg, flip_times t, owners o FROM latest WHERE id = '1-1'").get() });
 const read = (rise, maps = []) => ({ id: '1-1', kills: [1, 2, 3, 4 + rise], start: NA_WEEK, scores: [1000 + rise, 2000, 3000], live: { ...liveOf('1-1', NA_WEEK, [1000 + rise, 2000, 3000]), maps } });
@@ -79,6 +79,66 @@ test('a reader\'s message whose kills rebuild fails is still taken in, the failu
   assert.equal(w.sql.prepare("SELECT score FROM latest WHERE id = '1-1'").get().score, 6010);
   assert.ok(w.sql.prepare('SELECT COUNT(*) n FROM kills').get().n > before, 'the kills line is in');
   assert.ok(lines.some((l) => l.recent === 'failed' && l.why.includes('recent down')), 'logged');
+});
+
+// The object unreachable (the stub's fetch throws before the object runs): a 503, no row and no
+// claim, and the reader's next run goes in. And the object takes a message only at its /ingest,
+// from a reader's source with its time.
+test('a reader\'s message the object cannot take is a 503 that writes nothing, and the object takes only a reader\'s message at /ingest', async (sub) => {
+  const written = (w) => ({
+    latest: w.sql.prepare('SELECT count(*) n FROM latest').get().n,
+    kills: w.sql.prepare('SELECT count(*) n FROM kills').get().n,
+    claims: w.sql.prepare('SELECT count(*) n FROM source WHERE t > 0').get().n
+  });
+  const none = { latest: 0, kills: 0, claims: 0 };
+  for (const [name, fail] of [
+    ['unreachable', async () => { throw Object.assign(new Error('Durable Object is overloaded https://x.example/'), { overloaded: true }); }],
+    ['reset, retryable', async () => { throw Object.assign(new Error('Durable Object reset https://x.example/'), { retryable: true }); }]
+  ]) {
+    await sub.test(name, async () => {
+      let down = true;
+      const live = fakeLive(undefined, { relay: (req, pass) => (down ? fail() : pass()) });
+      const w = setup({ env: { ...SUPA_ENV, LIVE: live.ns } });
+      const { r, lines } = await quiet(() => pushV2(w, 'latest-supa-us', [{ id: '1-1' }]));
+      assert.equal(r, 503);
+      assert.deepEqual(written(w), none);
+      assert.deepEqual(lines.filter((l) => l.relay), [{ source: 'latest-supa-us', relay: 'failed', ...(name === 'unreachable'
+        ? { retryable: false, overloaded: true } : { retryable: true, overloaded: false }) }]);
+      assert.ok(!JSON.stringify(lines).includes('x.example'), 'the runtime\'s text is not logged');
+      down = false;
+      w.advance(1000);
+      assert.equal((await quiet(() => pushV2(w, 'latest-supa-us', [{ id: '1-1' }]))).r, 200, 'the next run goes in');
+      assert.equal(written(w).latest, 1);
+    });
+  }
+  await sub.test('the object\'s own door', async () => {
+    const w = setup({ env: SUPA_ENV });
+    const body = v2Body([{ id: '1-1' }]);
+    const t = String(Math.floor(w.now / 1000));
+    // Served once, so the object holds the Worker's env.
+    assert.equal(await w.post('latest-supa-us', body, { key: SUPA['latest-supa-us'] }), 200);
+    w.sql.prepare('DELETE FROM latest').run();
+    const before = written(w);
+    const send = async (path, headers) => {
+      const real = Date.now;
+      Date.now = () => w.now;
+      try {
+        return await quiet(() => w.live.object().fetch(new Request('https://live' + path, { method: 'POST', headers, body })));
+      } finally {
+        Date.now = real;
+      }
+    };
+    for (const [why, path, headers, want] of [
+      ['the notice\'s old path', '/notify', { 'content-type': 'application/json' }, 404],
+      ['another path', '/other', { 'x-relay-source': 'latest-supa-eu', 'x-relay-time': t }, 404],
+      ['a source that is not a reader\'s', '/ingest', { 'x-relay-source': 'kills', 'x-relay-time': t }, 400],
+      ['a reader dropped from the Worker', '/ingest', { 'x-relay-source': 'latest-vercel-eu', 'x-relay-time': t }, 400],
+      ['no time', '/ingest', { 'x-relay-source': 'latest-supa-eu' }, 400]
+    ]) {
+      assert.equal((await send(path, headers)).r.status, want, why);
+    }
+    assert.deepEqual(written(w), before, 'nothing written');
+  });
 });
 
 test('a cached answer without its own max-age is served at 5 seconds, and with no execution context the copy is still kept', async () => {
