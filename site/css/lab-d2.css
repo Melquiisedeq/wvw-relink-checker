@@ -11,6 +11,7 @@ html.lab-d2 .standing-side:last-child{margin-bottom:0;}
 html.lab-d2 .standing-side::after{
   inset:1px;
   background:
+    var(--lab-tex,none),
     linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,0) 30%,rgba(0,0,0,.26) 55%,rgba(0,0,0,.3)),
     linear-gradient(90deg,
       color-mix(in srgb,var(--side-rail) 70%,#16191e) 0,
@@ -68,4 +69,50 @@ html.lab-d2 .skirmish-gain{
   html.lab-d2 .standing-vp{grid-column:6;grid-row:1;margin-left:8px;}
   html.lab-d2 .skirmish-bar-row{grid-column:2 / -1;grid-row:2;}
   html.lab-d2 .standing-side-top .rank-badge{width:30px;height:30px;font-size:.86rem;}
+}
+/* ==== round 4 details (one class each on <html>, js/lab.js) ==== */
+html.lab-d2.lab-d2dot-off .standing-side-top .dot{display:none;}
+/* A light rule along the top, from the frame to the chamfer. */
+html.lab-d2.lab-d2top-line .lab-deco-b{
+  display:block;grid-column:2 / -1;grid-row:1;top:-5px;height:1px;left:-2px;right:0;
+  background:linear-gradient(90deg,rgba(255,255,255,.14),rgba(255,255,255,.14) 85%,transparent);
+}
+html.lab-d2.lab-d2bar-bright .skirmish-bar-track{height:6px;}
+html.lab-d2.lab-d2bar-bright .skirmish-bar-fill{
+  background-image:linear-gradient(90deg,transparent calc(100% - 14px),rgba(255,255,255,.6) calc(100% - 3px),#fff),
+    linear-gradient(180deg,rgba(255,255,255,.4),rgba(255,255,255,0) 60%);
+}
+/* A wider, lighter medal band. */
+html.lab-d2.lab-d2medal-wide .standing-side{grid-template-columns:37px auto minmax(0,max-content) 1fr auto;}
+html.lab-d2.lab-d2medal-wide .lab-deco-a{
+  background:
+    radial-gradient(80% 60% at 50% 40%,rgba(255,255,255,.3),transparent 70%) padding-box,
+    linear-gradient(165deg,color-mix(in srgb,var(--side-rail) 78%,#fff),color-mix(in srgb,var(--side-rail) 78%,#000)) padding-box,
+    linear-gradient(165deg,color-mix(in srgb,var(--side-rail) 35%,#fff),color-mix(in srgb,var(--side-rail) 50%,#000)) border-box;
+}
+/* The 7's VP box: a parallelogram in the hue behind the label, the number and the arrow. */
+html.lab-d2.lab-d2vp-box .standing-vp{padding:3px 6px 3px 10px;margin-right:-1px;isolation:isolate;}
+html.lab-d2.lab-d2vp-box .standing-vp::before{
+  content:'';position:absolute;inset:0;z-index:-1;transform:skewX(-14deg);
+  border:1px solid color-mix(in srgb,var(--side-rail) 70%,#fff);border-radius:2px;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--side-rail) 38%,#1c1f25),color-mix(in srgb,var(--side-rail) 24%,#14171c));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 1px 2px rgba(0,0,0,.5);
+}
+html.lab-d2.lab-d2vp-box .standing-vp .stat-label{color:#e8ecf0;}
+html.lab-d2.lab-d2vp-box .standing-vp .movement-indicator{margin-left:4px;}
+@container labtier (max-width:240px){
+  html.lab-d2.lab-d2medal-wide .standing-side{grid-template-columns:37px auto minmax(0,max-content) 1fr;}
+  html.lab-d2.lab-d2top-line .lab-deco-b{grid-column:2 / -1;}
+}
+@container labtier (min-width:460px){
+  html.lab-d2.lab-d2medal-wide .standing-side{grid-template-columns:56px auto minmax(0,max-content) 1fr minmax(220px,264px) auto;}
+}
+/* V4 (no labels): a lower row, the frame following the padding. */
+html.lab-d2.lab-values-v4 .standing-side{padding-top:4px;padding-bottom:4px;row-gap:2px;}
+html.lab-d2.lab-values-v4 .lab-deco-a{top:-4px;bottom:-4px;}
+html.lab-d2.lab-values-v4 .skirmish-bar-row{margin-top:0;}
+html.lab-d2.lab-values-v4 .skirmish-gain{padding:1px 6px;}
+@container labtier (max-width:240px){
+  html.lab-d2.lab-values-v4 .lab-deco-a{bottom:-2px;}
+  html.lab-d2.lab-values-v4 .standing-side-stats{margin-top:1px;}
 }
