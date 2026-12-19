@@ -86,6 +86,7 @@ and the other three are a single value each that gets overwritten.
 | `wvw-relink-checker:news-filter` | Which list the game-updates panel shows, `wvw`, `all` or `fix`, so a reload keeps it |
 | `wvw-relink-checker:news-seen` | A short code for each game-update line you have already seen, so only the lines that came after are marked "New" |
 | `wvw-relink-checker:teams-notice` | Which relink's "the new teams are out" notice you dismissed, so it stays dismissed until the next one |
+| `wvw-lab-v1` | Preview only: the lab panel's choices |
 
 <details>
 <summary><b>About the visit counter</b></summary>

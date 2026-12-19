@@ -1,0 +1,496 @@
+/* LAB - never merged. The toggle panel; copy to site/css/lab.css on the lab branch. */
+/* ---- the panel ---------------------------------------------------- */
+.lab-panel{
+  position:fixed;right:12px;bottom:12px;z-index:80;
+  display:flex;flex-direction:column;align-items:flex-end;gap:6px;
+  font-size:.78rem;color:var(--text);
+}
+.lab-toggle{
+  padding:4px 12px;border-radius:999px;border:1px solid rgba(127,214,242,.35);
+  background:rgba(15,18,22,.88);color:var(--accent);font:inherit;font-weight:700;
+  letter-spacing:.06em;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);
+}
+/* No backdrop-filter on the button: one more layer, and perf-paint.spec's ceiling fails. */
+.lab-toggle:hover{color:var(--accent-bright);border-color:rgba(127,214,242,.6);}
+.lab-body{
+  width:min(270px, calc(100vw - 24px));max-height:calc(100vh - 70px);overflow-y:auto;
+  padding:10px 12px;border-radius:10px;border:1px solid var(--border);
+  background:rgba(23,27,33,.97);box-shadow:0 10px 30px rgba(0,0,0,.55);
+  display:flex;flex-direction:column;gap:5px;
+}
+.lab-body[hidden]{display:none;}
+.lab-head{margin-bottom:2px;color:var(--accent);}
+.lab-head strong{text-transform:uppercase;letter-spacing:.06em;font-size:.74rem;}
+.lab-check{display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;margin-top:4px;}
+.lab-check input,.lab-radios input{accent-color:var(--accent);margin:0;}
+.lab-sub{padding-left:20px;display:flex;flex-direction:column;gap:4px;}
+.lab-sub-row{flex-direction:row;align-items:center;flex-wrap:wrap;gap:4px 10px;}
+.lab-radios{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:2px 8px;}
+.lab-radios label{display:inline-flex;align-items:center;gap:3px;cursor:pointer;}
+.lab-sr-legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+.lab-btn{
+  align-self:flex-start;margin:2px 0;padding:3px 10px;border-radius:6px;
+  border:1px solid rgba(127,214,242,.3);background:var(--accent-soft);color:var(--accent);
+  font:inherit;font-size:.74rem;cursor:pointer;
+}
+.lab-btn:hover{color:var(--accent-bright);background:rgba(127,214,242,.24);}
+.lab-status{margin:4px 0 0;color:var(--muted);font-size:.7rem;min-height:1em;}
+.lab-muted{color:var(--muted);}
+.lab-cyan{color:var(--accent);}
+.lab-section{
+  margin-top:8px;padding-top:6px;border-top:1px solid var(--border);
+  font-size:.62rem;font-weight:800;color:#a3adbb;text-transform:uppercase;letter-spacing:.09em;
+}
+.lab-check-small{font-weight:500;font-size:.74rem;margin-top:2px;}
+/* "sim": the simulated summaries, said once and small. */
+.lab-simtag{
+  display:inline-block;margin-left:4px;padding:0 4px;border-radius:3px;
+  background:rgba(154,164,178,.16);color:#7e8899;font-size:.56rem;font-weight:700;
+  letter-spacing:.06em;text-transform:lowercase;vertical-align:1px;
+}
+
+
+.lab-radios legend{font-size:.7rem;color:var(--muted);margin-bottom:1px;}
+.lab-radios-block{flex-direction:column;}
+.lab-toast{
+  position:fixed;left:50%;bottom:56px;z-index:81;transform:translateX(-50%);max-width:calc(100vw - 24px);
+  padding:5px 12px;border-radius:8px;border:1px solid rgba(127,214,242,.35);background:rgba(15,18,22,.95);
+  color:var(--text);font-size:.74rem;opacity:0;pointer-events:none;transition:opacity .2s ease;
+}
+.lab-toast.is-on{opacity:1;}
+
+/* ==== the lab's own nodes, hidden unless a design asks for them ============================== */
+.lab-cell{display:contents;}
+.lab-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px 12px;min-width:0;}
+.lab-fbtn{
+  padding:0;border:0;background:none;cursor:pointer;font:inherit;
+  font-size:.64rem;font-weight:400;color:#b1b8c2;line-height:18px;white-space:nowrap;
+}
+.lab-fbtn:hover{color:var(--text);}
+.lab-cols,.lab-tug{display:none;}
+
+/* ==== every new design ======================================================================== */
+html.lab-new .standing-match{container:labtier / inline-size;}
+html.lab-new .standing-match-title{flex-wrap:wrap;row-gap:6px;}
+html.lab-new .lab-actions{flex:1 0 100%;justify-content:flex-start;gap:6px;}
+html.lab-new .lab-cols{order:3;}
+html.lab-new .lab-tug{order:2;}
+html.lab-new .tier-map-btn,html.lab-new .lab-fbtn{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;
+  height:30px;padding:0 10px;margin:0;border-radius:7px;transform:none;opacity:1;
+  font-size:.7rem;font-weight:600;line-height:1;white-space:nowrap;cursor:pointer;
+  border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#e4e9ef;
+  position:relative;
+}
+html.lab-new .tier-map-btn:hover,html.lab-new .tier-map-btn.active{transform:none;}
+html.lab-new .tier-map-btn .tier-map-label{font-size:.7rem;font-weight:700;color:#e9f8ff;transform:none;}
+html.lab-new .tier-map-btn svg{width:16px;height:16px;opacity:1;}
+/* The hover's light: painted once, only its opacity moves. */
+html.lab-new .tier-map-btn::after,html.lab-new .lab-fbtn::after{
+  content:'';position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;
+  border:1px solid rgba(102,245,255,.7);background:rgba(127,214,242,.08);opacity:0;transition:opacity .15s ease;
+}
+html.lab-new .tier-map-btn:hover::after,html.lab-new .tier-map-btn.active::after,html.lab-new .lab-fbtn:hover::after{opacity:1;}
+html.lab-new .tier-map-btn{border-color:rgba(127,214,242,.6);background:rgba(127,214,242,.16);color:var(--accent);}
+
+html.lab-new .standing-side{
+  clip-path:none;margin:0 0 6px;padding:7px 8px 7px 11px;border-radius:5px;gap:5px;text-shadow:none;
+  background:linear-gradient(90deg,var(--side-rail) 0 3px,transparent 3px),#12161c;
+}
+html.lab-new .standing-side:last-child{margin-bottom:0;}
+html.lab-new .standing-side::after{display:none;}
+html.lab-new .standing-side.side-pulse::before{inset:0;border-radius:inherit;}
+html.lab-new .standing-side .found-mark{inset:0;border-radius:inherit;}
+html.lab-new .standing-side-name{
+  white-space:normal;text-overflow:clip;overflow:hidden;overflow-wrap:break-word;flex:0 1 auto;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2;
+}
+html.lab-new .standing-side-stats{
+  display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);column-gap:6px;align-items:center;
+  padding-left:0;font-size:.72rem;color:#b1b8c2;
+}
+html.lab-new .standing-side-stats .sep{display:none;}
+html.lab-new .lab-cell{display:flex;align-items:center;gap:4px;min-width:0;}
+html.lab-new .standing-side-stats .stat-value{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;min-width:0;}
+/* The three stat buttons as buttons: a body and an edge, the site's own glyphs inside. */
+html.lab-new .standing-side-stats .icon-btn{
+  width:24px;height:24px;margin:0;flex:none;border-radius:6px;
+  border:1px solid rgba(127,214,242,.45);
+  background:linear-gradient(180deg,rgba(127,214,242,.17),rgba(127,214,242,.06));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 1px 0 rgba(0,0,0,.55);
+  transform:none;position:relative;
+}
+html.lab-new .standing-side-stats .icon-btn svg{width:14px;height:14px;}
+html.lab-new .standing-side-stats .icon-btn::after{
+  content:'';position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;
+  border:1px solid rgba(102,245,255,.85);opacity:0;transition:opacity .15s ease;
+}
+html.lab-new .standing-side-stats .icon-btn:hover::after,html.lab-new .standing-side-stats .icon-btn.active::after{opacity:1;}
+html.lab-new .standing-side-stats .icon-btn:active{transform:translateY(1px);}
+/* The K/D's two inks, lightened in their own hue to 4.5:1 on the darker rows. */
+html.lab-new .standing-side .kd-bad{color:#ff8e8b!important;}
+html.lab-new .standing-side .kd-good{color:#52d494!important;}
+html.lab-new .standing-vp .stat-value{font-size:1rem;}
+/* VP: the word over the number, the movement mark beside both: the name keeps the width. */
+html.lab-new .standing-vp{display:inline-grid;grid-template-columns:auto auto;align-items:center;column-gap:4px;line-height:1.05;}
+html.lab-new .standing-vp .stat-label{grid-row:1;grid-column:1;justify-self:end;font-size:.56rem;font-weight:700;letter-spacing:.08em;}
+html.lab-new .standing-vp .stat-value{grid-row:2;grid-column:1;}
+html.lab-new .standing-vp .movement-indicator{grid-column:2;grid-row:1 / 3;width:14px;margin:0;}
+html.lab-new .standing-side-top{gap:6px;}
+html.lab-new .skirmish-bar-row{margin-top:1px;}
+html.lab-new .standings-grid .skirmish-bar-pct{color:#b1b8c2;}
+
+/* Repeated labels: clipped for a screen reader, said once in the tier's column header. */
+html.lab-colhead .standing-side-stats .stat-label{
+  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+}
+html.lab-colhead .lab-cols{
+  display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);column-gap:6px;flex:1 0 100%;
+  padding:0 var(--lab-pr,8px) 0 var(--lab-pl,11px);margin-bottom:-2px;
+  font-size:.6rem;font-weight:700;color:#a3adbb;text-transform:uppercase;letter-spacing:.08em;
+}
+.lab-col{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+
+/* A narrow tier (a phone at 320 px, or 360 px with the text at 130 %). */
+@container labtier (max-width:235px){
+  html.lab-new .standing-side{padding:6px 6px 6px 9px;}
+  html.lab-new .standing-side-top{gap:5px;}
+  html.lab-new .standing-side-top .rank-badge{width:18px;height:18px;font-size:.6rem;}
+  html.lab-new .standing-side-name{font-size:.76rem;}
+  html.lab-new .standing-vp .stat-value{font-size:.9rem;}
+  html.lab-new .standing-side-stats .stat-value{font-size:.66rem;}
+  html.lab-new .lab-cell{gap:2px;}
+  html.lab-new .standing-side-stats{column-gap:4px;font-size:.68rem;}
+  html.lab-new .standing-side-stats .stat-value{gap:2px;}
+  html.lab-new .standing-side-stats .icon-btn{width:18px;height:18px;border-radius:5px;}
+  html.lab-new .standing-side-stats .icon-btn svg{width:11px;height:11px;}
+  html.lab-colhead .lab-cols{column-gap:4px;padding:0 var(--lab-pr-n,6px) 0 var(--lab-pl-n,9px);}
+  html.lab-new .tier-map-btn,html.lab-new .lab-fbtn{height:28px;padding:0 8px;}
+}
+/* A wide tier (the page under 1400 px on a computer): the buttons sit at the right of the heading. */
+@container labtier (min-width:460px){
+  html.lab-new .lab-actions{flex:0 1 auto;justify-content:flex-end;}
+}
+
+/* ==== 1 · Scoreboard ========================================================================== */
+html.lab-d1 .standing-match{clip-path:none;border-radius:10px;padding:8px;background:rgba(9,12,16,.5);}
+html.lab-d1 .standing-match-title{margin-bottom:6px;flex-wrap:nowrap;align-items:center;column-gap:10px;}
+html.lab-d1 .standing-match-title{display:grid;grid-template-columns:auto minmax(0,1fr);}
+html.lab-d1 .lab-actions{
+  flex-wrap:nowrap;justify-content:flex-start;gap:6px;overflow-x:auto;scrollbar-width:none;
+  padding:6px 18px 2px 2px;margin:-6px 0 -2px;
+  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 18px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 18px),transparent);
+}
+html.lab-d1 .lab-actions::-webkit-scrollbar{display:none;}
+html.lab-d1 .lab-cols{grid-column:1 / -1;}
+html.lab-d1 .lab-cell .stat-value{
+  width:100%;justify-content:space-between;padding:2px 2px 2px 7px;border-radius:8px;
+  border:1px solid rgba(255,255,255,.13);background:rgba(255,255,255,.035);
+}
+@container labtier (max-width:235px){
+  html.lab-d1 .standing-side{padding:5px 5px 5px 8px;}
+  html.lab-d1 .standing-side-stats{column-gap:3px;}
+  html.lab-colhead.lab-d1 .lab-cols{column-gap:3px;}
+  html.lab-d1 .lab-cell .stat-value{padding:1px 1px 1px 4px;border-radius:6px;}
+}
+
+/* ==== 2 · Tiles =============================================================================== */
+html.lab-d2 .standing-match-title{display:block;}
+html.lab-d2 .standing-match-title > span:first-child{display:block;margin-bottom:6px;}
+html.lab-d2 .lab-actions{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:6px;}
+html.lab-d2 .tier-map-btn,html.lab-d2 .lab-fbtn{width:100%;height:34px;}
+html.lab-d2 .standing-side{
+  background:color-mix(in srgb,var(--side-rail) 7%,#11151b);border:1px solid var(--side-edge);border-radius:8px;
+  padding:7px;gap:6px;
+}
+html.lab-d2 .standing-vp{
+  padding:3px 8px;border-radius:6px;font-size:.66rem;
+  background:color-mix(in srgb,var(--side-rail) 32%,#12161c);border:1px solid color-mix(in srgb,var(--side-rail) 65%,transparent);
+}
+html.lab-d2 .standing-vp .stat-label{color:#dfe4ea;}
+html.lab-d2 .standing-side-stats{column-gap:5px;}
+html.lab-d2 .lab-cell{
+  position:relative;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;
+  min-height:42px;padding:4px 7px;border-radius:8px;
+  border:1px solid rgba(127,214,242,.32);background:linear-gradient(180deg,rgba(127,214,242,.1),rgba(127,214,242,.03));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 1px 0 rgba(0,0,0,.5);
+}
+html.lab-d2 .lab-cell .stat-label{font-size:.6rem;line-height:1.1;color:#b8c0ca;white-space:nowrap;}
+html.lab-d2 .lab-cell .stat-value{font-size:.82rem;}
+/* The whole tile is the button: the button's own box reaches the tile's edges. */
+html.lab-d2 .standing-side-stats .icon-btn{
+  position:static;width:16px;height:16px;border:0;background:none;box-shadow:none;
+}
+html.lab-d2 .standing-side-stats .icon-btn::after{inset:-1px;border-radius:8px;pointer-events:auto;}
+html.lab-d2 .lab-cell .stat-value.value-changed{position:static;}
+@container labtier (max-width:235px){
+  html.lab-d2 .lab-cell{padding:4px 5px;}
+  html.lab-d2 .lab-cell .stat-label{font-size:.56rem;letter-spacing:-.01em;}
+  html.lab-d2 .lab-cell .stat-value{font-size:.74rem;}
+  html.lab-d2 .standing-side-stats .icon-btn{width:14px;height:14px;}
+}
+
+/* ==== 3 · War banner ========================================================================== */
+html.lab-d3 .standing-match{background:rgba(8,10,13,.6);}
+html.lab-d3 .standing-match-title{
+  position:relative;display:block;padding:7px 9px 8px;margin-bottom:8px;
+  background:linear-gradient(180deg,#a8864f,#6d5532);
+  clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px);
+}
+html.lab-d3 .standing-match-title::before{
+  content:'';position:absolute;inset:1px;
+  background:radial-gradient(160px 50px at 100% 0,rgba(255,170,90,.12),transparent 70%),linear-gradient(180deg,#1d1912,#121010);
+  clip-path:polygon(6.6px 0,100% 0,100% calc(100% - 6.6px),calc(100% - 6.6px) 100%,0 100%,0 6.6px);
+}
+html.lab-d3 .standing-match-title > *{position:relative;}
+html.lab-d3 .standing-match-title > span:first-child{
+  display:inline-block;margin-bottom:7px;padding:2px 9px;color:#efe6d2;letter-spacing:.16em;
+  border:1px solid rgba(168,134,79,.75);background:rgba(168,134,79,.16);
+}
+html.lab-d3 .lab-actions{justify-content:flex-start;gap:6px;}
+html.lab-d3 .tier-map-btn,html.lab-d3 .lab-fbtn{border-radius:3px;height:28px;}
+html.lab-d3 .lab-fbtn{border-color:rgba(127,214,242,.35);background:rgba(127,214,242,.07);color:#d5eef7;}
+html.lab-d3 .standing-side{
+  border-radius:3px;border:1px solid rgba(255,255,255,.07);padding:7px 8px 8px 13px;
+  background:
+    linear-gradient(90deg,var(--side-rail) 0 5px,transparent 5px),
+    radial-gradient(140px 70px at 100% 0,rgba(255,160,80,.09),transparent 70%),
+    #0c0f13;
+}
+html.lab-d3 .standing-side-stats{
+  padding:4px 6px;border-radius:3px;border:1px solid rgba(168,134,79,.28);background:rgba(255,255,255,.025);
+}
+html.lab-d3 .lab-cell{flex-direction:column;align-items:flex-start;gap:1px;}
+html.lab-d3 .lab-cell .stat-label{font-size:.58rem;text-transform:uppercase;letter-spacing:.07em;color:#b8b0a0;white-space:nowrap;}
+@container labtier (max-width:235px){
+  html.lab-d3 .standing-side{padding:6px 6px 7px 11px;}
+  html.lab-d3 .standing-side-stats{padding:3px 4px;}
+  html.lab-d3 .lab-cell .stat-label{letter-spacing:.02em;font-size:.55rem;}
+}
+
+/* ==== 4 · Fight card ========================================================================== */
+html.lab-d4{--lab-corner:58px;}
+html.lab-d4 .standing-match{--lab-pl:11px;--lab-pr:calc(var(--lab-corner) + 6px);--lab-pl-n:9px;--lab-pr-n:6px;}
+html.lab-d4 .tier-map-btn,html.lab-d4 .lab-fbtn{
+  border-radius:4px;height:28px;font-size:.62rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;
+  border-color:#4b5664;background:linear-gradient(180deg,#2b323c,#1a1f26);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 2px 0 #06080a;
+}
+html.lab-d4 .tier-map-btn{border-color:rgba(127,214,242,.65);}
+html.lab-d4 .tier-map-btn .tier-map-label{font-size:.62rem;font-weight:800;}
+html.lab-d4 .standing-side{
+  display:grid;grid-template-columns:auto auto minmax(0,1fr) auto var(--lab-corner);
+  align-items:center;column-gap:0;row-gap:4px;padding:8px 0 7px 11px;margin-bottom:8px;border-radius:4px;
+  background:linear-gradient(90deg,var(--side-rail) 0 3px,transparent 3px),#13171d;
+}
+html.lab-d4 .standing-side-top{display:contents;}
+html.lab-d4 .rank-badge{grid-column:1;grid-row:1;margin-right:7px;}
+html.lab-d4 .standing-side-top .dot{grid-column:2;grid-row:1;margin-right:7px;}
+html.lab-d4 .standing-side-name{
+  grid-column:3;grid-row:1;text-transform:uppercase;font-weight:800;letter-spacing:.04em;font-size:.76rem;
+}
+html.lab-d4 .server-guilds-btn{grid-column:4;grid-row:1;margin-left:2px;}
+html.lab-d4 .standing-vp{
+  grid-column:5;grid-row:1 / span 3;align-self:stretch;margin:-8px 0 -7px 8px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  border-radius:0 4px 4px 0;background:color-mix(in srgb,var(--side-rail) 58%,#0e1116);
+}
+html.lab-d4 .standing-vp .stat-label{color:#f1f3f6;font-size:.58rem;font-weight:700;letter-spacing:.1em;}
+html.lab-d4 .standing-vp .stat-value{font-size:1.06rem;}
+html.lab-d4 .standing-vp .movement-indicator{margin:0;height:12px;}
+html.lab-d4 .standing-vp .movement-up{transform:translateY(-2px);}
+html.lab-d4 .standing-side-stats{grid-column:1 / 5;grid-row:2;padding-right:6px;column-gap:5px;}
+html.lab-d4 .standing-side-stats .icon-btn,html.lab-d5 .standing-side-stats .icon-btn{width:21px;height:21px;}
+html.lab-d4 .standing-side-stats .icon-btn svg,html.lab-d5 .standing-side-stats .icon-btn svg{width:12px;height:12px;}
+html.lab-d4 .skirmish-bar-row{grid-column:1 / 5;grid-row:3;padding-right:6px;}
+@container labtier (max-width:235px){
+  html.lab-d4 .standing-side{padding:7px 0 6px 9px;}
+  html.lab-d4 .standing-vp{grid-row:1;margin:-7px 0 0 6px;padding:4px 0;border-radius:0 4px 0 6px;}
+  html.lab-d4 .standing-side-stats,html.lab-d4 .skirmish-bar-row{grid-column:1 / -1;}
+  html.lab-d4 .skirmish-bar-row{padding-right:6px;}
+  html.lab-d4 .standing-vp .stat-value{font-size:.92rem;}
+  html.lab-d4 .standing-side-stats{padding-right:6px;}
+}
+
+/* ==== 5 · Stat panel ========================================================================== */
+html.lab-d5 .standing-match-title > span:first-child{margin-right:auto;}
+html.lab-d5 .lab-actions{justify-content:flex-start;gap:6px;}
+html.lab-d5 .tier-map-btn,html.lab-d5 .lab-fbtn{border-radius:999px;height:28px;}
+html.lab-d5 .standing-side{
+  --lab-left:58px;
+  display:grid;grid-template-columns:var(--lab-left) auto minmax(0,1fr) auto;
+  align-items:center;column-gap:0;row-gap:3px;padding:7px 8px 7px 0;border-radius:6px;
+  background:linear-gradient(90deg,var(--side-rail) 0 3px,color-mix(in srgb,var(--side-rail) 16%,#161b22) 3px calc(var(--lab-left) + 0px),#11151b calc(var(--lab-left) + 0px));
+}
+html.lab-d5 .standing-side-top{display:contents;}
+html.lab-d5 .rank-badge{grid-column:1;grid-row:1;justify-self:center;}
+html.lab-d5 .standing-side-top .dot{grid-column:2;grid-row:1;margin:0 7px 0 10px;}
+html.lab-d5 .standing-side-name{grid-column:3;grid-row:1;}
+html.lab-d5 .server-guilds-btn{grid-column:4;grid-row:1;margin-left:2px;}
+html.lab-d5 .standing-vp{
+  grid-column:1;grid-row:2 / span 2;align-self:start;
+  display:flex;flex-direction:column-reverse;align-items:center;line-height:1.1;margin-left:2px;
+}
+html.lab-d5 .standing-vp .stat-value{font-size:1.04rem;}
+html.lab-d5 .standing-vp .stat-label{font-size:.56rem;letter-spacing:.1em;}
+html.lab-d5 .standing-vp .movement-indicator{position:absolute;right:-4px;top:-22px;margin:0;width:14px;font-size:.8rem;}
+html.lab-d5 .standing-vp{position:relative;}
+html.lab-d5 .standing-side-stats{grid-column:2 / -1;grid-row:2;padding-left:8px;}
+html.lab-d5 .skirmish-bar-row{grid-column:2 / -1;grid-row:3;padding-left:10px;}
+html.lab-d5 .lab-cell{flex-direction:column-reverse;align-items:flex-start;gap:0;}
+html.lab-d5 .lab-cell .stat-value{font-size:.76rem;}
+html.lab-d5 .lab-cell .stat-label{font-size:.58rem;color:#b1b8c2;white-space:nowrap;}
+@container labtier (max-width:235px){
+  html.lab-d5 .standing-side{--lab-left:50px;padding:6px 6px 6px 0;}
+  html.lab-d5 .standing-vp{grid-row:2;align-self:center;}
+  html.lab-d5 .skirmish-bar-row{grid-row:2;padding-left:7px;}
+  html.lab-d5 .standing-side-stats{grid-column:1 / -1;grid-row:3;padding-left:8px;}
+  html.lab-d5 .standing-side{background:linear-gradient(90deg,var(--side-rail) 0 3px,transparent 3px),#11151b;}
+  html.lab-d5 .standing-side-top .dot{margin:0 6px 0 7px;}
+  html.lab-d5 .standing-vp .stat-value{font-size:.9rem;}
+  html.lab-d5 .lab-cell .stat-value{font-size:.74rem;}
+}
+
+/* ==== 6 · Tug of war ========================================================================== */
+html.lab-d6 .lab-actions{gap:6px;}
+html.lab-d6 .lab-tug{display:block;flex:1 0 100%;margin:2px 0 2px;}
+.lab-tug-what{display:block;font-size:.58rem;font-weight:700;color:#a3adbb;text-transform:uppercase;letter-spacing:.08em;margin-bottom:3px;}
+.lab-tug-bar{display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden;background:#1a1f26;}
+.lab-tug-seg{flex:1 1 0;min-width:6px;transition:flex-grow .4s ease;}
+.lab-tug-seg.lab-tug-red{background:var(--red);}
+.lab-tug-seg.lab-tug-blue{background:var(--blue);}
+.lab-tug-seg.lab-tug-green{background:var(--green);}
+.lab-tug-nums{display:flex;justify-content:space-between;margin-top:3px;font-size:.72rem;font-weight:800;color:#f2f6fa;font-variant-numeric:tabular-nums;}
+.lab-tug-num{display:inline-flex;align-items:center;gap:4px;}
+.lab-tug-num::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor;}
+.lab-tug-num.lab-tug-red::before{background:var(--red);}
+.lab-tug-num.lab-tug-blue::before{background:var(--blue);}
+.lab-tug-num.lab-tug-green::before{background:var(--green);}
+html.lab-d6 .standing-side{padding:6px 8px 6px 11px;gap:4px;background:linear-gradient(90deg,var(--side-rail) 0 3px,transparent 3px),#12161c;}
+html.lab-d6 .skirmish-bar-track{height:3px;}
+
+/* ==== 7 · Compact ladder ====================================================================== */
+html.lab-d7 .standing-match{padding:5px 7px 6px;}
+html.lab-d7 .standing-match{--lab-pl:9px;--lab-pr:6px;--lab-pl-n:8px;--lab-pr-n:5px;}
+html.lab-d7 .standing-match-title{margin-bottom:2px;row-gap:4px;}
+html.lab-d7 .lab-actions{gap:5px;}
+html.lab-d7 .tier-map-btn,html.lab-d7 .lab-fbtn{height:26px;padding:0 8px;border-radius:6px;font-size:.66rem;}
+html.lab-d7 .standing-side{padding:3px 6px 4px 9px;margin-bottom:2px;gap:1px;border-radius:3px;background:linear-gradient(90deg,var(--side-rail) 0 3px,transparent 3px),rgba(255,255,255,.035);}
+html.lab-d7 .standing-side-top{gap:6px;}
+html.lab-d7 .standing-side-top .rank-badge{width:18px;height:18px;font-size:.6rem;}
+html.lab-d7 .standing-vp .stat-value{font-size:.88rem;}
+html.lab-d7 .standing-side-stats{color:#c4cbd4;}
+html.lab-d7 .standing-side-stats .stat-value{color:#d7dde5;font-weight:600;}
+html.lab-d7 .standing-side-stats .icon-btn{width:20px;height:20px;border-radius:5px;}
+html.lab-d7 .standing-side-stats .icon-btn svg{width:12px;height:12px;}
+html.lab-d7 .skirmish-bar-row{margin-top:0;}
+html.lab-d7 .skirmish-bar-track{height:3px;}
+@container labtier (max-width:235px){
+  html.lab-d7 .standing-side{padding:4px 5px 5px 8px;}
+  html.lab-d7 .standing-side-stats .icon-btn{width:19px;height:19px;}
+}
+
+/* ==== 8 · Raid frame ========================================================================== */
+html.lab-d8 .standing-match{background:rgba(8,10,13,.55);}
+html.lab-d8 .tier-map-btn,html.lab-d8 .lab-fbtn{
+  border-radius:5px;height:30px;border-color:#3d4756;background:linear-gradient(180deg,#232a33,#14181e);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.1),inset 0 -2px 0 rgba(0,0,0,.35);
+}
+html.lab-d8 .tier-map-btn{border-color:rgba(127,214,242,.6);}
+html.lab-d8 .standing-side{
+  display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;align-items:center;
+  column-gap:0;row-gap:5px;padding:6px;border-radius:6px;background:#0f1318;border:1px solid rgba(255,255,255,.07);
+}
+html.lab-d8 .standing-side-top{display:contents;}
+html.lab-d8 .rank-badge{grid-column:1;grid-row:1;margin:0 6px 0 6px;z-index:1;}
+html.lab-d8 .standing-side-top .dot{grid-column:2;grid-row:1;margin-right:6px;z-index:1;}
+html.lab-d8 .standing-side-name{grid-column:3;grid-row:1;z-index:1;padding:6px 0;}
+html.lab-d8 .server-guilds-btn{grid-column:4;grid-row:1;z-index:1;margin-left:2px;}
+html.lab-d8 .standing-vp{grid-column:5;grid-row:1;z-index:1;margin-right:6px;margin-left:8px;}
+html.lab-d8 .skirmish-bar-row{display:contents;}
+/* The unit frame: the skirmish part as the bar behind the name, kept dim. */
+html.lab-d8 .skirmish-bar-track{
+  grid-column:1 / -1;grid-row:1;align-self:stretch;height:auto;z-index:0;border-radius:4px;
+  background:#171c23;border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.05);
+}
+html.lab-d8 .skirmish-bar-fill{border-radius:3px 0 0 3px;opacity:.24;}
+html.lab-d8 .skirmish-bar-pct{grid-column:1 / 4;grid-row:3;justify-self:start;margin-left:4px;font-size:.62rem;}
+html.lab-d8 .skirmish-gain{grid-column:4 / -1;grid-row:3;justify-self:end;}
+html.lab-d8 .standing-side-stats{grid-column:1 / -1;grid-row:2;column-gap:5px;}
+html.lab-d8 .lab-cell{
+  flex-direction:column;align-items:flex-start;gap:2px;padding:4px 5px;border-radius:5px;
+  border:1px solid #3a4452;background:linear-gradient(180deg,#1f252e,#13171c);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),inset 0 -2px 0 rgba(0,0,0,.4);
+}
+html.lab-d8 .lab-cell .stat-label{font-size:.56rem;color:#b1b8c2;white-space:nowrap;line-height:1;}
+html.lab-d8 .lab-cell .stat-value{flex-direction:row-reverse;justify-content:flex-end;font-size:.8rem;}
+@container labtier (max-width:235px){
+  html.lab-d8 .lab-cell{padding:3px 3px;}
+  html.lab-d8 .lab-cell .stat-value{font-size:.7rem;}
+  html.lab-d8 .standing-side-stats{column-gap:3px;}
+}
+
+/* The narrow tier's buttons, after the designs' own sizes. */
+@container labtier (max-width:235px){
+  html.lab-d4 .standing-side-stats .icon-btn,html.lab-d5 .standing-side-stats .icon-btn,
+  html.lab-d7 .standing-side-stats .icon-btn{width:18px;height:18px;}
+  html.lab-d4 .standing-side-stats .icon-btn svg,html.lab-d5 .standing-side-stats .icon-btn svg,
+  html.lab-d7 .standing-side-stats .icon-btn svg{width:11px;height:11px;}
+}
+
+/* The narrow tier's VP: the movement mark moves over the number, beside the word. */
+@container labtier (max-width:235px){
+  html.lab-new .standing-vp{grid-template-columns:auto;min-width:2.4rem;}
+  html.lab-new .standing-vp .movement-indicator{grid-column:1;grid-row:1;justify-self:start;width:auto;height:.6rem;font-size:.66rem;transform:none;}
+  html.lab-new .standing-vp .movement-bar{width:10px;height:2px;}
+  html.lab-d2 .standing-side{padding:5px;}
+  html.lab-d2 .lab-cell{padding:4px;}
+  html.lab-d2 .lab-cell .stat-value{font-size:.7rem;}
+  html.lab-d2 .standing-side-stats .icon-btn{width:12px;height:12px;}
+  html.lab-d2 .standing-side-stats .icon-btn svg{width:11px;height:11px;}
+  html.lab-d3 .standing-side{padding:6px 5px 7px 9px;background:linear-gradient(90deg,var(--side-rail) 0 4px,transparent 4px),radial-gradient(140px 70px at 100% 0,rgba(255,160,80,.09),transparent 70%),#0c0f13;}
+  html.lab-d3 .standing-side-stats{column-gap:3px;padding:3px;}
+  html.lab-d8 .standing-side{padding:5px;}
+  html.lab-d8 .lab-cell{padding:3px 2px;}
+  html.lab-d8 .lab-cell .stat-value{font-size:.66rem;}
+}
+@container labtier (max-width:235px){
+  html.lab-d4 .standing-side-name{font-size:.7rem;letter-spacing:.02em;}
+  html.lab-d2 .standing-vp{padding:2px 5px;}
+  html.lab-d8 .rank-badge{margin:0 5px 0 4px;}
+  html.lab-d8 .standing-side-top .dot{margin-right:5px;}
+  html.lab-d8 .standing-vp{margin:0 4px 0 5px;}
+}
+
+/* The narrowest tier (a 320 px phone with the text at 130 %): each button under its number. */
+@container labtier (max-width:170px){
+  html.lab-new .standing-side-stats .stat-value{flex-direction:column;align-items:flex-start;gap:2px;}
+  html.lab-d1 .lab-cell .stat-value{align-items:center;padding:2px;}
+  html.lab-d8 .lab-cell .stat-value{flex-direction:column-reverse;}
+  html.lab-d2 .lab-cell .stat-value{flex-direction:row;}
+  html.lab-new .standing-side-name{font-size:.72rem;}
+}
+@container labtier (max-width:235px){
+  html.lab-d5 .standing-vp .movement-indicator{position:static;height:.7rem;}
+}
+@container labtier (max-width:235px){
+  html.lab-new .standing-side-name{font-size:.74rem;}
+  html.lab-new .standing-side .server-guilds-btn{width:16px;}
+  html.lab-new .standing-side .server-guilds-btn svg{width:15px;height:17px;}
+  html.lab-d2 .standing-vp{padding:2px 3px;}
+  html.lab-d4 .standing-side-name{font-size:.66rem;letter-spacing:.01em;}
+}
+@container labtier (max-width:235px){
+  html.lab-d4 .standing-side{--lab-corner:46px;}
+  html.lab-d4 .rank-badge,html.lab-d4 .standing-side-top .dot{margin-right:5px;}
+  html.lab-d4 .standing-side-name{font-size:.64rem;letter-spacing:0;}
+}
+/* The tier's own padding cannot answer its own container query: the rows reach into it instead. */
+@container labtier (max-width:235px){
+  html.lab-new .standing-match > :not(.guild-found-strip):not(.standing-match-title),html.lab-new .lab-cols{margin-left:-4px;margin-right:-4px;}
+  html.lab-d1 .standing-match > :not(.guild-found-strip):not(.standing-match-title),html.lab-d1 .lab-cols{margin-left:-3px;margin-right:-3px;}
+}
+@container labtier (max-width:235px){
+  html.lab-d4 .standing-side{padding-right:2px;}
+  html.lab-d4 .standing-vp{margin-right:-2px;}
+}
