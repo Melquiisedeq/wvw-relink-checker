@@ -27,12 +27,13 @@ test.describe.configure({ timeout: 120000 });
 
 const offCompositor = async page => (await compositorLook(page)).loopOff;
 
-// No animation with an end still playing (the Relink bar's shine pass, the turn's edge, a slide's mark coming in)
-// and the rotation's next turn more than 3 s away.
+// No animation with an end still in flight, running or paused (the page pauses every one it adopts and moves it on
+// by the embers' frames, js/boot.js: the Relink bar's shine pass, the turn's edge, a slide's mark coming in) and
+// the rotation's next turn more than 3 s away.
 const settled = page => page.evaluate(() => {
   const fill = document.querySelector('.hl-step[aria-pressed="true"] .hl-step-fill');
   const done = !document.getAnimations()
-    .some(a => a.playState === 'running' && Number.isFinite(a.effect && a.effect.getComputedTiming().endTime));
+    .some(a => (a.playState === 'running' || a.playState === 'paused') && Number.isFinite(a.effect && a.effect.getComputedTiming().endTime));
   return done && !!fill && parseFloat(/scaleX\(([\d.]+)\)/.exec(fill.style.transform || '')?.[1] ?? 'NaN') <= 0.4;
 });
 
