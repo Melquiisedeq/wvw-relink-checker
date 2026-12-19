@@ -217,3 +217,135 @@ html.lab-new .standing-side .kd-bad{color:var(--lab-kd-bad)!important;}
   html.lab-new .standing-side-stats .icon-btn{width:24px;}
   html.lab-new .tier-map-btn,html.lab-new .lab-fbtn{padding:0 7px;}
 }
+
+/* ==== round 3 (card 179-0): buttons and details, for all nine designs ============================
+   One class per choice on <html>, never with Today: lab-gap-{edge|close|column}, lab-btn-{design|tonal|
+   outline|icon|dashed}, lab-lead-{today|weight|glow|mark}, lab-flash-{today|cell}. "edge", "design" and
+   "today" add nothing: round 2 as it was. The rules below outrank every css/lab-dN.css on specificity
+   (html.lab-new.lab-X plus the design's own selector), so the nine files stay as they were.
+   K = the three stat keys (.standing-side-stats .icon-btn), G = the guilds shield. */
+html.lab-new{--lab-keyw:26px;}
+html.lab-new.lab-btn-tonal,html.lab-new.lab-btn-outline,html.lab-new.lab-btn-icon{--lab-keyw:24px;}
+html.lab-new.lab-btn-dashed{--lab-keyw:12px;}
+
+/* -- gap: the number and its key as one pair. The value box shrinks to the pair (align-self), so the
+   pair's own box is where the key's ::before (dashed) and the leader's marks are measured from. */
+html.lab-new.lab-gap-close .lab-cell > .stat-value,
+html.lab-new.lab-gap-column .lab-cell > .stat-value{justify-content:flex-start;gap:4px;max-width:100%;}
+html.lab-new.lab-gap-close .lab-cell > .stat-value{align-self:flex-start;}
+html.lab-new.lab-gap-column .lab-cell > .stat-value{align-self:safe flex-end;}
+/* The label ends where the number ends: a spacer the key's width and the gap wide, which gives way
+   first when the cell is too narrow for both, so a long label moves right before it is cut. */
+html.lab-new.lab-gap-column .lab-cell > .stat-label{display:flex;justify-content:safe flex-end;}
+html.lab-new.lab-gap-column .lab-cell:has(button) > .stat-label::after{content:'';flex:0 1 calc(var(--lab-keyw) + 4px);}
+/* The designs with a column header (5, 9) align it the same way. */
+html.lab-new.lab-gap-column .lab-col:not(.lab-col-vp){display:flex;justify-content:safe flex-end;}
+html.lab-new.lab-gap-column .lab-col:not(.lab-col-vp)::after{content:'';flex:0 1 calc(var(--lab-keyw) + 4px);}
+
+/* -- btn: the keys quieter than round 2's bevels, still a body to press. */
+html.lab-new.lab-btn-tonal .standing-side-stats .icon-btn,html.lab-new.lab-btn-tonal .standing-side-top .server-guilds-btn,
+html.lab-new.lab-btn-outline .standing-side-stats .icon-btn,html.lab-new.lab-btn-outline .standing-side-top .server-guilds-btn,
+html.lab-new.lab-btn-icon .standing-side-stats .icon-btn,html.lab-new.lab-btn-icon .standing-side-top .server-guilds-btn{
+  position:relative;width:24px;height:24px;margin:0;border-radius:7px;border:0;box-shadow:none;
+  background:none;color:var(--accent);transition:transform .1s ease;
+}
+html.lab-new.lab-btn-tonal .standing-side-stats .icon-btn,html.lab-new.lab-btn-tonal .standing-side-top .server-guilds-btn{
+  background:rgba(255,255,255,.13);
+}
+html.lab-new.lab-btn-outline .standing-side-stats .icon-btn,html.lab-new.lab-btn-outline .standing-side-top .server-guilds-btn{
+  border:1px solid rgba(255,255,255,.38);
+}
+/* Hover, focus and press: a light layer, only its opacity moves. */
+html.lab-new.lab-btn-tonal .standing-side-stats .icon-btn::after,html.lab-new.lab-btn-tonal .standing-side-top .server-guilds-btn::after,
+html.lab-new.lab-btn-outline .standing-side-stats .icon-btn::after,html.lab-new.lab-btn-outline .standing-side-top .server-guilds-btn::after,
+html.lab-new.lab-btn-icon .standing-side-stats .icon-btn::after,html.lab-new.lab-btn-icon .standing-side-top .server-guilds-btn::after{
+  inset:0;border:0;border-radius:inherit;background:rgba(255,255,255,.12);
+}
+html.lab-new.lab-btn-outline .standing-side-stats .icon-btn::after,html.lab-new.lab-btn-outline .standing-side-top .server-guilds-btn::after{inset:-1px;}
+html.lab-new.lab-btn-icon .standing-side-stats .icon-btn:focus-visible::after,html.lab-new.lab-btn-icon .standing-side-top .server-guilds-btn:focus-visible::after{opacity:1;}
+html.lab-new.lab-btn-tonal .standing-side-stats .icon-btn:active,html.lab-new.lab-btn-tonal .standing-side-top .server-guilds-btn:active,
+html.lab-new.lab-btn-outline .standing-side-stats .icon-btn:active,html.lab-new.lab-btn-outline .standing-side-top .server-guilds-btn:active,
+html.lab-new.lab-btn-icon .standing-side-stats .icon-btn:active,html.lab-new.lab-btn-icon .standing-side-top .server-guilds-btn:active{
+  transform:translateY(1px);box-shadow:inset 0 1px 2px rgba(0,0,0,.45);
+}
+html.lab-new.lab-btn-tonal .standing-side-stats .icon-btn:active,html.lab-new.lab-btn-tonal .standing-side-top .server-guilds-btn:active{background:rgba(255,255,255,.07);}
+html.lab-new.lab-btn-outline .standing-side-stats .icon-btn:active,html.lab-new.lab-btn-outline .standing-side-top .server-guilds-btn:active{background:rgba(0,0,0,.18);}
+html.lab-new.lab-btn-icon .standing-side-stats .icon-btn:active::after,html.lab-new.lab-btn-icon .standing-side-top .server-guilds-btn:active::after{opacity:1;}
+/* Design 8 framed its glyph as the whole tile: with a key of its own the tile stays a tile. */
+html.lab-new.lab-btn-tonal.lab-d8 .standing-side-stats .icon-btn::before,html.lab-new.lab-btn-outline.lab-d8 .standing-side-stats .icon-btn::before,
+html.lab-new.lab-btn-icon.lab-d8 .standing-side-stats .icon-btn::before{content:none;}
+html.lab-new.lab-btn-tonal.lab-d8 .lab-cell:has(.icon-btn:active),html.lab-new.lab-btn-outline.lab-d8 .lab-cell:has(.icon-btn:active),
+html.lab-new.lab-btn-icon.lab-d8 .lab-cell:has(.icon-btn:active){transform:none;}
+
+/* D · the number is the button: a dashed underline under it, the glyph small after it, and the key's
+   ::before over the pair (the number's visible box) so a press on the number opens the same. */
+html.lab-new.lab-btn-dashed .lab-cell > .stat-value:has(> .icon-btn){
+  position:relative;cursor:pointer;
+  text-decoration:underline dashed 1px rgba(255,255,255,.55);text-underline-offset:3px;
+}
+html.lab-new.lab-btn-dashed .standing-side-stats .icon-btn{
+  position:static;width:12px;height:20px;margin:0;border:0;border-radius:0;background:none;box-shadow:none;
+  color:var(--accent);transform:none;
+}
+html.lab-new.lab-btn-dashed .standing-side-stats .icon-btn svg{width:12px;height:12px;}
+html.lab-new.lab-btn-dashed .standing-side-stats .icon-btn::before{content:'';position:absolute;inset:-2px -3px;border-radius:4px;}
+html.lab-new.lab-btn-dashed .standing-side-stats .icon-btn::after{content:none;}
+html.lab-new.lab-btn-dashed .lab-cell > .stat-value:has(> .icon-btn:hover){text-decoration-color:var(--accent-bright);}
+html.lab-new.lab-btn-dashed .lab-cell > .stat-value:has(> .icon-btn:active){transform:translateY(1px);}
+/* The ring of button:focus-visible (css/base.css) goes round the pair, not the 12 px glyph. */
+html.lab-new.lab-btn-dashed .standing-side-stats .icon-btn:focus-visible{outline:none;}
+html.lab-new.lab-btn-dashed .standing-side-stats .icon-btn:focus-visible::before{outline:2px solid var(--accent-bright);outline-offset:1px;}
+html.lab-new.lab-btn-dashed.lab-d8 .lab-cell:has(.icon-btn:active){transform:none;}
+/* The shield has no number: it keeps a soft key, the same as A. */
+html.lab-new.lab-btn-dashed .standing-side-top .server-guilds-btn{
+  position:relative;width:24px;height:24px;margin:0;border-radius:7px;border:0;box-shadow:none;
+  background:rgba(255,255,255,.13);color:var(--accent);
+}
+html.lab-new.lab-btn-dashed .standing-side-top .server-guilds-btn::after{inset:0;border:0;background:rgba(255,255,255,.12);}
+
+/* -- lead: the site's .stat-leader without today's cyan underline. With D's dashed underline the
+   leader under "today" keeps a solid cyan one, so the two never read as the same line. */
+html.lab-new.lab-btn-dashed.lab-lead-today .standing-side .stat-leader{text-decoration:underline solid 2px var(--accent);}
+html.lab-new.lab-lead-weight .standing-side .stat-leader,html.lab-new.lab-lead-glow .standing-side .stat-leader,
+html.lab-new.lab-lead-mark .standing-side .stat-leader{text-decoration-line:none;}
+html.lab-new.lab-btn-dashed:not(.lab-lead-today) .lab-cell > .stat-value.stat-leader:has(> .icon-btn){
+  text-decoration:underline dashed 1px rgba(255,255,255,.55);
+}
+html.lab-new.lab-lead-weight .standing-side .stat-leader{font-weight:800;color:#fff;}
+/* The glow and the cell flash sit on layers under the digits: the cell is their stacking context. */
+html.lab-new.lab-lead-glow .lab-cell,html.lab-new.lab-flash-cell .lab-cell{position:relative;isolation:isolate;}
+html.lab-new.lab-lead-glow .lab-cell > .stat-leader::before{
+  content:'';position:absolute;inset:-16px -12px -6px;z-index:-1;pointer-events:none;
+  background:radial-gradient(farthest-side,rgba(190,240,255,.16) 0 45%,rgba(127,214,242,.07) 78%,transparent);
+}
+/* The glow lightens what is behind the K/D's green: the leader's green a step lighter keeps 4.5:1. */
+html.lab-new.lab-lead-glow .standing-side .stat-leader.kd-good{color:#8eeec0!important;}
+html.lab-new.lab-lead-mark .lab-cell > .stat-leader::before{
+  content:'';position:absolute;right:calc(100% + 2px);top:50%;margin-top:-4px;pointer-events:none;
+  border:4px solid transparent;border-right:0;border-left:6px solid var(--accent);
+}
+/* Edge: the value spans the cell, so the marker goes before the number's own start. */
+html.lab-new.lab-gap-edge.lab-lead-mark .lab-cell > .stat-leader::before{right:auto;left:-8px;}
+
+/* -- flash: the whole cell lightens once and fades; the site's wash on the number stays off, its
+   animation kept (name and all, made invisible and as short) so js/standings.js still drops the class. */
+html.lab-new.lab-flash-cell .standing-side .value-changed::after{background:none;box-shadow:none;animation-duration:.6s;}
+html.lab-new.lab-flash-cell .lab-cell::after,html.lab-new.lab-flash-cell .standing-vp::after{
+  content:'';position:absolute;inset:-2px -3px;z-index:-1;border-radius:4px;pointer-events:none;
+  background:rgba(255,255,255,.12);opacity:0;
+}
+html.lab-new.lab-flash-cell .standing-vp{isolation:isolate;}
+html.lab-new.lab-flash-cell .lab-cell:has(> .value-changed)::after,
+html.lab-new.lab-flash-cell .standing-vp:has(> .value-changed)::after{animation:lab-cell-flash .6s ease-out;}
+@keyframes lab-cell-flash{0%{opacity:1;}100%{opacity:0;}}
+
+@container labtier (max-width:240px){
+  html.lab-new.lab-gap-close .lab-cell > .stat-value,html.lab-new.lab-gap-column .lab-cell > .stat-value{gap:1px;}
+  /* Design 8's tiles have their own padding: its keys keep round 2's narrow width there. */
+  html.lab-new.lab-btn-tonal.lab-d8 .standing-side-stats .icon-btn,html.lab-new.lab-btn-outline.lab-d8 .standing-side-stats .icon-btn,
+  html.lab-new.lab-btn-icon.lab-d8 .standing-side-stats .icon-btn{width:16px;}
+  html.lab-new.lab-btn-tonal.lab-d8 .standing-side,html.lab-new.lab-btn-outline.lab-d8 .standing-side,
+  html.lab-new.lab-btn-icon.lab-d8 .standing-side{--lab-keyw:16px;}
+  html.lab-new.lab-gap-column .lab-cell:has(button) > .stat-label::after{flex-basis:calc(var(--lab-keyw) + 1px);}
+  html.lab-new.lab-gap-column .lab-col:not(.lab-col-vp)::after{flex-basis:calc(var(--lab-keyw) + 1px);}
+}

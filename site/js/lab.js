@@ -1,6 +1,8 @@
 // LAB (never merged). The 111-2 lab, round 2 (card 177-0): the team rows and the tier header
 // redrawn from today's card up, nine designs beside today's, a text size like a phone's larger
 // font, placeholder buttons for the tier header, and the rare cases on invented numbers.
+// Round 3 (card 179-0): four choices that hold for all nine designs, each a class on <html>
+// (lab-gap-*, lab-btn-*, lab-lead-*, lab-flash-*), never with Today; the CSS ends css/lab.css.
 // No hook in the site's scripts: after every paint of the standings a MutationObserver marks
 // classes and moves the site's own nodes (never recreates or clones one); the lab's own nodes
 // are the marks and decorations in each row, the column header and the action strip.
@@ -8,7 +10,7 @@
 // Loaded just before js/boot.js. Everything the page shows goes through textContent.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 1;
+const LAB_VERSION = 2;
 
 const LAB_DESIGNS = {
   today: 'Today', d1: '1 · Polished', d2: '2 · Faction sweep', d3: '3 · Score plate', d4: '4 · Two bands',
@@ -33,7 +35,23 @@ const LAB_ITEMS = [
     0: 'None', 3: '3', 5: '5',
   } },
   { type: 'button', label: 'Simulate rare cases (invented numbers)', run: () => labSimulate() },
+  { type: 'section', label: 'Buttons and details (all 9)' },
+  { type: 'radio', key: 'gap', label: 'Distance from number to button', value: 'column', options: {
+    edge: 'Round 2 (at the edge)', close: 'Close (right after the number)', column: 'Aligned column',
+  } },
+  { type: 'radio', key: 'btn', label: 'Button style', value: 'tonal', options: {
+    design: "Each design's own", tonal: 'A · Soft fill', outline: 'B · Thin outline', icon: 'C · Icon only',
+    dashed: 'D · Dashed number',
+  } },
+  { type: 'radio', key: 'lead', label: 'The number that leads the tier', value: 'mark', options: {
+    today: 'Cyan underline (today)', weight: 'Bolder', glow: 'Soft glow', mark: 'Small marker',
+  } },
+  { type: 'radio', key: 'flash', label: 'When a number changes', value: 'today', options: {
+    today: 'Today (cyan wash 1.5 s)', cell: 'Cell flash (0.6 s)',
+  } },
+  { type: 'button', label: 'Simulate a change', run: () => labSimulateChange() },
 ];
+const LAB_PER_DESIGN = ['gap', 'btn', 'lead', 'flash'];
 
 const labEl = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -158,6 +176,12 @@ function labRepaint() {
   if (!html || !html.classList || typeof html.classList.toggle !== 'function') return;
   for (const k of Object.keys(LAB_DESIGNS)) html.classList.toggle(`lab-${k}`, labPrefs.design === k);
   html.classList.toggle('lab-new', labPrefs.design !== 'today');
+  for (const it of LAB_ITEMS) {
+    if (!LAB_PER_DESIGN.includes(it.key)) continue;
+    for (const k of Object.keys(it.options)) {
+      html.classList.toggle(`lab-${it.key}-${k}`, labPrefs.design !== 'today' && labPrefs[it.key] === k);
+    }
+  }
   if (html.style) html.style.zoom = labPrefs.text === '100' ? '' : String(Number(labPrefs.text) / 100);
   if (typeof document.querySelector === 'function') labPaintAll();
 }
@@ -250,6 +274,24 @@ function labSimulate() {
   labToast(labSim ? 'Simulated: invented numbers on NA Tier 1. Tap again to go back to live.' : 'Back to the live numbers.');
 }
 
+// A change on three numbers of NA tier 1, through the site's own flashChanges (the class
+// .value-changed, the card's pulse, the rising delta), the same path a live refresh takes.
+function labSimulateChange() {
+  labPrefs.open = false;
+  labChanged();
+  const box = labSimBox();
+  if (!box || typeof flashChanges !== 'function') return;
+  box.scrollIntoView({ block: 'center', behavior: 'instant' });
+  const sides = [...box.querySelectorAll(':scope > .standing-side')];
+  const pick = [[0, '.lab-cell-skirmish .stat-value', 120], [1, '.lab-cell-activity .stat-value', 3],
+    [2, '.standing-vp .stat-value', 1]];
+  for (const [i, sel, delta] of pick) {
+    const v = sides[i] && sides[i].querySelector(sel);
+    if (v) pendingFlashes.push([v, delta]);
+  }
+  flashChanges();
+}
+
 // ---- the panel ---------------------------------------------------------------------------------
 function labReadPrefs() {
   const p = { open: false };
@@ -302,7 +344,8 @@ function labBuildPanel() {
       body.appendChild(b);
     }
     if (it.type === 'radio') {
-      const fs = labEl('fieldset', `lab-radios${it.key === 'design' ? ' lab-radios-block' : ''}`);
+      const block = it.key === 'design' || LAB_PER_DESIGN.includes(it.key);
+      const fs = labEl('fieldset', `lab-radios${block ? ' lab-radios-block' : ''}`);
       fs.appendChild(labEl('legend', null, it.label));
       for (const [k, text] of Object.entries(it.options)) {
         const rl = labEl('label');
