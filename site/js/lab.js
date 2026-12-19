@@ -1,8 +1,8 @@
-// LAB (never merged). The 111-2 lab, round 2 (card 177-0): the team rows and the tier header
-// redrawn from today's card up, nine designs beside today's, a text size like a phone's larger
-// font, placeholder buttons for the tier header, and the rare cases on invented numbers.
-// Round 3 (card 179-0): four choices that hold for all nine designs, each a class on <html>
-// (lab-gap-*, lab-btn-*, lab-lead-*, lab-flash-*), never with Today; the CSS ends css/lab.css.
+// LAB (never merged). The 111-2 lab: the team rows and the tier header redrawn from today's card up.
+// Round 4 (card 181-0): two designs beside today's (2 and 7), each choice a class on <html>,
+// lab-<key>-<value>, never with Today and never for a "Round 3" (r3) value; the "2 only" and
+// "7 only" keys only with their design. A text size like a phone's larger font, placeholder
+// buttons for the tier header, and the rare cases and a change on invented numbers.
 // No hook in the site's scripts: after every paint of the standings a MutationObserver marks
 // classes and moves the site's own nodes (never recreates or clones one); the lab's own nodes
 // are the marks and decorations in each row, the column header and the action strip.
@@ -10,12 +10,9 @@
 // Loaded just before js/boot.js. Everything the page shows goes through textContent.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 2;
+const LAB_VERSION = 3;
 
-const LAB_DESIGNS = {
-  today: 'Today', d1: '1 · Polished', d2: '2 · Faction sweep', d3: '3 · Score plate', d4: '4 · Two bands',
-  d5: '5 · War standard', d6: '6 · Forged', d7: '7 · Tactical', d8: '8 · Tiles', d9: '9 · Gauge',
-};
+const LAB_DESIGNS = { today: 'Today', d2: '2 · Faction sweep', d7: '7 · Tactical' };
 // Placeholder buttons for the tier header: a word and a 16-unit glyph (paths only, fixed here).
 const LAB_FUTURE = [
   ['Charts', 'M2 14V8h3v6zM6.5 14V3h3v11zM11 14V6h3v8z'],
@@ -25,33 +22,57 @@ const LAB_FUTURE = [
   ['Timeline', 'M2 7.2h12v1.6H2zM4 5h2v6H4zM10 4h2v8h-2z'],
 ];
 
+const LAB_R3 = 'Round 3';
+const LAB_BACKGROUNDS = {
+  f1: 'F1 · Fine grid', f2: 'F2 · Dots', f3: 'F3 · Plain, a light from the top corner',
+  f4: 'F4 · Thin horizontal lines', f5: 'F5 · Carbon weave',
+};
+const labRadio = (key, label, value, options, only) => ({ type: 'radio', key, label, value, options, only });
 const LAB_ITEMS = [
   { type: 'section', label: 'Team cards' },
-  { type: 'radio', key: 'design', label: 'Design', value: 'd1', options: LAB_DESIGNS },
-  { type: 'radio', key: 'text', label: 'Text size (a phone set to larger text)', value: '100', options: {
-    100: '100 %', 110: '110 %', 130: '130 %',
-  } },
-  { type: 'radio', key: 'future', label: 'Future buttons beside Live maps (placeholders)', value: '3', options: {
-    0: 'None', 3: '3', 5: '5',
-  } },
-  { type: 'button', label: 'Simulate rare cases (invented numbers)', run: () => labSimulate() },
-  { type: 'section', label: 'Buttons and details (all 9)' },
-  { type: 'radio', key: 'gap', label: 'Distance from number to button', value: 'column', options: {
-    edge: 'Round 2 (at the edge)', close: 'Close (right after the number)', column: 'Aligned column',
-  } },
-  { type: 'radio', key: 'btn', label: 'Button style', value: 'tonal', options: {
-    design: "Each design's own", tonal: 'A · Soft fill', outline: 'B · Thin outline', icon: 'C · Icon only',
-    dashed: 'D · Dashed number',
-  } },
-  { type: 'radio', key: 'lead', label: 'The number that leads the tier', value: 'mark', options: {
-    today: 'Cyan underline (today)', weight: 'Bolder', glow: 'Soft glow', mark: 'Small marker',
-  } },
-  { type: 'radio', key: 'flash', label: 'When a number changes', value: 'today', options: {
-    today: 'Today (cyan wash 1.5 s)', cell: 'Cell flash (0.6 s)',
-  } },
+  labRadio('design', 'Design', 'd2', LAB_DESIGNS),
+  labRadio('text', 'Text size (a phone set to larger text)', '100', { 100: '100 %', 110: '110 %', 130: '130 %' }),
+  labRadio('future', 'Future buttons beside Live maps (placeholders)', '3', { 0: 'None', 3: '3', 5: '5' }),
+  { type: 'button', id: 'sim', label: 'Simulate rare cases (invented numbers)', run: () => labSimulate() },
   { type: 'button', label: 'Simulate a change', run: () => labSimulateChange() },
+  { type: 'section', label: 'Both designs' },
+  labRadio('values', 'Values (labels and numbers)', 'v1', {
+    r3: LAB_R3, v1: 'V1 · Labeled columns', v2: 'V2 · Bigger VP', v3: 'V3 · Short labels', v4: 'V4 · One line, no labels',
+  }),
+  labRadio('kdplate', 'K/D', 'r3', { r3: LAB_R3, dark: 'K/D on a dark plate' }),
+  labRadio('keys', 'Keys (number buttons, guilds shield)', 't2', {
+    r3: "Each design's own", t1: 'T1 · Smaller', t2: 'T2 · Shallower', t3: "T3 · In the design's shape",
+    t4: 'T4 · Number and icon in one pill',
+  }),
+  labRadio('lead', 'The number that leads its column', 'l1', {
+    r3: 'Small marker', l1: 'L1 · Pill in the team colour', l2: 'L2 · The others dimmed', l3: 'L3 · A shine passes once',
+    l4: 'L4 · Underline in the team colour', l5: 'L5 · Better marker', l6: 'L6 · Short bar under the number',
+  }),
+  { type: 'button', label: 'Replay the shine', run: () => labShine(), show: () => labPrefs.lead === 'l3' },
+  labRadio('maps', 'Live maps and the buttons beside it', 'm1', {
+    r3: LAB_R3, m1: 'M1 · Like the site', m2: 'M2 · Round 3 pill, swords on the map', m3: 'M3 · Like the number keys',
+    m4: "M4 · In the design's shape",
+  }),
+  labRadio('swords', 'Swords on the busiest map', 'r3', { r3: LAB_R3, big: 'Bigger swords' }),
+  { type: 'section', label: '2 only', only: 'd2' },
+  labRadio('bg2', 'Card background', 'r3', { r3: LAB_R3, ...LAB_BACKGROUNDS }, 'd2'),
+  labRadio('d2dot', 'Colour dot', 'off', { r3: LAB_R3, off: 'No colour dot' }, 'd2'),
+  labRadio('d2top', 'Top edge', 'line', { r3: LAB_R3, line: 'Light line on top' }, 'd2'),
+  labRadio('d2bar', 'Skirmish bar', 'bright', { r3: LAB_R3, bright: 'Thicker bar, bright tip' }, 'd2'),
+  labRadio('d2medal', 'Medal', 'r3', { r3: LAB_R3, wide: 'Wider, lighter medal band' }, 'd2'),
+  labRadio('d2vp', 'VP', 'r3', { r3: LAB_R3, box: "The 7's VP box" }, 'd2'),
+  { type: 'section', label: '7 only', only: 'd7' },
+  labRadio('bg7', 'Card background', 'f1', { r3: 'Round 3 (diagonal lines)', ...LAB_BACKGROUNDS }, 'd7'),
+  labRadio('plates', 'Plates under the numbers', 'p1', {
+    r3: LAB_R3, p1: 'P1 · Less dark', p2: 'P2 · Team colour', p3: 'P3 · Glass', p4: 'P4 · No plate',
+  }, 'd7'),
+  labRadio('d7brk', 'Brackets', 'vp', { r3: LAB_R3, vp: 'Brackets on the VP only' }, 'd7'),
+  labRadio('d7bar', 'Skirmish bar', 'block', { r3: LAB_R3, block: 'Flat bar, a block at the tip' }, 'd7'),
+  labRadio('d7plate', 'Plate shape', 'r3', { r3: LAB_R3, cut: 'Cut corner' }, 'd7'),
+  labRadio('d7medal', 'Medal', 'r3', { r3: LAB_R3, frame: "The 2's medal frame" }, 'd7'),
 ];
-const LAB_PER_DESIGN = ['gap', 'btn', 'lead', 'flash'];
+// The keys that are classes on <html>; design, text and future work otherwise.
+const LAB_CLASSED = LAB_ITEMS.filter((it) => it.type === 'radio' && !['design', 'text', 'future'].includes(it.key));
 
 const labEl = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -166,21 +187,55 @@ function labPaintAll() {
   if (labObserver) labObserver.disconnect();
   for (const g of labGrids()) for (const box of g.querySelectorAll(':scope > .standing-match')) labPaintTier(box);
   if (labSim) labApplySim(false);
+  labWatchLeaders();
   if (labObserver) {
     for (const g of labGrids()) labObserver.observe(g, { childList: true, subtree: true, characterData: true });
+  }
+}
+
+// ---- L3: a shine passes once over the leading number -----------------------------------------
+// Played on picking the option, on "Replay the shine" and when a column's leader changes team.
+// A run-once effect: it plays with prefers-reduced-motion too.
+const labLeaders = new Map(); // grid + match + column -> the leading team's colour
+function labWatchLeaders() {
+  const changed = [];
+  for (const g of labGrids()) {
+    for (const box of g.querySelectorAll(':scope > .standing-match')) {
+      const id = `${g.id}|${box.getAttribute('data-match-id') || ''}`;
+      for (const v of box.querySelectorAll('.lab-cell > .stat-leader')) {
+        const m = /lab-cell-(\w+)/.exec(v.parentNode.className);
+        const side = v.closest('.standing-side');
+        const who = side ? (/side-(red|blue|green)/.exec(side.className) || [])[1] : '';
+        const key = `${id}|${m ? m[1] : ''}`;
+        if (labLeaders.has(key) && labLeaders.get(key) !== who) changed.push(v);
+        labLeaders.set(key, who);
+      }
+    }
+  }
+  if (changed.length) labShine(changed);
+}
+
+function labShine(list) {
+  if (labPrefs.lead !== 'l3' || labPrefs.design === 'today') return;
+  const els = list || labGrids().flatMap((g) => [...g.querySelectorAll('.lab-cell > .stat-leader')]);
+  for (const v of els) {
+    v.classList.remove('lab-shine');
+    void v.offsetWidth; // a new animation, not the one already ended
+    v.classList.add('lab-shine');
+    clearTimeout(v.labShineT);
+    v.labShineT = setTimeout(() => v.classList.remove('lab-shine'), 800);
   }
 }
 
 function labRepaint() {
   const html = document.documentElement;
   if (!html || !html.classList || typeof html.classList.toggle !== 'function') return;
-  for (const k of Object.keys(LAB_DESIGNS)) html.classList.toggle(`lab-${k}`, labPrefs.design === k);
-  html.classList.toggle('lab-new', labPrefs.design !== 'today');
-  for (const it of LAB_ITEMS) {
-    if (!LAB_PER_DESIGN.includes(it.key)) continue;
-    for (const k of Object.keys(it.options)) {
-      html.classList.toggle(`lab-${it.key}-${k}`, labPrefs.design !== 'today' && labPrefs[it.key] === k);
-    }
+  const d = labPrefs.design;
+  for (const k of Object.keys(LAB_DESIGNS)) html.classList.toggle(`lab-${k}`, d === k);
+  html.classList.toggle('lab-new', d !== 'today');
+  for (const it of LAB_CLASSED) {
+    const on = d !== 'today' && (!it.only || it.only === d);
+    for (const k of Object.keys(it.options)) html.classList.toggle(`lab-${it.key}-${k}`, on && k !== 'r3' && labPrefs[it.key] === k);
   }
   if (html.style) html.style.zoom = labPrefs.text === '100' ? '' : String(Number(labPrefs.text) / 100);
   if (typeof document.querySelector === 'function') labPaintAll();
@@ -314,10 +369,7 @@ function labSave() {
 function labChanged() { labSave(); labPaintPanel(); labRepaint(); }
 
 let labPanel = null;
-function labStatus(text) {
-  const s = labPanel && labPanel.querySelector('.lab-status');
-  if (s) s.textContent = text;
-}
+const labShown = []; // [panel node, item]: shown only with its design, or while its test holds
 
 function labBuildPanel() {
   const root = labEl('div', 'lab-panel');
@@ -336,33 +388,38 @@ function labBuildPanel() {
   head.append(labEl('strong', null, 'Lab'), labEl('span', 'lab-muted', ' · prototypes, preview only'));
   body.appendChild(head);
   for (const it of LAB_ITEMS) {
-    if (it.type === 'section') body.appendChild(labEl('div', 'lab-section', it.label));
+    let node = null;
+    if (it.type === 'section') node = labEl('div', 'lab-section', it.label);
     if (it.type === 'button') {
-      const b = labEl('button', 'lab-btn', it.label);
-      b.type = 'button';
-      b.addEventListener('click', it.run);
-      body.appendChild(b);
+      node = labEl('button', 'lab-btn', it.label);
+      node.type = 'button';
+      if (it.id) node.dataset.lab = it.id;
+      node.addEventListener('click', it.run);
     }
     if (it.type === 'radio') {
-      const block = it.key === 'design' || LAB_PER_DESIGN.includes(it.key);
-      const fs = labEl('fieldset', `lab-radios${block ? ' lab-radios-block' : ''}`);
-      fs.appendChild(labEl('legend', null, it.label));
+      const block = Object.keys(it.options).length > 3 || it.key === 'design';
+      node = labEl('fieldset', `lab-radios${block ? ' lab-radios-block' : ''}`);
+      node.appendChild(labEl('legend', null, it.label));
       for (const [k, text] of Object.entries(it.options)) {
         const rl = labEl('label');
         const r = labEl('input');
         r.type = 'radio';
         r.name = `lab-${it.key}`;
         r.value = k;
-        r.addEventListener('change', () => { if (r.checked) { labPrefs[it.key] = k; labChanged(); } });
+        r.addEventListener('change', () => {
+          if (!r.checked) return;
+          labPrefs[it.key] = k;
+          labChanged();
+          if (it.key === 'lead' || it.key === 'design') labShine();
+        });
         rl.append(r, ` ${text}`);
-        fs.appendChild(rl);
+        node.appendChild(rl);
       }
-      body.appendChild(fs);
     }
+    if (!node) continue;
+    if (it.only || it.show) labShown.push([node, it]);
+    body.appendChild(node);
   }
-  const status = labEl('p', 'lab-status');
-  status.setAttribute('role', 'status');
-  body.appendChild(status);
   root.append(body, toggle);
   // Out of the Tab order: un-inerted, the panel would be a way out of the map window's focus trap (map-keys.spec).
   if (typeof root.querySelectorAll === 'function') for (const c of root.querySelectorAll('button, input')) c.tabIndex = -1;
@@ -379,7 +436,8 @@ function labPaintPanel() {
   toggle.setAttribute('aria-expanded', labPrefs.open ? 'true' : 'false');
   toggle.textContent = labPrefs.open ? 'Lab ×' : 'Lab';
   for (const r of body.querySelectorAll('input[type=radio]')) r.checked = labPrefs[r.name.slice(4)] === r.value;
-  const sim = body.querySelector('.lab-btn');
+  for (const [node, it] of labShown) node.hidden = (it.only && it.only !== labPrefs.design) || (it.show && !it.show());
+  const sim = body.querySelector('[data-lab="sim"]');
   if (sim) sim.textContent = labSim ? 'Back to live numbers (now invented)' : 'Simulate rare cases (invented numbers)';
 }
 
