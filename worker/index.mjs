@@ -34,8 +34,8 @@
 import { acceptNotes, servedNotes } from './notes.mjs';
 
 const MAX_BYTES = 64 * 1024;
-// The HMAC, each part's hash and the parse all run over the whole message, inside
-// the CPU limit: a reader sends more than this in several messages.
+// The Worker's HMAC, and the object's hash of each part and parse, run over the whole message,
+// each inside its request's CPU limit: a reader sends more than this in several messages.
 const MAX_BYTES_LATEST = 256 * 1024;
 const MAX_SKEW_S = 300;
 // Plain JSON: a match's body without its finished skirmishes, and those apart.
@@ -218,7 +218,7 @@ async function accept(request, env, ctx, source, path) {
     return refuse(401, source, 'bad signature');
   }
 
-  if (source.startsWith('latest-')) return acceptLatest(env, ctx, source, body, Number(t), now);
+  if (source.startsWith('latest-')) return relay(env, source, body, t);
 
   // Signed from here on, so a failure below is our bug or Google's; it is still never written.
   let data;
@@ -442,7 +442,7 @@ async function claimTime(db, source, t, now) {
 // Per match the live part (the body with only its running skirmish) when the
 // entry has `live`, then its finished skirmishes when it has `hist`; both plain JSON. Each part
 // is checked alone, and one that fails is left out with the reason logged, the others kept.
-async function acceptLatest(env, ctx, source, body, t, now) {
+async function acceptLatest(env, source, body, t, now, tell) {
   const nl = body.indexOf(10);
   if (nl < 0) return refuse(400, source, 'no summary line');
   let summary;
@@ -475,7 +475,7 @@ async function acceptLatest(env, ctx, source, body, t, now) {
   // One statement for the whole message, atomic in SQLite: two readers at once cannot make a
   // match go back. A first write enters (it passed the checks above); after
   // that a newer week wins, and in the same week a higher score, but not past
-  // what a score can rise since the stored one. Compared to the Worker's clock.
+  // what a score can rise since the stored one. Compared to our clock, not the reader's.
   // `gz` holds the live part as JSON text.
   const stored = ms.filter((m) => m.stored);
   const rows = stored.map((m) => [m.id, m.start, m.score, m.stored.sha256, m.stored.raw]);
@@ -522,7 +522,7 @@ async function acceptLatest(env, ctx, source, body, t, now) {
   }
 
   // The kills lines of the matches that moved, through the same rule as the
-  // sheet's. Stamped by the Worker's clock: a reader's runs up to 5 min off, and
+  // sheet's. Stamped by our clock: a reader's runs up to 5 min off, and
   // a line in its future would keep out every source's lines until then.
   let entered = 0;
   if (applied.length) {
@@ -538,13 +538,9 @@ async function acceptLatest(env, ctx, source, body, t, now) {
       console.log(JSON.stringify({ source, recent: 'failed', why: String(e) }));
     }
   }
-  // Last, after every write, and outside the answer: the tabs fetch what this names, so it
-  // must already be in D1, and the reader's message is taken whether the push works or not.
+  // Last, after every write: the tabs fetch what this names, so it must already be in D1.
   if (applied.length) {
-    const told = tellLive(env, applied.map((m) => ({ id: m.id, start: m.start, score: m.score, at: version })),
-      await versionName(env, version));
-    if (ctx && ctx.waitUntil) ctx.waitUntil(told);
-    else await told;
+    await tell(applied.map((m) => ({ id: m.id, start: m.start, score: m.score, at: version })), await versionName(env, version));
   }
   return new Response(JSON.stringify({ applied: applied.map((m) => m.id) }) + '\n', {
     headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
@@ -1387,17 +1383,22 @@ function addressKey(ip) {
   return full.slice(0, 4).map((g) => g.toString(16)).join(':') + '::/64';
 }
 
-// The ingest's notice to the object; its failure only logs, the message is already in D1.
-async function tellLive(env, matches, version) {
-  if (!env.LIVE) return;
+// A reader's message, signed and fresh, goes whole to the object, which writes it and tells its
+// sockets; its answer goes back as it comes. Live.ingest takes the source and the time from these
+// two headers, set only here, on a request built from scratch. The object down or overloaded is
+// not retried: the reader stops on any status but 200 and its next run signs anew (supabase/reader.mjs).
+const RELAY_SOURCE = 'x-relay-source';
+const RELAY_TIME = 'x-relay-time';
+
+async function relay(env, source, body, t) {
   try {
-    const res = await env.LIVE.get(env.LIVE.idFromName(LIVE_NAME)).fetch('https://live/notify', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(version ? { matches, version } : { matches })
+    return await env.LIVE.get(env.LIVE.idFromName(LIVE_NAME)).fetch('https://live/ingest', {
+      method: 'POST', headers: { [RELAY_SOURCE]: source, [RELAY_TIME]: t }, body
     });
-    if (!res.ok) console.log(JSON.stringify({ push: 'failed', status: res.status }));
   } catch (e) {
-    console.log(JSON.stringify({ push: 'failed', why: String(e) }));
+    // With no binding too. The error's text is the runtime's; only its two flags are logged.
+    console.log(JSON.stringify({ source, relay: 'failed', retryable: Boolean(e && e.retryable), overloaded: Boolean(e && e.overloaded) }));
+    return text(503, 'unavailable');
   }
 }
 
@@ -1405,16 +1406,43 @@ async function tellLive(env, matches, version) {
 // acceptWebSocket, never ws.accept(), or it pays duration while the sockets sit open. Its
 // fields are lost when it hibernates; what a new socket is sent lives in its storage.
 export class Live {
-  constructor(state) {
+  constructor(state, env) {
     this.state = state;
+    this.env = env;
     // Answered by the runtime without waking the object; it never reaches webSocketMessage.
     state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
   async fetch(request) {
     if (request.headers.get('upgrade') === 'websocket') return this.open(request.headers.get(PEER_HEADER));
-    if (request.method === 'POST') return this.notify(await request.json());
+    if (request.method === 'POST' && new URL(request.url).pathname === '/ingest') return this.ingest(request);
     return text(404, 'not found');
+  }
+
+  // What relay() sends. The signature was checked there and is not checked again; a source that is
+  // not a reader's would write under another's name.
+  async ingest(request) {
+    const source = request.headers.get(RELAY_SOURCE) || '';
+    const t = request.headers.get(RELAY_TIME) || '';
+    if (!source.startsWith('latest-') || !Object.hasOwn(SOURCES, source) || !/^\d{10}$/.test(t)) {
+      return refuse(400, source, 'not a relayed message');
+    }
+    const body = new Uint8Array(await request.arrayBuffer());
+    return acceptLatest(this.env, source, body, Number(t), Math.floor(Date.now() / 1000), (matches, version) => {
+      // Outside the answer when the runtime offers it; the message is taken whether the notice works or not.
+      const told = this.tell(version ? { matches, version } : { matches });
+      if (this.state.waitUntil) this.state.waitUntil(told);
+      else return told;
+    });
+  }
+
+  async tell(body) {
+    try {
+      const res = await this.notify(body);
+      if (!res.ok) console.log(JSON.stringify({ push: 'failed', status: res.status }));
+    } catch (e) {
+      console.log(JSON.stringify({ push: 'failed', why: String(e) }));
+    }
   }
 
   async open(peer) {

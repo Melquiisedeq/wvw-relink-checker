@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../../../worker/index.mjs';
 import { fakeD1 } from '../../worker-fakes/fake-d1.mjs';
-import { KILLS_KEY, RELINK_KEY, NA_WEEK, EU_WEEK, setup, v2Body } from './harness.mjs';
+import { KILLS_KEY, RELINK_KEY, NA_WEEK, EU_WEEK, setup, v2Body, fakeLive } from './harness.mjs';
 import { signHeaders } from '../../worker-fakes/signed.mjs';
 
 // What each statement of the Worker hands back, by statement: the rows each
@@ -420,8 +420,9 @@ test('the readers\' rebuild from the last body gives the body a rebuild from scr
       async first() { return prep(this.q).get(...this.args) ?? null; }
     }
     const body = sql.prepare('SELECT at, rows FROM recent');
-    return { sql, body: () => { const r = body.get(); return r ? r.at + ' ' + r.rows : ''; },
-      env: { DB: { prepare: (q) => new Statement(q) }, ...envKeys } };
+    const env = { DB: { prepare: (q) => new Statement(q) }, ...envKeys };
+    env.LIVE = fakeLive(undefined, { env }).ns;
+    return { sql, body: () => { const r = body.get(); return r ? r.at + ' ' + r.rows : ''; }, env };
   };
   const post = (env, source, now, buf) => {
     const t = Math.floor(now / 1000);

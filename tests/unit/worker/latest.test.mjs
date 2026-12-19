@@ -99,6 +99,7 @@ defineSignatureTests(test, [{
   untouched: (w) => {
     assert.equal(w.count('latest'), 0);
     assert.equal(w.sql.prepare('SELECT t FROM source WHERE name = ?').get(US).t, 0, 'no claim either');
+    assert.equal(w.live.relayed.length, 0, 'nor a request to the object');
   }
 }]);
 
