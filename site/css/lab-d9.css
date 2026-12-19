@@ -1,1 +1,86 @@
-/* LAB (never merged). Design 9, drawn by the executor of card 177-0; empty until then. */
+/* LAB (never merged). 9 · Gauge: the card is the skirmish bar. Its tint runs lighter up to the team's
+   skirmish share (--lab-pct) and darker after, with a lit edge where they meet; the bar's own track
+   goes. The labels move to one header over the tier, so each card is two lines: the name and the VP,
+   then the three stats with the share and the "+N VP" under the VP. */
+html.lab-d9 .standing-side{
+  --lab-indent:0px;--lab-gap:4px;--vpw:58px;--lab-kd-bad:#ffb0ad;
+  --at:calc(var(--lab-pct,0) * 1%);
+  display:grid;align-items:center;column-gap:6px;row-gap:4px;
+  grid-template-columns:auto auto minmax(0,max-content) auto 1fr var(--vpw);
+  margin:0 -5px 6px;padding:6px 9px 6px 11px;
+}
+html.lab-d9 .standing-side:last-child{margin-bottom:0;}
+html.lab-d9 .standing-side::after{
+  background:
+    linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,0) 40%,rgba(0,0,0,.16)),
+    linear-gradient(90deg,
+      color-mix(in srgb,var(--side-rail) 31%,#25282e) 0,
+      color-mix(in srgb,var(--side-rail) 35%,#25282e) var(--at),
+      color-mix(in srgb,var(--side-rail) 21%,#202329) var(--at),
+      color-mix(in srgb,var(--side-rail) 24%,#202329) 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 -2px 0 rgba(0,0,0,.32);
+}
+/* The share's mark: a notch in the hue on the top and bottom edges (never across the digits), a soft glow
+   before it. */
+html.lab-d9 .lab-deco-a{
+  display:block;top:0;bottom:0;left:calc(var(--at) - 12px);width:12px;
+  --tick:color-mix(in srgb,var(--side-rail) 70%,#fff);
+  background:
+    linear-gradient(180deg,var(--tick) 0 7px,transparent 7px calc(100% - 7px),var(--tick) calc(100% - 7px)) 10px 0 / 2px 100% no-repeat,
+    linear-gradient(90deg,transparent,rgba(var(--lab-hue-rgb),.12));
+}
+html.lab-d9 .standing-side:not([style*="--lab-pct"]) .lab-deco-a{display:none;}
+html.lab-d9 .standing-side-top{display:contents;}
+html.lab-d9 .standing-side-top .rank-badge{grid-column:1;grid-row:1;}
+html.lab-d9 .standing-side-top .dot{grid-column:2;grid-row:1;}
+html.lab-d9 .standing-side-name{grid-column:3;grid-row:1;text-shadow:0 1px 2px rgba(0,0,0,.7);}
+html.lab-d9 .standing-side-top .server-guilds-btn{grid-column:4;grid-row:1;justify-self:start;margin-left:0;}
+/* The VP: its label in the header; the number and the arrow on the name's line. */
+html.lab-d9 .standing-vp{grid-column:6;grid-row:1;justify-self:end;display:flex;align-items:center;}
+html.lab-d9 .standing-vp .stat-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+html.lab-d9 .standing-vp .stat-value{font-size:.92rem;text-shadow:0 1px 2px rgba(0,0,0,.7);}
+html.lab-d9 .standing-vp .movement-indicator{margin-left:3px;}
+/* The stats, labels in the header. */
+html.lab-d9 .standing-side-stats{grid-column:1 / 6;grid-row:2;}
+html.lab-d9 .lab-cell > .stat-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+html.lab-d9 .standing-side .stat-value{text-shadow:0 1px 2px rgba(0,0,0,.75);}
+html.lab-d9 .lab-cell > .stat-value{font-size:.74rem;gap:3px;justify-content:flex-start;}
+html.lab-d9 .standing-side-stats .icon-btn{width:24px;}
+/* The share and the gain: stacked under the VP. */
+html.lab-d9 .skirmish-bar-row{display:contents;}
+html.lab-d9 .skirmish-bar-track{display:none;}
+html.lab-d9 .skirmish-bar-pct,html.lab-d9 .skirmish-gain{grid-column:6;grid-row:2;justify-self:end;position:relative;z-index:1;}
+html.lab-d9 .skirmish-bar-pct{align-self:start;min-width:0;margin-top:-1px;color:#e3e7ec;font-size:.62rem;line-height:1;}
+html.lab-d9 .skirmish-gain{align-self:end;width:auto;height:auto;margin:0;padding:1px 5px;border-radius:3px;line-height:.72rem;
+  font-size:.6rem;color:#eef1f4;background:rgba(0,0,0,.35);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);}
+/* The header: the tier's title gets the labels in the rows' columns. */
+html.lab-d9 .lab-cols{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 58px;column-gap:4px;
+  padding:0 4px 0 6px;margin:2px 0 -4px;
+  font-size:.58rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#c5ccd5;
+}
+html.lab-d9 .lab-col-vp{text-align:right;}
+/* A narrow tier: the stats take the full width; the VP, the share and the gain share a third line. */
+@container labtier (max-width:240px){
+  html.lab-d9 .standing-side{padding:6px 5px 6px 7px;column-gap:4px;grid-template-columns:auto auto minmax(0,max-content) auto 1fr;}
+  html.lab-d9 .lab-cols{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:4px;padding:0 0 0 2px;}
+  html.lab-d9 .lab-col-vp{display:none;}
+  html.lab-d9 .standing-vp{grid-column:1 / -1;grid-row:3;}
+  html.lab-d9 .standing-vp .stat-label{position:static;width:auto;height:auto;clip-path:none;margin-right:3px;color:#d3d8de;}
+  html.lab-d9 .standing-side-stats{grid-column:1 / -1;}
+  html.lab-d9 .skirmish-bar-pct{grid-column:1 / -1;grid-row:3;justify-self:start;align-self:center;margin:0;}
+  html.lab-d9 .skirmish-gain{grid-column:1 / -1;grid-row:3;justify-self:start;align-self:center;margin-left:2.8rem;}
+}
+/* A wide tier: one line: the name, the stats, the VP, and the share over the gain. */
+@container labtier (min-width:460px){
+  html.lab-d9 .standing-side{grid-template-columns:auto auto minmax(0,max-content) auto minmax(0,1fr) 270px var(--vpw) 52px;
+    column-gap:8px;padding:5px 9px 5px 11px;}
+  html.lab-d9 .standing-side-stats{grid-column:6;grid-row:1 / 3;}
+  html.lab-d9 .standing-vp{grid-column:7;grid-row:1 / 3;}
+  html.lab-d9 .skirmish-bar-pct{grid-column:8;grid-row:1;align-self:end;margin:0;}
+  html.lab-d9 .skirmish-gain{grid-column:8;grid-row:2;align-self:start;}
+  html.lab-d9 .standing-side-top .rank-badge,html.lab-d9 .standing-side-top .dot,html.lab-d9 .standing-side-name,
+  html.lab-d9 .standing-side-top .server-guilds-btn{grid-row:1 / 3;}
+  html.lab-d9 .lab-cols{grid-template-columns:minmax(0,1fr) repeat(3,calc((270px - 8px) / 3)) 62px 56px;padding:0 4px 0 6px;}
+  html.lab-d9 .lab-col-skirmish{grid-column:2;}
+}

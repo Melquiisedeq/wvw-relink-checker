@@ -1,1 +1,98 @@
-/* LAB (never merged). Design 7, drawn by the executor of card 177-0; empty until then. */
+/* LAB (never merged). 7 · Tactical: today's tinted card in a HUD frame. Brackets in the team's hue on the
+   four corners (the chamfered two cut along the chamfer), a faint diagonal hatch in the fill, the three
+   stats on slanted plates, the VP in a slanted box in the hue. */
+html.lab-d7 .standing-side{
+  --lab-indent:0px;--lab-gap:7px;--arm:15px;--bk:2px;
+  --bk-ink:color-mix(in srgb,var(--side-rail) 82%,#fff);
+  display:grid;align-items:center;column-gap:5px;row-gap:4px;
+  grid-template-columns:auto auto minmax(0,max-content) auto 1fr;
+  margin:0 0 6px;padding:7px 10px 7px 12px;
+  background:
+    linear-gradient(90deg,var(--side-rail) 0 var(--rail),transparent var(--rail)),
+    linear-gradient(120deg,rgba(var(--lab-hue-rgb),.75),rgba(var(--lab-hue-rgb),.42) 45%,rgba(var(--lab-hue-rgb),.5));
+}
+html.lab-d7 .standing-side:last-child{margin-bottom:0;}
+html.lab-d7 .standing-side::after{
+  background:
+    repeating-linear-gradient(135deg,rgba(var(--lab-hue-rgb),.07) 0 1px,transparent 1px 7px),
+    radial-gradient(110% 140% at 0% 0%,rgba(var(--lab-hue-rgb),.2),transparent 60%),
+    linear-gradient(180deg,color-mix(in srgb,#fff 8%,var(--side-fill)),var(--side-fill) 50%,color-mix(in srgb,#000 16%,var(--side-fill)));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 -2px 0 rgba(0,0,0,.3);
+}
+/* The brackets: L arms on the square corners, a bar along the cut on the chamfered ones (the row's
+   --notch is 10px: the 135deg line through 7.07px of a 20px square lies on the cut). */
+html.lab-d7 .lab-deco-a{
+  display:block;inset:0;
+  background:
+    linear-gradient(135deg,transparent 7.07px,var(--bk-ink) 7.07px 9.9px,transparent 9.9px) 0 0 / 20px 20px no-repeat,
+    linear-gradient(var(--bk-ink),var(--bk-ink)) 10px 0 / var(--arm) var(--bk) no-repeat,
+    linear-gradient(var(--bk-ink),var(--bk-ink)) 0 10px / var(--bk) var(--arm) no-repeat,
+    linear-gradient(var(--bk-ink),var(--bk-ink)) 100% 0 / var(--arm) var(--bk) no-repeat,
+    linear-gradient(var(--bk-ink),var(--bk-ink)) 100% 0 / var(--bk) var(--arm) no-repeat,
+    linear-gradient(315deg,transparent 7.07px,var(--bk-ink) 7.07px 9.9px,transparent 9.9px) 100% 100% / 20px 20px no-repeat,
+    linear-gradient(var(--bk-ink),var(--bk-ink)) calc(100% - 10px) 100% / var(--arm) var(--bk) no-repeat,
+    linear-gradient(var(--bk-ink),var(--bk-ink)) 100% calc(100% - 10px) / var(--bk) var(--arm) no-repeat,
+    linear-gradient(var(--bk-ink),var(--bk-ink)) 0 100% / var(--arm) var(--bk) no-repeat,
+    linear-gradient(var(--bk-ink),var(--bk-ink)) 0 100% / var(--bk) var(--arm) no-repeat;
+}
+html.lab-d7 .standing-side-top{display:contents;}
+html.lab-d7 .standing-side-top .rank-badge{grid-column:1;grid-row:1;}
+html.lab-d7 .standing-side-top .dot{grid-column:2;grid-row:1;}
+html.lab-d7 .standing-side-name{grid-column:3;grid-row:1;letter-spacing:.01em;}
+html.lab-d7 .standing-side-top .server-guilds-btn{grid-column:4;grid-row:1;justify-self:start;margin-left:0;}
+/* The VP box: a parallelogram in the hue, drawn behind the label, the number and the arrow. */
+html.lab-d7 .standing-vp{grid-column:5;grid-row:1;justify-self:end;padding:2px 5px 2px 8px;margin-right:-1px;isolation:isolate;}
+html.lab-d7 .standing-vp::before{
+  content:'';position:absolute;inset:0;z-index:-1;transform:skewX(-14deg);
+  border:1px solid color-mix(in srgb,var(--side-rail) 70%,#fff);border-radius:2px;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--side-rail) 38%,#1c1f25),color-mix(in srgb,var(--side-rail) 24%,#14171c));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 1px 2px rgba(0,0,0,.5);
+}
+html.lab-d7 .standing-vp .stat-label{color:#e8ecf0;font-size:.58rem;letter-spacing:.04em;}
+html.lab-d7 .standing-vp .stat-value{font-size:.92rem;}
+html.lab-d7 .standing-vp .movement-indicator{margin-left:4px;}
+/* The stats: each on a slanted dark plate with a hue edge on its leading side. */
+html.lab-d7 .standing-side-stats{grid-column:1 / -1;grid-row:2;padding:0 2px 0 4px;}
+html.lab-d7 .lab-cell{position:relative;isolation:isolate;padding:1px 5px 2px 8px;}
+html.lab-d7 .lab-cell::before{
+  content:'';position:absolute;inset:0;z-index:-1;transform:skewX(-14deg);
+  background:linear-gradient(180deg,rgba(0,0,0,.18),rgba(0,0,0,.36));
+  border-left:2px solid rgba(var(--lab-hue-rgb),.85);
+  box-shadow:inset 0 -1px 0 rgba(255,255,255,.08),inset 0 1px 2px rgba(0,0,0,.35);
+}
+html.lab-d7 .lab-cell > .stat-label{color:#dfe3e8;font-size:.58rem;letter-spacing:.07em;text-transform:uppercase;}
+/* The bar: a slanted groove; the gain on a slanted tag. */
+html.lab-d7 .skirmish-bar-row{grid-column:1 / -1;grid-row:3;margin:0;padding:0 0 0 4px;}
+html.lab-d7 .skirmish-bar-track{
+  height:6px;border-radius:0;background:rgba(0,0,0,.45);
+  clip-path:polygon(3px 0,100% 0,calc(100% - 3px) 100%,0 100%);
+}
+html.lab-d7 .skirmish-bar-fill{
+  border-radius:0;
+  background-image:
+    repeating-linear-gradient(120deg,rgba(0,0,0,.18) 0 2px,transparent 2px 6px),
+    linear-gradient(180deg,rgba(255,255,255,.4),rgba(255,255,255,0) 60%);
+}
+html.lab-d7 .skirmish-bar-pct{color:#cfd5dc;}
+html.lab-d7 .skirmish-gain{
+  height:auto;padding:2px 8px;border-radius:0;line-height:.8rem;color:#eef1f4;
+  background:linear-gradient(180deg,rgba(var(--lab-hue-rgb),.38),rgba(var(--lab-hue-rgb),.2));
+  clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%);
+}
+/* A narrow tier: the VP box on its own line under the name; smaller brackets. */
+@container labtier (max-width:240px){
+  html.lab-d7 .standing-side{--arm:11px;padding:7px 6px 7px 8px;column-gap:4px;}
+  html.lab-d7 .standing-vp{grid-column:1 / -1;grid-row:2;justify-self:end;}
+  html.lab-d7 .standing-side-stats{grid-row:3;padding:0;}
+  html.lab-d7 .lab-cell{padding:1px 3px 2px 6px;}
+  html.lab-d7 .lab-cell > .stat-label{text-transform:none;letter-spacing:0;font-size:.6rem;}
+  html.lab-d7 .skirmish-bar-row{grid-row:4;}
+}
+/* A wide tier: the name, the three plates and the VP box on one line; the bar under them. */
+@container labtier (min-width:460px){
+  html.lab-d7 .standing-side{grid-template-columns:auto auto minmax(0,max-content) auto minmax(0,1fr) minmax(240px,280px) auto;
+    column-gap:8px;}
+  html.lab-d7 .standing-side-stats{grid-column:6;grid-row:1;padding:0;}
+  html.lab-d7 .standing-vp{grid-column:7;grid-row:1;margin-left:6px;}
+  html.lab-d7 .skirmish-bar-row{grid-column:3 / -1;grid-row:2;padding:0;}
+}

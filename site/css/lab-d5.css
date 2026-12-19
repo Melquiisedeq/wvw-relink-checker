@@ -1,1 +1,94 @@
-/* LAB (never merged). Design 5, drawn by the executor of card 177-0; empty until then. */
+/* LAB (never merged). 5 · War standard: each card a banner in the team's hue, bright at the top and deep at
+   the foot, with brush streaks drawn by gradients, a thin metal frieze along its top and its rank as a
+   large watermark at the right. The stat names sit once, in a header over the first card, so the rows
+   carry only numbers. */
+html.lab-d5 .standing-side{
+  --rail:3px;--lab-indent:0px;--pl:12px;--pr:9px;--lab-kd-bad:#ffaeab;
+  display:grid;align-items:center;column-gap:5px;row-gap:0;
+  grid-template-columns:auto auto minmax(0,max-content) auto 1fr auto;
+  margin:0 0 6px;padding:9px var(--pr) 7px var(--pl);
+  background:linear-gradient(180deg,var(--side-rail),rgba(var(--lab-hue-rgb),.55)) left / var(--rail) 100% no-repeat,
+    linear-gradient(180deg,rgba(var(--lab-hue-rgb),.85),rgba(var(--lab-hue-rgb),.35));
+}
+html.lab-d5 .standing-side:last-child{margin-bottom:0;}
+/* The banner: the hue strong at the top, deep at the foot; streaks of a dry brush across it. */
+html.lab-d5 .standing-side::after{
+  background:
+    repeating-linear-gradient(177deg,rgba(255,255,255,.05) 0 1px,transparent 1px 3px,rgba(0,0,0,.08) 3px 4px,transparent 4px 9px),
+    repeating-linear-gradient(183deg,transparent 0 5px,rgba(255,255,255,.04) 5px 7px,transparent 7px 13px,rgba(0,0,0,.07) 13px 15px,transparent 15px 22px),
+    radial-gradient(70% 60% at 22% 0%,rgba(255,255,255,.1),transparent 70%),
+    linear-gradient(180deg,
+      color-mix(in srgb,var(--side-rail) 56%,#1d2026) 0,
+      color-mix(in srgb,var(--side-rail) 33%,#181b21) 40%,
+      color-mix(in srgb,var(--side-rail) 20%,#13161b) 100%);
+  box-shadow:inset 0 -2px 0 rgba(0,0,0,.35);
+}
+/* The frieze: a thin strip of polished metal along the top. */
+html.lab-d5 .lab-deco-b{
+  display:block;top:0;left:0;right:0;height:3px;
+  background:linear-gradient(90deg,#5e5a50,#e9dfc4 14%,#8d846f 36%,#f3ead3 58%,#a39a83 78%,#5e5a50);
+  box-shadow:0 1px 0 rgba(0,0,0,.55);
+}
+/* The watermark: the rank, large, cut by the top and the foot of the card. */
+html.lab-d5 .lab-mark{
+  display:block;left:34%;top:-16px;
+  font:800 100px/1 Georgia,Cambria,serif;color:rgba(255,255,255,.1);text-shadow:none;
+}
+html.lab-d5 .standing-side-top{display:contents;}
+html.lab-d5 .standing-side-top > *{grid-row:1;}
+html.lab-d5 .standing-side-top .rank-badge{grid-column:1;width:22px;height:22px;font-size:.7rem;}
+/* The banner is the team's colour: the dot would repeat it, and its width goes to the name. */
+html.lab-d5 .standing-side-top .dot{display:none;}
+html.lab-d5 .standing-side-name{grid-column:3;font-size:.82rem;font-weight:700;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6);}
+html.lab-d5 .standing-side-top .server-guilds-btn{grid-column:4;justify-self:start;margin-left:0;
+  --lab-key-bg:linear-gradient(180deg,rgba(255,255,255,.2),rgba(0,0,0,.14));--lab-key-ink:#e9f8ff;}
+html.lab-d5 .standing-side-top{min-height:26px;}
+html.lab-d5 .standing-vp{grid-column:6;padding-left:6px;}
+html.lab-d5 .standing-vp .stat-label{color:#eef1f4;font-size:.62rem;font-weight:600;letter-spacing:.05em;}
+html.lab-d5 .standing-vp .stat-value{font-size:.96rem;text-shadow:0 1px 2px rgba(0,0,0,.6);}
+html.lab-d5 .standing-side-stats{grid-column:1 / -1;grid-row:2;padding:5px 0 0;}
+html.lab-d5 .lab-cell > .stat-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+html.lab-d5 .lab-cell > .stat-value{font-size:.88rem;}
+/* The header: the stat names once, in the rows' own columns. */
+html.lab-d5 .lab-cols{
+  display:grid;grid-template-columns:var(--lab-cols,repeat(3,minmax(0,1fr)));column-gap:6px;
+  padding:0 9px 0 12px;margin-bottom:-4px;
+  font-size:.6rem;font-weight:700;color:#c3cad3;letter-spacing:.08em;text-transform:uppercase;
+}
+html.lab-d5 .lab-col{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+html.lab-d5 .lab-col-vp{display:none;}
+html.lab-d5 .skirmish-bar-row{grid-column:1 / -1;grid-row:3;margin-top:5px;}
+html.lab-d5 .skirmish-bar-track{
+  height:6px;border-radius:3px;background:rgba(0,0,0,.42);
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.08);
+}
+html.lab-d5 .skirmish-bar-fill{border-radius:3px;
+  background-image:linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,.06) 55%,rgba(0,0,0,.15));}
+html.lab-d5 .skirmish-bar-pct{color:#d4d9df;}
+html.lab-d5 .skirmish-gain{
+  height:auto;padding:2px 6px;border-radius:4px;line-height:.8rem;color:#f1f4f7;
+  background:linear-gradient(180deg,rgba(0,0,0,.2),rgba(0,0,0,.36));
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.5),0 1px 0 rgba(255,255,255,.1);
+}
+/* A narrow tier: the VP on its own line under the name; the header follows the rows' narrower padding. */
+@container labtier (max-width:240px){
+  html.lab-d5 .standing-side{padding:9px 5px 6px 7px;}
+  html.lab-d5 .standing-vp{grid-column:1 / -1;grid-row:2;justify-self:end;padding:0;}
+  html.lab-d5 .standing-side-stats{grid-row:3;padding-top:2px;}
+  html.lab-d5 .skirmish-bar-row{grid-row:4;}
+  html.lab-d5 .lab-cols{column-gap:4px;padding:0 0 0 1px;letter-spacing:.02em;}
+  html.lab-d5 .lab-cell > .stat-value{font-size:.66rem;}
+  html.lab-d5 .lab-mark{font-size:76px;}
+}
+/* A wide tier: the name, the three stats and the VP on one line, the bar under them; each cell keeps its
+   own name, and the header goes. */
+@container labtier (min-width:460px){
+  html.lab-d5 .lab-cols{display:none;}
+  html.lab-d5 .lab-cell > .stat-label{position:static;width:auto;height:auto;clip-path:none;
+    color:#e8ebef;font-size:.6rem;letter-spacing:.06em;text-transform:uppercase;}
+  html.lab-d5 .standing-side{grid-template-columns:auto auto minmax(0,max-content) auto minmax(0,1fr) minmax(240px,290px) auto;
+    padding:9px 12px 7px 14px;}
+  html.lab-d5 .standing-side-stats{grid-column:6;grid-row:1;padding:0;}
+  html.lab-d5 .standing-vp{grid-column:7;}
+  html.lab-d5 .skirmish-bar-row{grid-column:3 / -1;grid-row:2;}
+}

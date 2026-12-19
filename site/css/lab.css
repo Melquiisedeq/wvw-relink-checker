@@ -110,6 +110,9 @@
   font-size:.64rem;font-weight:400;color:#b1b8c2;line-height:18px;white-space:nowrap;
 }
 .lab-fbtn svg{width:14px;height:14px;color:var(--accent);}
+/* Today is the site as it is: no placeholder buttons, the map button straight in the title. */
+html:not(.lab-new) .lab-actions{display:contents;}
+html:not(.lab-new) .lab-fbtn{display:none;}
 
 /* ==== every design (html.lab-new) ============================================================= */
 html.lab-new .standing-match{container:labtier / inline-size;}
