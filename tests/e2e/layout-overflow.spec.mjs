@@ -1,5 +1,7 @@
 // Nothing past the screen's edge: the page at 320, 360 and 390 px, in four
-// fonts, at rest, after a guild search, with a tier's map open, and with the teams notice up.
+// fonts, at rest, after a guild search, with a tier's map open, and with the teams notice up; and at 360 px
+// in the same fonts with the text at 130 % (a phone's larger text, as zoom on <html>), at rest and after a search. At 320
+// and 360 px each team's stats also stay on one line.
 //
 // The viewport is a plain narrow window, not a phone's (support/steps.mjs,
 // phone()): a mobile viewport widens itself to fit whatever sticks out, so
@@ -20,6 +22,10 @@ const FONTS = [
   { name: 'DejaVu Sans', css: "'DejaVu Sans'", painted: 'DejaVu Sans' },
   { name: 'serif', css: 'serif' },
   { name: 'monospace', css: 'monospace' },
+];
+const CASES = [
+  ...WIDTHS.flatMap(width => FONTS.map(font => ({ width, font, name: `${width} px, ${font.name}` }))),
+  ...FONTS.map(font => ({ width: 360, font, zoom: 1.3, name: `360 px, ${font.name}, text at 130 %` })),
 ];
 
 // Measured while the crest plays on the answer card, the card is not as it ends. Quiet is: its parts gone.
@@ -44,49 +50,75 @@ async function fits(page, wvw, what) {
   expect(m.past, `${what}: past the edge of ${m.inner} px`).toEqual([]);
 }
 
-for (const width of WIDTHS) {
-  for (const font of FONTS) {
-    test(`nothing past the edge, ${width} px, ${font.name}`, async ({ page, wvw }) => {
-      await page.setViewportSize({ width, height: 800 });
-      await page.goto(wvw.url);
-      await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
-      await expect(page.locator('#standingsGridEU > .standing-match')).toHaveCount(wvw.tiers.EU);
-      const cdp = await page.context().newCDPSession(page);
-      await cdp.send('DOM.enable');
-      await cdp.send('CSS.enable');
-      const painted = async () => {
-        // Fonts are reported for what has been laid out and painted.
-        await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-        const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
-        const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#guildInput' });
-        const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
-        return fonts.map(f => f.familyName).sort();
-      };
-      const before = await painted();
-      // A constructed sheet: the page's CSP refuses an inline <style>.
-      if (font.css) {
-        await page.evaluate(css => {
-          const sheet = new CSSStyleSheet();
-          sheet.replaceSync(`*, *::before, *::after { font-family: ${css} !important; }`);
-          document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-        }, font.css);
-      }
-      const families = await painted();
-      if (font.painted) expect(families, `the fonts Chrome painted the page with, wanted ${font.painted}`).toContain(font.painted);
-      else if (font.css) expect(families, `the fonts Chrome painted with under ${font.name}, the same as the default's`).not.toEqual(before);
-      await fits(page, wvw, `${width} px, ${font.name}, at rest`);
-      await search(page, wvw.guilds[0]);
-      await fits(page, wvw, `${width} px, ${font.name}, after a search`);
-      await openMap(page, wvw, page.locator('.tier-map-btn').first());
-      await fits(page, wvw, `${width} px, ${font.name}, map open`);
-      await page.keyboard.press('Escape');
-      await expect(page.locator('.info-popover-backdrop'), 'the map\'s popover closed').toHaveCount(0);
-      await raiseNotice(page);
-      await expect(page.locator('#teamsNotice')).toBeVisible();
-      await fits(page, wvw, `${width} px, ${font.name}, teams notice up`);
-      await reachable(page, page.locator('.teams-notice-close'), `${width} px, ${font.name}: the notice's close button`);
-      await reachable(page, page.locator('#runBtn'), `${width} px, ${font.name}: the Check button`);
-      await reachable(page, page.locator('#standingsGridNA > .standing-match').first(), `${width} px, ${font.name}: a standings card`);
-    });
+// Each team's stats on one line: the cells side by side, each label on one line and uncut, each number on
+// one line with its key beside it, both inside the cell.
+const statLines = page => page.evaluate(() => {
+  const bad = [];
+  const lines = el => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map(b => Math.round(b.top))).size; };
+  for (const line of document.querySelectorAll('.standing-side-stats')) {
+    const name = line.closest('.standing-side').querySelector('.standing-side-name').textContent;
+    const cells = [...line.querySelectorAll('.stat-cell')];
+    const tops = cells.map(c => c.getBoundingClientRect().top);
+    if (Math.max(...tops) - Math.min(...tops) > 1) bad.push(`${name}: the cells on more than one line`);
+    for (const cell of cells) {
+      const label = cell.querySelector('.stat-label'), value = cell.querySelector('.stat-value'), key = value.querySelector('button');
+      const what = `${name}, ${label.textContent.trim()}`;
+      if (lines(label) !== 1 || label.scrollWidth > label.clientWidth) bad.push(`${what}: the label wraps or is cut`);
+      const r = document.createRange();
+      r.selectNodeContents(value.firstChild);
+      const num = r.getBoundingClientRect(), k = key.getBoundingClientRect(), box = cell.getBoundingClientRect();
+      const mid = k.top + k.height / 2;
+      if (r.getClientRects().length !== 1 || mid < num.top || mid > num.bottom) bad.push(`${what}: the number and its key not on one line`);
+      if (num.left < box.left - 0.5 || k.right > box.right + 0.5) bad.push(`${what}: the number or its key past the cell`);
+    }
   }
+  return bad;
+});
+
+for (const { width, font, zoom, name } of CASES) {
+  test(`nothing past the edge, ${name}`, async ({ page, wvw }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(wvw.url);
+    await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
+    await expect(page.locator('#standingsGridEU > .standing-match')).toHaveCount(wvw.tiers.EU);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('DOM.enable');
+    await cdp.send('CSS.enable');
+    const painted = async () => {
+      // Fonts are reported for what has been laid out and painted.
+      await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+      const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#guildInput' });
+      const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
+      return fonts.map(f => f.familyName).sort();
+    };
+    const before = await painted();
+    // A constructed sheet: the page's CSP refuses an inline <style>.
+    if (font.css || zoom) {
+      await page.evaluate(css => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(css);
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+      }, `${font.css ? `*, *::before, *::after { font-family: ${font.css} !important; }` : ''}${zoom ? `html { zoom: ${zoom}; }` : ''}`);
+    }
+    const families = await painted();
+    if (font.painted) expect(families, `the fonts Chrome painted the page with, wanted ${font.painted}`).toContain(font.painted);
+    else if (font.css) expect(families, `the fonts Chrome painted with under ${font.name}, the same as the default's`).not.toEqual(before);
+    await fits(page, wvw, `${name}, at rest`);
+    if (width <= 360) expect(await statLines(page), `${name}: stats past one line`).toEqual([]);
+    await search(page, wvw.guilds[0]);
+    await fits(page, wvw, `${name}, after a search`);
+    // The map popover at 130 % spills past the edge on main too: a card of its own.
+    if (zoom) return;
+    await openMap(page, wvw, page.locator('.tier-map-btn').first());
+    await fits(page, wvw, `${name}, map open`);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.info-popover-backdrop'), 'the map\'s popover closed').toHaveCount(0);
+    await raiseNotice(page);
+    await expect(page.locator('#teamsNotice')).toBeVisible();
+    await fits(page, wvw, `${name}, teams notice up`);
+    await reachable(page, page.locator('.teams-notice-close'), `${name}: the notice's close button`);
+    await reachable(page, page.locator('#runBtn'), `${name}: the Check button`);
+    await reachable(page, page.locator('#standingsGridNA > .standing-match').first(), `${name}: a standings card`);
+  });
 }

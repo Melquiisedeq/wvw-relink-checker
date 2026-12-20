@@ -1,7 +1,7 @@
 {
   "site/js/api.js": {
-    "lines": 87.6,
-    "branches": 86.7
+    "lines": 87.9,
+    "branches": 87.1
   },
   "site/js/config.js": {
     "lines": 100,
@@ -16,24 +16,24 @@
     "branches": 20.6
   },
   "site/js/highlights.js": {
-    "lines": 72.3,
-    "branches": 73.5
+    "lines": 72.8,
+    "branches": 74
   },
   "site/js/maps-early.js": {
-    "lines": 77.1,
-    "branches": 82.8
+    "lines": 80.8,
+    "branches": 85
   },
   "site/js/maps.js": {
-    "lines": 36.8,
-    "branches": 31.9
+    "lines": 36.3,
+    "branches": 31.7
   },
   "site/js/news.js": {
-    "lines": 85.7,
-    "branches": 87.7
+    "lines": 89.8,
+    "branches": 89.5
   },
   "site/js/panels.js": {
-    "lines": 21.6,
-    "branches": 29.7
+    "lines": 21.7,
+    "branches": 29.8
   },
   "site/js/popover-parts.js": {
     "lines": 92.6,
@@ -48,20 +48,20 @@
     "branches": 38.5
   },
   "site/js/relink.js": {
-    "lines": 87.2,
-    "branches": 81.2
+    "lines": 89.9,
+    "branches": 85.4
   },
   "site/js/search.js": {
-    "lines": 19.3,
-    "branches": 15.6
+    "lines": 23.8,
+    "branches": 19.8
   },
   "site/js/sheet.js": {
     "lines": 92.6,
     "branches": 89.1
   },
   "site/js/standings.js": {
-    "lines": 43.9,
-    "branches": 49.2
+    "lines": 44.1,
+    "branches": 48.4
   },
   "site/js/stat-popovers.js": {
     "lines": 60.2,
@@ -76,7 +76,7 @@
     "branches": 97.4
   },
   "worker/index.mjs": {
-    "lines": 99.7,
-    "branches": 99.7
+    "lines": 99.6,
+    "branches": 99.6
   }
 }
