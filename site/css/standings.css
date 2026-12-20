@@ -55,14 +55,16 @@
 }
 .leaderboard-link svg{display:block;}
 .standings-grid{display:flex;flex-direction:column;gap:10px;}
-.standing-match{border:1px solid rgba(255,255,255,.05);border-radius:10px;padding:9px 10px;}
+.standing-match{border:1px solid rgba(255,255,255,.05);border-radius:10px;padding:9px 10px;container:tier / inline-size;}
+/* The name on the left, the buttons (.tier-action) on the right; the ones that do not fit wrap to a line of their own. */
 .standing-match-title{
-  display:flex;align-items:center;justify-content:space-between;gap:6px;
-  font-size:.72rem;color:var(--text);margin-bottom:6px;font-weight:700;opacity:.9;
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:5px;
+  font-size:.72rem;color:var(--text);margin-bottom:8px;font-weight:700;
 }
-/* "Tier N" as the maps popover's section label (.wvw-group). */
+/* The size, weight and spacing of the maps popover's section label (.wvw-group), lighter. */
 .standing-match-title > span:first-child{
-  font-size:.62rem;font-weight:800;color:#a3adbb;text-transform:uppercase;letter-spacing:.09em;
+  font-size:.62rem;font-weight:800;color:#d5dbe3;text-transform:uppercase;letter-spacing:.09em;
+  line-height:28px;margin-right:auto;
 }
 .standing-side{
   display:flex;flex-direction:column;gap:2px;font-size:.8rem;
@@ -161,44 +163,48 @@
 }
 .icon-btn:active{transform:translateY(1px) scale(1.05);}
 
-/* No chip: it would be the only button with a body. */
-.tier-map-btn{height:18px;gap:2px;color:var(--accent);}
-/* More ink than the other glyphs, so pulled back on opacity, not hue: a duller cyan
-   stops meaning touchable. */
-.tier-map-btn svg{
-  width:18px;height:18px;
-  opacity:.82;
-  transition:opacity .15s ease, filter .15s ease;
+/* A button of the tier header: a key on the strip's surface, cut at one corner (away from the swords). The
+   button stays a box, so the focus ring is whole; the cut shape is ::before, the hover light ::after. */
+.tier-action{
+  --tier-cut:polygon(7px 0,100% 0,100% 100%,0 100%,0 7px);
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;position:relative;isolation:isolate;
+  height:28px;padding:0 8px;margin:0;border:0;border-radius:0;background:none;box-shadow:none;
+  font-size:.66rem;font-weight:600;line-height:1;white-space:nowrap;color:#e4e9ef;
+  opacity:.9;
 }
-.tier-map-btn:hover svg,.tier-map-btn.active svg{opacity:1;}
+@container tier (max-width:240px){.tier-action{padding:0 7px;}}
+.tier-action::before{
+  content:'';position:absolute;inset:0;z-index:-1;border:1px solid transparent;clip-path:var(--tier-cut);
+  background:linear-gradient(180deg,#2b323c,#1c2129) padding-box,linear-gradient(180deg,rgba(255,255,255,.28),rgba(0,0,0,.5)) border-box;
+}
+.tier-action::after{
+  content:'';position:absolute;inset:0;pointer-events:none;clip-path:var(--tier-cut);
+  border:1px solid rgba(102,245,255,.75);background:rgba(127,214,242,.08);opacity:0;transition:opacity .15s ease;
+}
+.tier-action:hover::after,.tier-action.active::after{opacity:1;}
+.tier-action:hover,.tier-action.active{transform:none;opacity:.9;}
+.tier-action:active{transform:translateY(1px);}
+.tier-action:active::before{
+  background:linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3)) padding-box,linear-gradient(180deg,rgba(255,255,255,.28),rgba(0,0,0,.5)) border-box;
+}
+.tier-map-btn{color:var(--accent);}
+.tier-map-btn svg{width:16px;height:16px;}
 /* The swords say a map of this tier is busy; they take the dot's place. */
 .tier-map-btn{position:relative;}
+/* Fixed to the key's top corner: its padding and height are fixed too. */
 .tier-map-badge{
-  position:absolute;right:-6px;top:-5px;display:block;
+  position:absolute;right:1px;top:0;display:block;
   filter:drop-shadow(0 1px 1px #000);pointer-events:none;
 }
-.tier-map-badge img{display:block;}
+@container tier (max-width:240px){.tier-map-badge{right:0;}}
+.tier-map-badge img{display:block;width:13px;height:13px;}
 .tier-map-btn.has-badge svg circle{display:none;}
-/* Same as .stat-label. Fixed size: the button sits at .72rem in the card and .95rem in
-   the panel header. */
-.tier-map-label{
-  font-size:.64rem;font-weight:400;color:#8d97a6;
-  line-height:1;
-  /* Optical: "Maps" has a descender, so its ink sits high. */
-  transform:translateY(1px);
-}
-/* The word lights up; the glyph already has its own brighten. */
-.tier-map-btn:hover .tier-map-label,
-.tier-map-btn.active .tier-map-label{color:var(--text);}
+.tier-map-label{font-size:inherit;font-weight:inherit;color:#e4e9ef;line-height:1;}
 /* In the standings the dim labels sit on the tinted fill over the photo; #8d97a6 is under 4.5:1 at its lightest. */
 .standings-grid .stat-label,
-.standings-grid .skirmish-bar-pct,
-.standings-grid .tier-map-label{color:#b1b8c2;}
-/* The 1.15 lift is sized for a bare glyph; on a word it reads as the text going soft.
-   */
-.tier-map-btn:hover,.tier-map-btn.active{
-  color:var(--accent-bright);transform:scale(1.06);
-}
+.standings-grid .skirmish-bar-pct{color:#b1b8c2;}
+/* The .icon-btn lift is sized for a bare glyph; a key stays put (.tier-action) and lights up. */
+.tier-map-btn:hover,.tier-map-btn.active{color:var(--accent-bright);}
 
 /* Community guild list: small icon next to NA server names, opens a popover */
 .server-guilds-btn{width:19px;height:21px;color:var(--accent);}
