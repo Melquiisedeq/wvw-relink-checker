@@ -1,5 +1,6 @@
 /* LAB (never merged). 2 · Faction sweep: the team's hue strong behind the medal and the name, sweeping
-   darker to the right where the numbers sit; the medal in a chamfered frame the height of the card. */
+   darker to the right where the numbers sit; the medal in a chamfered frame the height of the card, a
+   light rule along the top, labeled columns, a thick skirmish bar with a bright tip. */
 html.lab-d2 .standing-side{
   --rail:0px;--lab-indent:0px;
   display:grid;align-items:center;column-gap:6px;row-gap:3px;
@@ -35,18 +36,32 @@ html.lab-d2 .lab-deco-a{
   clip-path:polygon(9px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 9px);
   box-shadow:inset 0 -3px 6px rgba(0,0,0,.35),inset 0 2px 0 rgba(255,255,255,.18);
 }
+/* A light rule along the top, from the frame to the chamfer. */
+html.lab-d2 .lab-deco-b{
+  display:block;grid-column:2 / -1;grid-row:1;top:-5px;height:1px;left:-2px;right:0;
+  background:linear-gradient(90deg,rgba(255,255,255,.14),rgba(255,255,255,.14) 85%,transparent);
+}
 html.lab-d2 .standing-side-top .dot{grid-column:2;grid-row:1;}
 html.lab-d2 .standing-side-name{grid-column:3;grid-row:1;text-shadow:0 1px 2px rgba(0,0,0,.75);}
 html.lab-d2 .standing-side-top .server-guilds-btn{grid-column:4;grid-row:1;justify-self:start;margin-left:0;}
 html.lab-d2 .standing-vp{grid-column:5;grid-row:1;}
 html.lab-d2 .standing-vp .stat-value{font-size:.95rem;}
 html.lab-d2 .standing-side-stats{grid-column:2 / -1;grid-row:2;}
-html.lab-d2 .lab-cell > .stat-label{color:#eef1f4;text-shadow:0 1px 1px rgba(0,0,0,.7);}
+/* Labeled columns: a small caps label over a bigger number. */
+html.lab-d2 .lab-cell > .stat-label{
+  color:#eef1f4;text-shadow:0 1px 1px rgba(0,0,0,.7);
+  font-size:9px;font-weight:600;line-height:1.25;letter-spacing:.08em;text-transform:uppercase;
+}
+html.lab-d2 .lab-cell > .stat-value{font-size:15px;font-weight:700;gap:3px;letter-spacing:-.015em;}
 html.lab-d2 .standing-side .stat-value{text-shadow:0 1px 2px rgba(0,0,0,.8);}
 html.lab-d2 .skirmish-bar-row{grid-column:2 / -1;grid-row:3;margin-top:2px;}
-html.lab-d2 .skirmish-bar-track{height:5px;border-radius:0;background:rgba(0,0,0,.45);box-shadow:inset 0 1px 1px rgba(0,0,0,.6);
+html.lab-d2 .skirmish-bar-track{height:6px;border-radius:0;background:rgba(0,0,0,.45);box-shadow:inset 0 1px 1px rgba(0,0,0,.6);
   clip-path:polygon(3px 0,100% 0,calc(100% - 3px) 100%,0 100%);}
-html.lab-d2 .skirmish-bar-fill{border-radius:0;background-image:linear-gradient(180deg,rgba(255,255,255,.4),rgba(255,255,255,0) 60%);}
+html.lab-d2 .skirmish-bar-fill{
+  border-radius:0;
+  background-image:linear-gradient(90deg,transparent calc(100% - 14px),rgba(255,255,255,.6) calc(100% - 3px),#fff),
+    linear-gradient(180deg,rgba(255,255,255,.4),rgba(255,255,255,0) 60%);
+}
 html.lab-d2 .skirmish-gain{
   height:auto;padding:2px 6px;border-radius:0;line-height:.8rem;color:#e6ebf0;background:rgba(0,0,0,.35);
   clip-path:polygon(4px 0,100% 0,100% calc(100% - 4px),calc(100% - 4px) 100%,0 100%,0 4px);
@@ -60,7 +75,11 @@ html.lab-d2 .skirmish-gain{
   html.lab-d2 .standing-vp{grid-column:2 / -1;grid-row:2;justify-self:end;}
   html.lab-d2 .standing-side-stats{grid-column:1 / -1;grid-row:3;padding-left:7px;margin-top:3px;}
   html.lab-d2 .skirmish-bar-row{grid-column:1 / -1;grid-row:4;padding-left:7px;}
+  html.lab-d2 .lab-cell > .stat-value{font-size:10.5px;letter-spacing:-.02em;gap:1px;}
+  html.lab-d2 .lab-cell > .stat-label{letter-spacing:.03em;}
 }
+/* The bigger numbers keep a five-character value and its key inside a third of a 360 px row. */
+@container labtier (min-width:241px){html.lab-d2 .standing-side{--lab-gap:4px;}}
 /* A wide tier: name, stats and VP on one line; the bar under them. */
 @container labtier (min-width:460px){
   html.lab-d2 .standing-side{grid-template-columns:52px auto minmax(0,max-content) 1fr minmax(220px,264px) auto;grid-template-rows:auto auto;column-gap:8px;}
@@ -69,50 +88,4 @@ html.lab-d2 .skirmish-gain{
   html.lab-d2 .standing-vp{grid-column:6;grid-row:1;margin-left:8px;}
   html.lab-d2 .skirmish-bar-row{grid-column:2 / -1;grid-row:2;}
   html.lab-d2 .standing-side-top .rank-badge{width:30px;height:30px;font-size:.86rem;}
-}
-/* ==== round 4 details (one class each on <html>, js/lab.js) ==== */
-html.lab-d2.lab-d2dot-off .standing-side-top .dot{display:none;}
-/* A light rule along the top, from the frame to the chamfer. */
-html.lab-d2.lab-d2top-line .lab-deco-b{
-  display:block;grid-column:2 / -1;grid-row:1;top:-5px;height:1px;left:-2px;right:0;
-  background:linear-gradient(90deg,rgba(255,255,255,.14),rgba(255,255,255,.14) 85%,transparent);
-}
-html.lab-d2.lab-d2bar-bright .skirmish-bar-track{height:6px;}
-html.lab-d2.lab-d2bar-bright .skirmish-bar-fill{
-  background-image:linear-gradient(90deg,transparent calc(100% - 14px),rgba(255,255,255,.6) calc(100% - 3px),#fff),
-    linear-gradient(180deg,rgba(255,255,255,.4),rgba(255,255,255,0) 60%);
-}
-/* A wider, lighter medal band. */
-html.lab-d2.lab-d2medal-wide .standing-side{grid-template-columns:37px auto minmax(0,max-content) 1fr auto;}
-html.lab-d2.lab-d2medal-wide .lab-deco-a{
-  background:
-    radial-gradient(80% 60% at 50% 40%,rgba(255,255,255,.3),transparent 70%) padding-box,
-    linear-gradient(165deg,color-mix(in srgb,var(--side-rail) 78%,#fff),color-mix(in srgb,var(--side-rail) 78%,#000)) padding-box,
-    linear-gradient(165deg,color-mix(in srgb,var(--side-rail) 35%,#fff),color-mix(in srgb,var(--side-rail) 50%,#000)) border-box;
-}
-/* The 7's VP box: a parallelogram in the hue behind the label, the number and the arrow. */
-html.lab-d2.lab-d2vp-box .standing-vp{padding:3px 6px 3px 10px;margin-right:-1px;isolation:isolate;}
-html.lab-d2.lab-d2vp-box .standing-vp::before{
-  content:'';position:absolute;inset:0;z-index:-1;transform:skewX(-14deg);
-  border:1px solid color-mix(in srgb,var(--side-rail) 70%,#fff);border-radius:2px;
-  background:linear-gradient(180deg,color-mix(in srgb,var(--side-rail) 38%,#1c1f25),color-mix(in srgb,var(--side-rail) 24%,#14171c));
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 1px 2px rgba(0,0,0,.5);
-}
-html.lab-d2.lab-d2vp-box .standing-vp .stat-label{color:#e8ecf0;}
-html.lab-d2.lab-d2vp-box .standing-vp .movement-indicator{margin-left:4px;}
-@container labtier (max-width:240px){
-  html.lab-d2.lab-d2medal-wide .standing-side{grid-template-columns:37px auto minmax(0,max-content) 1fr;}
-  html.lab-d2.lab-d2top-line .lab-deco-b{grid-column:2 / -1;}
-}
-@container labtier (min-width:460px){
-  html.lab-d2.lab-d2medal-wide .standing-side{grid-template-columns:56px auto minmax(0,max-content) 1fr minmax(220px,264px) auto;}
-}
-/* V4 (no labels): a lower row, the frame following the padding. */
-html.lab-d2.lab-values-v4 .standing-side{padding-top:4px;padding-bottom:4px;row-gap:2px;}
-html.lab-d2.lab-values-v4 .lab-deco-a{top:-4px;bottom:-4px;}
-html.lab-d2.lab-values-v4 .skirmish-bar-row{margin-top:0;}
-html.lab-d2.lab-values-v4 .skirmish-gain{padding:1px 6px;}
-@container labtier (max-width:240px){
-  html.lab-d2.lab-values-v4 .lab-deco-a{bottom:-2px;}
-  html.lab-d2.lab-values-v4 .standing-side-stats{margin-top:1px;}
 }

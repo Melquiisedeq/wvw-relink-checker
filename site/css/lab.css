@@ -1,6 +1,7 @@
-/* LAB (never merged). The 111-2 lab, round 4: the panel, the lab's nodes and what both designs share.
+/* LAB (never merged). The 111-2 lab, round 5: the panel, the lab's nodes and what both designs share.
    Each design lives in css/lab-dN.css (2 and 7) and applies only under html.lab-dN; html.lab-new is on
-   for both, never for Today. The round-4 choices (one class each, listed below) end this file.
+   for both, never for Today. The owner's round-4 picks are the base; the options left (one class each,
+   listed below) end this file.
 
    THE STRUCTURE (marked by js/lab.js after every paint; the site's own nodes are moved, never recreated)
    html.lab-dN, html.lab-new        the design picked; zoom on <html> for Text size 110/130.
@@ -37,19 +38,17 @@
    html.lab-dN .lab-cell > .stat-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
    Shared knobs (set on .standing-side or deeper): --lab-cols, --lab-gap, --lab-indent (stats' left pad),
    --lab-kd-good / --lab-kd-bad (the K/D's two inks).
+   --lab-tex (the card's texture, the first layer of its ::after).
    On .standing-match (the title's buttons read them too): --lab-key-bg / --lab-key-edge / --lab-key-ink,
-   the surface of "Each design's own" key. On <html>: --lab-keyw, the stat key's width (the label's
-   spacer and the leader's marks are measured from it).
+   the number keys' surface. On <html>: --lab-keyw, the stat key's width (the label's spacer is
+   measured from it).
    The number and its key are one pair at the right of the cell (align-self), the label ending where the
    number ends: a spacer --lab-keyw + 4px wide after it, which gives way first in a narrow cell.
    Narrow: @container labtier (max-width:240px) is 360 px with Text size 130 (the box ~205 CSS px): there
    the common rules take the rows 6 px into the tier's padding each side; with 7 + 5 px of row padding a
-   cell has ~55 px for a five-character number and its 24 px key, and the name, the guilds key and the VP do not fit one line.
-   ROUND 4 CLASSES on <html> (none for a "Round 3" value; js/lab.js LAB_ITEMS):
-   lab-values-v1..v4, lab-kdplate-dark, lab-keys-t1..t4, lab-lead-l1..l6, lab-maps-m1..m4, lab-swords-big;
-   with the 2 only: lab-bg2-f1..f5, lab-d2dot-off, lab-d2top-line, lab-d2bar-bright, lab-d2medal-wide,
-   lab-d2vp-box; with the 7 only: lab-bg7-f1..f5, lab-plates-p1..p4, lab-d7brk-vp, lab-d7bar-block,
-   lab-d7plate-cut, lab-d7medal-frame. .lab-shine on a leading .stat-value for 0.8 s (lead l3).
+   cell has ~55 px for a five-character number and its 22 px key, and the name, the guilds key and the VP do not fit one line.
+   ROUND 5 CLASSES on <html> (js/lab.js LAB_ITEMS; every key always has one): lab-lead-l4,
+   lab-maps-m3 / lab-maps-m4; with the 7 only: lab-plates-p1 / lab-plates-p2.
    Wide: @container labtier (min-width:460px) is the tier stacked under the centre at 1280.
    Limits: animate only opacity/transform; no backdrop-filter; textures by gradients; 4.5:1 for numbers. */
 /* ---- the panel ---------------------------------------------------- */
@@ -111,7 +110,7 @@ html:not(.lab-new) .lab-fbtn{display:none;}
 
 /* ==== every design (html.lab-new) ============================================================= */
 html.lab-new .standing-match{container:labtier / inline-size;}
-html.lab-new{--lab-keyw:26px;}
+html.lab-new{--lab-keyw:22px;}
 html.lab-new .standing-match{
   --lab-key-bg:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.07) 55%,rgba(255,255,255,.03));
   --lab-key-edge:rgba(255,255,255,.2);--lab-key-ink:var(--accent);
@@ -119,6 +118,7 @@ html.lab-new .standing-match{
 html.lab-new .standing-side{
   --lab-cols:repeat(3,minmax(0,1fr));--lab-gap:6px;--lab-indent:27px;
   --lab-kd-good:#62dca2;--lab-kd-bad:#ff9a97;
+  --lab-tex:radial-gradient(130% 120% at 0 0,rgba(255,255,255,.1),rgba(255,255,255,.03) 40%,transparent 65%);
 }
 .side-red{--lab-hue-rgb:225,92,92;}
 .side-blue{--lab-hue-rgb:91,143,240;}
@@ -146,11 +146,9 @@ html.lab-new .tier-map-btn,html.lab-new .lab-fbtn{
   box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 1px 2px rgba(0,0,0,.55);
   transition:transform .1s ease;
 }
-html.lab-new .tier-map-btn{
-  border-color:rgba(127,214,242,.5);border-top-color:rgba(166,232,255,.7);border-bottom-color:rgba(20,60,75,.9);
-  background:linear-gradient(180deg,#244251,#16283a);color:var(--accent);
-}
-html.lab-new .tier-map-btn .tier-map-label{font-size:.66rem;font-weight:700;color:#e9f8ff;transform:none;}
+/* Live maps is one of the strip: the placeholders' word and the accent glyph (svg strokes in currentColor). */
+html.lab-new .tier-map-btn{color:var(--accent);}
+html.lab-new .tier-map-btn .tier-map-label{font-size:inherit;font-weight:inherit;color:#e4e9ef;transform:none;}
 html.lab-new .tier-map-btn svg{width:16px;height:16px;opacity:1;}
 html.lab-new .tier-map-btn:hover,html.lab-new .tier-map-btn.active{transform:none;}
 /* Hover: a light painted once, only its opacity moves. */
@@ -182,18 +180,20 @@ html.lab-new .lab-cell > .stat-value{
 html.lab-new .standing-side .stat-value,html.lab-new .skirmish-bar-pct,html.lab-new .skirmish-gain{
   font-variant-numeric:tabular-nums;
 }
-/* The stat buttons and the guilds shield: the site's glyphs in a key with a bevel, pressed in on :active. */
+/* The stat buttons and the guilds shield: the site's glyphs in a 22 px key with a bevel, pressed in on
+   :active. Under the 24 px target, so they rely on the spacing exception of WCAG 2.5.8 (a 24 px circle
+   on one touches no other target: the number sits between two keys). */
 html.lab-new .standing-side-stats .icon-btn,html.lab-new .standing-side-top .server-guilds-btn{
-  width:26px;height:24px;margin:0;flex:none;border-radius:6px;position:relative;transform:none;
+  width:22px;height:22px;margin:0;flex:none;border-radius:5px;position:relative;transform:none;
   color:var(--lab-key-ink);background:var(--lab-key-bg);
   border:1px solid var(--lab-key-edge);border-top-color:rgba(255,255,255,.32);border-bottom-color:rgba(0,0,0,.55);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 1px 2px rgba(0,0,0,.5);
 }
-html.lab-new .standing-side-top .server-guilds-btn{width:24px;margin-left:-3px;}
+html.lab-new .standing-side-top .server-guilds-btn{margin-left:-3px;}
 html.lab-new .standing-side-top{gap:6px;}
 html.lab-new .movement-indicator{width:16px;margin-left:5px;}
-html.lab-new .standing-side-stats .icon-btn svg{width:14px;height:14px;}
-html.lab-new .standing-side-top .server-guilds-btn svg{width:15px;height:17px;}
+html.lab-new .standing-side-stats .icon-btn svg{width:13px;height:13px;}
+html.lab-new .standing-side-top .server-guilds-btn svg{width:13px;height:15px;}
 html.lab-new .standing-side-stats .icon-btn:hover,html.lab-new .standing-side-stats .icon-btn.active,
 html.lab-new .standing-side-top .server-guilds-btn:hover,html.lab-new .standing-side-top .server-guilds-btn.active{transform:none;}
 html.lab-new .standing-side-stats .icon-btn::after,html.lab-new .standing-side-top .server-guilds-btn::after{
@@ -210,193 +210,46 @@ html.lab-new .standing-vp .stat-label{color:#d3d8de;}
 html.lab-new .standing-side .kd-good{color:var(--lab-kd-good)!important;}
 html.lab-new .standing-side .kd-bad{color:var(--lab-kd-bad)!important;}
 
-/* A narrow tier: a phone at 320 px, or 360 px with the text at 130 %. Keys stay at 24 px. */
+/* A narrow tier: a phone at 320 px, or 360 px with the text at 130 %. */
 @container labtier (max-width:240px){
   html.lab-new .standing-side{--lab-indent:0px;--lab-gap:4px;margin-left:-6px;margin-right:-6px;}
   html.lab-new .lab-cell > .stat-value{font-size:.64rem;gap:1px;letter-spacing:-.01em;}
   html.lab-new .lab-cell:has(button) > .stat-label::after{flex-basis:calc(var(--lab-keyw) + 1px);}
-  html.lab-new .standing-side-stats .icon-btn{width:24px;}
-  html.lab-new .tier-map-btn,html.lab-new .lab-fbtn{padding:0 7px;}
+  html.lab-new .tier-map-btn,html.lab-new .lab-fbtn{--lab-mb-pad:7px;padding:0 7px;}
 }
 
-/* ==== round 4 (card 181-0): keys, leader, live maps, swords, for both designs ======================
-   One class per choice on <html> (the list atop this file); a "Round 3" value adds none. The rules below
-   outrank css/lab-d2.css and css/lab-d7.css on specificity. K = the three stat keys, G = the guilds shield. */
-
-/* -- keys. Round 3 is the bevelled 26x24 key above. Each keeps the site's glyph, a hover/focus light
-   (the ::after, opacity only) and a visible press. */
-html.lab-new.lab-keys-t1{--lab-keyw:22px;}
-html.lab-new.lab-keys-t2,html.lab-new.lab-keys-t3{--lab-keyw:24px;}
-html.lab-new.lab-keys-t4{--lab-keyw:18px;}
-/* T1: 22 px, under the 24 px target, so it relies on the spacing exception of WCAG 2.5.8 (a 24 px circle
-   on it touches no other target: the number sits between two keys). */
-html.lab-new.lab-keys-t1 :is(.standing-side-stats .icon-btn,.standing-side-top .server-guilds-btn){width:22px;height:22px;border-radius:5px;}
-html.lab-new.lab-keys-t1 .standing-side-stats .icon-btn svg{width:13px;height:13px;}
-html.lab-new.lab-keys-t1 .standing-side-top .server-guilds-btn svg{width:13px;height:15px;}
-/* T2 (and the shield under T4): shallower, no inner light. */
-html.lab-new:is(.lab-keys-t2,.lab-keys-t4) :is(.standing-side-stats .icon-btn,.standing-side-top .server-guilds-btn){
-  width:24px;height:24px;border-radius:5px;
-  background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.04));
-  border:1px solid rgba(255,255,255,.18);border-top-color:rgba(255,255,255,.26);border-bottom-color:rgba(0,0,0,.4);
-  box-shadow:0 1px 0 rgba(0,0,0,.35);
-}
-html.lab-new:is(.lab-keys-t2,.lab-keys-t4) :is(.standing-side-stats .icon-btn,.standing-side-top .server-guilds-btn):active{
-  background:rgba(0,0,0,.22);box-shadow:inset 0 1px 2px rgba(0,0,0,.5);
-}
-/* T3 on the 2: chamfered like the card (two corners). The clip would cut the focus ring, so focus
-   thickens the inner light instead. */
-html.lab-d2.lab-keys-t3 :is(.standing-side-stats .icon-btn,.standing-side-top .server-guilds-btn){
-  width:24px;height:24px;border-radius:0;box-shadow:none;border:1px solid transparent;
-  background:var(--lab-key-bg) padding-box,
-    linear-gradient(180deg,rgba(255,255,255,.36),rgba(255,255,255,.16) 50%,rgba(0,0,0,.55)) border-box;
-  clip-path:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px);
-}
-html.lab-d2.lab-keys-t3 :is(.standing-side-stats .icon-btn,.standing-side-top .server-guilds-btn):active{
-  box-shadow:inset 0 2px 3px rgba(0,0,0,.6);
-  background:linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3)) padding-box,
-    linear-gradient(180deg,rgba(255,255,255,.3),rgba(0,0,0,.55)) border-box;
-}
-html.lab-d2.lab-keys-t3 :is(.standing-side-stats .icon-btn,.standing-side-top .server-guilds-btn)::after{inset:-1px;}
-html.lab-d2.lab-keys-t3 :is(.standing-side-stats .icon-btn,.standing-side-top .server-guilds-btn):focus-visible::after{opacity:1;border-width:2px;}
-/* T3 on the 7: slanted like its plates, on a layer; the glyph stays upright. */
-html.lab-d7.lab-keys-t3 :is(.standing-side-stats .icon-btn,.standing-side-top .server-guilds-btn){
-  width:24px;height:24px;border:0;background:none;box-shadow:none;isolation:isolate;
-}
-html.lab-d7.lab-keys-t3 :is(.standing-side-stats .icon-btn,.standing-side-top .server-guilds-btn)::before{
-  content:'';position:absolute;inset:0 1px;z-index:-1;transform:skewX(-14deg);border-radius:2px;
-  background:var(--lab-key-bg);border:1px solid var(--lab-key-edge);
-  border-top-color:rgba(255,255,255,.32);border-bottom-color:rgba(0,0,0,.55);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 1px 2px rgba(0,0,0,.5);
-}
-html.lab-d7.lab-keys-t3 :is(.standing-side-stats .icon-btn,.standing-side-top .server-guilds-btn)::after{inset:0 1px;transform:skewX(-14deg);border-radius:2px;}
-html.lab-d7.lab-keys-t3 :is(.standing-side-stats .icon-btn,.standing-side-top .server-guilds-btn):active{background:none;box-shadow:none;}
-html.lab-d7.lab-keys-t3 :is(.standing-side-stats .icon-btn,.standing-side-top .server-guilds-btn):active::before{
-  background:rgba(0,0,0,.25);box-shadow:inset 0 2px 3px rgba(0,0,0,.6);
-}
-/* T4: the number and its glyph in one pill; the key's ::before covers the pill, so a press on the
-   number opens the same. The ring of button:focus-visible (css/base.css) goes round the pill. */
-html.lab-new.lab-keys-t4 .lab-cell > .stat-value:has(> .icon-btn){
-  box-sizing:border-box;height:24px;padding:0 1px 0 6px;gap:1px;border-radius:6px;cursor:pointer;
-  background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.04));
-  border:1px solid rgba(255,255,255,.18);border-top-color:rgba(255,255,255,.26);border-bottom-color:rgba(0,0,0,.4);
-  box-shadow:0 1px 0 rgba(0,0,0,.35);
-}
-/* The pill lightens what is behind the K/D: its red a step lighter keeps 4.5:1. */
-html.lab-new.lab-keys-t4 .lab-cell > .stat-value.kd-bad:has(> .icon-btn){--lab-kd-bad:#ffb4b1;}
-html.lab-new.lab-keys-t4 .standing-side-stats .icon-btn{
-  position:static;width:18px;height:22px;border:0;border-radius:0;background:none;box-shadow:none;transform:none;
-}
-html.lab-new.lab-keys-t4 .standing-side-stats .icon-btn svg{width:13px;height:13px;}
-html.lab-new.lab-keys-t4 .standing-side-stats .icon-btn::before{content:'';position:absolute;inset:-1px;border-radius:6px;}
-html.lab-new.lab-keys-t4 .standing-side-stats .icon-btn::after{inset:-1px;border-radius:6px;}
-html.lab-new.lab-keys-t4 .standing-side-stats .icon-btn:active{transform:none;background:none;box-shadow:none;}
-html.lab-new.lab-keys-t4 .lab-cell > .stat-value:has(> .icon-btn:active){
-  transform:translateY(1px);background:rgba(0,0,0,.22);box-shadow:inset 0 1px 2px rgba(0,0,0,.5);
-}
-html.lab-new.lab-keys-t4 .standing-side-stats .icon-btn:focus-visible{outline:none;}
-html.lab-new.lab-keys-t4 .standing-side-stats .icon-btn:focus-visible::before{outline:2px solid var(--accent-bright);outline-offset:1px;}
+/* ==== round 5 (card 183-0): the options left, one class each on <html> (the list atop this file) ====
+   The rules below outrank css/lab-d2.css and css/lab-d7.css on specificity. */
 
 /* -- lead: the site's .stat-leader (the three stats; the site never marks the VP) without its cyan
-   underline. The marks sit on the number, left of the gap and the key: right:calc(var(--lab-keyw) + 4px). */
+   underline; each option draws its own. */
 html.lab-new .standing-side .stat-leader{text-decoration-line:none;}
-/* Round 3: a small cyan marker before the number. */
-html.lab-new:not([class*="lab-lead-"]) .lab-cell > .stat-leader::before{
-  content:'';position:absolute;right:calc(100% + 2px);top:50%;margin-top:-4px;pointer-events:none;
-  border:4px solid transparent;border-right:0;border-left:6px solid var(--accent);
-}
-/* L1: a pill in the team's hue, lighter than the card under it and a lit edge, so it shows on all
-   three cards. Under T4 the number's own pill takes the fill instead of a pill inside a pill. */
-html.lab-new.lab-lead-l1 .lab-cell{isolation:isolate;}
-html.lab-new.lab-lead-l1 .standing-side{
-  --lab-lead-bg:linear-gradient(180deg,color-mix(in srgb,var(--side-rail) 64%,#16191e),color-mix(in srgb,var(--side-rail) 46%,#0b0d10));
-  --lab-lead-edge:color-mix(in srgb,var(--side-rail) 60%,#fff);
-}
-html.lab-new.lab-lead-l1 .lab-cell > .stat-leader::before{
-  content:'';position:absolute;z-index:-1;left:-6px;right:-6px;top:50%;height:calc(1.25em + 4px);transform:translateY(-50%);
-  border-radius:6px;pointer-events:none;background:var(--lab-lead-bg);border:1px solid var(--lab-lead-edge);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 1px 2px rgba(0,0,0,.45);
-}
-html.lab-new.lab-lead-l1 .lab-cell > .stat-leader:has(> button)::before{right:calc(var(--lab-keyw) - 1px);}
-/* The K/D's green a step lighter on the pill: 4.5:1 on the red card's. */
-html.lab-new.lab-lead-l1 .standing-side .stat-leader.kd-good{color:#a6f3cb!important;}
-html.lab-new.lab-lead-l1.lab-keys-t4 .lab-cell > .stat-leader:has(> .icon-btn)::before{content:none;}
-html.lab-new.lab-lead-l1.lab-keys-t4 .lab-cell > .stat-leader:has(> .icon-btn){
-  background:var(--lab-lead-bg);border-color:var(--lab-lead-edge);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 1px 2px rgba(0,0,0,.45);
-}
-/* L2: the other two numbers of a column that has a leader a step back (their ink at 78 %). */
-html.lab-new.lab-lead-l2 .standing-match:has(.lab-cell-skirmish > .stat-leader) .lab-cell-skirmish > .stat-value:not(.stat-leader),
-html.lab-new.lab-lead-l2 .standing-match:has(.lab-cell-activity > .stat-leader) .lab-cell-activity > .stat-value:not(.stat-leader),
-html.lab-new.lab-lead-l2 .standing-match:has(.lab-cell-kd > .stat-leader) .lab-cell-kd > .stat-value:not(.stat-leader){color:color-mix(in srgb,#f2f6fa 78%,transparent);}
-/* The K/D's red is the darker ink: at 78 % it falls under 4.5:1 on the green and blue cards, so the
-   K/D steps back to 86 %. */
-html.lab-new.lab-lead-l2 .standing-match:has(.lab-cell-kd > .stat-leader) .lab-cell-kd > .kd-good:not(.stat-leader){color:color-mix(in srgb,var(--lab-kd-good) 86%,transparent)!important;}
-html.lab-new.lab-lead-l2 .standing-match:has(.lab-cell-kd > .stat-leader) .lab-cell-kd > .kd-bad:not(.stat-leader){color:color-mix(in srgb,var(--lab-kd-bad) 86%,transparent)!important;}
-/* L3: a shine passes once over the number and its key (js/lab.js adds .lab-shine). Run once: it plays
-   with prefers-reduced-motion too. */
-html.lab-new.lab-lead-l3 .lab-cell > .stat-value.lab-shine{overflow:hidden;}
-html.lab-new.lab-lead-l3 .lab-cell > .stat-value.lab-shine::before{
-  content:'';position:absolute;inset:0;pointer-events:none;z-index:2;
-  background:linear-gradient(105deg,transparent 40%,rgb(255 255 255 / .35) 50%,transparent 60%);
-  transform:translateX(-100%);animation:lab-shine .7s ease-out both;
-}
-@keyframes lab-shine{from{transform:translateX(-100%);}to{transform:translateX(100%);}}
 /* L4: a 2 px underline in a light tone of the team's hue. */
 html.lab-new.lab-lead-l4 .standing-side .stat-leader{
   text-decoration:underline solid 2px color-mix(in srgb,var(--side-rail) 55%,#fff);text-underline-offset:4px;
 }
-/* L5: round 3's marker, white, a little bigger, centred on the digits, with a 1 px shadow. */
-html.lab-new.lab-lead-l5 .lab-cell > .stat-leader::before{
-  content:'';position:absolute;right:calc(100% + 2px);top:50%;margin-top:-5px;pointer-events:none;
-  border:4.5px solid transparent;border-right:0;border-left:7px solid #fff;
-  filter:drop-shadow(0 1px 0 rgba(0,0,0,.7));
-}
-/* L6: a 2 px bar under each number of a led column, full only under the leader. */
-html.lab-new.lab-lead-l6 .lab-cell > .stat-value::before{
-  content:'';position:absolute;left:0;right:0;bottom:1px;height:2px;border-radius:1px;pointer-events:none;
-  background:rgba(255,255,255,.14);
-}
-html.lab-new.lab-lead-l6 .lab-cell > .stat-value:has(> button)::before{right:calc(var(--lab-keyw) + 4px);}
-html.lab-new.lab-lead-l6 .lab-cell > .stat-leader::before{background:color-mix(in srgb,var(--side-rail) 55%,#fff);}
-html.lab-new.lab-lead-l6 .standing-match:not(:has(.lab-cell-skirmish > .stat-leader)) .lab-cell-skirmish > .stat-value::before{content:none;}
-html.lab-new.lab-lead-l6.lab-keys-t4 .lab-cell > .stat-value:has(> .icon-btn)::before{left:6px;bottom:2px;}
 
-/* -- live maps (.tier-map-btn) and the placeholders beside it, one family. Round 3 is the pill above,
-   the swords at its corner. In the others the swords sit on the map's top corner, as on the site
-   (there right:-6px;top:-5px of a bodiless button whose last child is the 18 px map): the offsets
-   carry each family's padding (--lab-mb-pad), height (--lab-mb-h), borders (--lab-mb-bd) and map size. */
-html.lab-new[class*="lab-maps-"] .tier-map-badge{
-  right:calc(var(--lab-mb-pad,8px) - 6px);
+/* -- live maps (.tier-map-btn) and the placeholders beside it, one family. The swords sit on the map's
+   top corner, as on the site (there right:-6px;top:-5px of a bodiless button whose last child is the
+   18 px map): the offsets carry the family's padding (--lab-mb-pad), height (--lab-mb-h), borders
+   (--lab-mb-bd) and map size. */
+html.lab-new .tier-map-badge{
+  right:calc(var(--lab-mb-pad,8px) - 6px);margin:-1px -1px 0 0;
   top:calc((var(--lab-mb-h,28px) - var(--lab-mb-bd,2px) - var(--lab-mb-svg,16px)) / 2 - 5px);
 }
-html.lab-new.lab-swords-big .tier-map-badge img{width:13px;height:13px;}
-html.lab-new.lab-swords-big .tier-map-badge{margin:-1px -1px 0 0;}
-/* M1: no body, as on the site; a 24 px target. */
-html.lab-new.lab-maps-m1 :is(.tier-map-btn,.lab-fbtn){
-  --lab-mb-pad:2px;--lab-mb-h:24px;--lab-mb-bd:0px;--lab-mb-svg:18px;
-  height:24px;padding:0 2px;gap:3px;border:0;border-radius:4px;background:none;box-shadow:none;
-}
-html.lab-new.lab-maps-m1 .tier-map-btn svg{width:18px;height:18px;opacity:.82;}
-html.lab-new.lab-maps-m1 .lab-fbtn svg{width:14px;height:14px;}
-html.lab-new.lab-maps-m1 :is(.tier-map-btn .tier-map-label,.lab-fbtn-label){font-size:.64rem;font-weight:400;color:#b1b8c2;}
-html.lab-new.lab-maps-m1 :is(.tier-map-btn,.lab-fbtn)::after{border:0;background:rgba(127,214,242,.1);}
-html.lab-new.lab-maps-m1 :is(.tier-map-btn,.lab-fbtn):hover :is(.tier-map-label,.lab-fbtn-label){color:var(--text);}
-html.lab-new.lab-maps-m1 .tier-map-btn:hover svg{opacity:1;}
-html.lab-new.lab-maps-m1 :is(.tier-map-btn,.lab-fbtn):active{box-shadow:none;}
-/* M3: the surface of the design's own number key, 26 px. */
+html.lab-new .tier-map-badge img{width:13px;height:13px;}
+/* M3: the surface of the number keys, 26 px. */
 html.lab-new.lab-maps-m3 :is(.tier-map-btn,.lab-fbtn){
   --lab-mb-h:26px;height:26px;border-radius:6px;background:var(--lab-key-bg);
   border:1px solid var(--lab-key-edge);border-top-color:rgba(255,255,255,.32);border-bottom-color:rgba(0,0,0,.55);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 1px 2px rgba(0,0,0,.5);
 }
 html.lab-new.lab-maps-m3 :is(.tier-map-btn,.lab-fbtn):active{background:rgba(0,0,0,.22);box-shadow:inset 0 2px 3px rgba(0,0,0,.6);}
-/* M4: the round-3 surfaces on a layer cut to the design's shape (chamfered on the 2, one cut corner
-   on the 7, away from the swords); the button itself stays a box, so the focus ring is whole. */
+/* M4: the strip's surface on a layer cut to the design's shape (chamfered on the 2, one cut corner on
+   the 7, away from the swords); the button itself stays a box, so the focus ring is whole. */
 html.lab-new.lab-maps-m4 :is(.tier-map-btn,.lab-fbtn){
   --lab-mb-bd:0px;border:0;background:none;box-shadow:none;border-radius:0;isolation:isolate;
   --lab-m4-face:linear-gradient(180deg,#2b323c,#1c2129);--lab-m4-edge:linear-gradient(180deg,rgba(255,255,255,.28),rgba(0,0,0,.5));
-}
-html.lab-new.lab-maps-m4 .tier-map-btn{
-  --lab-m4-face:linear-gradient(180deg,#244251,#16283a);--lab-m4-edge:linear-gradient(180deg,rgba(166,232,255,.75),rgba(20,60,75,.9));
 }
 html.lab-new.lab-maps-m4 :is(.tier-map-btn,.lab-fbtn)::before{
   content:'';position:absolute;inset:0;z-index:-1;border:1px solid transparent;
@@ -407,72 +260,3 @@ html.lab-new.lab-maps-m4 :is(.tier-map-btn,.lab-fbtn):active{box-shadow:none;}
 html.lab-new.lab-maps-m4 :is(.tier-map-btn,.lab-fbtn):active::before{background:rgba(0,0,0,.3) padding-box,var(--lab-m4-edge) border-box;}
 html.lab-d2.lab-maps-m4{--lab-m4-cut:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px);}
 html.lab-d7.lab-maps-m4{--lab-m4-cut:polygon(7px 0,100% 0,100% 100%,0 100%,0 7px);}
-@container labtier (max-width:240px){
-  html.lab-new.lab-keys-t4 .standing-side{--lab-keyw:15px;}
-  html.lab-new.lab-keys-t4 .lab-cell > .stat-value:has(> .icon-btn){padding:0 0 0 3px;}
-  html.lab-new.lab-keys-t4 .standing-side-stats .icon-btn{width:15px;}
-  html.lab-new:is(.lab-maps-m2,.lab-maps-m3,.lab-maps-m4) :is(.tier-map-btn,.lab-fbtn){--lab-mb-pad:7px;}
-}
-
-/* ==== round 4, executor 2: values, kdplate, the 2's and the 7's details and backgrounds ============ */
-/* -- values. V1: a small caps label over a bigger number; the label a step softer than the number. */
-html.lab-new.lab-values-v1 .lab-cell > .stat-label{
-  font-size:9px;font-weight:600;line-height:1.25;letter-spacing:.08em;text-transform:uppercase;color:#eef1f4;
-}
-html.lab-new.lab-values-v1 .lab-cell > .stat-value{font-size:15px;font-weight:700;}
-/* The bigger numbers keep a five-character value and its key inside a third of a 360 px row. */
-@container labtier (min-width:241px){html.lab-new[class*="lab-values-"] .standing-side{--lab-gap:4px;}}
-html.lab-new[class*="lab-values-"] .lab-cell > .stat-value{gap:3px;letter-spacing:-.015em;}
-/* V2: the VP first, the three numbers a step smaller. */
-html.lab-new.lab-values-v2 .standing-vp .stat-value{font-size:20px;font-weight:800;line-height:1;}
-html.lab-new.lab-values-v2 .standing-vp .stat-label{font-size:10px;}
-html.lab-new.lab-values-v2 .lab-cell > .stat-value{font-size:14px;font-weight:600;}
-/* V3 and V4: the site's labels stay for screen readers only. V3 draws a short one on the cell. */
-html.lab-new:is(.lab-values-v3,.lab-values-v4) .lab-cell > .stat-label{
-  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
-}
-html.lab-new.lab-values-v3 .lab-cell::after{
-  order:-1;align-self:flex-end;font-size:8px;font-weight:700;line-height:1.25;letter-spacing:.12em;color:#d8dee5;
-}
-html.lab-new.lab-values-v3 .lab-cell:has(button)::after{padding-right:calc(var(--lab-keyw) + 4px);}
-html.lab-new.lab-values-v3 .lab-cell-skirmish::after{content:'SKM' / '';}
-html.lab-new.lab-values-v3 .lab-cell-activity::after{content:'ACT' / '';}
-html.lab-new.lab-values-v3 .lab-cell-kd::after{content:'K/D' / '';}
-html.lab-new.lab-values-v3 .lab-cell > .stat-value{font-size:14px;}
-html.lab-new.lab-values-v4 .lab-cell > .stat-value{font-size:14px;}
-@container labtier (max-width:240px){
-  html.lab-new[class*="lab-values-"] .lab-cell > .stat-value{font-size:.64rem;letter-spacing:-.02em;gap:1px;}
-  html.lab-new.lab-values-v1 .lab-cell > .stat-value{font-size:10.5px;}
-  html.lab-new.lab-values-v1 .lab-cell > .stat-label{letter-spacing:.03em;}
-  html.lab-new.lab-values-v2 .standing-vp .stat-value{font-size:18px;}
-  html.lab-new.lab-values-v3 .lab-cell:has(button)::after{padding-right:calc(var(--lab-keyw) + 1px);letter-spacing:.06em;}
-}
-/* -- kdplate: the K/D on a dark plate behind the number (left of the gap and the key), its inks lifted.
-   Under T4 the number's own pill goes dark instead; under L1 the leader keeps its pill. */
-html.lab-new.lab-kdplate-dark .standing-side{--lab-kd-bad:hsl(4 100% 78%);--lab-kd-good:hsl(145 70% 62%);}
-html.lab-new.lab-kdplate-dark .lab-cell-kd{isolation:isolate;}
-html.lab-new.lab-kdplate-dark .lab-cell-kd > .stat-value::after{
-  content:'';position:absolute;z-index:-1;left:-5px;top:50%;height:calc(1.25em + 4px);transform:translateY(-50%);
-  right:-1px;border-radius:5px;pointer-events:none;background:rgba(0,0,0,.45);
-  box-shadow:inset 0 1px 2px rgba(0,0,0,.45),0 1px 0 rgba(255,255,255,.1);
-}
-html.lab-new.lab-kdplate-dark .lab-cell-kd > .stat-value:has(> button)::after{right:calc(var(--lab-keyw) + 1px);}
-html.lab-new.lab-kdplate-dark.lab-lead-l1 .lab-cell-kd > .stat-leader::after,
-html.lab-new.lab-kdplate-dark.lab-keys-t4 .lab-cell-kd > .stat-value:has(> .icon-btn)::after{content:none;}
-html.lab-new.lab-kdplate-dark.lab-keys-t4:not(.lab-lead-l1) .lab-cell-kd > .stat-value:has(> .icon-btn),
-html.lab-new.lab-kdplate-dark.lab-keys-t4.lab-lead-l1 .lab-cell-kd > .stat-value:not(.stat-leader):has(> .icon-btn){
-  --lab-kd-bad:hsl(4 100% 78%);background:rgba(0,0,0,.45);border-color:rgba(255,255,255,.12);
-}
-/* -- the card's texture (bg2, bg7), the first layer of the card's ::after: the team's fill stays under it. */
-html.lab-d2.lab-bg2-f1 .standing-side,html.lab-d7.lab-bg7-f1 .standing-side{--lab-tex:
-  linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px) 0 0 / 12px 12px,
-  linear-gradient(180deg,rgba(255,255,255,.05) 1px,transparent 1px) 0 0 / 12px 12px;}
-html.lab-d2.lab-bg2-f2 .standing-side,html.lab-d7.lab-bg7-f2 .standing-side{--lab-tex:
-  radial-gradient(circle,rgba(255,255,255,.12) .6px,transparent 1.1px) 0 0 / 7px 7px;}
-html.lab-d2.lab-bg2-f3 .standing-side,html.lab-d7.lab-bg7-f3 .standing-side{--lab-tex:
-  radial-gradient(130% 120% at 0 0,rgba(255,255,255,.1),rgba(255,255,255,.03) 40%,transparent 65%);}
-html.lab-d2.lab-bg2-f4 .standing-side,html.lab-d7.lab-bg7-f4 .standing-side{--lab-tex:
-  repeating-linear-gradient(180deg,rgba(255,255,255,.05) 0 1px,transparent 1px 4px);}
-html.lab-d2.lab-bg2-f5 .standing-side,html.lab-d7.lab-bg7-f5 .standing-side{--lab-tex:
-  repeating-linear-gradient(45deg,rgba(0,0,0,.13) 0 2px,transparent 2px 4px),
-  repeating-linear-gradient(-45deg,rgba(255,255,255,.045) 0 2px,transparent 2px 4px);}
