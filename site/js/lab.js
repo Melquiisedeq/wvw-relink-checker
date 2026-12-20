@@ -1,18 +1,18 @@
 // LAB (never merged). The 111-2 lab: the team rows and the tier header redrawn from today's card up.
-// Round 5 (card 183-0): two designs beside today's (2 and 7), built on the owner's round-4 picks;
-// each option left is a class on <html>, lab-<key>-<value>, never with Today; a "7 only" key only
-// with its design; "Round 4" (r4) is the base and puts no class. A text size like a phone's larger
+// Round 6 (card 185-0): one design beside today's, the 7, built on the owner's round-4 and round-5
+// picks; each option left is a class on <html>, lab-<key>-<value>, never with Today; "Round 4" (r4)
+// is the base and puts no class. A text size like a phone's larger
 // font, placeholder buttons for the tier header, and the rare cases and a change on invented numbers.
 // No hook in the site's scripts: after every paint of the standings a MutationObserver marks
 // classes and moves the site's own nodes (never recreates or clones one); the lab's own nodes
 // are the marks and decorations in each row, the column header and the action strip.
-// Each design is CSS only, in css/lab-dN.css; the structure it can use is mapped atop css/lab.css.
+// The design is CSS only, in css/lab-d7.css; the structure it can use is mapped atop css/lab.css.
 // Loaded just before js/boot.js. Everything the page shows goes through textContent.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 4;
+const LAB_VERSION = 5;
 
-const LAB_DESIGNS = { today: 'Today', d2: '2 · Faction sweep', d7: '7 · Tactical' };
+const LAB_DESIGNS = { today: 'Today', d7: '7 · Tactical' };
 // Placeholder buttons for the tier header: a word and a 16-unit glyph (paths only, fixed here).
 const LAB_FUTURE = [
   ['Charts', 'M2 14V8h3v6zM6.5 14V3h3v11zM11 14V6h3v8z'],
@@ -22,15 +22,15 @@ const LAB_FUTURE = [
   ['Timeline', 'M2 7.2h12v1.6H2zM4 5h2v6H4zM10 4h2v8h-2z'],
 ];
 
-const labRadio = (key, label, value, options, only) => ({ type: 'radio', key, label, value, options, only });
+const labRadio = (key, label, value, options) => ({ type: 'radio', key, label, value, options });
 const LAB_ITEMS = [
   { type: 'section', label: 'Team cards' },
-  labRadio('design', 'Design', 'd2', LAB_DESIGNS),
+  labRadio('design', 'Design', 'd7', LAB_DESIGNS),
   labRadio('text', 'Text size (a phone set to larger text)', '100', { 100: '100 %', 110: '110 %', 130: '130 %' }),
   labRadio('future', 'Future buttons beside Live maps (placeholders)', '3', { 0: 'None', 3: '3', 5: '5' }),
   { type: 'button', id: 'sim', label: 'Simulate rare cases (invented numbers)', run: () => labSimulate() },
   { type: 'button', label: 'Simulate a change', run: () => labSimulateChange() },
-  { type: 'section', label: 'Both designs' },
+  { type: 'section', label: '7 · Tactical' },
   labRadio('lead', 'The number that leads its column', 'l4', {
     l4: 'L4 · Underline in the team colour', l7: 'L7 · Soft pill', l8: 'L8 · Soft pill, faint edge',
     l9: 'L9 · Soft pill with the underline', l10: 'L10 · Pill in a light team tone',
@@ -39,11 +39,10 @@ const LAB_ITEMS = [
     m3: 'M3 · Like the number keys', m4: "M4 · In the design's shape",
   }),
   labRadio('labels', 'The labels over the numbers', 'r4', { r4: 'Round 4', soft: 'Softer labels' }),
-  { type: 'section', label: '7 only', only: 'd7' },
-  labRadio('plates', 'Plates under the numbers', 'p2', { p1: 'P1 · Less dark', p2: 'P2 · Team colour' }, 'd7'),
+  labRadio('plates', 'Plates under the numbers', 'p2', { p1: 'P1 · Less dark', p2: 'P2 · Team colour' }),
   labRadio('strokes', 'The highlight strokes', 'r4', {
     r4: 'Round 4', s1: 'S1 · Softer', s2: 'S2 · One accent', s3: 'S3 · Fill only',
-  }, 'd7'),
+  }),
 ];
 // The keys that are classes on <html>; design, text and future work otherwise.
 const LAB_CLASSED = LAB_ITEMS.filter((it) => it.type === 'radio' && !['design', 'text', 'future'].includes(it.key));
@@ -56,7 +55,7 @@ const labEl = (tag, cls, text) => {
 };
 const labHide = (e) => { e.setAttribute('aria-hidden', 'true'); return e; };
 
-// ---- the structure the designs draw on --------------------------------------------------------
+// ---- the structure the design draws on ---------------------------------------------------------
 const labGrids = () => [typeof standingsGridNA === 'object' ? standingsGridNA : null,
   typeof standingsGridEU === 'object' ? standingsGridEU : null].filter((g) => g && typeof g.querySelectorAll === 'function');
 
@@ -140,7 +139,7 @@ function labPaintTier(box) {
   }
   for (let i = have.length - 1; i >= want; i--) have[i].remove();
 
-  // One column header per tier, hidden unless a design shows it: the first row's own labels
+  // One column header per tier, hidden unless the design shows it: the first row's own labels
   // (two when the skirmish has no score yet), then VP. The rows keep theirs.
   const firstStats = sides[0] && sides[0].querySelector('.standing-side-stats');
   const words = firstStats ? [...firstStats.querySelectorAll('.lab-cell')].map((c) => {
@@ -173,7 +172,7 @@ function labRepaint() {
   for (const k of Object.keys(LAB_DESIGNS)) html.classList.toggle(`lab-${k}`, d === k);
   html.classList.toggle('lab-new', d !== 'today');
   for (const it of LAB_CLASSED) {
-    const on = d !== 'today' && (!it.only || it.only === d);
+    const on = d !== 'today';
     for (const k of Object.keys(it.options)) html.classList.toggle(`lab-${it.key}-${k}`, on && k !== 'r4' && labPrefs[it.key] === k);
   }
   if (html.style) html.style.zoom = labPrefs.text === '100' ? '' : String(Number(labPrefs.text) / 100);
@@ -308,7 +307,6 @@ function labSave() {
 function labChanged() { labSave(); labPaintPanel(); labRepaint(); }
 
 let labPanel = null;
-const labShown = []; // [panel node, item]: shown only with its design
 
 function labBuildPanel() {
   const root = labEl('div', 'lab-panel');
@@ -355,7 +353,6 @@ function labBuildPanel() {
       }
     }
     if (!node) continue;
-    if (it.only) labShown.push([node, it]);
     body.appendChild(node);
   }
   root.append(body, toggle);
@@ -374,7 +371,6 @@ function labPaintPanel() {
   toggle.setAttribute('aria-expanded', labPrefs.open ? 'true' : 'false');
   toggle.textContent = labPrefs.open ? 'Lab ×' : 'Lab';
   for (const r of body.querySelectorAll('input[type=radio]')) r.checked = labPrefs[r.name.slice(4)] === r.value;
-  for (const [node, it] of labShown) node.hidden = it.only !== labPrefs.design;
   const sim = body.querySelector('[data-lab="sim"]');
   if (sim) sim.textContent = labSim ? 'Back to live numbers (now invented)' : 'Simulate rare cases (invented numbers)';
 }
