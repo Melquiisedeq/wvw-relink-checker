@@ -1,6 +1,6 @@
 // Nothing past the screen's edge: the page at 320, 360 and 390 px, in four
 // fonts, at rest, after a guild search, with a tier's map open, and with the teams notice up; and at 360 px
-// with the text at 130 % (a phone's larger text, as zoom on <html>), at rest and after a search. At 320
+// in the same fonts with the text at 130 % (a phone's larger text, as zoom on <html>), at rest and after a search. At 320
 // and 360 px each team's stats also stay on one line.
 //
 // The viewport is a plain narrow window, not a phone's (support/steps.mjs,
@@ -25,7 +25,7 @@ const FONTS = [
 ];
 const CASES = [
   ...WIDTHS.flatMap(width => FONTS.map(font => ({ width, font, name: `${width} px, ${font.name}` }))),
-  { width: 360, font: FONTS[0], zoom: 1.3, name: '360 px, text at 130 %' },
+  ...FONTS.map(font => ({ width: 360, font, zoom: 1.3, name: `360 px, ${font.name}, text at 130 %` })),
 ];
 
 // Measured while the crest plays on the answer card, the card is not as it ends. Quiet is: its parts gone.
@@ -99,7 +99,7 @@ for (const { width, font, zoom, name } of CASES) {
         const sheet = new CSSStyleSheet();
         sheet.replaceSync(css);
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-      }, font.css ? `*, *::before, *::after { font-family: ${font.css} !important; }` : `html { zoom: ${zoom}; }`);
+      }, `${font.css ? `*, *::before, *::after { font-family: ${font.css} !important; }` : ''}${zoom ? `html { zoom: ${zoom}; }` : ''}`);
     }
     const families = await painted();
     if (font.painted) expect(families, `the fonts Chrome painted the page with, wanted ${font.painted}`).toContain(font.painted);

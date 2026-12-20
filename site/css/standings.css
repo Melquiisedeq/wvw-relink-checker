@@ -566,7 +566,8 @@
 @container tier (max-width:240px){
   .standing-side{padding:7px 3px 7px 6px;column-gap:4px;}
   .standing-vp{grid-column:1 / -1;grid-row:2;}
-  .standing-side-stats{grid-row:3;padding:0;column-gap:2px;}
+  /* A number with its key wider than a third (a wide font) takes its room from the other columns. */
+  .standing-side-stats{grid-row:3;grid-template-columns:repeat(3,minmax(min-content,1fr));padding:0;column-gap:2px;}
   .stat-cell{padding:1px 1px 2px 4px;}
   .stat-cell::before{transform:skewX(-6deg);}
   .stat-cell > .stat-value{gap:1px;font-size:.64rem;letter-spacing:-.02em;}
