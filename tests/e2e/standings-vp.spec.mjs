@@ -2,7 +2,7 @@ import { test, expect } from './support/fixtures.mjs';
 import { answer } from './support/faults.mjs';
 import { FOCUS, MIN, awayAndBack, playing, skirmishAway } from './support/scenarios.mjs';
 import { compositorLookWith, load } from './support/steps.mjs';
-import { loadNow } from './support/page.mjs';
+import { loadNow, loadSettled } from './support/page.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
 
@@ -42,6 +42,43 @@ test.describe('a side\'s VP moves on a refresh', () => {
     await expect(page.locator(`.standing-match[data-match-id="${FOCUS}"] .side-red .standing-vp .stat-value`),
       'red VP after the refresh').toHaveText(mine.victory_points.red.toLocaleString('en-US'));
     await expect.poll(() => page.evaluate(() => window.__pulsed), { message: 'the sides whose card pulsed after red VP moved' }).toEqual(['red']);
+  });
+});
+
+// Two sides reach the same VP on a refresh with the card left on the page: neither loses its arrow, each shows
+// the one of its rank (the war score breaks the tie).
+test.describe('two sides tie on VP on a refresh', () => {
+  test.use({ timeline: playing(10) });
+  test('each keeps the arrow of its rank', async ({ page, wvw }) => {
+    await page.goto(wvw.url);
+    const match = page.locator(`.standing-match[data-match-id="${FOCUS}"]`);
+    await expect(match.locator('.standing-side')).toHaveCount(3);
+    await wvw.settle();
+    const url = 'https://api.guildwars2.com/v2/wvw/matches?ids=all';
+    const list = await page.evaluate(async u => (await fetch(u)).json(), url);
+    const mine = list.find(m => m.id === FOCUS);
+    const byVp = Object.keys(mine.victory_points).sort((a, b) => mine.victory_points[b] - mine.victory_points[a]);
+    const [first, second] = byVp;
+    mine.victory_points[second] = mine.victory_points[first];
+    await answer(page, /^https:\/\/api\.guildwars2\.com\/v2\/wvw\/matches\?ids=/, u => {
+      const want = new URL(u).searchParams.get('ids');
+      const ids = want === 'all' ? null : want.split(',');
+      return list.filter(m => !ids || ids.includes(m.id));
+    }, { contentType: 'application/json' });
+    await loadNow(page, 'manual');
+    await expect(match.locator(`.side-${second} .standing-vp .stat-value`), 'the second side tied on VP')
+      .toHaveText(mine.victory_points[first].toLocaleString('en-US'));
+    const [ahead, behind] = mine.scores[first] >= mine.scores[second] ? [first, second] : [second, first];
+    const mark = (c) => match.locator(`.side-${c} .movement-indicator`);
+    await expect(mark(ahead), 'the tied side ahead on score').toHaveAttribute('title', 'Already the top tier');
+    await expect(mark(behind), 'the tied side behind on score').toHaveAttribute('title', 'Stays in this tier next reset');
+    // The same score too: red ranks before blue, blue before green.
+    mine.scores[second] = mine.scores[first];
+    await loadNow(page, 'manual');
+    await loadSettled(page);
+    const [early, late] = ['red', 'blue', 'green'].filter(c => c === first || c === second);
+    await expect(mark(early), 'tied on VP and score, the side first on screen').toHaveAttribute('title', 'Already the top tier');
+    await expect(mark(late), 'and the one after it').toHaveAttribute('title', 'Stays in this tier next reset');
   });
 });
 

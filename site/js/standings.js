@@ -1002,7 +1002,7 @@ function appendSideHead(head, match, color, rank, serverName, vp) {
   const vpEl = document.createElement('span');
   vpEl.className = 'standing-vp';
   vpEl.innerHTML = `<span class="stat-label">VP </span><span class="stat-value">${vp}</span>`;
-  vpEl.appendChild(buildMovementIndicator(regionCode, tierNum, rank, isTiedOnVp(match, color)));
+  vpEl.appendChild(buildMovementIndicator(regionCode, tierNum, rank));
   head.appendChild(vpEl);
 }
 
@@ -1060,7 +1060,7 @@ function patchStandingSide(match, color, side, rankByColor, leaders, leaderScore
   const vpValue = vpEl.querySelector('.stat-value');
   setText(vpValue, vpNum.toLocaleString());
   const [regionCode, tierNum] = match.id.split('-');
-  const move = buildMovementIndicator(regionCode, tierNum, rank, isTiedOnVp(match, color));
+  const move = buildMovementIndicator(regionCode, tierNum, rank);
   const had = vpEl.querySelector('.movement-indicator');
   if (!had) vpEl.appendChild(move);
   else if (had.className !== move.className || had.title !== move.title || had.textContent !== move.textContent) {
