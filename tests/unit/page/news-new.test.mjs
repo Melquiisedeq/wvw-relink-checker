@@ -1,6 +1,6 @@
 // The rule of what is new in the news panel (js/news.js): a line that came after the first visit is unseen until
 // it has been half on screen, with the tab visible, for 2 s; the badge, the filters' dots, the header's bell and
-// the pill at the top all read that one rule, and what the browser keeps is only the lines /api/notes still lists.
+// the pill at the top all read that one rule, and a line seen stays seen when an answer leaves it out.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPage, recordedAt, timers } from './harness.mjs';
@@ -100,10 +100,20 @@ test('a line not seen before is new on any day, a day already seen too; the line
   assert.ok(!badges(p).includes('Fixed the gates.'));
 });
 
-test('the storage keeps only lines the answer still lists, and the seen ones only (js/news.js)', () => {
-  const p = returning([OLD[0], FIX]);
-  const listed = p.run('newsItems.map(newsKey)');
-  assert.deepEqual(kept(p), [listed[0]], 'the dropped lines leave; the new one is not kept until seen');
+test('a line seen stays seen through answers that leave it out, even past 200 such lines; the ones gone longest leave (js/news.js)', () => {
+  // A browser that already keeps 300 lines no answer lists any more, from long ago.
+  const gone = Array.from({ length: 300 }, (_, n) => `gone${n}`);
+  const p = read(newsPage({ [KEY]: JSON.stringify([...gone, ...kept(read(newsPage(), OLD))]) }), [...OLD, FIX], 'fix');
+  assert.deepEqual(badges(p), ['Fixed an issue with the camp.']);
+  assert.ok(kept(p).length <= OLD.length + 200, 'the new line is not kept until seen, and the old ones are cut');
+  onScreen(p, FIX.text);
+  p.timers.run(2000);
+  // An answer without the line (a hotfix's line the Worker holds back again), then with it.
+  const without = read(newsPage({ [KEY]: p.ctx.localStorage.getItem(KEY) }), OLD, 'fix');
+  const back = read(newsPage({ [KEY]: without.ctx.localStorage.getItem(KEY) }), [...OLD, FIX], 'fix');
+  assert.deepEqual([badges(back), dots(back), bell(back)], [[], [], false], 'the line seen is new again');
+  // Without it, the 200 lines that left the answers last are kept besides the listed ones: it and gone101 to gone299.
+  assert.deepEqual(gone.filter((k) => kept(without).includes(k)), gone.slice(101), 'the lines gone longest leave first');
 });
 
 test('two tabs: a line one of them saw stays seen when the other one writes (js/news.js)', () => {

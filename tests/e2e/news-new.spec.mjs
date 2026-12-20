@@ -29,9 +29,11 @@ const seenBefore = opens => [
   line(opens, 5, 'Fixed an issue that caused the Example Borderlands garrison gate to stay closed after a capture.', 'bug', { section: 'Bug Fixes' }),
 ];
 const FIX = 'Fixed an issue that caused the Example camp to stay neutral after a capture.';
+const FIX2 = 'Fixed an issue that caused the Example tower lord to reset its health after a capture.';
 const RULE = 'Siege golems now take part in the War Score of the objective they were built in.';
 const fix = opens => line(opens, 1, FIX, 'bug', { section: 'Bug Fixes' });
 const rule = opens => line(opens, 1, RULE, 'wvw_rule');
+const fix2 = opens => line(opens, 1, FIX2, 'bug', { section: 'Bug Fixes' });
 
 // /api/notes answers `served.notes` at each read; `served.reads` counts them.
 async function serveNotes(page, notes) {
@@ -58,7 +60,7 @@ const badgesWith = async (p, row) => { await expect(row).toBeVisible(); return b
 test.describe('at 1280 px', () => {
   test.use({ viewport: { width: 1280, height: 800 }, clock: 'playwright' });
 
-  test('a new fix: dot, bell and badge agree across the filters; seen for 2 s they all go and stay gone', async ({ page, wvw }) => {
+  test('a new fix: dot, bell and badge agree across the filters; seen for 2 s they all go and stay gone, through an answer that leaves it out', async ({ page, wvw }) => {
     const served = await serveNotes(page, seenBefore(wvw.opensAt));
     await page.goto(wvw.url);
     const p = panel(page);
@@ -93,6 +95,19 @@ test.describe('at 1280 px', () => {
     await page.reload();
     expect(await badgesWith(p, p.locator('.news-r').filter({ hasText: FIX })), 'the badge back after a reload').toBe(0);
     await expect(p.getByText('(new)')).toHaveCount(0);
+
+    // An answer that leaves the line out (the Worker holding a hotfix's line back again), then the line back
+    // beside a new one: only the new one is new.
+    served.notes = seenBefore(wvw.opensAt);
+    await page.reload();
+    await expect(p.getByRole('button', { name: 'Fixes', exact: true })).toBeVisible();
+    served.notes = [fix(wvw.opensAt), fix2(wvw.opensAt), ...seenBefore(wvw.opensAt)];
+    await page.reload();
+    await expect(p.getByRole('button', { name: 'Fixes', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    const back = p.locator('.news-r').filter({ hasText: FIX });
+    await expect(back).toBeVisible();
+    expect(await badge(back).count(), 'the line seen, back after an answer without it').toBe(0);
+    await expect(badge(p.locator('.news-r').filter({ hasText: FIX2 }))).toBeVisible();
   });
 
   test('the notes are read again when the tab comes back after 10 min, and a new line shows', async ({ page, wvw }) => {
