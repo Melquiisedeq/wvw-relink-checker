@@ -900,32 +900,34 @@ async function refreshStandings() {
   await loadStandings();
 }
 
-// A "Label value · Label value" line, shared by the rails and the match panel.
+// A line of stats, each label and its value in one cell (span.stat-cell).
 function buildStatsLine(pairs, className) {
   const container = document.createElement('span');
   container.className = className;
 
-  pairs.forEach(([label, value], i) => {
-    if (i > 0) {
-      const sep = document.createElement('span');
-      sep.className = 'sep';
-      sep.textContent = '·';
-      container.appendChild(sep);
-    }
+  for (const [label, value] of pairs) {
+    const cell = document.createElement('span');
+    cell.className = 'stat-cell';
     const labelSpan = document.createElement('span');
     labelSpan.className = 'stat-label';
     labelSpan.textContent = `${label} `;
     const valueSpan = document.createElement('span');
     valueSpan.className = 'stat-value';
     valueSpan.textContent = value;
-    container.appendChild(labelSpan);
-    container.appendChild(valueSpan);
-  });
+    cell.append(labelSpan, valueSpan);
+    container.appendChild(cell);
+  }
 
   return container;
 }
 
-// The "Skirmish · Activity · K/D" line of a rail card.
+// A stat's key (its popover button) after its number; the cell is marked for the label's spacer.
+function appendStatKey(value, key) {
+  value.appendChild(key);
+  value.parentNode.classList.add('has-key');
+}
+
+// The Skirmish, Activity and K/D cells of a rail card.
 function buildStandingStats(match, color, stats, className) {
   const { kills, deaths, kd, skirmish, serverName, leaders } = stats;
 
@@ -941,16 +943,16 @@ function buildStandingStats(match, color, stats, className) {
   const values = statsLine.querySelectorAll('.stat-value');
 
   if (skirmishIndex !== -1) {
-    values[skirmishIndex].appendChild(buildSkirmishTrendButton(serverName, match, color));
+    appendStatKey(values[skirmishIndex], buildSkirmishTrendButton(serverName, match, color));
     if (leaders.skirmish === color) markStatLeader(values[skirmishIndex]);
   }
   if (leaders.activity === color) markStatLeader(values[activityIndex]);
-  values[activityIndex].appendChild(buildActivityInfoButton(serverName, match, color));
+  appendStatKey(values[activityIndex], buildActivityInfoButton(serverName, match, color));
 
   const kdValue = values[kdIndex];
   if (deaths > 0 && kills !== deaths) kdValue.classList.add(kills > deaths ? 'kd-good' : 'kd-bad');
   if (leaders.kd === color) markStatLeader(kdValue);
-  kdValue.appendChild(buildMapKdButton(serverName, match, color));
+  appendStatKey(kdValue, buildMapKdButton(serverName, match, color));
 
   return statsLine;
 }
@@ -1012,6 +1014,11 @@ function renderStandingSide(match, color, rankByColor, leaders, leaderScore) {
 
   const row = document.createElement('div');
   row.className = `standing-side side-${color}`;
+  // The corner brackets: ::before is the pulse's and ::after the fill's.
+  const frame = document.createElement('span');
+  frame.className = 'side-frame';
+  frame.setAttribute('aria-hidden', 'true');
+  row.appendChild(frame);
 
   const top = document.createElement('div');
   top.className = 'standing-side-top';
@@ -1036,6 +1043,31 @@ function renderStandingSide(match, color, rankByColor, leaders, leaderScore) {
 
   return row;
 }
+
+// A wide tier shows the VP right of the stats (the CSS sets --vp-last there); Tab follows the DOM, so the VP
+// moves after the stats on such a tier and back to the end of the head on any other (layout-focus-order.spec.mjs).
+// A ResizeObserver's first call comes before the first paint, so a new tier never shows the other order.
+function placeSideVp(box) {
+  for (const row of box.querySelectorAll(':scope > .standing-side')) {
+    const vp = row.querySelector('.standing-vp');
+    const stats = row.querySelector(':scope > .standing-side-stats');
+    const top = row.querySelector(':scope > .standing-side-top');
+    if (!vp || !stats || !top) continue;
+    const last = getComputedStyle(row).getPropertyValue('--vp-last').trim() === '1';
+    if (last ? vp.previousSibling === stats : vp.parentNode === top && !vp.nextSibling) continue;
+    const parent = last ? row : top;
+    const ref = last ? stats.nextSibling : null;
+    const focused = vp.contains(document.activeElement) ? document.activeElement : null;
+    if (typeof parent.moveBefore === 'function') parent.moveBefore(vp, ref);
+    else parent.insertBefore(vp, ref);
+    if (focused && focused !== document.activeElement) focused.focus({ preventScroll: true });
+  }
+}
+const tierVpObserver = typeof ResizeObserver === 'function'
+  ? new ResizeObserver((entries) => { for (const e of entries) placeSideVp(e.target); })
+  : null;
+function watchTierVp(box) { if (tierVpObserver) tierVpObserver.observe(box); }
+function unwatchTiersOf(gridEl) { if (tierVpObserver) for (const box of gridEl.children) tierVpObserver.unobserve(box); }
 
 const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 // A stat value holds its number as its first text node, its button after it.

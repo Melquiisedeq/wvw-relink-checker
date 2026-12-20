@@ -26,6 +26,7 @@ function standingsBoard(matches) {
 function renderStandingsRegion(gridEl, matches) {
   const sorted = matches.length ? standingsBoard(matches) : [];
   if (patchStandingsRegion(gridEl, sorted)) return;
+  unwatchTiersOf(gridEl);
   gridEl.textContent = '';
   if (!sorted.length) return;
   const region = matches[0].id.split('-')[0];
@@ -63,6 +64,7 @@ function renderStandingsRegion(gridEl, matches) {
     paintSkirmishGainsOf(box, match);
 
     gridEl.appendChild(box);
+    watchTierVp(box);
   }
   flashChanges();
 }

@@ -66,19 +66,37 @@
   font-size:.62rem;font-weight:800;color:#d5dbe3;text-transform:uppercase;letter-spacing:.09em;
   line-height:28px;margin-right:auto;
 }
+/* A team's row is a grid: rank, dot, name, the guilds key and the VP on top, the stats and the skirmish bar
+   under them; a narrow and a wide tier rearrange it (@container tier, further down). */
 .standing-side{
-  display:flex;flex-direction:column;gap:2px;font-size:.8rem;
+  display:grid;grid-template-columns:auto auto minmax(0,max-content) auto 1fr;align-items:center;column-gap:5px;row-gap:4px;
+  padding:7px 10px 7px 12px;font-size:.8rem;
   /* Gives each glyph an edge over a busy photo. */
   text-shadow:0 1px 2px rgba(0,0,0,.6);
 }
-.standing-side-top{display:flex;align-items:center;gap:7px;}
-.standing-vp{margin-left:auto;font-size:.72rem;white-space:nowrap;flex-shrink:0;}
-.standing-vp .stat-label{color:#8d97a6;opacity:1;font-weight:400;}
-.standing-vp .stat-value{color:#ffffff;font-weight:800;font-size:.85rem;}
+/* Its children are the row's grid items, so they take the row's content layer themselves (facets.css). */
+.standing-side-top{display:contents;}
+.standing-side-top > *{position:relative;z-index:1;}
+.standing-side-top .rank-badge{grid-column:1;grid-row:1;}
+.standing-side-top .dot{grid-column:2;grid-row:1;}
+.standing-side-top .server-guilds-btn{grid-column:4;grid-row:1;justify-self:start;}
+.standing-vp{
+  grid-column:5;grid-row:1;justify-self:end;padding:2px 5px 2px 8px;margin-right:-1px;isolation:isolate;
+  font-size:.72rem;white-space:nowrap;
+}
+/* At z-index -1 it sits under the VP's text yet over the card's fill only because .standing-vp isolates. */
+.standing-vp::before{
+  content:'';position:absolute;inset:0;z-index:-1;transform:skewX(-14deg);border-radius:2px;
+  border:1px solid color-mix(in srgb,color-mix(in srgb,var(--side-rail) 70%,#fff) 45%,transparent);
+  background:linear-gradient(180deg,color-mix(in srgb,var(--side-rail) 38%,#1c1f25),color-mix(in srgb,var(--side-rail) 24%,#14171c));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.11),0 1px 2px rgba(0,0,0,.5);
+}
+.standings-grid .standing-vp .stat-label{color:#e8ecf0;font-weight:400;font-size:.58rem;letter-spacing:.04em;}
+.standing-vp .stat-value{color:#ffffff;font-weight:800;font-size:.92rem;}
 /* Engraved, not raised: a bright top reads as pressable. */
 .movement-indicator{
   display:inline-flex;align-items:center;justify-content:center;
-  width:20px;margin-left:7px;flex-shrink:0;
+  width:16px;margin-left:4px;flex-shrink:0;
   font-size:1rem;line-height:1;
   vertical-align:middle;cursor:default;
 }
@@ -103,18 +121,38 @@
 /* The longest team name must not wrap: it takes the leftover space and shrinks; the VP
    block never shrinks. */
 .standing-side-name{
-  font-weight:600;color:#f2f6fa;min-width:0;flex:0 1 auto;
+  font-weight:600;color:#f2f6fa;min-width:0;letter-spacing:.01em;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
+.standing-side-top .standing-side-name{grid-column:3;grid-row:1;}
 @media (max-width:1499px){
   .standing-side-name{font-size:.96em;}
 }
-/* Well clear of --muted, with no opacity on the labels: thin text over a tinted card on
-   the photo. */
-.standing-side-stats{color:#8d97a6;font-size:.72rem;padding-left:27px;}
+/* Three equal columns, each label over its number; the number and its key are one pair at the cell's
+   right, and the label ends where the number does. */
+.standing-side-stats{
+  grid-column:1 / -1;grid-row:2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:7px;align-items:end;
+  padding:0 2px 0 4px;color:#8d97a6;font-size:.72rem;
+}
+.stat-cell{position:relative;isolation:isolate;display:flex;flex-direction:column;gap:1px;min-width:0;padding:1px 5px 2px 8px;}
+/* Over the card's fill only because .stat-cell isolates. */
+.stat-cell::before{
+  content:'';position:absolute;inset:0;z-index:-1;transform:skewX(-14deg);
+  background:linear-gradient(180deg,rgba(0,0,0,.08),rgba(0,0,0,.18));
+  border-left:1px solid rgba(var(--side-rgb),.85);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
+}
+.standings-grid .stat-cell > .stat-label{
+  display:flex;justify-content:flex-end;justify-content:safe flex-end;overflow:hidden;
+  font-size:.58rem;line-height:1.15;letter-spacing:.07em;text-transform:uppercase;color:#e9edf1;
+}
+/* The key's width and its gap: in a narrow cell this gives way before the word does. */
+.stat-cell.has-key > .stat-label::after{content:'';flex:0 1 26px;}
+.stat-cell > .stat-value{
+  display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;
+  align-self:flex-end;align-self:safe flex-end;font-size:.8rem;
+}
 .stat-label{color:#8d97a6;opacity:1;font-weight:400;}
 .stat-value{color:#f2f6fa;font-weight:700;}
-.sep{opacity:.4;margin:0 2px;}
 .rank-badge{
   width:26px;height:26px;flex-shrink:0;
   clip-path:polygon(50% 0%, 100% 22%, 100% 68%, 50% 100%, 0% 68%, 0% 22%);
@@ -208,8 +246,26 @@
 
 /* Community guild list: small icon next to NA server names, opens a popover */
 .server-guilds-btn{width:19px;height:21px;color:var(--accent);}
-/* Over the row's 7px gap: the shield belongs to the name. */
-.standing-side-top .server-guilds-btn{margin-left:-5px;}
+/* The stat keys and the guilds shield: the glyph in a 22 px key. Under the 24 px target, so they rely on
+   WCAG 2.5.8's spacing exception: a 24 px circle on one touches no other target. */
+.standing-side-stats .icon-btn,.standing-side-top .server-guilds-btn{
+  position:relative;width:22px;height:22px;margin:0;flex:none;border-radius:5px;color:var(--accent);
+  background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.07) 55%,rgba(255,255,255,.03));
+  border:1px solid rgba(255,255,255,.14);border-top-color:rgba(255,255,255,.24);border-bottom-color:rgba(0,0,0,.4);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 1px 1px rgba(0,0,0,.4);
+}
+.standing-side-stats .icon-btn svg{width:13px;height:13px;}
+.standing-side-top .server-guilds-btn svg{width:13px;height:15px;}
+.standing-side-stats .icon-btn:is(:hover,.active),.standing-side-top .server-guilds-btn:is(:hover,.active){transform:none;}
+/* The cyan ring, on hover and while the key's popover is open: painted once, only its opacity moves. */
+.standing-side-stats .icon-btn::after,.standing-side-top .server-guilds-btn::after{
+  content:'';position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;
+  border:1px solid rgba(102,245,255,.85);opacity:0;transition:opacity .15s ease;
+}
+.standing-side-stats .icon-btn:is(:hover,.active)::after,.standing-side-top .server-guilds-btn:is(:hover,.active)::after{opacity:1;}
+.standing-side-stats .icon-btn:active,.standing-side-top .server-guilds-btn:active{
+  transform:translateY(1px);box-shadow:inset 0 2px 3px rgba(0,0,0,.6);background:rgba(0,0,0,.22);
+}
 /* The one opaque surface: translucency lets the Check button read through and no blur
    fixes it. Opaque retires the backdrop-filter too. */
 .info-popover{
@@ -470,28 +526,60 @@
 .activity-note{color:var(--muted);font-size:.72rem;margin-top:14px;line-height:1.55;}
 
 /* Skirmish score bar: current-skirmish score relative to the tier leader */
-.skirmish-bar-row{display:flex;align-items:center;gap:6px;margin-top:5px;}
-.skirmish-bar-track{flex:1;height:4px;background:var(--border);border-radius:2px;overflow:hidden;}
-.skirmish-bar-fill{height:100%;border-radius:2px;transition:width .3s ease;}
+/* Skirmish score bar: current-skirmish score relative to the tier leader, in a slanted groove. */
+.skirmish-bar-row{grid-column:1 / -1;grid-row:3;display:flex;align-items:center;gap:6px;padding-left:4px;}
+.skirmish-bar-track{
+  flex:1;height:6px;background:rgba(0,0,0,.45);overflow:hidden;
+  clip-path:polygon(3px 0,100% 0,calc(100% - 3px) 100%,0 100%);
+}
+.skirmish-bar-fill{
+  height:100%;transition:width .3s ease;
+  background-image:repeating-linear-gradient(120deg,rgba(0,0,0,.18) 0 2px,transparent 2px 6px),linear-gradient(180deg,rgba(255,255,255,.4),rgba(255,255,255,0) 60%);
+}
 .skirmish-bar-pct{font-size:.66rem;color:#8d97a6;min-width:3.9em;flex-shrink:0;}
-.skirmish-bar-red{background:var(--red);}
-.skirmish-bar-blue{background:var(--blue);}
-.skirmish-bar-green{background:var(--green);}
+.standings-grid .skirmish-bar-pct{color:#cfd5dc;}
+.skirmish-bar-red{background-color:var(--red);}
+.skirmish-bar-blue{background-color:var(--blue);}
+.skirmish-bar-green{background-color:var(--green);}
 /* js/panels.js, paintSkirmishGainsOf. One box for every text, the widest "+N VP" to "3rd", and its height
    before js/highlights.js fills it (no fill while empty): the bars keep one length and the tier one height. */
 .skirmish-gain{
-  flex:none;box-sizing:border-box;width:3.15rem;height:calc(.75rem + 2px);margin-left:6px;padding:1px 6px;border-radius:3px;
-  line-height:.75rem;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums;
-  font-size:.62rem;font-weight:600;letter-spacing:.04em;color:#c3c9d1;background:rgba(154,164,178,.08);
+  flex:none;box-sizing:border-box;width:3.15rem;height:calc(.8rem + 4px);margin-left:6px;padding:2px 8px;
+  line-height:.8rem;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums;
+  font-size:.62rem;font-weight:600;letter-spacing:.04em;color:#eef1f4;
+  background:linear-gradient(180deg,rgba(var(--side-rgb),.38),rgba(var(--side-rgb),.2));
+  clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%);
 }
 .skirmish-gain:empty{background:none;}
 
-/* K/D value colored by who's winning the fight stat */
 .kd-good{color:var(--green-ink)!important;}
 .kd-bad{color:var(--red-ink)!important;}
+/* Lightened in their own hue to 4.5:1 on the tinted rows. */
+.standing-side .kd-good{color:#62dca2!important;}
+.standing-side .kd-bad{color:#ff9a97!important;}
+/* The number that leads its column, underlined in a light tone of its team's hue. */
 .stat-leader{
-  text-decoration:underline;
-  text-decoration-color:var(--accent);text-underline-offset:3px;
+  text-decoration:underline solid 2px;
+  text-decoration:underline solid 2px color-mix(in srgb,var(--side-rail) 55%,#fff);text-underline-offset:4px;
+}
+/* A narrow tier (320 px, or 360 px with the text at 130 %): the VP on a line of its own under the name. */
+@container tier (max-width:240px){
+  .standing-side{padding:7px 3px 7px 6px;column-gap:4px;}
+  .standing-vp{grid-column:1 / -1;grid-row:2;}
+  .standing-side-stats{grid-row:3;padding:0;column-gap:2px;}
+  .stat-cell{padding:1px 1px 2px 4px;}
+  .stat-cell::before{transform:skewX(-6deg);}
+  .stat-cell > .stat-value{gap:1px;font-size:.64rem;letter-spacing:-.02em;}
+  .standings-grid .stat-cell > .stat-label{font-size:.6rem;letter-spacing:0;text-transform:none;}
+  .stat-cell.has-key > .stat-label::after{flex-basis:23px;}
+  .skirmish-bar-row{grid-row:4;}
+}
+/* A wide tier (stacked under the centre): the name, the stats and the VP on one line, the bar under them. */
+@container tier (min-width:460px){
+  .standing-side{--vp-last:1;grid-template-columns:auto auto minmax(0,max-content) auto minmax(0,1fr) minmax(240px,280px) auto;column-gap:8px;}
+  .standing-side-stats{grid-column:6;grid-row:1;padding:0;}
+  .standing-vp{grid-column:7;margin-left:6px;}
+  .skirmish-bar-row{grid-column:3 / -1;grid-row:2;padding:0;}
 }
 
 /* js/panels.js, slideRun: z-index needs a positioned element, and the guild-found strip

@@ -3,13 +3,13 @@
   --notch:10px;
   --rail:3px;
   border:none;border-radius:0;position:relative;
-  background:linear-gradient(90deg, var(--side-rail) 0 var(--rail), var(--side-edge) var(--rail));
+  background:linear-gradient(90deg,var(--side-rail) 0 var(--rail),transparent var(--rail)),
+    linear-gradient(120deg,rgba(var(--side-rgb),.75),rgba(var(--side-rgb),.42) 45%,rgba(var(--side-rgb),.5));
   clip-path:polygon(
     var(--notch) 0, 100% 0,
     100% calc(100% - var(--notch)), calc(100% - var(--notch)) 100%,
     0 100%, 0 var(--notch));
 }
-.standing-side{padding:7px 9px;}
 .standing-side::after{
   content:'';position:absolute;z-index:0;
   /* Held back by the rail's width on the left, by the 1px edge elsewhere; the rail
@@ -20,15 +20,35 @@
   /* Flat fill first: where color-mix is unsupported the whole gradient line is dropped,
      leaving the thin grey numbers straight on the photograph. */
   background:var(--side-fill);
-  background:linear-gradient(180deg,
-    color-mix(in srgb, #ffffff 7%, var(--side-fill)), var(--side-fill));
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.09), inset 0 -1px 0 rgba(0,0,0,.3);
+  background:
+    radial-gradient(130% 120% at 0 0,rgba(255,255,255,.1),rgba(255,255,255,.03) 40%,transparent 65%),
+    radial-gradient(110% 140% at 0% 0%,rgba(var(--side-rgb),.2),transparent 60%),
+    linear-gradient(180deg,color-mix(in srgb,#fff 8%,var(--side-fill)),var(--side-fill) 50%,color-mix(in srgb,#000 16%,var(--side-fill)));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(0,0,0,.3);
   clip-path:polygon(
     calc(var(--notch) - 1px) 0, 100% 0,
     100% calc(100% - var(--notch) + 1px), calc(100% - var(--notch) + 1px) 100%,
     0 100%, 0 calc(var(--notch) - 1px));
 }
 .standing-side > *{position:relative;z-index:1;}
+/* The brackets in the team's hue: L arms on the square corners, a bar along the cut on the chamfered two
+   (the 135deg line through 7.07px of a 20px square lies on the 10px --notch; 8.5px ends the bar). */
+.standing-side > .side-frame{
+  --arm:15px;--ink:color-mix(in srgb,var(--side-rail) 82%,#fff);
+  position:absolute;inset:0;pointer-events:none;
+  background:
+    linear-gradient(135deg,transparent 7.07px,var(--ink) 7.07px 8.5px,transparent 8.5px) 0 0 / 20px 20px no-repeat,
+    linear-gradient(var(--ink),var(--ink)) 10px 0 / var(--arm) 1px no-repeat,
+    linear-gradient(var(--ink),var(--ink)) 0 10px / 1px var(--arm) no-repeat,
+    linear-gradient(var(--ink),var(--ink)) 100% 0 / var(--arm) 1px no-repeat,
+    linear-gradient(var(--ink),var(--ink)) 100% 0 / 1px var(--arm) no-repeat,
+    linear-gradient(315deg,transparent 7.07px,var(--ink) 7.07px 8.5px,transparent 8.5px) 100% 100% / 20px 20px no-repeat,
+    linear-gradient(var(--ink),var(--ink)) calc(100% - 10px) 100% / var(--arm) 1px no-repeat,
+    linear-gradient(var(--ink),var(--ink)) 100% calc(100% - 10px) / 1px var(--arm) no-repeat,
+    linear-gradient(var(--ink),var(--ink)) 0 100% / var(--arm) 1px no-repeat,
+    linear-gradient(var(--ink),var(--ink)) 0 100% / 1px var(--arm) no-repeat;
+}
+@container tier (max-width:240px){.standing-side > .side-frame{--arm:11px;}}
 
 /* Edge pulse when a number changes: an inset shadow painted once on a layer above the
    fill (::after) and below the content, and only its opacity moves. The card clips its
@@ -88,7 +108,7 @@
 
 /* Skeleton, in place of a bare "Loading…" */
 .skel-match{
-  border:1px solid rgba(255,255,255,.05);padding:9px 10px;margin-bottom:10px;
+  border:1px solid rgba(255,255,255,.05);padding:9px 10px;
   clip-path:polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
 }
 .skel{
@@ -105,7 +125,13 @@
 }
 @keyframes skel-sweep{0%{transform:translateX(-77.142857%);}100%{transform:translateX(25.714286%);}}
 .skel-title{height:9px;width:46px;margin:10px 0 17px;}
-.skel-row{height:34px;margin:5px 0;border-radius:8px;}
+/* A row's height with its data at each tier width (the rows' @container tier in standings.css): the rows
+   land where the skeleton's were. */
+.skel-match{container:tier / inline-size;}
+.skel-row{height:97.5px;margin:0 0 6px;border-radius:8px;}
+.skel-row:last-child{margin-bottom:0;}
+@container tier (max-width:240px){.skel-row{height:123.8px;}}
+@container tier (min-width:460px){.skel-row{height:71.5px;}}
 /* A team on a tier between weeks: a name and its guild list, none of the furniture of a
    standing, since the finishing order is not known. */
 .standing-stale{

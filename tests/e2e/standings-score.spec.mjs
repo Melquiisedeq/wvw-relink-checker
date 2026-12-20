@@ -280,3 +280,28 @@ test.describe('the skirmish VP at the end of each bar', () => {
     for (const g of gaps) expect(g.bar, `${g.text}: nearer the bar (${g.bar.toFixed(1)} px) than the box (${g.box.toFixed(1)} px)`).toBeLessThan(g.box);
   });
 });
+
+// The rule and its ties are tests/unit/page/panels.test.mjs (getStatLeaders). Here the page as loaded: the numbers
+// each row shows, as text, and the underline the computed style gives each of them.
+test.describe('the number that leads its column', () => {
+  test('is underlined in every tier, and no other is', async ({ page, wvw }) => {
+    await load(page, wvw);
+    const tiers = await page.locator('.standing-match').evaluateAll(boxes => boxes.map(box => [...box.querySelectorAll(':scope > .standing-side')]
+      .map(row => Object.fromEntries([...row.querySelectorAll('.standing-side-stats .stat-cell')].map((cell) => {
+        const value = cell.querySelector('.stat-value');
+        return [cell.querySelector('.stat-label').textContent.trim(), { text: value.firstChild.nodeValue.trim(), line: getComputedStyle(value).textDecorationLine }];
+      })))).filter(rows => rows.length));
+    const number = t => (/^[\d.,]+k?$/.test(t) ? parseFloat(t.replace(/,/g, '')) * (t.endsWith('k') ? 1000 : 1) : null);
+    let leaders = 0;
+    for (const rows of tiers) {
+      for (const column of Object.keys(rows[0])) {
+        const shown = rows.map(r => ({ ...r[column], n: number(r[column].text) }));
+        const max = Math.max(...shown.filter(s => s.n !== null).map(s => s.n));
+        for (const s of shown) if (s.n === null || s.n < max) expect(s.line, `${column} ${s.text}, under the column's ${max}`).toBe('none');
+        const top = shown.filter(s => s.n === max);
+        if (top.length === 1) { expect(top[0].line, `${column} ${top[0].text}, the column's lead`).toBe('underline'); leaders++; }
+      }
+    }
+    expect(leaders, 'leads read off the board').toBeGreaterThan(20);
+  });
+});
