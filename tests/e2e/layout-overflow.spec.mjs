@@ -1,6 +1,6 @@
 // Nothing past the screen's edge: the page at 320, 360 and 390 px, in four
-// fonts, at rest, after a guild search, with a tier's map open, and with the teams notice up; and at 360 px
-// in the same fonts with the text at 130 % (a phone's larger text, as zoom on <html>), at rest and after a search. At 320
+// fonts, at rest, after a guild search, with a tier's map open, and with the teams notice up; and at 360 px (and 320 in DejaVu Sans)
+// with the text at 130 % (a phone's larger text, as zoom on <html>). At 320
 // and 360 px each team's stats also stay on one line.
 //
 // The viewport is a plain narrow window, not a phone's (support/steps.mjs,
@@ -26,6 +26,8 @@ const FONTS = [
 const CASES = [
   ...WIDTHS.flatMap(width => FONTS.map(font => ({ width, font, name: `${width} px, ${font.name}` }))),
   ...FONTS.map(font => ({ width: 360, font, zoom: 1.3, name: `360 px, ${font.name}, text at 130 %` })),
+  // 320 px: the widest of the fonts only, the one that breaks the most text.
+  { width: 320, font: FONTS[1], zoom: 1.3, name: '320 px, DejaVu Sans, text at 130 %' },
 ];
 
 // Measured while the crest plays on the answer card, the card is not as it ends. Quiet is: its parts gone.
@@ -108,10 +110,15 @@ for (const { width, font, zoom, name } of CASES) {
     if (width <= 360) expect(await statLines(page), `${name}: stats past one line`).toEqual([]);
     await search(page, wvw.guilds[0]);
     await fits(page, wvw, `${name}, after a search`);
-    // The map popover at 130 % spills past the edge on main too: a card of its own.
-    if (zoom) return;
     await openMap(page, wvw, page.locator('.tier-map-btn').first());
     await fits(page, wvw, `${name}, map open`);
+    // Whole on the screen, and at 100 % 94 % of its width: a narrower cap would shrink it.
+    const box = await page.locator('.info-popover').evaluate(e => { const b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, width: b.width, vw: innerWidth, vh: innerHeight }; });
+    expect(box.top, `${name}: the map's top`).toBeGreaterThanOrEqual(0);
+    expect(box.bottom, `${name}: the map's bottom, of ${box.vh} px`).toBeLessThanOrEqual(box.vh);
+    expect(box.left, `${name}: the map's left`).toBeGreaterThanOrEqual(0);
+    expect(box.right, `${name}: the map's right, of ${box.vw} px`).toBeLessThanOrEqual(box.vw);
+    if (!zoom) expect(box.width, `${name}: the map's width`).toBeCloseTo(box.vw * 0.94, 0);
     await page.keyboard.press('Escape');
     await expect(page.locator('.info-popover-backdrop'), 'the map\'s popover closed').toHaveCount(0);
     await raiseNotice(page);
