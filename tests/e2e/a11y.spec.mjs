@@ -64,12 +64,17 @@ test('a failure first quiet, then retried, shows its Try again button', async ({
   expect((await page.locator('#standingsAlertEU').boundingBox()).height, 'the alert drawn, not clipped to a pixel').toBeGreaterThan(8);
 });
 
-test('one heading per tier, the side and the arrow in words', async ({ page, wvw }) => {
+test('one heading per tier, the map button saying Maps and named for its tier, the side and the arrow in words', async ({ page, wvw }) => {
   await load(page, wvw);
   for (const r of ['NA', 'EU']) {
     const heads = page.locator(`#standingsGrid${r} > .standing-match`).getByRole('heading', { level: 3 });
     await expect(heads, `${r}: a heading per tier`).toHaveCount(wvw.tiers[r]);
     await expect(heads.first()).toHaveText(/^Tier \d+$/);
+    // The word on the key is short; the name a screen reader gets still says which tier's live map it opens.
+    const first = page.locator(`#standingsGrid${r} > .standing-match`).first();
+    const tier = (await heads.first().textContent()).replace('Tier ', '');
+    const key = first.getByRole('button', { name: `Show the live map for ${r} Tier ${tier}` });
+    await expect(key, `${r}: the first tier's map button`).toHaveText('Maps');
   }
   const sides = await page.locator('.standing-side-top .dot').evaluateAll(d => d.map(e => e.textContent));
   expect(sides.length).toBeGreaterThan(0);

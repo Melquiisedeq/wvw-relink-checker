@@ -1056,7 +1056,7 @@ document.addEventListener('focusin', (e) => {
 function buildTierMapButton(match, regionName, tierNum) {
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = 'icon-btn tier-map-btn';
+  btn.className = 'icon-btn tier-map-btn tier-action';
   btn.setAttribute('aria-label', `Show the live map for ${regionName} Tier ${tierNum}`);
   btn.title = `Live map · ${regionName} Tier ${tierNum}`;
   markPopoverTrigger(btn);
@@ -1064,7 +1064,7 @@ function buildTierMapButton(match, regionName, tierNum) {
   // at this size read as a badge, not a map. The dot does the same job as
   // the zigzag: the zigzag says the sheet is folded, the dot says something
   // is drawn on it. Word first, glyph after, matching the server cards.
-  btn.innerHTML = '<span class="tier-map-label">Live maps</span>' +
+  btn.innerHTML = '<span class="tier-map-label">Maps</span>' +
     '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">' +
     '<g stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
     '<path d="M3 6.5 9 3l6 3.5 6-3.5v14.5l-6 3.5-6-3.5-6 3.5Z"/>' +

@@ -294,7 +294,7 @@ function hlBig(num, unit) {
 const HL_MAP_LONG = { Center: 'Eternal Battlegrounds', RedHome: 'Red Borderlands', BlueHome: 'Blue Borderlands', GreenHome: 'Green Borderlands' };
 const hlMapName = (type) => HL_MAP_LONG[type] || type;
 
-// The live map opened on one of its tabs by pressing the match's own "Live maps" button, so the map sits where it
+// The live map opened on one of its tabs by pressing the match's own "Maps" button, so the map sits where it
 // always does; the tab waits in hlMapWant until js/maps.js hands over its goTo (highlightsMapOpened).
 let hlMapWant = null;
 function hlOpenMap(matchId, type) {

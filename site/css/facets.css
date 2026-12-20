@@ -104,7 +104,7 @@
   animation:skel-sweep 1.5s ease-in-out infinite;
 }
 @keyframes skel-sweep{0%{transform:translateX(-77.142857%);}100%{transform:translateX(25.714286%);}}
-.skel-title{height:9px;width:46px;margin-bottom:9px;}
+.skel-title{height:9px;width:46px;margin:10px 0 17px;}
 .skel-row{height:34px;margin:5px 0;border-radius:8px;}
 /* A team on a tier between weeks: a name and its guild list, none of the furniture of a
    standing, since the finishing order is not known. */
