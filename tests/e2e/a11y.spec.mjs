@@ -76,5 +76,5 @@ test('one heading per tier, the side and the arrow in words', async ({ page, wvw
   for (const s of sides) expect(s).toMatch(/^(Red|Blue|Green) side$/);
   const arrows = await page.locator('.movement-indicator').evaluateAll(a => a.map(e => e.textContent));
   expect(arrows.length).toBeGreaterThan(0);
-  for (const t of arrows) expect(t).toMatch(/Moves up next reset|Moves down next reset|Stays in this tier next reset|Already the (top|bottom) tier|Tied on VP/);
+  for (const t of arrows) expect(t).toMatch(/Moves up next reset|Moves down next reset|Stays in this tier next reset|Already the (top|bottom) tier/);
 });

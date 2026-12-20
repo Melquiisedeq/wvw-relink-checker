@@ -159,20 +159,20 @@ test.describe('partial lists', () => {
 });
 
 // ---- a fresh week ---------------------------------------------------------
-// The first hours of a week: every side on 0 VP is tied with the others, so no
-// arrow and no bar says who moves; no deaths has no ratio, so K/D is a dash
+// The first hours of a week: every side on 0 VP is tied with the others, and the
+// arrows follow the rank (red, blue, green); no deaths has no ratio, so K/D is a dash
 // and nobody is underlined. The page opens on the recorded week with its
 // arrows, then the week turns (gw2.newWeek) and the standings read it.
 test.describe('a fresh week', () => {
   test.use({ timeline: gw2.match(FOCUS).advance(12).pageOpens().newWeek() });
 
-  test('every side tied on 0 VP: no arrows, "Tied on VP", a dash for K/D', async ({ page, wvw }) => {
+  test('every side tied on 0 VP: an arrow per side in screen order, a dash for K/D', async ({ page, wvw }) => {
     await load(page, wvw);
     const read = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#standingsGridNA .standing-match')].map(box => {
       const kd = [...box.querySelectorAll('.standing-side-stats')].map(l => [...l.querySelectorAll('.stat-value')].pop());
       return [box.dataset.matchId, { sides: box.querySelectorAll('.standing-side').length,
         arrows: box.querySelectorAll('.movement-up, .movement-down, .movement-bar').length,
-        tied: [...box.querySelectorAll('.movement-tied')].map(e => e.title),
+        marks: [...box.querySelectorAll('.standing-side')].map(side => side.querySelector('.movement-indicator')?.title),
         kd: kd.map(e => e.textContent.trim()), leaders: kd.filter(e => e.classList.contains('stat-leader')).length,
         coloured: kd.filter(e => e.classList.contains('kd-good') || e.classList.contains('kd-bad')).length }];
     })));
@@ -184,10 +184,11 @@ test.describe('a fresh week', () => {
     await loadNow(page);
     await loadSettled(page);
     await wvw.settle();
-    await expect.poll(async () => (await read())[FOCUS].arrows, { message: 'arrows once the week turned' }).toBe(0);
+    await expect.poll(async () => (await read())[FOCUS].kd.every(x => x.startsWith('–')), { message: 'the week turned' }).toBe(true);
     const a = (await read())[FOCUS];
     expect(a.sides).toBe(3);
-    expect(a.tied, 'tied sides').toEqual(['Tied on VP', 'Tied on VP', 'Tied on VP']);
+    expect(a.arrows, 'an arrow or bar on every side').toBe(3);
+    expect(a.marks, 'the arrows by screen order').toEqual(['Already the top tier', 'Stays in this tier next reset', 'Moves down next reset']);
     expect(a.kd.every(x => x.startsWith('–')), `K/D ${JSON.stringify(a.kd)}, wanted a dash with no deaths`).toBe(true);
     expect(a.leaders, 'a K/D leader underlined with no deaths anywhere').toBe(0);
     expect(a.coloured, 'a dash coloured as good or bad K/D').toBe(0);

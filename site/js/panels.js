@@ -481,11 +481,6 @@ function getRelinkMovement(rank, tierNum, maxTierForRegion) {
   return { dir: 'down', label: 'Moves down next reset' };
 }
 
-function isTiedOnVp(match, color) {
-  const vp = Number(match.victory_points?.[color] ?? 0);
-  return COLORS.some((c) => c !== color && Number(match.victory_points?.[c] ?? 0) === vp);
-}
-
 function srOnly(text) {
   const el = document.createElement('span');
   el.className = 'sr-only';
@@ -493,15 +488,7 @@ function srOnly(text) {
   return el;
 }
 
-function buildMovementIndicator(regionCode, tierNum, rank, tied) {
-  if (tied) {
-    // No visible mark, so the VP column does not shift.
-    const el = document.createElement('span');
-    el.className = 'movement-indicator movement-tied';
-    el.title = 'Tied on VP';
-    el.appendChild(srOnly('Tied on VP'));
-    return el;
-  }
+function buildMovementIndicator(regionCode, tierNum, rank) {
   const maxTier = getMaxTierForRegion(regionCode);
   const { dir, label } = getRelinkMovement(rank, tierNum, maxTier);
   const el = document.createElement('span');
