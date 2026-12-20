@@ -48,10 +48,8 @@
    the common rules take the rows 6 px into the tier's padding each side; with 7 + 5 px of row padding a
    cell has ~55 px for a five-character number and its 22 px key, and the name, the guilds key and the VP do not fit one line.
    ROUND 6 CLASSES on <html> (js/lab.js LAB_ITEMS; "Round 4" and "Round 5" put none): lab-lead-l4 / -l7 /
-   -l8 / -l9 / -l10, lab-maps-m3 / -m5 / -m6, lab-tier-h1 / -h2 / -h3, lab-labels-soft, lab-calm-q1 / -q2 /
+   -l8 / -l9 / -l10, lab-maps-m3 / -m5 / -m6, lab-tier-h1 / -hc / -hs, lab-labels-soft, lab-calm-q1 / -q2 /
    -q3 / -q4 / -p2s3 (css/lab-d7.css). The maps button's word ("Maps") is its label's text, set by js/lab.js.
-       .lab-tier [aria-hidden]      after the "TIER 1" span: .lab-tier-word ("Tier") and .lab-tier-num ("1");
-                                    display:none unless lab-tier-h2.
    Wide: @container labtier (min-width:460px) is the tier stacked under the centre at 1280.
    Limits: animate only opacity/transform; no backdrop-filter; textures by gradients; 4.5:1 for numbers. */
 /* ---- the panel ---------------------------------------------------- */
@@ -100,7 +98,7 @@
 
 /* ==== the lab's nodes: hidden unless a design asks ============================================ */
 .lab-cell{display:contents;}
-.lab-deco,.lab-mark,.lab-cols,.lab-tier{display:none;}
+.lab-deco,.lab-mark,.lab-cols{display:none;}
 .lab-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px 12px;min-width:0;}
 .lab-fbtn{
   display:inline-flex;align-items:center;gap:3px;padding:0;border:0;background:none;cursor:pointer;font:inherit;
@@ -331,26 +329,16 @@ html.lab-new.lab-maps-m6 :is(.tier-map-btn,.lab-fbtn){margin-bottom:4px;}
 html.lab-new.lab-maps-m6 :is(.tier-map-btn,.lab-fbtn):active{transform:translateY(3px);}
 html.lab-new.lab-maps-m6 :is(.tier-map-btn,.lab-fbtn):active::before{bottom:0;}
 
-/* -- the tier's name. The title's .9 opacity leaves the name under H1-H3 and stays on its buttons. */
-html.lab-new:is(.lab-tier-h1,.lab-tier-h2,.lab-tier-h3) .standing-match-title{opacity:1;}
-html.lab-new:is(.lab-tier-h1,.lab-tier-h2,.lab-tier-h3) :is(.tier-map-btn,.lab-fbtn){opacity:.9;}
-/* H1: larger, lighter, no opacity. H3: H1 with a short chamfered mark in the brackets' shape, neutral. */
-html.lab-new:is(.lab-tier-h1,.lab-tier-h3) .standing-match-title > span:first-child{
+/* -- the tier's name. The title's .9 opacity leaves the name under H1 and Hc and stays on its buttons. */
+html.lab-new:is(.lab-tier-h1,.lab-tier-hc) .standing-match-title{opacity:1;}
+html.lab-new:is(.lab-tier-h1,.lab-tier-hc) :is(.tier-map-btn,.lab-fbtn){opacity:.9;}
+/* H1: larger, lighter, no opacity. */
+html.lab-new.lab-tier-h1 .standing-match-title > span:first-child{
   font-size:.72rem;font-weight:700;color:#d5dbe3;letter-spacing:.1em;
 }
-html.lab-new.lab-tier-h3 .standing-match-title > span:first-child{position:relative;padding-left:10px;}
-html.lab-new.lab-tier-h3 .standing-match-title > span:first-child::before{
-  content:'';position:absolute;left:0;top:50%;width:4px;height:12px;transform:translateY(-55%);
-  background:#7e8a9a;clip-path:polygon(0 3px,3px 0,100% 0,100% 100%,0 100%);
-}
-/* H2: "TIER" small in today's grey, the number larger in the text's colour (under the VP's .92rem); the
-   site's heading is clipped, still read. */
-html.lab-new.lab-tier-h2 .standing-match-title > span:first-child{
-  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
-}
-html.lab-new.lab-tier-h2 .lab-tier{display:inline-flex;align-items:baseline;gap:4px;margin-right:auto;line-height:28px;}
-html.lab-new.lab-tier-h2 .lab-tier-word{font-size:.62rem;font-weight:800;color:#a3adbb;text-transform:uppercase;letter-spacing:.09em;}
-html.lab-new.lab-tier-h2 .lab-tier-num{font-size:.85rem;font-weight:800;color:var(--text);}
+/* H1 in its two halves: Hc its colour at today's size, Hs its size, weight and spacing in today's grey. */
+html.lab-new.lab-tier-hc .standing-match-title > span:first-child{color:#d5dbe3;}
+html.lab-new.lab-tier-hs .standing-match-title > span:first-child{font-size:.72rem;font-weight:700;letter-spacing:.1em;}
 
 /* -- labels: soft. The stats' labels a step under the numbers: in their own case ("Skirmish"), a lighter
    weight, and the ink as much dimmer as 4.5:1 allows on the green card; the "VP" is capitals in its text. The digits are tabular already (the stats rule above). */
