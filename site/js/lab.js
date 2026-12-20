@@ -1,7 +1,7 @@
 // LAB (never merged). The 111-2 lab: the team rows and the tier header redrawn from today's card up.
 // Round 6 (card 185-0): one design beside today's, the 7, built on the owner's round-4 and round-5
 // picks; each option left is a class on <html>, lab-<key>-<value>, never with Today; "Round 4" (r4)
-// is the base and puts no class. A text size like a phone's larger
+// and "Round 5" (r5) are the base and put no class. A text size like a phone's larger
 // font, placeholder buttons for the tier header, and the rare cases and a change on invented numbers.
 // No hook in the site's scripts: after every paint of the standings a MutationObserver marks
 // classes and moves the site's own nodes (never recreates or clones one); the lab's own nodes
@@ -35,17 +35,21 @@ const LAB_ITEMS = [
     l4: 'L4 · Underline in the team colour', l7: 'L7 · Soft pill', l8: 'L8 · Soft pill, faint edge',
     l9: 'L9 · Soft pill with the underline', l10: 'L10 · Pill in a light team tone',
   }),
-  labRadio('maps', 'Live maps and the buttons beside it', 'm3', {
-    m3: 'M3 · Like the number keys', m4: "M4 · In the design's shape",
+  labRadio('calm', 'At a glance', 'r5', {
+    r5: 'Round 5 · P1, Round 4 strokes', q1: 'Q1 · Thinner lines', q2: 'Q2 · Softer plates', q3: 'Q3 · Two corners',
+    q4: 'Q4 · One band', p2s3: 'P2 · S3 (round 5)',
+  }),
+  labRadio('maps', "The tier's buttons", 'm4', {
+    m3: 'M3 · Like the number keys', m4: 'M4 · Round 5', m5: "M5 · A button's edge", m6: 'M6 · A raised key',
+  }),
+  labRadio('mapword', 'The maps button says', 'r5', { r5: 'Live maps', w1: 'Maps' }),
+  labRadio('tier', "The tier's name", 'r5', {
+    r5: 'Round 5', h1: 'H1 · Brighter', h2: 'H2 · The number stands out', h3: 'H3 · With a mark',
   }),
   labRadio('labels', 'The labels over the numbers', 'r4', { r4: 'Round 4', soft: 'Softer labels' }),
-  labRadio('plates', 'Plates under the numbers', 'p2', { p1: 'P1 · Less dark', p2: 'P2 · Team colour' }),
-  labRadio('strokes', 'The highlight strokes', 'r4', {
-    r4: 'Round 4', s1: 'S1 · Softer', s2: 'S2 · One accent', s3: 'S3 · Fill only',
-  }),
 ];
-// The keys that are classes on <html>; design, text and future work otherwise.
-const LAB_CLASSED = LAB_ITEMS.filter((it) => it.type === 'radio' && !['design', 'text', 'future'].includes(it.key));
+// The keys that are classes on <html>; design, text, future and mapword work otherwise.
+const LAB_CLASSED = LAB_ITEMS.filter((it) => it.type === 'radio' && !['design', 'text', 'future', 'mapword'].includes(it.key));
 
 const labEl = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -119,6 +123,26 @@ function labPaintTier(box) {
   let actions = title.querySelector(':scope > .lab-actions');
   if (!actions) { actions = labEl('div', 'lab-actions'); title.appendChild(actions); }
   if (mapBtn.parentNode !== actions) actions.prepend(mapBtn);
+  // The maps button's word, in the site's own label (the button's aria-label and title stay).
+  const mapLabel = mapBtn.querySelector('.tier-map-label');
+  const word = labPrefs.design !== 'today' && labPrefs.mapword === 'w1' ? 'Maps' : 'Live maps';
+  if (mapLabel && mapLabel.textContent !== word) mapLabel.textContent = word;
+  // The tier's name in two parts, "TIER" and the number, for the H2 option: aria-hidden, the site's
+  // heading stays in the tree (clipped under H2).
+  const tierText = title.firstElementChild;
+  if (tierText && !tierText.classList.contains('lab-tier')) {
+    let tier = title.querySelector(':scope > .lab-tier');
+    if (!tier) {
+      tier = labHide(labEl('span', 'lab-tier'));
+      tier.append(labEl('span', 'lab-tier-word'), labEl('span', 'lab-tier-num'));
+      tierText.after(tier);
+    }
+    const t = tierText.textContent;
+    const m = /\d+$/.exec(t);
+    const [w, n] = m ? [t.slice(0, m.index).trim(), m[0]] : [t, ''];
+    if (tier.firstChild.textContent !== w) tier.firstChild.textContent = w;
+    if (tier.lastChild.textContent !== n) tier.lastChild.textContent = n;
+  }
   const want = Number(labPrefs.future) || 0;
   const have = actions.querySelectorAll('.lab-fbtn');
   for (let i = have.length; i < want; i++) {
@@ -173,7 +197,7 @@ function labRepaint() {
   html.classList.toggle('lab-new', d !== 'today');
   for (const it of LAB_CLASSED) {
     const on = d !== 'today';
-    for (const k of Object.keys(it.options)) html.classList.toggle(`lab-${it.key}-${k}`, on && k !== 'r4' && labPrefs[it.key] === k);
+    for (const k of Object.keys(it.options)) html.classList.toggle(`lab-${it.key}-${k}`, on && k !== 'r4' && k !== 'r5' && labPrefs[it.key] === k);
   }
   if (html.style) html.style.zoom = labPrefs.text === '100' ? '' : String(Number(labPrefs.text) / 100);
   if (typeof document.querySelector === 'function') labPaintAll();
