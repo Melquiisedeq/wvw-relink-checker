@@ -47,8 +47,9 @@
    Narrow: @container labtier (max-width:240px) is 360 px with Text size 130 (the box ~205 CSS px): there
    the common rules take the rows 6 px into the tier's padding each side; with 7 + 5 px of row padding a
    cell has ~55 px for a five-character number and its 22 px key, and the name, the guilds key and the VP do not fit one line.
-   ROUND 5 CLASSES on <html> (js/lab.js LAB_ITEMS; every key always has one): lab-lead-l4,
-   lab-maps-m3 / lab-maps-m4; with the 7 only: lab-plates-p1 / lab-plates-p2.
+   ROUND 5 CLASSES on <html> (js/lab.js LAB_ITEMS; "Round 4" puts none): lab-lead-l4 / -l7 / -l8 / -l9 /
+   -l10, lab-maps-m3 / lab-maps-m4, lab-labels-soft, lab-lift-soft; with the 7 only: lab-plates-p1 /
+   lab-plates-p2, lab-strokes-s1 / -s2 / -s3 (css/lab-d7.css).
    Wide: @container labtier (min-width:460px) is the tier stacked under the centre at 1280.
    Limits: animate only opacity/transform; no backdrop-filter; textures by gradients; 4.5:1 for numbers. */
 /* ---- the panel ---------------------------------------------------- */
@@ -228,6 +229,45 @@ html.lab-new .standing-side .stat-leader{text-decoration-line:none;}
 html.lab-new.lab-lead-l4 .standing-side .stat-leader{
   text-decoration:underline solid 2px color-mix(in srgb,var(--side-rail) 55%,#fff);text-underline-offset:4px;
 }
+/* L7-L10: a soft pill behind the digits only, clear of the key by --lab-pill-f; an edge, when any, is an
+   inset shadow. The number keeps its key at the cell's right, so the pill's left padding is what the
+   cell has left, from --lab-pill-lmin up to --lab-pill-l: a five-digit leader in a 360 px column gets a
+   thinner pill, never a key pushed out. On the 7 the leader also takes --lab-pill-in of the cell's left
+   padding (the plate's slant). The pill is anchored to the key: an overflowing value would shift it. */
+html.lab-new:is(.lab-lead-l7,.lab-lead-l8,.lab-lead-l9,.lab-lead-l10) .standing-side{
+  --lab-pill-lmin:3px;--lab-pill-l:5px;--lab-pill-r:4px;--lab-pill-f:5px;--lab-pill-in:0px;
+  --lab-pill-tone:color-mix(in srgb,var(--side-rail) 55%,#fff);
+}
+html.lab-d7:is(.lab-lead-l7,.lab-lead-l8,.lab-lead-l9,.lab-lead-l10) .standing-side{--lab-pill-in:4px;}
+html.lab-new:is(.lab-lead-l7,.lab-lead-l8,.lab-lead-l9,.lab-lead-l10) .lab-cell{isolation:isolate;}
+html.lab-new:is(.lab-lead-l7,.lab-lead-l8,.lab-lead-l9,.lab-lead-l10) .lab-cell > .stat-leader{
+  justify-content:safe flex-end;gap:calc(var(--lab-pill-r) + var(--lab-pill-f));
+  padding-left:var(--lab-pill-lmin);margin-left:calc(-1 * var(--lab-pill-in));max-width:calc(100% + var(--lab-pill-in));
+  width:calc-size(max-content,size + var(--lab-pill-l) - var(--lab-pill-lmin));
+}
+html.lab-new:is(.lab-lead-l7,.lab-lead-l8,.lab-lead-l9,.lab-lead-l10) .lab-cell > .stat-leader::before{
+  content:'';position:absolute;z-index:-1;left:0;right:calc(var(--lab-keyw) + var(--lab-pill-f));
+  top:50%;height:calc(1em + 3px);transform:translateY(-50%);border-radius:6px;pointer-events:none;
+  background:var(--lab-pill-bg);box-shadow:var(--lab-pill-edge,none);
+}
+html.lab-new.lab-lead-l7 .standing-side{--lab-pill-bg:rgba(255,255,255,.10);}
+html.lab-new.lab-lead-l8 .standing-side{--lab-pill-bg:rgba(255,255,255,.07);
+  --lab-pill-edge:inset 0 0 0 1px rgba(255,255,255,.12),inset 0 1px 0 rgba(255,255,255,.14);}
+html.lab-new.lab-lead-l9 .standing-side{--lab-pill-bg:rgba(255,255,255,.07);--lab-pill-edge:inset 0 -2px 0 var(--lab-pill-tone);}
+html.lab-new.lab-lead-l10 .standing-side{--lab-pill-bg:color-mix(in srgb,var(--lab-pill-tone) 18%,transparent);
+  --lab-pill-edge:inset 0 1px 0 rgba(255,255,255,.12);}
+/* Where the digits and the key leave a few pixels: a 360 px column (the 2's cells have no padding to
+   take), and a narrow tier; under 200 px (the text at 130 %) the key's clearance gives way too. */
+@container labtier (min-width:241px) and (max-width:459px){
+  html.lab-new:is(.lab-lead-l7,.lab-lead-l8,.lab-lead-l9,.lab-lead-l10) .standing-side{--lab-pill-lmin:0px;--lab-pill-l:4px;--lab-pill-r:2px;}
+}
+@container labtier (max-width:240px){
+  html.lab-new:is(.lab-lead-l7,.lab-lead-l8,.lab-lead-l9,.lab-lead-l10) .standing-side{--lab-pill-lmin:0px;--lab-pill-l:4px;--lab-pill-r:3px;}
+  html.lab-d7:is(.lab-lead-l7,.lab-lead-l8,.lab-lead-l9,.lab-lead-l10) .standing-side{--lab-pill-in:3px;}
+}
+@container labtier (max-width:200px){
+  html.lab-new:is(.lab-lead-l7,.lab-lead-l8,.lab-lead-l9,.lab-lead-l10) .standing-side{--lab-pill-r:1px;--lab-pill-f:2px;}
+}
 
 /* -- live maps (.tier-map-btn) and the placeholders beside it, one family. The swords sit on the map's
    top corner, as on the site (there right:-6px;top:-5px of a bodiless button whose last child is the
@@ -260,3 +300,21 @@ html.lab-new.lab-maps-m4 :is(.tier-map-btn,.lab-fbtn):active{box-shadow:none;}
 html.lab-new.lab-maps-m4 :is(.tier-map-btn,.lab-fbtn):active::before{background:rgba(0,0,0,.3) padding-box,var(--lab-m4-edge) border-box;}
 html.lab-d2.lab-maps-m4{--lab-m4-cut:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px);}
 html.lab-d7.lab-maps-m4{--lab-m4-cut:polygon(7px 0,100% 0,100% 100%,0 100%,0 7px);}
+
+/* -- labels: soft. The stats' labels and the "VP" a step under the numbers: a lighter weight, and the
+   ink as much dimmer as 4.5:1 allows on the green card (little on the 2, where they sit on the hue).
+   The digits are tabular already (the stats rule above). */
+html.lab-new.lab-labels-soft .lab-cell > .stat-label{color:#e6eaee;font-weight:500;}
+html.lab-d7.lab-labels-soft .lab-cell > .stat-label{color:#dce1e7;}
+html.lab-new.lab-labels-soft .standing-vp .stat-label{color:#cdd3da;font-weight:500;}
+
+/* -- lift: soft. Two shadow layers under each card in a dark tone of its hue. The card clips itself to
+   its chamfer, so the clip takes in a strip below the bottom edge, cut along the shifted chamfer: inside
+   the card's box the row's own background would show. */
+html.lab-new.lab-lift-soft .standing-side{
+  --lab-lift:color-mix(in srgb,var(--side-rail) 30%,#020304);
+  box-shadow:0 2px 2px color-mix(in srgb,var(--lab-lift) 85%,transparent),0 4px 6px color-mix(in srgb,var(--lab-lift) 60%,transparent);
+  clip-path:polygon(var(--notch) 0,100% 0,100% calc(100% - var(--notch)),calc(100% - var(--notch)) 100%,
+    calc(100% - var(--notch) + 6px) 100%,calc(100% - var(--notch)) calc(100% + 6px),0 calc(100% + 6px),0 var(--notch));
+}
+

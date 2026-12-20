@@ -1,8 +1,8 @@
 // LAB (never merged). The 111-2 lab: the team rows and the tier header redrawn from today's card up.
 // Round 5 (card 183-0): two designs beside today's (2 and 7), built on the owner's round-4 picks;
 // each option left is a class on <html>, lab-<key>-<value>, never with Today; a "7 only" key only
-// with its design. A text size like a phone's larger font, placeholder buttons for the tier
-// header, and the rare cases and a change on invented numbers.
+// with its design; "Round 4" (r4) is the base and puts no class. A text size like a phone's larger
+// font, placeholder buttons for the tier header, and the rare cases and a change on invented numbers.
 // No hook in the site's scripts: after every paint of the standings a MutationObserver marks
 // classes and moves the site's own nodes (never recreates or clones one); the lab's own nodes
 // are the marks and decorations in each row, the column header and the action strip.
@@ -31,12 +31,20 @@ const LAB_ITEMS = [
   { type: 'button', id: 'sim', label: 'Simulate rare cases (invented numbers)', run: () => labSimulate() },
   { type: 'button', label: 'Simulate a change', run: () => labSimulateChange() },
   { type: 'section', label: 'Both designs' },
-  labRadio('lead', 'The number that leads its column', 'l4', { l4: 'L4 · Underline in the team colour' }),
+  labRadio('lead', 'The number that leads its column', 'l4', {
+    l4: 'L4 · Underline in the team colour', l7: 'L7 · Soft pill', l8: 'L8 · Soft pill, faint edge',
+    l9: 'L9 · Soft pill with the underline', l10: 'L10 · Pill in a light team tone',
+  }),
   labRadio('maps', 'Live maps and the buttons beside it', 'm3', {
     m3: 'M3 · Like the number keys', m4: "M4 · In the design's shape",
   }),
+  labRadio('labels', 'The labels over the numbers', 'r4', { r4: 'Round 4', soft: 'Softer labels' }),
+  labRadio('lift', 'Under each card', 'r4', { r4: 'Round 4', soft: 'A soft lift' }),
   { type: 'section', label: '7 only', only: 'd7' },
   labRadio('plates', 'Plates under the numbers', 'p2', { p1: 'P1 · Less dark', p2: 'P2 · Team colour' }, 'd7'),
+  labRadio('strokes', 'The highlight strokes', 'r4', {
+    r4: 'Round 4', s1: 'S1 · Softer', s2: 'S2 · One accent', s3: 'S3 · Fill only',
+  }, 'd7'),
 ];
 // The keys that are classes on <html>; design, text and future work otherwise.
 const LAB_CLASSED = LAB_ITEMS.filter((it) => it.type === 'radio' && !['design', 'text', 'future'].includes(it.key));
@@ -167,7 +175,7 @@ function labRepaint() {
   html.classList.toggle('lab-new', d !== 'today');
   for (const it of LAB_CLASSED) {
     const on = d !== 'today' && (!it.only || it.only === d);
-    for (const k of Object.keys(it.options)) html.classList.toggle(`lab-${it.key}-${k}`, on && labPrefs[it.key] === k);
+    for (const k of Object.keys(it.options)) html.classList.toggle(`lab-${it.key}-${k}`, on && k !== 'r4' && labPrefs[it.key] === k);
   }
   if (html.style) html.style.zoom = labPrefs.text === '100' ? '' : String(Number(labPrefs.text) / 100);
   if (typeof document.querySelector === 'function') labPaintAll();
