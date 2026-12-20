@@ -48,7 +48,7 @@
    the common rules take the rows 6 px into the tier's padding each side; with 7 + 5 px of row padding a
    cell has ~55 px for a five-character number and its 22 px key, and the name, the guilds key and the VP do not fit one line.
    ROUND 5 CLASSES on <html> (js/lab.js LAB_ITEMS; "Round 4" puts none): lab-lead-l4 / -l7 / -l8 / -l9 /
-   -l10, lab-maps-m3 / lab-maps-m4, lab-labels-soft, lab-lift-soft; with the 7 only: lab-plates-p1 /
+   -l10, lab-maps-m3 / lab-maps-m4, lab-labels-soft; with the 7 only: lab-plates-p1 /
    lab-plates-p2, lab-strokes-s1 / -s2 / -s3 (css/lab-d7.css).
    Wide: @container labtier (min-width:460px) is the tier stacked under the centre at 1280.
    Limits: animate only opacity/transform; no backdrop-filter; textures by gradients; 4.5:1 for numbers. */
@@ -301,20 +301,10 @@ html.lab-new.lab-maps-m4 :is(.tier-map-btn,.lab-fbtn):active::before{background:
 html.lab-d2.lab-maps-m4{--lab-m4-cut:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px);}
 html.lab-d7.lab-maps-m4{--lab-m4-cut:polygon(7px 0,100% 0,100% 100%,0 100%,0 7px);}
 
-/* -- labels: soft. The stats' labels and the "VP" a step under the numbers: a lighter weight, and the
-   ink as much dimmer as 4.5:1 allows on the green card (little on the 2, where they sit on the hue).
-   The digits are tabular already (the stats rule above). */
-html.lab-new.lab-labels-soft .lab-cell > .stat-label{color:#e6eaee;font-weight:500;}
+/* -- labels: soft. The stats' labels a step under the numbers: in their own case ("Skirmish"), a lighter
+   weight, and the ink as much dimmer as 4.5:1 allows on the green card (little on the 2, where they sit
+   on the hue); the "VP" is capitals in its text. The digits are tabular already (the stats rule above). */
+html.lab-new.lab-labels-soft .lab-cell > .stat-label{color:#e6eaee;font-weight:500;text-transform:none;letter-spacing:.01em;}
 html.lab-d7.lab-labels-soft .lab-cell > .stat-label{color:#dce1e7;}
 html.lab-new.lab-labels-soft .standing-vp .stat-label{color:#cdd3da;font-weight:500;}
-
-/* -- lift: soft. Two shadow layers under each card in a dark tone of its hue. The card clips itself to
-   its chamfer, so the clip takes in a strip below the bottom edge, cut along the shifted chamfer: inside
-   the card's box the row's own background would show. */
-html.lab-new.lab-lift-soft .standing-side{
-  --lab-lift:color-mix(in srgb,var(--side-rail) 30%,#020304);
-  box-shadow:0 2px 2px color-mix(in srgb,var(--lab-lift) 85%,transparent),0 4px 6px color-mix(in srgb,var(--lab-lift) 60%,transparent);
-  clip-path:polygon(var(--notch) 0,100% 0,100% calc(100% - var(--notch)),calc(100% - var(--notch)) 100%,
-    calc(100% - var(--notch) + 6px) 100%,calc(100% - var(--notch)) calc(100% + 6px),0 calc(100% + 6px),0 var(--notch));
-}
 

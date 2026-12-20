@@ -39,7 +39,6 @@ const LAB_ITEMS = [
     m3: 'M3 · Like the number keys', m4: "M4 · In the design's shape",
   }),
   labRadio('labels', 'The labels over the numbers', 'r4', { r4: 'Round 4', soft: 'Softer labels' }),
-  labRadio('lift', 'Under each card', 'r4', { r4: 'Round 4', soft: 'A soft lift' }),
   { type: 'section', label: '7 only', only: 'd7' },
   labRadio('plates', 'Plates under the numbers', 'p2', { p1: 'P1 · Less dark', p2: 'P2 · Team colour' }, 'd7'),
   labRadio('strokes', 'The highlight strokes', 'r4', {
