@@ -1,6 +1,7 @@
 // The notes (worker/notes.mjs): the wiki's lines as apps-script/notes sends them, and what
 // GET /api/notes publishes. The wiki pages are recorded (fixtures/notes/, read with the script's
 // User-Agent); the lines come from the script's own parser.
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,7 +9,7 @@ import zlib from 'node:zlib';
 import { workerHarness } from './harness.mjs';
 import { signHeaders } from '../../worker-fakes/signed.mjs';
 import { readScript, loadScript } from '../apps-script/harness.mjs';
-import { checkNotes, cut, kindOf, labelOf, plainText, HOTFIX_WAIT_S, KEEP_NOTE_DAYS, MAX_SERVED } from '../../../worker/notes.mjs';
+import { checkNotes, cut, kindOf, labelOf, plainText, KEEP_NOTE_DAYS, MAX_SERVED } from '../../../worker/notes.mjs';
 
 const KEY = 'n'.repeat(128);
 const fixture = (name) => zlib.gunzipSync(fs.readFileSync(new URL('fixtures/notes/' + name + '.gz', import.meta.url))).toString('utf8');
@@ -47,7 +48,7 @@ const RELEASES = ['Update - April 14, 2026', 'Update - July 14, 2026', 'Update -
 const hotfixTexts = () => checkNotes({ v: 1, notes: wikiNotes() }, START).notes.filter((n) => n.hotfix).flatMap((n) => n.lines.map((l) => l.text));
 const LINE = 'Fixed an issue that let players into the WvW keep through its wall.';
 
-test('the 2026 notes: the lab\'s lines as the wiki has them, a release\'s by the first reading, a hotfix\'s a day on', async () => {
+test('the 2026 notes: the lab\'s lines as the wiki has them, a release\'s and a hotfix\'s by the first reading', async () => {
   const w = setup();
   assert.deepEqual((await w.notes()).data, { wiki: 0, notes: [] }, 'nothing before a reading');
   assert.equal(await w.push(wikiNotes()), 200);
@@ -55,10 +56,7 @@ test('the 2026 notes: the lab\'s lines as the wiki has them, a release\'s by the
   assert.equal(hot.length, 14);
   const first = (await w.notes()).data;
   assert.equal(first.wiki, Math.floor(START / 1000));
-  assert.deepEqual(texts(first).sort(), lab.map((r) => cut(r.text)).filter((t) => !hot.includes(t)).sort());
-  assert.ok(first.notes.every((n) => n.hotfix === false));
-  for (let i = 0; i < 4; i++) { w.advance(6 * HOUR); await w.push(wikiNotes()); }
-  const got = (await w.notes()).data;
+  const got = first;
   assert.equal(got.notes.length, lab.length);
   assert.deepEqual(texts(got).sort(), lab.map((r) => cut(r.text)).sort());
   assert.deepEqual(got.notes.filter((n) => n.hotfix === true).map((n) => n.text).sort(), [...hot].sort());
@@ -78,7 +76,7 @@ test('a line changed on the wiki is published changed by the next reading, the o
   const edit = (html, p) => (p === '2026-04-14' ? html.replace('from 0.35 to 0.25 in', 'from 0.35 to 0.95 in') : html);
   await w.push(wikiNotes(edit));
   const all = texts((await w.notes()).data);
-  assert.equal(all.length, lab.length - hotfixTexts().length);
+  assert.equal(all.length, lab.length);
   assert.equal(all.filter((t) => t.startsWith('Splinter Weapon')).length, 1);
   assert.ok(all.some((t) => t.startsWith('Splinter Weapon') && t.includes('from 0.35 to 0.95 in')));
 });
@@ -421,105 +419,43 @@ const indexNotes = (edit = (n) => n) => edit(script.notes(fixture('index-2026-11
 const NOV12 = 'Update - November 12, 2026';
 const published = async (w) => (await w.notes()).data.notes;
 const hotOf = async (w, update = NOV12) => (await published(w)).filter((n) => n.update === update);
-const ripe = (w) => w.sql.prepare('SELECT ripe FROM note_served').get().ripe;
-
-test('a hotfix\'s line is published once every reading of its page has held it for a day', async (t) => {
-  await t.test('held by same readings: out before the day is up, in at its end, by a reading that changes nothing', async () => {
-    const only = setup();
-    await only.push(one(LINE));
-    assert.equal(ripe(only), 0, 'a release\'s lines: nothing waits');
+test('a hotfix\'s line is published by the reading that brings it, as a release\'s is', async (t) => {
+  await t.test('every line of the first reading is out at once, the hotfixes marked', async () => {
     const w = setup();
     await w.push(indexNotes());
-    const t0 = Math.floor(START / 1000);
-    assert.equal((await hotOf(w)).length, 0);
-    assert.equal((await hotOf(w, 'Update - November 10, 2026')).length, 50, 'a release\'s lines at once');
-    assert.equal(ripe(w), t0 + HOTFIX_WAIT_S);
-    const held = JSON.stringify((await w.notes()).data.notes);
-    for (const step of [6, 6, 6, 6 - 1 / 3600]) { w.advance(step * HOUR); await w.push(indexNotes()); }
-    assert.equal((await hotOf(w)).length, 0, 'a second short of the day');
-    assert.equal(JSON.stringify((await w.notes()).data.notes), held);
-    w.advance(1000);
-    await w.push(indexNotes());
+    assert.equal((await hotOf(w, 'Update - November 10, 2026')).length, 50, 'a release\'s lines');
     const hot = await hotOf(w);
     assert.equal(hot.length, 5);
     assert.ok(hot.every((n) => n.hotfix === true));
-    assert.notEqual(JSON.stringify((await w.notes()).data.notes), held);
-    assert.equal(ripe(w), 0);
     assert.equal((await published(w)).length, 61);
   });
-  await t.test('held by readings that change other notes: in at the day\'s end all the same', async () => {
-    const w = setup();
-    const edited = (i) => indexNotes((ns) => ns.map((n) => (n.update === 'Update - November 10, 2026' ? { ...n, lines: [...n.lines, WVW(i)] } : n)));
-    await w.push(edited(0));
-    for (let i = 1; i <= 3; i++) { w.advance(6 * HOUR); await w.push(edited(i)); }
-    assert.equal((await hotOf(w)).length, 0);
-    w.advance(6 * HOUR);
-    await w.push(edited(4));
-    assert.equal((await hotOf(w)).length, 5);
-    const lasts = () => w.sql.prepare('SELECT DISTINCT last FROM note_line WHERE note = ?1').all(NOV12).map((r) => r.last);
-    const due = Math.floor(w.now / 1000);
-    assert.deepEqual(lasts(), [due]);
-    w.advance(6 * HOUR);
-    await w.push(edited(5));
-    assert.deepEqual(lasts(), [due], 'a line already due is not written again');
-  });
-  await t.test('a line that leaves a reading, or changes, starts its day again when it is back', async () => {
+  await t.test('a hotfix\'s line added or changed later is out with that reading, one the wiki drops is gone', async () => {
     const w = setup();
     const lines = [...indexNotes().find((n) => n.update === NOV12).lines];
-    const without = indexNotes((ns) => ns.map((n) => (n.update === NOV12 ? { ...n, lines: lines.slice(1) } : n)));
-    const changed = indexNotes((ns) => ns.map((n) => (n.update === NOV12 ? { ...n, lines: [{ ...lines[0], text: lines[0].text + ' Again.' }, ...lines.slice(1)] } : n)));
-    await w.push(indexNotes());
-    w.advance(12 * HOUR); await w.push(without);
-    w.advance(6 * HOUR); await w.push(indexNotes());
-    w.advance(6 * HOUR); await w.push(indexNotes());
-    assert.deepEqual((await hotOf(w)).map((n) => n.text), lines.slice(1).map((l) => l.text), 'the four held all day; the one back 6 h ago waits');
-    w.advance(6 * HOUR); await w.push(changed);
-    w.advance(12 * HOUR); await w.push(changed);
-    assert.deepEqual((await hotOf(w)).map((n) => n.text), lines.slice(1).map((l) => l.text), 'the changed one is a new line');
-    w.advance(12 * HOUR); await w.push(changed);
-    assert.equal((await hotOf(w)).length, 5, 'a day after the change');
+    const edit = (ls) => indexNotes((ns) => ns.map((n) => (n.update === NOV12 ? { ...n, lines: ls } : n)));
+    await w.push(edit(lines.slice(1)));
+    assert.deepEqual((await hotOf(w)).map((n) => n.text), lines.slice(1).map((l) => l.text));
+    w.advance(6 * HOUR); await w.push(edit(lines));
+    assert.deepEqual((await hotOf(w)).map((n) => n.text), lines.map((l) => l.text), 'added');
+    const changed = [{ ...lines[0], text: lines[0].text + ' Again.' }, ...lines.slice(1)];
+    w.advance(6 * HOUR); await w.push(edit(changed));
+    assert.deepEqual((await hotOf(w)).map((n) => n.text), changed.map((l) => l.text), 'changed');
+    w.advance(6 * HOUR); await w.push(edit(lines.slice(1)));
+    assert.equal((await hotOf(w)).length, 4, 'dropped');
   });
-  await t.test('a note gone from its page, still read, starts again', async () => {
+  await t.test('the migration\'s last statement makes the next reading, the same as the last, publish the lines left out', async () => {
     const w = setup();
-    const NOV11B = 'Update 2 - November 11, 2026';
     await w.push(indexNotes());
-    w.advance(6 * HOUR); await w.push(indexNotes((ns) => ns.filter((n) => n.update !== NOV11B)));
+    w.sql.prepare("UPDATE note_served SET body = '[]'").run();
     w.advance(6 * HOUR); await w.push(indexNotes());
-    w.advance(12 * HOUR); await w.push(indexNotes());
-    assert.equal((await hotOf(w, NOV11B)).length, 0, 'back 18 h ago');
-    assert.equal((await hotOf(w)).length, 5, 'its page read all day');
-    assert.equal(ripe(w), Math.floor(START / 1000) + 12 * 3600 + HOTFIX_WAIT_S, 'due: the note back 18 h ago');
-  });
-  await t.test('a page the push lacks, older than every page read, waits for a reading a day on', async () => {
-    const w = setup();
-    const NOV11 = 'Update - November 11, 2026';
-    const unread = (ns) => ns.filter((n) => n.page !== '2026-11-10' && n.page !== '2026-11-11');
-    await w.push(indexNotes());
-    for (let i = 0; i < 3; i++) { w.advance(8 * HOUR); await w.push(indexNotes(unread)); }
-    assert.equal((await hotOf(w, NOV11)).length, 0, 'its page unread since the first reading');
-    assert.ok(linesOf(w, NOV11) > 0, 'its lines kept');
+    assert.equal((await published(w)).length, 0, 'the same reading only moves the time');
+    const reset = readFileSync(new URL('../../../worker/schema-009-notes-no-wait.sql', import.meta.url), 'utf8').match(/^UPDATE note_served SET push = '';$/m);
+    assert.ok(reset, 'the migration has the statement');
+    w.sql.exec(reset[0]);
     w.advance(6 * HOUR); await w.push(indexNotes());
-    assert.equal((await hotOf(w, NOV11)).length, linesOf(w, NOV11), 'read again, a day and more on');
+    assert.equal((await published(w)).length, 61);
   });
-  await t.test('a page the push lacks, newer than the oldest page read, is gone: its lines start again when it is back', async () => {
-    const w = setup();
-    const NOV16 = 'Update - November 16, 2026';
-    await w.push(indexNotes());
-    w.advance(6 * HOUR); await w.push(indexNotes((ns) => ns.filter((n) => n.page !== '2026-11-16')));
-    assert.equal(linesOf(w, NOV16), 0);
-    w.advance(6 * HOUR); await w.push(indexNotes());
-    w.advance(18 * HOUR); await w.push(indexNotes());
-    assert.equal((await hotOf(w, NOV16)).length, 0, 'back 18 h ago');
-    w.advance(6 * HOUR); await w.push(indexNotes());
-    assert.equal((await hotOf(w, NOV16)).length, 2, 'held a day since it came back');
-  });
-  await t.test('the due time counts only the lines of pages the reading had', async () => {
-    const w = setup();
-    await w.push(indexNotes((ns) => ns.filter((n) => n.page === '2026-11-16')));
-    w.advance(6 * HOUR); await w.push(indexNotes((ns) => ns.filter((n) => n.page !== '2026-11-16')));
-    assert.equal(ripe(w), Math.floor(START / 1000) + 6 * 3600 + HOTFIX_WAIT_S);
-  });
-  await t.test('a hotfix whose notice the wiki adds later is a release from that reading, at once', async () => {
+  await t.test('a hotfix whose notice the wiki adds later is a release from that reading', async () => {
     const w = setup();
     await w.push(indexNotes());
     w.advance(6 * HOUR);

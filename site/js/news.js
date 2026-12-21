@@ -414,9 +414,8 @@ function newsKey(i) {
   for (let n = 0; n < s.length; n++) h = Math.imul(h ^ s.charCodeAt(n), 0x01000193);
   return (h >>> 0).toString(36);
 }
-// What another tab saw is read in before writing, so it is not lost. A line the answer leaves out stays seen: after
-// a reading of its page that lacks it, the Worker holds a hotfix's line back (HOTFIX_WAIT_S, worker/notes.mjs), and
-// it comes back unchanged. The listed lines are stored last, so of the others the NEWS_MAX_ITEMS that left the
+// What another tab saw is read in before writing, so it is not lost. A line the answer leaves out stays seen: the
+// wiki may drop it and put it back unchanged. The listed lines are stored last, so of the others the NEWS_MAX_ITEMS that left the
 // answers last are kept.
 function newsSave() {
   const listed = new Set(newsItems.map(newsKey));
