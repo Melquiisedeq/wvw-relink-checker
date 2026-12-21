@@ -53,7 +53,12 @@ test('a second tap, a tap elsewhere, Esc and Tab away each close it', async ({ p
 
   await reset.tap();
   await expect(bubble(page, RESET)).toBeVisible();
-  await page.getByRole('heading', { level: 1 }).tap();
+  // The h1's centre is under the bubble at this width: tap its last pixels, below the bubble's bottom edge.
+  const [h1, tip] = [page.getByRole('heading', { level: 1 }), await page.locator('.explain-tip').boundingBox()];
+  const box = await h1.boundingBox();
+  const y = box.height - 6;
+  expect(box.y + y, 'the tapped point is below the bubble').toBeGreaterThan(tip.y + tip.height);
+  await h1.tap({ position: { x: box.width / 2, y } });
   await expect(bubble(page, RESET), 'a tap elsewhere').toHaveCount(0);
 
   await reset.tap();
