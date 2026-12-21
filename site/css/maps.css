@@ -1,5 +1,5 @@
-/* Scoped here: the alliance grid is bin-packed in JS against the default 880. vw and vh ignore the text zoom (html{zoom}) and alone would outgrow the screen, so each is capped by the window in % (layout-overflow.spec.mjs, its 130 % cases); without zoom the vw and vh terms win, with or without a scrollbar. `none` overrides the 92vw of .info-popover--expanded. */
-.info-popover--maps.info-popover--expanded{width:min(1028px,94vw,calc(100% - 12px));max-width:none;max-height:min(88vh,calc(100% - 12px));}
+/* Scoped here: the alliance grid is bin-packed in JS against the default 880. 94vw counts a classic scrollbar and 100% does not: under 450 px the percent keeps a 6 px margin each side beside one. `none` overrides the 92vw of .info-popover--expanded. */
+.info-popover--maps.info-popover--expanded{width:min(1028px,94vw,calc(100% - 12px));max-width:none;}
 /* The outer shadow as a filter: with an outer box-shadow, an animation inside the popover (the map
    rings) can repaint all of it each frame (map-rings.spec.mjs). The inset lines and the shadow it is
    fitted to: .info-popover in css/standings.css. */

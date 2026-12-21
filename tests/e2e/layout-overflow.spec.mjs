@@ -1,11 +1,13 @@
 // Nothing past the screen's edge: the page at 320, 360 and 390 px, in four
 // fonts, at rest, after a guild search, with a tier's map open, and with the teams notice up; and at 360 px (and 320 in DejaVu Sans)
-// with the text at 130 % (a phone's larger text, as zoom on <html>). At 320
+// with the text at 130 %, and then each popover and the relink bar's bubble open inside the screen. At 320
 // and 360 px each team's stats also stay on one line.
 //
-// The viewport is a plain narrow window, not a phone's (support/steps.mjs,
-// phone()): a mobile viewport widens itself to fit whatever sticks out, so
-// innerWidth no longer says the page is too wide and the defect hides.
+// The text at 130 % is what a phone's browser does with it: the page zoom grows, so the viewport shrinks to
+// width / 1.3 and height / 1.3 CSS px (277 and 246 wide, 615 tall) and innerWidth, vw and the popover placement all
+// follow. That is a mobile viewport of that size (support/steps.mjs, phone()). At 100 % the viewport is a plain
+// narrow window: a mobile one widens itself to fit whatever sticks out, so innerWidth would no longer say the
+// page is too wide; at 130 % the test checks innerWidth is the width asked for.
 // The font is swapped for the whole page by a constructed style sheet added here (the CSP refuses a <style> tag); the
 // font each row asked for is confirmed as the one Chrome painted with (the
 // named one is among the fonts painted; serif and monospace differ from the
@@ -13,8 +15,16 @@
 // One page per width and font goes through the states, so a failure names the one it was in.
 import { test, expect } from './support/fixtures.mjs';
 import { pastEdge } from './support/edge.mjs';
-import { openMap, search } from './support/steps.mjs';
+import { openMap, phone, relinkWorld, search } from './support/steps.mjs';
+import { HOUR } from './support/scenarios.mjs';
+
 import { raiseNotice } from './support/page.mjs';
+
+const ZOOM = 1.3;
+// The relink bar up, so that its blocks, which open the bubble, are on the page.
+const DAY = 24 * HOUR, S = 45 * 1000;
+const BAR = { lockout: 6 * DAY + 6 * HOUR + S, assign: { na: 10 * DAY + S, eu: 10 * DAY - 8 * HOUR + S },
+  na: { start: -2 * DAY, end: 3 * DAY + 3 * HOUR + S }, eu: { start: -2 * DAY, end: 3 * DAY + 3 * HOUR + S } };
 
 const WIDTHS = [320, 360, 390];
 const FONTS = [
@@ -25,9 +35,9 @@ const FONTS = [
 ];
 const CASES = [
   ...WIDTHS.flatMap(width => FONTS.map(font => ({ width, font, name: `${width} px, ${font.name}` }))),
-  ...FONTS.map(font => ({ width: 360, font, zoom: 1.3, name: `360 px, ${font.name}, text at 130 %` })),
+  ...FONTS.map(font => ({ width: 360, font, zoom: ZOOM, name: `360 px, ${font.name}, text at 130 %` })),
   // 320 px: the widest of the fonts only, the one that breaks the most text.
-  { width: 320, font: FONTS[1], zoom: 1.3, name: '320 px, DejaVu Sans, text at 130 %' },
+  { width: 320, font: FONTS[1], zoom: ZOOM, name: '320 px, DejaVu Sans, text at 130 %' },
 ];
 
 // Measured while the crest plays on the answer card, the card is not as it ends. Quiet is: its parts gone.
@@ -45,11 +55,22 @@ async function reachable(page, locator, what) {
   expect(hit.hit && hit.in, `${what}: on screen, and its centre hits the element (hit: ${hit.under})`).toBe(true);
 }
 
-async function fits(page, wvw, what) {
+async function fits(page, wvw, what, inner) {
   await wvw.settle();
   await expect.poll(() => quiet(page), { message: `${what}: the page still shaking or dropping its panels`, timeout: 15000 }).toBe(true);
   const m = await page.evaluate(pastEdge);
+  if (inner) expect(m.inner, `${what}: the layout widened past the screen`).toBe(inner);
   expect(m.past, `${what}: past the edge of ${m.inner} px`).toEqual([]);
+}
+
+// An open popover or bubble whole inside the screen, every edge of it.
+async function inside(page, locator, what) {
+  await expect(locator, `${what}: open`).toBeVisible();
+  const b = await locator.evaluate(e => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, vw: innerWidth, vh: innerHeight }; });
+  expect(b.left, `${what}: left edge`).toBeGreaterThanOrEqual(0);
+  expect(b.right, `${what}: right edge, of ${b.vw} px`).toBeLessThanOrEqual(b.vw);
+  expect(b.top, `${what}: top edge`).toBeGreaterThanOrEqual(0);
+  expect(b.bottom, `${what}: bottom edge, of ${b.vh} px`).toBeLessThanOrEqual(b.vh);
 }
 
 // Each team's stats on one line: the cells side by side, each label on one line and uncut, each number on
@@ -77,10 +98,54 @@ const statLines = page => page.evaluate(() => {
   return bad;
 });
 
+// Every other popover a visitor opens, and the bubble of the relink bar, each whole inside the screen.
+async function popoversInside(page, wvw, name) {
+  const pop = page.locator('.info-popover');
+  const close = async () => { await page.keyboard.press('Escape'); await expect(pop).toHaveCount(0); };
+  // By keyboard: at 246 px a tap at a K/D key's centre lands on its card.
+  const press = async button => {
+    await button.scrollIntoViewIfNeeded();
+    await button.focus();
+    await page.keyboard.press('Enter');
+  };
+  const open = async (button, what) => {
+    await press(button);
+    await inside(page, pop, `${name}: ${what}`);
+    await wvw.settle();
+  };
+  const guilds = page.getByRole('button', { name: /^Show guilds on / }).locator('visible=true').first();
+  // The list beside its button is 300 px wide, past a screen under 312 px: its edges are not asserted here.
+  await press(guilds);
+  await expect(pop).toBeVisible();
+  await wvw.settle();
+  await page.getByRole('button', { name: 'Expand for a full-list screenshot' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(pop).toHaveClass(/info-popover--expanded/);
+  await inside(page, pop, `${name}: the guild list expanded`);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(pop).toHaveCount(0);
+  await open(page.getByRole('button', { name: /^Show K\/D by map for / }).locator('visible=true').first(), 'K/D');
+  await close();
+  await open(page.getByRole('button', { name: /^What is Activity for / }).locator('visible=true').first(), 'Activity');
+  await close();
+  await open(page.getByRole('button', { name: /^Show skirmish score trend for / }).locator('visible=true').first(), 'the score trend');
+  await close();
+  const target = page.locator('#relinkBanner .explain-target').first();
+  await target.scrollIntoViewIfNeeded();
+  await target.click();
+  await inside(page, page.locator('.explain-tip'), `${name}: the relink bar's bubble`);
+  await page.keyboard.press('Escape');
+}
+
 for (const { width, font, zoom, name } of CASES) {
   test(`nothing past the edge, ${name}`, async ({ page, wvw }) => {
-    await page.setViewportSize({ width, height: 800 });
+    const screen = zoom ? Math.round(width / zoom) : width;
+    if (zoom) {
+      await phone(page, screen, { exact: false, height: Math.round(800 / zoom) });
+      await relinkWorld(page, wvw, BAR);
+    } else await page.setViewportSize({ width, height: 800 });
     await page.goto(wvw.url);
+    if (zoom) await expect.poll(() => page.evaluate(() => innerWidth), { message: `the ${screen} px screen of the text at 130 %` }).toBe(screen);
     await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
     await expect(page.locator('#standingsGridEU > .standing-match')).toHaveCount(wvw.tiers.EU);
     const cdp = await page.context().newCDPSession(page);
@@ -96,22 +161,22 @@ for (const { width, font, zoom, name } of CASES) {
     };
     const before = await painted();
     // A constructed sheet: the page's CSP refuses an inline <style>.
-    if (font.css || zoom) {
+    if (font.css) {
       await page.evaluate(css => {
         const sheet = new CSSStyleSheet();
         sheet.replaceSync(css);
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-      }, `${font.css ? `*, *::before, *::after { font-family: ${font.css} !important; }` : ''}${zoom ? `html { zoom: ${zoom}; }` : ''}`);
+      }, `*, *::before, *::after { font-family: ${font.css} !important; }`);
     }
     const families = await painted();
     if (font.painted) expect(families, `the fonts Chrome painted the page with, wanted ${font.painted}`).toContain(font.painted);
     else if (font.css) expect(families, `the fonts Chrome painted with under ${font.name}, the same as the default's`).not.toEqual(before);
-    await fits(page, wvw, `${name}, at rest`);
+    await fits(page, wvw, `${name}, at rest`, screen);
     if (width <= 360) expect(await statLines(page), `${name}: stats past one line`).toEqual([]);
     await search(page, wvw.guilds[0]);
-    await fits(page, wvw, `${name}, after a search`);
+    await fits(page, wvw, `${name}, after a search`, screen);
     await openMap(page, wvw, page.locator('.tier-map-btn').first());
-    await fits(page, wvw, `${name}, map open`);
+    await fits(page, wvw, `${name}, map open`, screen);
     // Whole on the screen, and at 100 % 94 % of its width: a narrower cap would shrink it.
     const box = await page.locator('.info-popover').evaluate(e => { const b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, width: b.width, vw: innerWidth, vh: innerHeight }; });
     expect(box.top, `${name}: the map's top`).toBeGreaterThanOrEqual(0);
@@ -121,9 +186,10 @@ for (const { width, font, zoom, name } of CASES) {
     if (!zoom) expect(box.width, `${name}: the map's width`).toBeCloseTo(box.vw * 0.94, 0);
     await page.keyboard.press('Escape');
     await expect(page.locator('.info-popover-backdrop'), 'the map\'s popover closed').toHaveCount(0);
+    if (zoom) await popoversInside(page, wvw, name);
     await raiseNotice(page);
     await expect(page.locator('#teamsNotice')).toBeVisible();
-    await fits(page, wvw, `${name}, teams notice up`);
+    await fits(page, wvw, `${name}, teams notice up`, screen);
     await reachable(page, page.locator('.teams-notice-close'), `${name}: the notice's close button`);
     await reachable(page, page.locator('#runBtn'), `${name}: the Check button`);
     await reachable(page, page.locator('#standingsGridNA > .standing-match').first(), `${name}: a standings card`);
