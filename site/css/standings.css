@@ -575,6 +575,11 @@
   .stat-cell.has-key > .stat-label::after{flex-basis:23px;}
   .skirmish-bar-row{grid-row:4;}
 }
+/* Three cells and their keys, with the side's inset and room for wide numbers and fonts, do not fit one row
+   here: two columns. A cell past the side's clip-path takes no touch. */
+@container tier (max-width:210px){
+  .standing-side-stats{grid-template-columns:repeat(2,minmax(min-content,1fr));row-gap:2px;}
+}
 /* A wide tier (stacked under the centre): the name, the stats and the VP on one line, the bar under them. */
 @container tier (min-width:460px){
   .standing-side{--vp-last:1;grid-template-columns:auto auto minmax(0,max-content) auto minmax(0,1fr) minmax(240px,280px) auto;column-gap:8px;}
