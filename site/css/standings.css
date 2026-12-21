@@ -381,10 +381,10 @@
 @media (max-width:520px){ .info-popover--data{width:calc(100vw - 24px);} }
 @media (max-width:520px){ .info-popover--trend{width:calc(100vw - 24px);} }
 
-/* Headline figures, label over value; every popover uses the three-column variant. */
-.pop-figures{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;}
-.pop-figures--three{grid-template-columns:repeat(3,1fr);gap:8px;}
-.pop-figures--three .pop-figure{padding:8px 9px;}
+/* Headline figures, label over value. Flex, so a box that does not fit takes a row of its own; three grid
+   columns would scroll the popover sideways. */
+.pop-figures{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;}
+.pop-figures--three .pop-figure{flex:1;padding:8px 9px;}
 .pop-figures--three .pop-figure-value{font-size:1.05rem;}
 .pop-figure{
   border:1px solid var(--border);border-top-color:rgba(255,255,255,.12);
@@ -459,7 +459,7 @@
 .pop-bar-label{font-weight:700;flex:0 0 68px;}
 /* Wide enough for the longest team name, so the ellipsis is the exception. */
 .pop-bar-label--wide{
-  flex:0 0 146px;color:var(--text);font-weight:600;
+  flex:0 1 146px;color:var(--text);font-weight:600;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 /* The row you opened: an accent rail and tint, not a team colour. The negative margin
@@ -490,7 +490,7 @@
   margin-top:6px;padding:4px 0 0;border-top:1px solid var(--border);
 }
 .pop-bar-total .pop-bar-label{
-  color:var(--muted);font-size:.66rem;font-weight:700;
+  white-space:normal;color:var(--muted);font-size:.66rem;font-weight:700;
   text-transform:uppercase;letter-spacing:.08em;
 }
 .pop-bar-total .pop-bar-track{background:none;box-shadow:none;align-self:center;}
@@ -516,7 +516,7 @@
 }
 
 @media (max-width:520px){
-  .pop-bar-label--wide{flex:0 0 108px;}
+  .pop-bar-label--wide{flex-basis:108px;}
   .pop-kd-row{gap:7px;}
   .pop-kd-row .pop-bar-label{flex:0 0 52px;}
   .pop-kd-nums{gap:8px;}
