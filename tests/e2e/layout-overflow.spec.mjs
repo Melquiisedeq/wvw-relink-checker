@@ -114,10 +114,12 @@ async function popoversInside(page, wvw, name) {
     await wvw.settle();
   };
   const guilds = page.getByRole('button', { name: /^Show guilds on / }).locator('visible=true').first();
-  // The list beside its button is 300 px wide, past a screen under 312 px: its edges are not asserted here.
-  await press(guilds);
-  await expect(pop).toBeVisible();
-  await wvw.settle();
+  await open(guilds, 'the guild list beside its button');
+  await reachable(page, page.getByRole('button', { name: 'Expand for a full-list screenshot' }), `${name}: the expand button`);
+  // The same 12 px of margin the other popovers keep, on both sides.
+  const side = await pop.evaluate(e => { const r = e.getBoundingClientRect(); return { left: r.left, right: innerWidth - r.right }; });
+  expect(side.left, `${name}: the guild list's left margin`).toBeGreaterThanOrEqual(12);
+  expect(side.right, `${name}: the guild list's right margin`).toBeGreaterThanOrEqual(12);
   await page.getByRole('button', { name: 'Expand for a full-list screenshot' }).focus();
   await page.keyboard.press('Enter');
   await expect(pop).toHaveClass(/info-popover--expanded/);
