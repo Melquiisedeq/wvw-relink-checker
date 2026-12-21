@@ -195,3 +195,33 @@ for (const { width, font, zoom, name } of CASES) {
     await reachable(page, page.locator('#standingsGridNA > .standing-match').first(), `${name}: a standings card`);
   });
 }
+
+// A tier narrower than 210 px keeps two rows of stats: with wide numbers one row puts the K/D key past
+// its side's clip-path, where it takes no touch. The recorded numbers are short, so the wide ones go in the text.
+test('every stat key takes a touch on a 263 px screen, with wide numbers in DejaVu Sans', async ({ page, wvw }) => {
+  await phone(page, 263, { exact: false, height: Math.round(800 / ZOOM) });
+  await relinkWorld(page, wvw, BAR);
+  await page.goto(wvw.url);
+  await expect.poll(() => page.evaluate(() => innerWidth), { message: 'the 263 px screen of the text at 130 %' }).toBe(263);
+  await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
+  await page.evaluate(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync("*, *::before, *::after { font-family: 'DejaVu Sans' !important; }");
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  });
+  await wvw.settle();
+  await page.evaluate(() => {
+    for (const cell of document.querySelectorAll('.standing-side-stats .stat-cell')) {
+      const label = cell.querySelector('.stat-label').textContent.trim();
+      const wide = { Activity: '199.9k', 'K/D': '10.25' }[label];
+      if (wide) cell.querySelector('.stat-value').firstChild.nodeValue = wide;
+    }
+  });
+  const keys = page.locator('.standing-side-stats .stat-value button').locator('visible=true');
+  const n = await keys.count();
+  expect(n, 'the stat keys on the page').toBeGreaterThan(0);
+  for (let i = 0; i < n; i++) await reachable(page, keys.nth(i), `stat key ${i + 1} of ${n}`);
+  // A repaint of the rows would have wiped the wide text and let the narrow limit pass.
+  const text = await page.locator('.standing-side-stats .stat-value').allTextContents();
+  expect(text.some(t => t.includes('199.9k')) && text.some(t => t.includes('10.25')), 'the wide numbers still on the page').toBe(true);
+});
