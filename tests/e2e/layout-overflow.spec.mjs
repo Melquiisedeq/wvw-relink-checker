@@ -73,16 +73,17 @@ async function inside(page, locator, what) {
   expect(b.bottom, `${what}: bottom edge, of ${b.vh} px`).toBeLessThanOrEqual(b.vh);
 }
 
-// Each team's stats on one line: the cells side by side, each label on one line and uncut, each number on
+// Each team's stats on one line (two rows under 280 px, where three cells and their keys do not fit one): the cells side by side, each label on one line and uncut, each number on
 // one line with its key beside it, both inside the cell.
-const statLines = page => page.evaluate(() => {
+const statLines = (page, rows) => page.evaluate(rows => {
   const bad = [];
   const lines = el => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map(b => Math.round(b.top))).size; };
   for (const line of document.querySelectorAll('.standing-side-stats')) {
     const name = line.closest('.standing-side').querySelector('.standing-side-name').textContent;
     const cells = [...line.querySelectorAll('.stat-cell')];
-    const tops = cells.map(c => c.getBoundingClientRect().top);
-    if (Math.max(...tops) - Math.min(...tops) > 1) bad.push(`${name}: the cells on more than one line`);
+    const tops = cells.map(c => c.getBoundingClientRect().top).sort((a, b) => a - b);
+    const rowCount = tops.filter((t, i) => i === 0 || t - tops[i - 1] > 1).length;
+    if (rowCount > rows) bad.push(`${name}: the cells on ${rowCount} lines, ${rows} at most`);
     for (const cell of cells) {
       const label = cell.querySelector('.stat-label'), value = cell.querySelector('.stat-value'), key = value.querySelector('button');
       const what = `${name}, ${label.textContent.trim()}`;
@@ -96,20 +97,15 @@ const statLines = page => page.evaluate(() => {
     }
   }
   return bad;
-});
+}, rows);
 
 // Every other popover a visitor opens, and the bubble of the relink bar, each whole inside the screen.
 async function popoversInside(page, wvw, name) {
   const pop = page.locator('.info-popover');
   const close = async () => { await page.keyboard.press('Escape'); await expect(pop).toHaveCount(0); };
-  // By keyboard: at 246 px a tap at a K/D key's centre lands on its card.
-  const press = async button => {
-    await button.scrollIntoViewIfNeeded();
-    await button.focus();
-    await page.keyboard.press('Enter');
-  };
   const open = async (button, what) => {
-    await press(button);
+    await button.scrollIntoViewIfNeeded();
+    await button.click();
     await inside(page, pop, `${name}: ${what}`);
     await wvw.settle();
   };
@@ -120,12 +116,14 @@ async function popoversInside(page, wvw, name) {
   const side = await pop.evaluate(e => { const r = e.getBoundingClientRect(); return { left: r.left, right: innerWidth - r.right }; });
   expect(side.left, `${name}: the guild list's left margin`).toBeGreaterThanOrEqual(12);
   expect(side.right, `${name}: the guild list's right margin`).toBeGreaterThanOrEqual(12);
-  await page.getByRole('button', { name: 'Expand for a full-list screenshot' }).focus();
-  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Expand for a full-list screenshot' }).click();
   await expect(pop).toHaveClass(/info-popover--expanded/);
   await inside(page, pop, `${name}: the guild list expanded`);
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(pop).toHaveCount(0);
+  // Each side's clip-path takes the touch of whatever sticks out of it: every key, not only the first.
+  const keys = page.locator('.map-kd-btn');
+  for (let i = 0, n = await keys.count(); i < n; i++) await reachable(page, keys.nth(i), `${name}: K/D key ${i + 1} of ${n}`);
   await open(page.getByRole('button', { name: /^Show K\/D by map for / }).locator('visible=true').first(), 'K/D');
   await close();
   await open(page.getByRole('button', { name: /^What is Activity for / }).locator('visible=true').first(), 'Activity');
@@ -174,7 +172,7 @@ for (const { width, font, zoom, name } of CASES) {
     if (font.painted) expect(families, `the fonts Chrome painted the page with, wanted ${font.painted}`).toContain(font.painted);
     else if (font.css) expect(families, `the fonts Chrome painted with under ${font.name}, the same as the default's`).not.toEqual(before);
     await fits(page, wvw, `${name}, at rest`, screen);
-    if (width <= 360) expect(await statLines(page), `${name}: stats past one line`).toEqual([]);
+    if (width <= 360) expect(await statLines(page, screen < 280 ? 2 : 1), `${name}: stats past their lines`).toEqual([]);
     await search(page, wvw.guilds[0]);
     await fits(page, wvw, `${name}, after a search`, screen);
     await openMap(page, wvw, page.locator('.tier-map-btn').first());
