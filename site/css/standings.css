@@ -281,7 +281,7 @@
     0 18px 44px -12px rgba(0,0,0,.85);
 }
 /* Guild/alliance list: often long, so more room and a resize handle. */
-.info-popover--guilds{width:300px;max-height:85vh;min-height:120px;resize:vertical;}
+.info-popover--guilds{width:300px;max-width:calc(100vw - 24px);max-height:85vh;min-height:120px;resize:vertical;}
 .info-popover-header{
   display:flex;align-items:center;justify-content:space-between;
   font-weight:700;color:var(--text);margin-bottom:8px;gap:4px;
