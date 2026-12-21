@@ -73,6 +73,29 @@ async function inside(page, locator, what) {
   expect(b.bottom, `${what}: bottom edge, of ${b.vh} px`).toBeLessThanOrEqual(b.vh);
 }
 
+// The popover does not scroll sideways, each row of headline figures fills its width with every number inside
+// its box, and a total's label is whole.
+async function noSideways(pop, what) {
+  const m = await pop.evaluate(e => {
+    const edge = e.getBoundingClientRect().left + e.clientLeft + e.clientWidth, bad = [];
+    for (const figures of e.querySelectorAll('.pop-figures')) {
+      const rows = new Map();
+      for (const box of figures.children) {
+        const b = box.getBoundingClientRect(), value = box.querySelector('.pop-figure-value').getBoundingClientRect();
+        if (value.left < b.left - 0.5 || value.right > b.right + 0.5) bad.push(`${box.textContent}: the number past its box`);
+        rows.set(Math.round(b.top), Math.max(rows.get(Math.round(b.top)) ?? 0, b.right));
+      }
+      const end = figures.getBoundingClientRect().right;
+      for (const right of rows.values()) if (Math.abs(right - end) > 0.5) bad.push(`a row of figures ends at ${Math.round(right)}, not at ${Math.round(end)}`);
+    }
+    for (const l of e.querySelectorAll('.pop-bar-total .pop-bar-label')) if (l.scrollWidth > l.clientWidth) bad.push(`${l.textContent}: cut`);
+    for (const c of e.querySelectorAll('*')) if (c.getBoundingClientRect().right > edge + 0.5) bad.push(`${c.tagName} ${c.getAttribute('class')}: past the popover's edge`);
+    return { scroll: e.scrollWidth, client: e.clientWidth, bad };
+  });
+  expect(m.bad, what).toEqual([]);
+  expect(m.scroll, `${what}: scrolls sideways`).toBeLessThanOrEqual(m.client);
+}
+
 // Each team's stats on one line (two rows under 280 px, where three cells and their keys do not fit one): the cells side by side, each label on one line and uncut, each number on
 // one line with its key beside it, both inside the cell.
 const statLines = (page, rows) => page.evaluate(rows => {
@@ -127,8 +150,10 @@ async function popoversInside(page, wvw, name) {
   await open(page.getByRole('button', { name: /^Show K\/D by map for / }).locator('visible=true').first(), 'K/D');
   await close();
   await open(page.getByRole('button', { name: /^What is Activity for / }).locator('visible=true').first(), 'Activity');
+  await noSideways(pop, `${name}: Activity`);
   await close();
   await open(page.getByRole('button', { name: /^Show skirmish score trend for / }).locator('visible=true').first(), 'the score trend');
+  await noSideways(pop, `${name}: the score trend`);
   await close();
   const target = page.locator('#relinkBanner .explain-target').first();
   await target.scrollIntoViewIfNeeded();
