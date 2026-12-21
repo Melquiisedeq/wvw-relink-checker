@@ -74,7 +74,8 @@ async function inside(page, locator, what) {
 }
 
 // The popover does not scroll sideways, each row of headline figures fills its width with every number inside
-// its box, and a total's label is whole.
+// its box, a total's label is whole, the K/D title takes two lines at most, the column words and a map's
+// numbers sit against the right edge, and each column of numbers ends on one line down the rows.
 async function noSideways(pop, what) {
   const m = await pop.evaluate(e => {
     const edge = e.getBoundingClientRect().left + e.clientLeft + e.clientWidth, bad = [];
@@ -89,11 +90,32 @@ async function noSideways(pop, what) {
       for (const right of rows.values()) if (Math.abs(right - end) > 0.5) bad.push(`a row of figures ends at ${Math.round(right)}, not at ${Math.round(end)}`);
     }
     for (const l of e.querySelectorAll('.pop-bar-total .pop-bar-label')) if (l.scrollWidth > l.clientWidth) bad.push(`${l.textContent}: cut`);
+    for (const t of e.querySelectorAll('.pop-section:has(.pop-kd-nums) .pop-section-title')) {
+      const r = document.createRange();
+      r.selectNodeContents(t);
+      if (new Set([...r.getClientRects()].map(b => Math.round(b.top))).size > 2 || t.scrollWidth > t.clientWidth) bad.push(`${t.textContent}: more than two lines, or cut`);
+    }
+    for (const column of ['.pop-bar-value', '.pop-kd-kills', '.pop-kd-deaths', '.pop-bar-pct']) {
+      const ends = new Set([...e.querySelectorAll(`.pop-bar-row ${column}, .pop-kd-nums ${column}`)].map(c => Math.round(c.getBoundingClientRect().right)));
+      if (ends.size > 1) bad.push(`${column}: the column ends at ${[...ends].join(' and ')}`);
+    }
+    for (const n of e.querySelectorAll('.pop-section > :last-child, .pop-kd-row > .pop-kd-nums')) if (Math.abs(n.getBoundingClientRect().right - n.parentElement.getBoundingClientRect().right) > 0.5) bad.push(`${n.parentElement.textContent}: off the right edge`);
     for (const c of e.querySelectorAll('*')) if (c.getBoundingClientRect().right > edge + 0.5) bad.push(`${c.tagName} ${c.getAttribute('class')}: past the popover's edge`);
     return { scroll: e.scrollWidth, client: e.clientWidth, bad };
   });
   expect(m.bad, what).toEqual([]);
   expect(m.scroll, `${what}: scrolls sideways`).toBeLessThanOrEqual(m.client);
+}
+
+// At 320 px each map's K/D row is one line: the bar gives up width before the numbers move under it.
+async function kdRowsOnOneLine(page, name) {
+  await page.getByRole('button', { name: /^Show K\/D by map for / }).locator('visible=true').first().click();
+  const rows = page.locator('.info-popover .pop-kd-row');
+  await expect(rows.first(), `${name}: K/D open`).toBeVisible();
+  const under = await rows.evaluateAll(list => list.filter(r => r.querySelector('.pop-kd-nums').getBoundingClientRect().top >= r.querySelector('.pop-bar-label').getBoundingClientRect().bottom).map(r => r.textContent));
+  expect(under, `${name}: K/D rows on two lines`).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.info-popover')).toHaveCount(0);
 }
 
 // Each team's stats on one line (two rows under 280 px, where three cells and their keys do not fit one): the cells side by side, each label on one line and uncut, each number on
@@ -148,6 +170,7 @@ async function popoversInside(page, wvw, name) {
   const keys = page.locator('.map-kd-btn');
   for (let i = 0, n = await keys.count(); i < n; i++) await reachable(page, keys.nth(i), `${name}: K/D key ${i + 1} of ${n}`);
   await open(page.getByRole('button', { name: /^Show K\/D by map for / }).locator('visible=true').first(), 'K/D');
+  await noSideways(pop, `${name}: K/D`);
   await close();
   await open(page.getByRole('button', { name: /^What is Activity for / }).locator('visible=true').first(), 'Activity');
   await noSideways(pop, `${name}: Activity`);
@@ -198,6 +221,7 @@ for (const { width, font, zoom, name } of CASES) {
     else if (font.css) expect(families, `the fonts Chrome painted with under ${font.name}, the same as the default's`).not.toEqual(before);
     await fits(page, wvw, `${name}, at rest`, screen);
     if (width <= 360) expect(await statLines(page, screen < 280 ? 2 : 1), `${name}: stats past their lines`).toEqual([]);
+    if (!zoom && width === 320) await kdRowsOnOneLine(page, name);
     await search(page, wvw.guilds[0]);
     await fits(page, wvw, `${name}, after a search`, screen);
     await openMap(page, wvw, page.locator('.tier-map-btn').first());

@@ -22,8 +22,8 @@ function popFigure(label, value, tone) {
   return box;
 }
 
-// A heading with the column words on the same line (two lines leave a band of empty
-// space); each word keeps its column's width, so it lands on what it names.
+// A heading with the column words beside it, or under it where they do not fit; each word keeps its column's
+// width, so it lands on what it names.
 function popSection(title, cells) {
   const el = document.createElement('div');
   el.className = 'pop-section';
