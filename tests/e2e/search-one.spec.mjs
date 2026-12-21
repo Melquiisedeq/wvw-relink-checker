@@ -215,6 +215,15 @@ test("the arrow: the tier comes into view, the column's other tiers dim, the rin
   const others = await tier.locator('xpath=..').locator('> .standing-match').count();
   await expect(tier.locator('xpath=..').locator('> .standing-match.tier-dimmed')).toHaveCount(others - 1);
   await expect(page.locator('.guild-found-strip')).toHaveText(`${guild} · from your search`);
+  // The strip hangs from its card and leaves the gap of two plain sides before the next card; one read, because the page is still scrolling.
+  const g = await page.locator('.guild-found-strip').evaluate(strip => {
+    const edge = (a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().bottom;
+    const sides = document.querySelector('.standing-match:not(:has(.guild-found-strip))').querySelectorAll('.standing-side');
+    return { above: edge(strip.previousElementSibling, strip), below: edge(strip, strip.nextElementSibling), want: edge(sides[0], sides[1]) };
+  });
+  expect(g.want, 'a tier without a strip has a gap to measure').toBeGreaterThan(0);
+  expect(g.above, 'the strip touches its card').toBeCloseTo(0, 1);
+  expect(g.below, 'the strip leaves the gap of two sides before the next card').toBeCloseTo(g.want, 1);
   await expect(page.locator('.standing-side .found-mark')).toHaveCount(1);
   await expect(page.locator('.tier-spot'), 'the spotlight leaves by itself').toHaveCount(0, { timeout: 5000 });
   await expect(page.locator('.tier-dimmed')).toHaveCount(0);
