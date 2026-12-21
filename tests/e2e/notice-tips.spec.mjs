@@ -37,7 +37,11 @@ test('a tap on a block opens its sentence under it, inside a 320 px screen, one 
   expect(t.y, 'under the block').toBeGreaterThanOrEqual(b.y + b.height);
   expect(t.x, '8 px from the left edge at least').toBeGreaterThanOrEqual(8);
   expect(t.x + t.width, '8 px from the right edge at least').toBeLessThanOrEqual(312);
-  await block(page, /Season Lockout/).tap();
+  // The finger, not `locator.tap()`, which waits for a covered target: the press closes the bubble, the click reaches the block.
+  const lockout = await block(page, /Season Lockout/).boundingBox();
+  const [x, y] = [lockout.x + lockout.width / 2, lockout.y + lockout.height / 2];
+  expect(x >= t.x && x <= t.x + t.width && y >= t.y && y <= t.y + t.height, 'the tapped point is under the bubble').toBe(true);
+  await page.touchscreen.tap(x, y);
   await expect(bubble(page, LOCKOUT)).toBeVisible();
   await expect(bubble(page, RESET), 'the first one closed').toHaveCount(0);
   await expect(reset).toHaveAttribute('aria-expanded', 'false');
