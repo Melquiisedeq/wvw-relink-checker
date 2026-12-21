@@ -443,11 +443,12 @@
 
 /* Where the last finished block's points came from. */
 .pop-section{
-  display:flex;align-items:baseline;gap:11px;
+  display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 11px;
   margin:16px 0 4px;font-size:.66rem;font-weight:700;color:var(--muted);
   text-transform:uppercase;letter-spacing:.08em;
 }
-.pop-section-title{flex:1 1 auto;min-width:0;}
+/* The basis is where the title takes its own line rather than break word by word beside the column words. */
+.pop-section-title{flex:1 1 4.5rem;min-width:0;}
 /* The column words, a size down, each carrying its column's width so it sits over its
    own number. */
 .pop-section .pop-bar-value,.pop-section .pop-bar-pct,
@@ -495,11 +496,12 @@
 }
 .pop-bar-total .pop-bar-track{background:none;box-shadow:none;align-self:center;}
 
-/* Nothing in this row may wrap; the bar takes what the sized numbers leave. */
-.pop-kd-row{gap:10px;white-space:nowrap;}
+/* No text in this row may wrap; the bar takes what the sized numbers leave, and where they leave too little
+   the numbers go under it, against the right edge like their column words. */
+.pop-kd-row{flex-wrap:wrap;gap:2px 10px;white-space:nowrap;}
 .pop-kd-row .pop-bar-label{flex:0 0 62px;}
-.pop-bar-track--slim{flex:1 1 auto;min-width:40px;height:8px;}
-.pop-kd-nums{flex:0 0 auto;display:inline-flex;align-items:center;gap:11px;}
+.pop-bar-track--slim{flex:1 1 auto;min-width:20px;height:8px;}
+.pop-kd-nums{flex:0 0 auto;margin-left:auto;display:inline-flex;align-items:center;gap:11px;}
 .pop-kd-kills,.pop-kd-deaths{
   width:66px;text-align:right;color:var(--text);font-weight:700;
   font-variant-numeric:tabular-nums;
@@ -517,7 +519,7 @@
 
 @media (max-width:520px){
   .pop-bar-label--wide{flex-basis:108px;}
-  .pop-kd-row{gap:7px;}
+  .pop-kd-row{column-gap:7px;}
   .pop-kd-row .pop-bar-label{flex:0 0 52px;}
   .pop-kd-nums{gap:8px;}
   .pop-kd-kills,.pop-kd-deaths{width:60px;}
