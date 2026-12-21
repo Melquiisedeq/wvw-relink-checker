@@ -3,8 +3,7 @@
 // apps-script/notes reads the wiki's Game_updates page and pushes its lines, signed (acceptNotes).
 // Anyone can edit the wiki, so nothing it sends is trusted: every field is checked again here, a
 // line is plain text cut to a size, and its link is built here from a checked page name. A line is
-// published as the wiki has it: what the wiki shows, the next reading shows, and so does its undoing,
-// but for a hotfix's line, published once the readings have held it unchanged for HOTFIX_WAIT_S.
+// published as the wiki has it: what the wiki shows, the next reading shows, and so does its undoing.
 
 export const WIKI = 'https://wiki.guildwars2.com/wiki/';
 export const MAX_LINE = 300;
@@ -16,8 +15,6 @@ const MAX_RAW = 2000;
 const PAGE_SKEW_DAYS = 3;
 export const KEEP_NOTE_DAYS = 400;
 export const MAX_SERVED = 200;
-// A hotfix's line is published once it has been in every reading of its page for this long.
-export const HOTFIX_WAIT_S = 86400;
 // What the wiki writes under a release's own heading, and under no other update's. A note without it
 // is a hotfix: the ones between releases, and the release day's 'Update 2' and 'Late Notes'.
 const RELEASE_NOTICE = 'Note to users of third-party programs:';
@@ -238,28 +235,20 @@ async function sha16(text) {
 // page read takes the reading's lines, and one the reading lacks is deleted. The wiki's index shows
 // its five newest pages, so a page the push lacks that is older than every page read has left the
 // index, or was cut for size, and its notes keep their lines; one that is not older was deleted or
-// renamed on the wiki, and its notes are deleted too. A line keeps `seen`, the first
-// reading that had it, while every reading of its page has it, unchanged (a changed line is a new
-// one), and `last`, the latest: a hotfix's line is published once `last` is HOTFIX_WAIT_S past `seen`,
-// so one waiting on a page no longer read is never published.
+// renamed on the wiki, and its notes are deleted too. A changed line is a new one (its id).
 export async function acceptNotes(db, data, nowMs, claim) {
   const checked = checkNotes(data, nowMs);
   if (typeof checked === 'string') return checked;
   const now = Math.floor(nowMs / 1000);
   const push = await sha16(JSON.stringify(checked.notes));
-  const state = await db.prepare('SELECT push, ripe FROM note_served WHERE id = 1').first();
+  const state = await db.prepare('SELECT push FROM note_served WHERE id = 1').first();
   const { results: groups } = await db.prepare('SELECT note, page FROM note_group').all();
   if (!await claim()) return null;
   const log = { notes: checked.notes.length, dropped: checked.dropped };
   if (state.push === push) {
-    // The same reading again: only its time moves, unless a hotfix's line is due by now.
+    // The same reading again: only its time moves.
     log.same = true;
-    if (state.ripe && state.ripe <= now) {
-      log.ripe = true;
-      await publish(db, push, now, JSON.stringify(checked.notes.map((n) => n.update)));
-    } else {
-      await db.prepare('UPDATE note_served SET wiki = ?1 WHERE id = 1').bind(now).run();
-    }
+    await db.prepare('UPDATE note_served SET wiki = ?1 WHERE id = 1').bind(now).run();
     return log;
   }
   const pages = new Set(checked.notes.map((n) => n.page));
@@ -271,7 +260,7 @@ export async function acceptNotes(db, data, nowMs, claim) {
   const rows = [];
   for (const n of checked.notes) {
     let pos = 0;
-    for (const l of n.lines) rows.push([n.update, await lineId(n.update, l), pos++, l.section, l.sub, l.text, l.link, l.kind, now, now]);
+    for (const l of n.lines) rows.push([n.update, await lineId(n.update, l), pos++, l.section, l.sub, l.text, l.link, l.kind]);
   }
   const names = JSON.stringify([...read]);
   const oldest = new Date(nowMs - KEEP_NOTE_DAYS * 86400e3).toISOString().slice(0, 10);
@@ -286,35 +275,28 @@ export async function acceptNotes(db, data, nowMs, claim) {
   await db.prepare('DELETE FROM note_line WHERE note IN (SELECT value FROM json_each(?1)) AND ' +
     "note || '|' || id NOT IN (SELECT json_extract(j.value, '$[0]') || '|' || json_extract(j.value, '$[1]') FROM json_each(?2) j)")
     .bind(names, JSON.stringify(rows)).run();
-  await db.prepare('INSERT INTO note_line (note, id, pos, section, sub, body, link, kind, seen, last) ' +
+  await db.prepare('INSERT INTO note_line (note, id, pos, section, sub, body, link, kind) ' +
     "SELECT json_extract(j.value, '$[0]'), json_extract(j.value, '$[1]'), json_extract(j.value, '$[2]'), json_extract(j.value, '$[3]'), " +
-    "json_extract(j.value, '$[4]'), json_extract(j.value, '$[5]'), json_extract(j.value, '$[6]'), json_extract(j.value, '$[7]'), json_extract(j.value, '$[8]'), json_extract(j.value, '$[9]') FROM json_each(?1) j " +
+    "json_extract(j.value, '$[4]'), json_extract(j.value, '$[5]'), json_extract(j.value, '$[6]'), json_extract(j.value, '$[7]') FROM json_each(?1) j " +
     // The type is read again: the id leaves out the icon, which the wiki may add later, and the text past the cut.
     'WHERE true ON CONFLICT (note, id) DO UPDATE SET pos = excluded.pos, kind = excluded.kind ' +
     'WHERE note_line.pos <> excluded.pos OR note_line.kind IS NOT excluded.kind')
     .bind(JSON.stringify(rows)).run();
   log.lines = rows.length;
-  await publish(db, push, now, names);
+  await publish(db, push, now);
   return log;
 }
 
-// The published lines, newest day first, as one row: GET /api/notes reads that row alone. A hotfix's
-// line still waiting is left out, and `ripe` is when the first of them a page read holds is due.
-// `read`: the notes of this reading, JSON; their lines are all in it.
-async function publish(db, push, wiki, read) {
-  const held = wiki - HOTFIX_WAIT_S;
-  await db.prepare('UPDATE note_line SET last = ?1 WHERE note IN (SELECT value FROM json_each(?2)) AND last - seen < ?3')
-    .bind(wiki, read, HOTFIX_WAIT_S).run();
+// The published lines, newest day first, as one row: GET /api/notes reads that row alone.
+async function publish(db, push, wiki) {
   const { results } = await db.prepare('SELECT l.note, l.section, l.sub, l.body, l.link, l.kind, g.day, g.page, g.hotfix ' +
-    'FROM note_line l JOIN note_group g ON g.note = l.note WHERE g.hotfix = 0 OR l.last - l.seen >= ?2 ' +
-    'ORDER BY g.day DESC, g.note DESC, l.pos LIMIT ?1').bind(MAX_SERVED, HOTFIX_WAIT_S).all();
+    'FROM note_line l JOIN note_group g ON g.note = l.note ' +
+    'ORDER BY g.day DESC, g.note DESC, l.pos LIMIT ?1').bind(MAX_SERVED).all();
   const body = JSON.stringify(results.map((r) => ({
     day: r.day, update: r.note, section: r.section, sub: r.sub, text: r.body, type: r.kind,
     hotfix: r.hotfix === 1, page: WIKI + 'Game_updates/' + r.page, link: r.link === null ? null : wikiLink(r.link)
   })));
-  await db.prepare('UPDATE note_served SET body = ?1, push = ?2, wiki = ?3, ' +
-    'ripe = coalesce((SELECT min(l.seen) FROM note_line l JOIN note_group g ON g.note = l.note WHERE g.hotfix = 1 AND l.seen > ?4 AND l.note IN (SELECT value FROM json_each(?6))) + ?5, 0) WHERE id = 1')
-    .bind(body, push, wiki, held, HOTFIX_WAIT_S, read).run();
+  await db.prepare('UPDATE note_served SET body = ?1, push = ?2, wiki = ?3 WHERE id = 1').bind(body, push, wiki).run();
 }
 
 // ---- the reads ---------------------------------------------------------------
