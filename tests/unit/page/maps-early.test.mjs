@@ -96,32 +96,96 @@ function killBodies() {
     return m;
   };
   const look = (m, at) => { p.clock.now = at; return p.call('killView', m, TYPES); };
-  return { p, base, body, offer, look };
+  const summary = (m, at) => p.call('latestSummaryLearn', { [m.id]: { start: Date.parse(m.start_time), score: p.call('colorSum', m.scores), at: at / 1000 } });
+  return { p, base, body, offer, look, summary };
 }
 
-test('killView: the kills are dated by the body that brought them, not by the first look nor by a later score (js/maps-early.js)', () => {
+// `logged`: each body enters the fight log as the page's reads put it there. The one that brings the kills comes too soon
+// after the last sample to be written, the next, with a higher score alone, is.
+for (const logged of [false, true]) {
+  test(`killView: the kills are dated by the body that brought them, not by the first look nor by a later score${logged ? ', nor by the sample of one' : ''} (js/maps-early.js)`, () => {
+    const { p, base, body, offer, look } = killBodies();
+    const S = 1000;
+    const R = p.clock.now + 100 * S;
+    sheetOf(p, base.id, [[R - 10 * MIN - S, 36579], [R - 9 * MIN + 19 * S, 36579], [R - 5 * MIN, 36665], [R - 50 * S, 36665]]
+      .map(([at, Center]) => ({ at, n: { Center, RedHome: 0, BlueHome: 0, GreenHome: 0 } })));
+    const read = (m, at, dated) => {
+      offer(m, at, dated);
+      if (logged) p.call('recordFightSamples', [m], at);
+      return m;
+    };
+    const before = read(body(36665, 0), R - 30 * S, R - 40 * S);
+    read(body(36738, 10), R + 8 * S, R);
+    const kept = read(body(36738, 20), R + 28 * S, R + 20 * S);
+    offer(clone(before), R + 30 * S);
+    const samples = (p.call('readFightLog')[base.id] || []).map((s) => [s.at - R, s.n.Center]);
+    assert.deepEqual(clone(samples), logged ? [[-40 * S, 36665], [20 * S, 36738]] : [], 'the state: what the log holds');
+    const v = look(kept, R + 34 * S);
+    assert.equal(v.clock - R, 0, 'nobody looked before the second body, and a group behind answered in between');
+    assert.equal(v.rates.per.get('Center').toFixed(1), '158.7');
+    // The summary of a gap looks at a body before it is kept.
+    assert.equal(look(body(36800, 30), R + 40 * S).clock - R, 20 * S, 'other kills than the kept body\'s do not take their time');
+  });
+}
+
+test('killView: with the kills still in every reading, the data goes up to the last one, not to a body kept later (js/maps-early.js)', () => {
   const { p, base, body, offer, look } = killBodies();
+  const R = p.clock.now;
+  sheetOf(p, base.id, [-60, -30, -5.5].map((min) => ({ at: R + min * MIN, n: { Center: 100, RedHome: 0, BlueHome: 0, GreenHome: 0 } })));
+  const v = look(offer(body(100, 0), R), R);
+  assert.equal(v.still, true, 'the state: the kills never moved in the readings');
+  assert.equal((v.upTo - R) / MIN, -5.5);
+});
+
+// A first sight dated back after it was kept, then a higher score with the same kills.
+test('killView: kills go back with the first sight that brought them, unless they are newer than its date (js/maps-early.js)', () => {
   const S = 1000;
-  const R = p.clock.now + 100 * S;
-  sheetOf(p, base.id, [[R - 10 * MIN - S, 36579], [R - 9 * MIN + 19 * S, 36579], [R - 5 * MIN, 36665], [R - 40 * S, 36665]]
-    .map(([at, Center]) => ({ at, n: { Center, RedHome: 0, BlueHome: 0, GreenHome: 0 } })));
-  const before = offer(body(36665, 0), R - 30 * S, R - MIN);
-  offer(body(36738, 10), R + 8 * S, R);
-  const kept = offer(body(36738, 20), R + 28 * S, R + 20 * S);
-  offer(clone(before), R + 30 * S);
-  const v = look(kept, R + 34 * S);
-  assert.equal(v.clock - R, 0, 'nobody looked before the second body, and a group behind answered in between');
-  assert.equal(Math.round(v.rates.per.get('Center')), 159);
-  // The summary of a gap looks at a body before it is kept.
-  assert.equal(look(body(36800, 30), R + 40 * S).clock - R, 20 * S, 'other kills than the kept body\'s do not take their time');
+  const line = (m, at, center, sum) => new Map([[m.id, [{ at, n: { Center: center, RedHome: 0, BlueHome: 0, GreenHome: 0 }, score: sum }]]]);
+  const by = {
+    copy: ({ offer }, m, at, R) => offer(clone(m), R + 3 * S, at),
+    summary: ({ summary }, m, at) => summary(m, at),
+    'history, as many kills': ({ p }, m, at) => p.call('ageFromHistory', line(m, at, 100)),
+    'history, more kills': ({ p }, m, at) => p.call('ageFromHistory', line(m, at, 140)),
+    'history, a gap': ({ p }, m, at) => p.call('ageBehindHistory', line(m, at, 100), p.run('fightTotals')),
+    'fight log': ({ p }, m, at) => {
+      p.ctx.localStorage.setItem(p.run('FIGHT_KEY'), JSON.stringify(Object.fromEntries(line(m, at, 140))));
+      p.call('ageBehindLog', [m.id]);
+      p.ctx.localStorage.setItem(p.run('FIGHT_KEY'), '{}');
+    },
+    'score sum': ({ p }, m, at) => p.call('ageByScoreSum', line(m, at, 100, p.call('colorSum', m.scores))),
+    'score sum, fewer kills': ({ p }, m, at) => p.call('ageByScoreSum', line(m, at, 90, p.call('colorSum', m.scores))),
+  };
+  const got = {};
+  const want = {};
+  // `late`: a map's kills came after the first sight, the score still; `sec`: when the kills are to be dated, from R.
+  const run = (name, sec, late = false) => {
+    const t = killBodies();
+    const R = t.p.clock.now;
+    if (name === 'history, a gap') t.offer(t.body(90, -10), R - 15 * MIN);
+    let m = t.offer(t.body(100, 0), R);
+    if (late) m = t.offer(t.body(130, 0), R + 2 * S);
+    by[name](t, m, R - 7 * MIN, R);
+    assert.equal(t.p.call('matchScoreRoseAt', m.id) - R, -7 * MIN, `the state: ${name} dated the score back`);
+    const next = t.offer(t.body(late ? 130 : 100, 10), R + 30 * S);
+    const key = `${name}${late ? ', late kills' : ''}`;
+    got[key] = (t.look(next, R + 40 * S).clock - R) / S;
+    want[key] = sec;
+  };
+  for (const name of Object.keys(by)) run(name, name === 'score sum, fewer kills' ? 0 : -7 * 60);
+  run('copy', 2, true);
+  run('summary', 2, true);
+  assert.deepEqual(got, want);
 });
 
 test('killView: kills that come with no rise in the score are as old as it, and keep their own time once it rises (js/maps-early.js)', () => {
-  const { p, body, offer, look } = killBodies();
+  const { p, base, body, offer, look } = killBodies();
   const R = p.clock.now;
   offer(body(100, 0), R);
   const more = offer(body(130, 0), R + MIN);
   assert.equal(look(more, R + MIN).clock, R);
+  sheetOf(p, base.id, [[R, 100], [R + 70 * 1000, 130]].map(([at, Center]) => ({ at, n: { Center, RedHome: 0, BlueHome: 0, GreenHome: 0 } })));
+  assert.equal(look(more, R + 80 * 1000).clock, R + MIN, 'a reading has the old total at the score\'s time');
+  sheetOf(p, base.id, []);
   const kept = offer(body(130, 10), R + 2 * MIN);
   assert.equal(look(kept, R + 3 * MIN).clock, R + MIN);
 });
@@ -137,10 +201,11 @@ test('killView: a new week with the total of the last one does not take its time
 });
 
 test('killView: kills dated on the page\'s own clock move with it until it is measured, a copy\'s do not (js/maps-early.js)', () => {
-  for (const [dated, want] of [[false, -10 * MIN], [true, -11 * MIN]]) {
-    const { p, body, offer, look } = killBodies();
+  for (const [dated, want] of [['', -10 * MIN], ['copy', -11 * MIN], ['summary, later', -11 * MIN]]) {
+    const { p, body, offer, look, summary } = killBodies();
     const R = p.clock.now;   // the device is 10 min ahead
-    offer(body(100, 0), R, dated && R - 11 * MIN);
+    const first = offer(body(100, 0), R, dated === 'copy' && R - 11 * MIN);
+    if (dated === 'summary, later') summary(first, R - 11 * MIN);
     const kept = offer(body(100, 10), R + 20 * 1000);
     p.run('moveClock(300000, false)');
     p.run('clockMeasured = true; moveClock(600000, true)');
