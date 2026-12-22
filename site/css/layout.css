@@ -88,6 +88,8 @@ html[data-rail-first="eu"]:not(.rails-placed) .rail-right{order:1;}
     width:50%;height:2px;margin:0;
     background:linear-gradient(180deg, rgba(0,0,0,.5), rgba(180,225,245,.13));
   }
+  /* The block whose bubble is open: stacked, the bubble can sit under the other block. The focus ring wins. */
+  .relink-inner .explain-target[aria-expanded="true"]:not(:focus-visible){outline:1px solid var(--accent-bright);outline-offset:4px;border-radius:4px;}
 }
 /* ---- The teams notice ------------------------------------------- */
 /* The element's position in index.html is asserted by check-structure.mjs. */

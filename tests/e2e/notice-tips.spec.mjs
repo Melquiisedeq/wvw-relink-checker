@@ -45,6 +45,9 @@ test('a tap on a block opens its sentence under the stacked blocks, the block ou
   await expect(reset).toHaveAttribute('aria-expanded', 'false');
   await expect(reset).toHaveCSS('outline-style', 'none');
   await expect(lockout).toHaveCSS('outline-style', 'solid');
+  await page.setViewportSize({ width: 461, height: 700 });
+  await expect(lockout, 'side by side: the bubble touches its block, no outline').toHaveCSS('outline-style', 'none');
+  await expect(bubble(page, LOCKOUT)).toBeVisible();
 });
 
 test('a second tap, a tap elsewhere, Esc and Tab away each close it', async ({ page, wvw }) => {
