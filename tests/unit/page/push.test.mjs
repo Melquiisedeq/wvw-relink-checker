@@ -4,26 +4,31 @@
 // page's own) are counted.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MIN, fresh, timers } from './harness.mjs';
+import { gzipSync } from 'node:zlib';
+import { MIN, clone, fresh, matches, naTiers, state, timers, weekBody } from './harness.mjs';
 
 const START = Date.parse('2026-11-07T02:00:00Z');
 
-function pushPage({ random = 0.5, startLatest = true } = {}) {
+// `packed`: a browser that opens gzip, over the page's own offerLate.
+function pushPage({ random = 0.5, startLatest = true, packed = false, now = 0 } = {}) {
   const p = fresh();
+  p.clock.now = now || p.clock.now;
   p.clock.now = Math.floor(p.clock.now / 1000) * 1000;
   const t = timers(p);
   const doc = { visibilityState: 'visible' };
   p.ctx.document = doc;
   const sockets = [];
   p.ctx.WebSocket = class {
-    constructor() { this.readyState = 0; this.sent = []; this.closed = false; this.at = p.clock.now; sockets.push(this); }
+    constructor(url) { this.url = url; this.readyState = 0; this.sent = []; this.closed = false; this.at = p.clock.now; sockets.push(this); }
     send(m) { this.sent.push(m); }
     close() { this.closed = true; }
   };
   p.run(`Math.random = () => ${random}`);
   const seen = { drops: 0, landed: 0, reads: [], answer: [] };
   p.ctx.__seen = seen;
-  p.run('pushDropped = () => { __seen.drops++; }; pushLanded = () => { __seen.landed++; }; offerLate = () => {};');
+  p.run('pushDropped = () => { __seen.drops++; }; pushLanded = () => { __seen.landed++; };');
+  if (packed) Object.assign(p.ctx, { DecompressionStream, TransformStream, Response, Blob });
+  else p.run('offerLate = () => {};');
   if (startLatest) p.set('startLatest', async (url) => { seen.reads.push(url); return seen.answer; });
   const last = () => sockets.at(-1);
   const open = (ws = last()) => { ws.readyState = 1; ws.onopen(); };
@@ -421,5 +426,283 @@ test('pushMessage: a message of exactly PUSH_MESSAGE_MAX characters is read, one
     s.say(msg);
     s.t.run(3000);
     assert.equal(s.seen.reads.length, read, `${len} characters`);
+  }
+});
+
+// ---- ?v=2: the binary behind the message, with the matches the version moved ----
+
+// A socket that lasted, on a page that read every recorded match and holds the copy up to `held`; the next version,
+// `at`, moved 1-1 and its message was heard: its read is due in PUSH_DATA_WAIT_MS. `binary` is the one behind it, by
+// default the good one; `rise(id, k)` an entry of /api/latest, k steps on; `score(id)` the page's.
+function packedPage({ now } = {}) {
+  const s = pushPage({ random: 0, packed: true, now });
+  const { p } = s;
+  for (const m of matches) p.call('keepNewestMatch', clone(m));
+  s.lasting();
+  s.seen.landed = 0;
+  const held = s.secs() - 20;
+  const at = held + 15;
+  p.set('latestHeldAt', held);
+  const base = (id) => matches.find((m) => m.id === id);
+  const sum = (m) => m.scores.red + m.scores.blue + m.scores.green;
+  const rise = (id, k = 1, when = at) => {
+    const body = state(base(id), k);
+    return { id, start: Date.parse(body.start_time), score: sum(body), at: when, v: 2, body };
+  };
+  const tell = (when, ...entries) => s.say(JSON.stringify({ version: s.version(when),
+    matches: entries.map(({ id, start, score, at: own }) => ({ id, start, score, at: own })) }));
+  const text = (over = {}) => JSON.stringify({ version: s.version(at), prev: held, matches: [rise('1-1')], ...over });
+  const binary = (over) => gzipSync(text(over));
+  // As the socket gives it: an ArrayBuffer of its own.
+  const send = (bytes) => s.say(new Uint8Array(bytes).buffer);
+  const taken = () => p.run('pushTaking');
+  const score = (id) => sum(p.run('newestMatches').get(id).match);
+  tell(at, rise('1-1'));
+  return { ...s, held, at, base, sum, rise, tell, text, binary, send, taken, score,
+    heldAt: () => p.run('latestHeldAt'), url: (when) => p.run('LATEST_URL') + '?v=' + s.version(when) };
+}
+
+test('pushTake: the binary behind a message is on the page at once, makes the push live, and the version is not read', async () => {
+  const s = packedPage();
+  assert.ok(s.last().url.endsWith('?v=2'));
+  s.p.set('steadyClockLead', 60 * 1000);
+  s.p.set('pushFails', 3);
+  s.send(s.binary());
+  await s.taken();
+  assert.equal(s.score('1-1'), s.sum(s.base('1-1')) + 50);
+  assert.equal(s.heldAt(), s.at);
+  assert.equal(s.seen.landed, 1);
+  assert.equal(s.p.run('pushLive()'), true);
+  assert.equal(s.fails(), 0);
+  assert.equal(s.p.run('steadyClockLead'), s.p.clock.now - s.at * 1000, 'the page\'s now is not before the version');
+  s.t.run(5000);
+  assert.deepEqual(s.seen.reads, []);
+  assert.equal(s.seen.landed, 1, 'the read given up, not landed again');
+});
+
+test('pushMessage: with no binary behind it a version is read 1 s on at the least; a browser that cannot open one asks for none', () => {
+  const s = packedPage();
+  s.t.run(999);
+  assert.deepEqual(s.seen.reads, []);
+  s.t.run(1);
+  assert.deepEqual(s.seen.reads, [s.url(s.at)]);
+  const old = pushPage({ random: 0 });
+  old.lasting();
+  assert.ok(!old.last().url.includes('?'), old.last().url);
+  old.say(old.told(old.secs() - 5));
+  old.t.run(0);
+  assert.equal(old.seen.reads.length, 1, 'no wait for a binary that will not come');
+});
+
+// Bytes: `n` of them closed, stored as they are; or open.
+const closedAt = (s, n) => {
+  const over = n - gzipSync(s.text({ pad: '' }), { level: 0 }).length;
+  return gzipSync(s.text({ pad: 'x'.repeat(over) }), { level: 0 });
+};
+const openAt = (s, n) => s.binary({ pad: 'x'.repeat(n - Buffer.byteLength(s.text({ pad: '' }))) });
+
+test('pushTake: a binary of exactly 64 KB closed, or 512 KB open, is taken', async () => {
+  for (const make of [(s) => closedAt(s, 64 * 1024), (s) => openAt(s, 512 * 1024)]) {
+    const s = packedPage();
+    s.send(make(s));
+    await s.taken();
+    assert.equal(s.heldAt(), s.at);
+  }
+});
+
+const REFUSED = {
+  'one byte past 64 KB closed': (s) => closedAt(s, 64 * 1024 + 1),
+  'one byte past 512 KB open': (s) => openAt(s, 512 * 1024 + 1),
+  'not gzip': (s) => Buffer.from(s.text()),
+  'cut short': (s) => s.binary().subarray(0, -20),
+  'not JSON': () => gzipSync('{"version":'),
+  'null': () => gzipSync('null'),
+  'a version not as the Worker names one': (s) => s.binary({ version: s.at + '.' + 'A'.repeat(32) }),
+  'a version no message named': (s) => s.binary({ version: s.version(s.at + 1) }),
+  'the version held': (s) => s.binary({ version: s.version(s.held), prev: s.held - 10 }),
+  'a prev past the copy held': (s) => s.binary({ prev: s.held + 1 }),
+  'no prev': (s) => s.binary({ prev: undefined }),
+  'a prev that is text': (s) => s.binary({ prev: String(s.held) }),
+  'a prev under zero': (s) => s.binary({ prev: -1 }),
+  'no matches': (s) => s.binary({ matches: [] }),
+  'more matches than a copy': (s) => s.binary({ matches: Array(21).fill(s.rise('1-1')) }),
+  'a match this page has not read': (s) => { s.p.run("newestMatches.delete('1-2')"); return s.binary({ matches: [s.rise('1-1'), s.rise('1-2')] }); },
+  'a body of another week than its entry': (s) => s.binary({ matches: [s.rise('1-1'), { ...s.rise('1-2'), start: 1 }] }),
+  'NA in its reset': (s) => { s.p.run("regionResetting = (region) => region === 'NA'"); return s.binary(); },
+  'EU in its reset': (s) => { s.p.run("regionResetting = (region) => region === 'EU'"); return s.binary(); }
+};
+for (const [name, make] of Object.entries(REFUSED)) {
+  test(`pushTake: ${name} changes nothing, and the version is read`, async () => {
+    const s = packedPage();
+    s.send(make(s));
+    await s.taken();
+    assert.equal(s.score('1-1'), s.sum(s.base('1-1')));
+    assert.equal(s.heldAt(), s.held);
+    assert.equal(s.seen.landed, 0);
+    s.t.run(1000);
+    assert.deepEqual(s.seen.reads, [s.url(s.at)]);
+  });
+}
+
+test('pushTake: a small binary that opens to 40 MB is given up as it passes the ceiling', async () => {
+  const s = packedPage();
+  let out = 0;
+  s.p.ctx.DecompressionStream = class {
+    constructor(kind) {
+      const real = new DecompressionStream(kind);
+      this.writable = real.writable;
+      this.readable = real.readable.pipeThrough(new TransformStream({ transform(part, to) { out += part.byteLength; to.enqueue(part); } }));
+    }
+  };
+  s.send(gzipSync(Buffer.alloc(40 * 1024 * 1024)));
+  await s.taken();
+  assert.ok(out > 512 * 1024 && out < 4 * 1024 * 1024, `${out} bytes opened`);
+});
+
+test('pushTake: a tab hidden, or a socket lost, while a binary opens takes nothing from it', async () => {
+  for (const leave of ['hide', 'close']) {
+    const s = packedPage();
+    s.send(s.binary());
+    if (leave === 'hide') s.hide();
+    else s.close(1011);
+    await s.taken();
+    assert.equal(s.score('1-1'), s.sum(s.base('1-1')), leave);
+    assert.equal(s.heldAt(), s.held);
+  }
+});
+
+test('pushTake: two versions told together are taken in their order, the first the longer to open; only the last one\'s binary gives the read up', async () => {
+  for (const lost of [false, true]) {
+    const s = packedPage();
+    const next = s.at + 1;
+    s.send(openAt(s, 512 * 1024));
+    s.tell(next, s.rise('1-2', 1, next));
+    if (!lost) s.send(s.binary({ version: s.version(next), prev: s.at, matches: [s.rise('1-2', 1, next)] }));
+    await s.taken();
+    assert.equal(s.score('1-1'), s.sum(s.base('1-1')) + 50);
+    assert.equal(s.heldAt(), lost ? s.at : next);
+    s.t.run(1000);
+    assert.deepEqual(s.seen.reads, lost ? [s.url(next)] : []);
+  }
+});
+
+test('pushTake: a live match the last copy left out, behind what the messages told, still has the version read; one whose week ended does not', async () => {
+  for (const over of [false, true]) {
+    const s = packedPage();
+    s.tell(s.held, s.rise('1-2', 1, s.held));
+    if (over) s.p.run("newestMatches.get('1-2').match.end_time = '2020-01-01T00:00:00Z'");
+    s.send(s.binary());
+    await s.taken();
+    assert.equal(s.score('1-1'), s.sum(s.base('1-1')) + 50, 'what came is on the page');
+    assert.equal(s.seen.landed, 1);
+    assert.equal(s.heldAt(), over ? s.at : s.held);
+    s.t.run(1000);
+    assert.deepEqual(s.seen.reads, over ? [] : [s.url(s.at)]);
+  }
+});
+
+test('latestJoin: a push of one region leaves the other\'s history in hand, and each region keeps only the versions its last matches needed', async () => {
+  const s = pushPage();
+  const asked = [];
+  s.p.set('fetchOwnApi', async (url) => {
+    asked.push(url);
+    const [, region, n] = /history\/(\d)\?v=(\d+)/.exec(url);
+    const list = Array.from({ length: Number(n) }, (_, i) => ({ id: i + 1 }));
+    return JSON.stringify({ v: Number(n), start: Date.parse(matches.find((m) => m.id[0] === region).start_time), matches: { [region + '-1']: list } });
+  });
+  const join = async (n, ...ids) => {
+    const bodies = ids.map((id) => ({ ...clone(matches.find((m) => m.id === id)), skirmishes: [{ id: n + 1 }] }));
+    const out = await s.p.call('latestJoin', bodies);
+    assert.deepEqual([...out].map((b) => b.skirmishes.length), ids.map(() => n + 1));
+  };
+  await join(2, '1-1', '2-1');
+  assert.equal(asked.length, 2);
+  await join(2, '1-1');
+  await join(2, '2-1');
+  assert.equal(asked.length, 2, 'the EU history read again');
+  for (let n = 3; n < 12; n++) await join(n, n % 2 ? '1-1' : '2-1');
+  assert.equal(s.p.run('latestHistory.size'), 2);
+});
+
+test('pushTake: a week the copy brought in the reset, held back, is read again once the reset ends though the next push names another match', async () => {
+  const reset = pushPage().p.call('lastResetOf', 'NA', Date.parse(naTiers()[0].end_time) + 6 * 60 * MIN);
+  const s = packedPage({ now: reset + 4 * MIN });
+  const { p } = s;
+  p.set('resetNA', reset - 7 * 24 * 60 * MIN);
+  const newWeek = (id, at) => {
+    const body = weekBody(s.base(id), id, reset, reset + 7 * 24 * 60 * MIN);
+    return { id, start: reset, score: s.sum(body), at, v: 2, body };
+  };
+  const ids = naTiers().map((m) => m.id);
+  // The whole copy, as the read of the version brings it: every tier's new week, held back.
+  s.tell(s.at, ...ids.map((id) => newWeek(id, s.at)));
+  p.set('latestHeldAt', s.at);
+  p.call('offerLatest', ids.map((id) => newWeek(id, s.at).body));
+  assert.equal(Date.parse(p.run("newestMatches.get('1-2').match.start_time")) < reset, true, 'held back');
+  s.t.run(1000);
+  // The game answers with 1-1 turned alone: the region is out of its reset.
+  p.call('keepNewestMatch', newWeek('1-1', s.at).body);
+  p.set('resetNA', reset);
+  const next = s.at + 2;
+  const moved = newWeek('1-1', next);
+  moved.body.scores.red += 50;
+  moved.score += 50;
+  s.tell(next, moved);
+  s.send(s.binary({ version: s.version(next), prev: s.at, matches: [moved] }));
+  await s.taken();
+  assert.equal(s.score('1-1'), moved.score);
+  s.t.run(1000);
+  assert.deepEqual(s.seen.reads, [s.url(next)]);
+});
+
+test('pushTake: a match no push moves is confirmed by each, as by a copy: after 10 min still, its next move has the pause note, and the game\'s "checked" time is its own', async () => {
+  const s = packedPage();
+  const { p } = s;
+  const checked = p.run("gameAnsweredAt.get('1-2')");
+  s.tell(s.held, s.rise('1-2', 0, s.held));
+  p.run("newestMatches.get('1-2').at = steadyNow()");
+  let prev = s.held;
+  const push = async (k, id) => {
+    const when = s.secs();
+    const e = s.rise(id, k, when);
+    if (id === '1-2') e.body.maps[0].kills.red += 30;
+    s.tell(when, e);
+    s.send(s.binary({ version: s.version(when), prev, matches: [e] }));
+    await s.taken();
+    assert.equal(s.heldAt(), when);
+    prev = when;
+    const n = s.last().sent.length;
+    s.t.run(30 * 1000);
+    if (s.last().sent.length > n) s.say('pong');
+  };
+  for (let k = 1; k <= 22; k++) await push(k, '1-1');
+  await push(1, '1-2');
+  assert.equal(p.run("(missedNotes.get('1-2') || {}).kind"), 'pause');
+  assert.equal(p.run("newestMatches.get('1-2').rose"), true, 'seen rising, not a first sight after a gap');
+  assert.equal(p.run("gameAnsweredAt.get('1-2')"), checked);
+  assert.deepEqual(s.seen.reads, []);
+});
+
+test('pushTake: a match the push does not move keeps whose answer it is: the copy\'s at the copy\'s score, the game\'s ahead of it; one no message told is not confirmed', async () => {
+  const s = packedPage();
+  const { p } = s;
+  s.tell(s.held, s.rise('1-2', 0, s.held), s.rise('1-3', 0, s.held));
+  p.call('keepNewestMatch', state(s.base('1-3'), 1));
+  p.run('matchAnsweredAt.clear()');
+  s.send(s.binary());
+  await s.taken();
+  const ours = (id) => p.run(`latestBodyAt.has(newestMatches.get('${id}').match)`);
+  assert.deepEqual([ours('1-2'), ours('1-3')], [true, false]);
+  assert.deepEqual([...p.run('matchAnsweredAt').keys()].sort(), ['1-1', '1-2', '1-3']);
+});
+
+test('pushTake: the first push of a tab back in sight leaves no plain read of the copy owed; one that leaves a match behind does', async () => {
+  for (const behind of [false, true]) {
+    const s = packedPage();
+    s.p.set('latestMissed', true);
+    if (behind) s.tell(s.held, s.rise('1-2', 1, s.held));
+    s.send(s.binary());
+    await s.taken();
+    assert.equal(s.p.run('latestMissed'), behind);
   }
 });

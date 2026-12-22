@@ -61,6 +61,7 @@
 // The server checks the bodies it serves against these (served() below) and
 // reports a break as a problem of the test.
 import { createHmac } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { recording } from './recordings.mjs';
 
 const MIN = 60 * 1000;
@@ -738,6 +739,9 @@ function broken(b, now, prev) {
   return out;
 }
 
+// A match as /api/latest and the push's binary serve it (worker/index.mjs, latestEntry).
+const copyEntry = (b, at) => ({ id: b.id, start: Date.parse(b.start_time), score: sum(b.scores), at, by: 'a', v: 2, body: liveOf(b) });
+
 // A body as our readers split it (supabase/reader.mjs, splitMatch): the live part keeps only
 // the running skirmish, /api/history the finished ones, 1 to n.
 export const liveOf = b => ({ ...b, skirmishes: b.skirmishes.slice(-1) });
@@ -887,8 +891,7 @@ class Server {
         this.#planted.add(url);
         return json(404, { error: 'not found' });
       }
-      return { ...json(200, { at: newest, matches: bodies.map(b => ({ id: b.id, start: Date.parse(b.start_time), score: sum(b.scores), at: at(b.id), by: 'a',
-        v: 2, body: liveOf(b) })) }), date: pageNow };
+      return { ...json(200, { at: newest, matches: bodies.map(b => copyEntry(b, at(b.id))) }), date: pageNow };
     }
     const { sheetKills } = Timeline.compiled(this.#tl);
     if (sheetKills && url === SHEET_KILLS_URL) return { status: 200, type: 'text/csv; charset=utf-8', body: Buffer.from(this.#sheet(t, sheetKills.visitor)) };
@@ -913,6 +916,19 @@ class Server {
       return { id, start: Date.parse(b.start_time), score: sum(b.scores), at: Math.floor(this.#tl.changedAt(id, up) / 1000) };
     });
     return { matches, version: versionName(Math.max(...matches.map(m => m.at))) };
+  }
+
+  // The binary behind that message on a ?v=2 socket (Live.sendMatches): gzip of the entries of /api/latest the version
+  // wrote, over the newest `at` of the others.
+  toldData(pageNow) {
+    const msg = this.told(pageNow);
+    if (!msg) return null;
+    const { anchor } = Timeline.compiled(this.#tl);
+    const up = this.#tl.readersUp(pageNow - anchor);
+    const at = Math.max(...msg.matches.map(m => m.at));
+    const moved = msg.matches.filter(m => m.at === at).map(m => copyEntry(this.#body(m.id, up, anchor + up, false), at));
+    const prev = Math.max(0, ...msg.matches.filter(m => m.at !== at).map(m => m.at));
+    return gzipSync(JSON.stringify({ version: msg.version, prev, matches: moved }));
   }
 
   // The kills sheet at t (sheetKills): the focus match's rows as CSV, every column quoted as gviz does.

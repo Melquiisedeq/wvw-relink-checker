@@ -1,6 +1,6 @@
 // The push (js/api.js, wvwrelink.com/api/ws): with the tab visible on the site's
 // own address, a socket tells the page of each newer copy, and the page reads that
-// version, /api/latest?v=<at>.<tag>, after a random wait of up to 3 s, and
+// version, /api/latest?v=<at>.<tag>, after a random wait of 1 to 4 s, and
 // draws it. While it is live the peek keeps the idle pace; dropped, refused or
 // silent, the peek takes back its own until the socket is back. A hidden tab holds
 // no socket and a page anywhere else opens none. The waits between tries, the rest,
@@ -15,10 +15,14 @@ const SITE = 'https://wvwrelink.com';
 const SUMMARY = /\/api\/latest\/summary$/;
 const VERSION = /\/api\/latest\?v=(\d+)\.[0-9a-f]{32}$/;
 const COPY = /\/api\/latest$/;
-// js/api.js: PUSH_SPREAD_MS, the latest a push read can come after the push.
-const READ_BY = 3 * 1000;
+// js/api.js: PUSH_DATA_WAIT_MS and PUSH_SPREAD_MS, the latest a push read can come after the push.
+const READ_BY = 4 * 1000;
 // Math.random() at its middle: every wait the page draws is half its ceiling.
 const HALF = 'Math.random = () => 0.5;';
+// A push read's wait with it, 1 s and half of 3 s, and a little more.
+const WAITED = 2600;
+// Past the paint's wait for the first read (LATEST_WAIT_MS), and with WAITED under the 4 s that read is given.
+const PAINTED = 1300;
 
 // Reduced motion: the ember field stands still, so the minutes of clock below run fast.
 test.use({ viewport: { width: 1280, height: 800 }, timeline: playing(), clock: 'playwright', origin: SITE, reducedMotion: 'reduce' });
@@ -54,12 +58,12 @@ async function relive(page, wvw, push, { early = false } = {}) {
   await push.sync();
   // The message on the page before the clock runs its wait.
   await expect.poll(() => pushHeardAt(page), 'the version heard').toBe(at);
-  // `early`: the read waits 1.5 s (HALF), so the push is not live within a second of the version heard.
+  // `early`: the read waits 2.5 s (HALF), so the push is not live within a second of the version heard.
   for (let t = 0; early && t < 1000; t += 250) {
     expect(await pushIsLive(page), `live ${t} ms after the version heard, on the connection's own message`).toBe(false);
     await page.clock.runFor(250);
   }
-  await page.clock.runFor(early ? 600 : 1600);
+  await page.clock.runFor(early ? WAITED - 1000 : WAITED);
   await expect.poll(() => pushIsLive(page), 'the push is live').toBe(true);
 }
 
@@ -91,19 +95,19 @@ async function firstReadOut(page, wvw) {
   return { push, n, route };
 }
 
-// The message on the page, and its wait (1.5 s, HALF) run out with the first read still unanswered.
+// The message on the page, and its wait (2.5 s, HALF) run out with the first read still unanswered.
 async function namedMeanwhile(page, wvw, push) {
   const told = await wvw.told();
   const at = Math.max(...told.matches.map(m => m.at));
   await push.tell(told);
   await expect.poll(() => pushHeardAt(page), 'the version heard').toBe(at);
-  await page.clock.runFor(1600);
+  await page.clock.runFor(WAITED);
   return at;
 }
 
 test('a first read that ends after the paint, at the version pushed, is on the list without a second read', async ({ page, wvw }) => {
   const { push, n, route } = await firstReadOut(page, wvw);
-  await page.clock.runFor(1600);
+  await page.clock.runFor(PAINTED);
   await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
   const drawn = await scoreOf(page, FOCUS);
   // The game's bodies on show are the opening's; the read is answered two minutes on.
@@ -119,7 +123,7 @@ test('a first read that ends after the paint, at the version pushed, is on the l
 test('a push newer than what the first read brings is read after it, and on the list', async ({ page, wvw }) => {
   const { push, n, route } = await firstReadOut(page, wvw);
   await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(0);
-  await page.clock.runFor(1600);
+  await page.clock.runFor(PAINTED);
   await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
   const drawn = await scoreOf(page, FOCUS);
   const opened = await wvw.now();
@@ -138,7 +142,7 @@ test('a push newer than what the first read brings is read after it, and on the 
   expect(n.copy, 'reads of /api/latest by no version').toBe(1);
 });
 
-test('a push is read by its version and on the list within 1-4 s of the message', async ({ page, wvw }) => {
+test('a push is read by its version and on the list within 5 s of the message', async ({ page, wvw }) => {
   const push = await live(page, wvw);
   // The first peek, armed before the push was live, out of the way.
   await play(page, 31 * 1000);
@@ -154,13 +158,33 @@ test('a push is read by its version and on the list within 1-4 s of the message'
   const want = told.matches.find(m => m.id === FOCUS).score;
   expect(want, 'the world moved on').toBeGreaterThan(drawn);
   await push.tell(told);
-  // From the message: the wait (half of 3 s here), then the read and the paint, held to 1 s.
-  await page.clock.runFor(1600);
+  // From the message: the wait (2.5 s here), then the read and the paint, held to 1 s.
+  await page.clock.runFor(WAITED);
   await expect.poll(() => n.versions, 'the version is read once its wait is up').toEqual([newest]);
   await expect.poll(() => scoreOf(page, FOCUS), { message: 'the pushed number on the list', timeout: 1000 }).toBe(want);
   expect(n.summary, 'summary reads after the push').toBe(0);
   expect(n.copy, 'reads of /api/latest by no version after the push').toBe(0);
   expect(push.misuse, 'messages from the page but ping').toBe(0);
+});
+
+test('a version whose matches come behind its message is on the list with nothing read; one whose binary is lost is read', async ({ page, wvw }) => {
+  const push = await live(page, wvw);
+  await play(page, 31 * 1000);
+  await wvw.settle();
+  const n = reads(page);
+  for (const [data, read] of [[true, 0], [false, 1]]) {
+    push.data = data;
+    const drawn = await scoreOf(page, FOCUS);
+    await page.clock.setSystemTime(await wvw.now() + MIN);
+    const want = (await wvw.told()).matches.find(m => m.id === FOCUS).score;
+    expect(want, 'the world moved on').toBeGreaterThan(drawn);
+    await push.tell();
+    if (data) await expect.poll(() => scoreOf(page, FOCUS), 'the pushed number, the clock held').toBe(want);
+    await play(page, READ_BY);
+    await expect.poll(() => n.versions.length, `versions read, the binary ${data ? 'come' : 'lost'}`).toBe(read);
+    await expect.poll(() => scoreOf(page, FOCUS), 'the pushed number').toBe(want);
+  }
+  expect(n.copy, 'reads of /api/latest by no version').toBe(0);
 });
 
 test('an open map whose match a push read moved reads it at once', async ({ page, wvw }) => {
@@ -316,7 +340,7 @@ test('a tab hidden before its push read is due reads that version when it comes 
   wvw.allowLog(/\/api\/latest$/);
   await visible(page);
   await expect.poll(() => push.open, 'open again').toBe(1);
-  await page.clock.runFor(1600);
+  await page.clock.runFor(WAITED);
   await expect.poll(() => n.versions, 'the version read after the return').toEqual([Math.max(...told.matches.map(x => x.at))]);
 });
 

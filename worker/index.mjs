@@ -18,6 +18,8 @@
 //   GET  /api/ws               a WebSocket that carries nothing in: each newer copy the ingest
 //                              stores, as {matches: [{id, start, score, at}], version: "<at>.<tag>"}
 //                              (the Live object; no version without VERSION_KEY)
+//   GET  /api/ws?v=2           the same, and behind each version the matches it moved, as /api/latest
+//                              serves them, in one gzip binary (Live.sendMatches)
 //   POST /api/ingest/notes     the notes script, the wiki's update notes, every 6 hours
 //   GET  /api/notes            the WvW lines of the game's update notes, with when the wiki
 //                              was last read (worker/notes.mjs)
@@ -560,6 +562,7 @@ async function acceptLatest(env, source, body, t, now, tell, hold) {
   const applied = [];
   const lost = [];
   let version = now;
+  let counted = false;
 
   // Every match of the message, applied or not: the other reader may have the
   // same score and the same skirmish. Neither write waits for the upsert, and each
@@ -571,6 +574,7 @@ async function acceptLatest(env, source, body, t, now, tell, hold) {
   try {
     if (rows.length) {
       const taken = await takenRows(env.DB, ms, rows, now);
+      counted = !!taken;
       let { results, meta } = await (taken
         ? env.DB.prepare(latestUpsertSql(true, rows.length)).bind(JSON.stringify(rows), now, source, JSON.stringify(taken), ...texts)
         : env.DB.prepare(latestUpsertSql(false, rows.length)).bind(JSON.stringify(rows), now, source, ...texts)).all();
@@ -612,7 +616,14 @@ async function acceptLatest(env, source, body, t, now, tell, hold) {
   const held = hold(rest);
   // What the tabs read first on the notice, latest and history, must already be in D1.
   if (applied.length) {
-    await tell(applied.map((m) => ({ id: m.id, start: m.start, score: m.score, at: version })), await versionName(env, version));
+    // The rows just written, as /api/latest reads them back: not without what the teams took, which only the rows hold.
+    const entries = () => applied.map((m) => {
+      const taken = rows.find((r) => r[0] === m.id).slice(-TAKEN_COLS.length);
+      return latestEntry({ id: m.id, start: m.start, score: m.score, at: version, reader: source, gz: m.stored.text,
+        ...Object.fromEntries(TAKEN_COLS.map((c, i) => [c, taken[i]])) });
+    });
+    await tell(applied.map((m) => ({ id: m.id, start: m.start, score: m.score, at: version })), await versionName(env, version),
+      counted ? entries : null);
   }
   await held;
   return new Response(JSON.stringify({ applied: applied.map((m) => m.id) }) + '\n', {
@@ -1196,12 +1207,14 @@ async function latestCopy(env) {
   const live = results.filter((r) => nowS() - r.at <= LATEST_KEEP_S);
   const newest = Math.max(0, ...live.map((r) => r.at));
   if (!live.length || nowS() - newest > STALE_LATEST_S) return null;
-  // The text was parsed whole by the entrance, so it goes in as it is.
-  const entry = (r) => {
-    const head = JSON.stringify({ id: r.id, start: r.start, score: r.score, at: r.at, by: r.reader, v: 2, taken: takenOf(r) }).slice(0, -1);
-    return head + ',"body":' + r.gz + '}';
-  };
-  return { newest, body: '{"at":' + newest + ',"matches":[' + live.map(entry).join(',') + ']}' };
+  return { newest, body: '{"at":' + newest + ',"matches":[' + live.map(latestEntry).join(',') + ']}' };
+}
+
+// A row of `latest` as the copy and the push serve it. The text was parsed whole by the entrance, so it
+// goes in as it is.
+function latestEntry(r) {
+  const head = JSON.stringify({ id: r.id, start: r.start, score: r.score, at: r.at, by: r.reader, v: 2, taken: takenOf(r) }).slice(0, -1);
+  return head + ',"body":' + r.gz + '}';
 }
 
 // What the teams took this week, once one of them took something: {points, flips} by team,
@@ -1409,7 +1422,7 @@ function text(status, body) {
 // MAX_PER_ADDRESS from one address and past MAX_SOCKETS in all. The object takes nothing in: a
 // message closes its socket, and the request it is handed is built here, so no header of the
 // visitor's reaches it; the address it counts by is the PEER_HEADER set below, from
-// CF-Connecting-IP alone.
+// CF-Connecting-IP alone. All the visitor chooses is `?v=2`, and only that exact query.
 const SITE_ORIGIN = 'https://wvwrelink.com';
 // Bounds the CPU of one broadcast, which goes to every socket in one event, and the object's
 // memory; not the quota: a refused socket was already a request.
@@ -1418,6 +1431,12 @@ const MAX_SOCKETS = 300;
 const MAX_PER_ADDRESS = 20;
 const PEER_HEADER = 'x-live-peer';
 const PEER_RE = /^[0-9a-f]{16}$/;
+// Set to '2' for a socket asked as ?v=2, which the object tags with PACKED beside its address.
+const FORMAT_HEADER = 'x-live-format';
+const PACKED = 'v2';
+// Bytes, closed and open: the page refuses more (PUSH_DATA_MAX and PUSH_DATA_OPEN_MAX, js/api.js).
+const MAX_PACKED = 64 * 1024;
+const MAX_PACKED_OPEN = 512 * 1024;
 // 4013: past MAX_SOCKETS; 1013: one address past MAX_PER_ADDRESS; the page rests on either.
 const CLOSE_FULL = 4013;
 const CLOSE_ADDRESS = 1013;
@@ -1434,7 +1453,8 @@ async function openSocket(request, env) {
   if (request.headers.get('origin') !== SITE_ORIGIN) return text(403, 'refused');
   if (!env.LIVE) return text(503, 'unavailable');
   const peer = await peerTag(request.headers.get('cf-connecting-ip') || '');
-  return env.LIVE.get(env.LIVE.idFromName(LIVE_NAME)).fetch('https://live/ws', { headers: { upgrade: 'websocket', [PEER_HEADER]: peer } });
+  const packed = new URL(request.url).search === '?v=2' ? { [FORMAT_HEADER]: '2' } : {};
+  return env.LIVE.get(env.LIVE.idFromName(LIVE_NAME)).fetch('https://live/ws', { headers: { upgrade: 'websocket', [PEER_HEADER]: peer, ...packed } });
 }
 
 // One holder of an IPv6 /64 has all of it, so the /64 is the address; an IPv4 is whole. The
@@ -1483,6 +1503,32 @@ async function relay(env, source, body, t) {
   }
 }
 
+// Bytes a socket may already have waiting for its tab and still be sent more. Unread messages stay in the object's
+// memory, so without a ceiling a few tabs that never read would fill it. A tab passed over for a binary reads the
+// version on its notice, so the notice gets the more room; one passed over for that too is left to its peek. Where the
+// runtime gives no bufferedAmount nobody is passed over.
+const MAX_QUEUED = 64 * 1024;
+const MAX_QUEUED_NOTICE = 2 * MAX_QUEUED;
+
+// getWebSockets also returns the ones still closing.
+const openOnes = (list) => list.filter((ws) => ws.readyState === 1);
+// What the ceilings count: a closing one still holds the memory of what it was not read.
+const heldOnes = (list) => list.filter((ws) => ws.readyState === 1 || ws.bufferedAmount > 0);
+// How long one that left with a queue is counted: the runtime no longer lists it, keeps sending it the queue, and a
+// send that fails leaves bufferedAmount as it was, so nothing else would end the count.
+const LEFT_KEEP_MS = 10 * 60e3;
+
+function sendAll(sockets, msg, queued) {
+  for (const ws of sockets) {
+    if (ws.bufferedAmount > queued) continue;
+    try {
+      ws.send(msg);
+    } catch {
+      // A socket that closed as this ran throws; the rest are still sent to.
+    }
+  }
+}
+
 // One object, idFromName(LIVE_NAME), holds every tab's socket through the hibernation API:
 // acceptWebSocket, never ws.accept(), or it pays duration while the sockets sit open. Its
 // fields are lost when it hibernates; what a new socket is sent lives in its storage.
@@ -1492,12 +1538,16 @@ export class Live {
     this.env = env;
     // 1 until the first push takes it: for the timing line.
     this.woke = 1;
+    // Whether this waking has logged what the runtime tells of a socket's queue.
+    this.queueLogged = false;
+    // {ws, tag, until} of the sockets that left with a queue (LEFT_KEEP_MS). Such a socket keeps the object from hibernating.
+    this.left = [];
     // Answered by the runtime without waking the object; it never reaches webSocketMessage.
     state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
   async fetch(request) {
-    if (request.headers.get('upgrade') === 'websocket') return this.open(request.headers.get(PEER_HEADER));
+    if (request.headers.get('upgrade') === 'websocket') return this.open(request.headers.get(PEER_HEADER), request.headers.get(FORMAT_HEADER) === '2');
     if (request.method === 'POST' && new URL(request.url).pathname === '/ingest') return this.ingest(request);
     return text(404, 'not found');
   }
@@ -1521,12 +1571,13 @@ export class Live {
     const hold = (p) => this.state.waitUntil ? this.state.waitUntil(p) : p;
     let told;
     let rest;
-    const res = await acceptLatest(env, source, body, Number(t), Math.floor(Date.now() / 1000), (matches, version) => {
+    const res = await acceptLatest(env, source, body, Number(t), Math.floor(Date.now() / 1000), (matches, version, entries) => {
       // The message is taken whether the notice works or not.
       const asked = Date.now();
       told = asked - from;
       let done = this.tell(version ? { matches, version } : { matches });
       if (drawn) done = done.then(() => logTiming(() => ({ timing: 'tell', source, ms: Date.now() - asked })));
+      if (version && entries && openOnes(this.state.getWebSockets(PACKED)).length) done = done.then(() => this.sendMatches(version, entries));
       return hold(done);
     }, (p) => {
       rest = p;
@@ -1552,18 +1603,42 @@ export class Live {
     }
   }
 
-  async open(peer) {
+  // Behind the notice, to the sockets asked as ?v=2: gzip of {"version", "prev", "matches"}, `matches` the
+  // entries of /api/latest this version wrote. `prev`: the newest `at` of the rows it did not write, so a tab
+  // holding the copy up to there holds this version's whole with them. Read from D1 after the write:
+  // two messages interleave between their queries, and the object's fields go when it hibernates; a `prev` read
+  // before could leave out a version written between, and no tab would ask for it. A row a newer version wrote
+  // meanwhile is that version's to bring. Any failure sends nothing: the notice's read is due in each tab.
+  async sendMatches(version, entries) {
+    if (!this.queueLogged) {
+      this.queueLogged = true;
+      const [ws] = openOnes(this.state.getWebSockets(PACKED));
+      console.log(JSON.stringify({ queue: ws ? typeof ws.bufferedAmount : 'closed' }));
+    }
+    try {
+      const { prev } = await this.env.DB.prepare('SELECT COALESCE(MAX(at), 0) AS prev FROM latest WHERE at < ?1').bind(parseInt(version, 10)).first();
+      const open = new TextEncoder().encode('{"version":"' + version + '","prev":' + prev + ',"matches":[' + entries().join(',') + ']}');
+      if (open.length > MAX_PACKED_OPEN) throw new Error('open: ' + open.length + ' bytes');
+      // Once, for every socket: one per tab would multiply the broadcast's CPU.
+      const packed = await new Response(new Blob([open]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+      if (packed.byteLength > MAX_PACKED) throw new Error('closed: ' + packed.byteLength + ' bytes');
+      sendAll(this.state.getWebSockets(PACKED), packed, MAX_QUEUED);
+    } catch (e) {
+      console.log(JSON.stringify({ push: 'no matches', why: String(e) }));
+    }
+  }
+
+  async open(peer, packed) {
     const [client, server] = Object.values(new WebSocketPair());
     const tag = PEER_RE.test(peer || '') ? peer : 'unknown';
-    // getWebSockets also returns the ones still closing; only the open ones count.
-    const open = (list) => list.filter((ws) => ws.readyState === 1).length;
-    const refuse = open(this.state.getWebSockets()) >= MAX_SOCKETS ? CLOSE_FULL
-      : open(this.state.getWebSockets(tag)) >= MAX_PER_ADDRESS ? CLOSE_ADDRESS : 0;
+    this.left = this.left.filter((l) => l.ws.bufferedAmount > 0 && Date.now() < l.until);
+    const refuse = heldOnes(this.state.getWebSockets()).length + this.left.length >= MAX_SOCKETS ? CLOSE_FULL
+      : heldOnes(this.state.getWebSockets(tag)).length + this.left.filter((l) => l.tag === tag).length >= MAX_PER_ADDRESS ? CLOSE_ADDRESS : 0;
     if (refuse) {
       server.accept();
       server.close(refuse, 'try again later');
     } else {
-      this.state.acceptWebSocket(server, [tag]);
+      this.state.acceptWebSocket(server, packed ? [tag, PACKED] : [tag]);
       const known = Object.values(await this.state.storage.get('matches') || {}).filter((m) => nowS() - m.at <= LATEST_KEEP_S);
       const version = await this.state.storage.get('version');
       if (known.length) server.send(JSON.stringify(version ? { matches: known, version } : { matches: known }));
@@ -1593,13 +1668,7 @@ export class Live {
     if (version && version !== had) await this.state.storage.put('version', version);
     if (!won.length) return text(200, 'ok');
     const msg = JSON.stringify(version ? { matches: won, version } : { matches: won });
-    for (const ws of this.state.getWebSockets()) {
-      try {
-        ws.send(msg);
-      } catch {
-        // A socket that closed as this ran throws; the rest are still sent to.
-      }
-    }
+    sendAll(this.state.getWebSockets(), msg, MAX_QUEUED_NOTICE);
     return text(200, 'ok');
   }
 
@@ -1611,6 +1680,7 @@ export class Live {
   // The runtime may leave the tab's close unanswered; answering ends it at once. 1005 and 1006
   // say no code came, and cannot be sent back.
   webSocketClose(ws, code) {
+    if (ws.bufferedAmount > 0) this.left.push({ ws, tag: this.state.getTags(ws)[0], until: Date.now() + LEFT_KEEP_MS });
     try {
       ws.close(code === 1005 || code === 1006 ? 1000 : code, 'closed');
     } catch {
