@@ -854,23 +854,28 @@ async function latestRead(url = LATEST_URL) {
     if (data && Number.isSafeInteger(data.at) && data.at > latestHeldAt) latestHeldAt = data.at;
     floorClock();
     const list = data && Array.isArray(data.matches) ? data.matches.slice(0, LATEST_MATCHES_MAX) : [];
-    const out = [];
-    for (const e of list) {
-      try {
-        if (!e || typeof e.id !== 'string' || !WEEK_ID_RE.test(e.id)) continue;
-        const body = e.v === 2 && !latestOver(text, e.body) ? e.body : null;
-        if (!body || body.id !== e.id || typeof body.all_worlds !== 'object' || !body.all_worlds
-          || typeof body.scores !== 'object' || !body.scores || !Array.isArray(body.maps)) continue;
-        if (!Number.isFinite(e.start) || Date.parse(body.start_time) !== e.start) continue;
-        if (Number.isFinite(e.at) && e.at > 0) latestBodyAt.set(body, e.at * 1000);
-        latestTakenKeep(e);
-        out.push(body);
-      } catch { /* this match has no data */ }
-    }
-    return await latestJoin(out);
+    return await latestBodies(list, text);
   } catch {
     return [];
   }
+}
+
+// The bodies of a copy's entries that pass every check, whole; `text` is the answer they came in.
+async function latestBodies(list, text) {
+  const out = [];
+  for (const e of list) {
+    try {
+      if (!e || typeof e.id !== 'string' || !WEEK_ID_RE.test(e.id)) continue;
+      const body = e.v === 2 && !latestOver(text, e.body) ? e.body : null;
+      if (!body || body.id !== e.id || typeof body.all_worlds !== 'object' || !body.all_worlds
+        || typeof body.scores !== 'object' || !body.scores || !Array.isArray(body.maps)) continue;
+      if (!Number.isFinite(e.start) || Date.parse(body.start_time) !== e.start) continue;
+      if (Number.isFinite(e.at) && e.at > 0) latestBodyAt.set(body, e.at * 1000);
+      latestTakenKeep(e);
+      out.push(body);
+    } catch { /* this match has no data */ }
+  }
+  return latestJoin(out);
 }
 
 // The version of the history a body needs: its skirmishes from n + 1 on, n > 0, or
@@ -905,6 +910,8 @@ async function latestJoin(bodies) {
     }
     kept.set(key, h);
   }));
+  // LAB: a push's matches can be of one region: the other's history stays.
+  for (const [key, h] of latestHistory) if (![...want.values()].some((v) => v.region === key[0])) kept.set(key, h);
   latestHistory = kept;
   return bodies.filter((b) => {
     const v = needs.get(b);
@@ -1064,7 +1071,8 @@ async function mergeLatest(list, early) {
 // (the Worker's ceilings) or PUSH_TRIES times in a row without a 'pong' or a version
 // read, after PUSH_REST_MS: each try is a request on the day's quota. Showing
 // the tab or the network back ('online') ends any wait.
-const PUSH_URL = location.origin === 'https://wvwrelink.com' ? 'wss://wvwrelink.com/api/ws' : null;
+const PUSH_URL = location.origin === 'https://wvwrelink.com' ? 'wss://wvwrelink.com/api/ws'
+  : typeof labPushUrl === 'string' ? labPushUrl : null;   // LAB (never merged)
 const PUSH_SPREAD_MS = 3 * 1000;
 const PUSH_RETRY_MS = 1000;            // the first wait's ceiling, doubled per failure
 const PUSH_TRIES = 5;
@@ -1120,7 +1128,9 @@ function pushOpen() {
   pushTried = Date.now();
   pushFails = Math.min(pushFails + 1, PUSH_TRIES);
   let ws;
-  try { ws = new WebSocket(PUSH_URL); } catch { pushRetry(); return; }
+  const packed = typeof labIsNew === 'function' && labIsNew() && pushDataAble();   // LAB: in the final code, pushDataAble() alone
+  try { ws = new WebSocket(packed ? PUSH_URL + '?v=2' : PUSH_URL); } catch { pushRetry(); return; }
+  if (packed) ws.binaryType = 'arraybuffer';
   pushSocket = ws;
   ws.onopen = () => pushPing(ws);
   ws.onmessage = (e) => pushMessage(ws, e.data);
@@ -1190,6 +1200,7 @@ function pushMessage(ws, data) {
     pushPing(ws);
     return;
   }
+  if (typeof data !== 'string') { if (ws.binaryType === 'arraybuffer') pushData(ws, data); return; }
   let list, version;
   try {
     if (typeof data !== 'string' || data.length > PUSH_MESSAGE_MAX) return;
@@ -1213,7 +1224,8 @@ function pushMessage(ws, data) {
   if (at > Math.max(pushHeard, latestHeldAt) && at <= ahead) {
     pushHeard = at;
     clearTimeout(pushReadTimer);
-    pushReadTimer = setTimeout(() => pushRead(at, version[0]), Math.random() * PUSH_SPREAD_MS);
+    pushReadTimer = setTimeout(() => pushRead(at, version[0]),
+      (ws.binaryType === 'arraybuffer' ? PUSH_DATA_WAIT_MS : 0) + Math.random() * PUSH_SPREAD_MS);
   }
 }
 
