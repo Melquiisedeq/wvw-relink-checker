@@ -79,6 +79,89 @@ test('killView: a catch-up step after a long stall lights nothing (js/maps-early
   assert.equal(p.call('killView', m, TYPES).hot, null);
 });
 
+// Whoever looks, and when, the kills carry one time: that of the first body kept with their total.
+function killBodies() {
+  const p = fresh();
+  const base = matches[0];
+  const body = (center, score) => {
+    const m = liveWith(base, { Center: center });
+    m.scores.red += score;
+    return m;
+  };
+  // Offered at `at`; `dated` is our copy's date for it, left out for the game's own body.
+  const offer = (m, at, dated) => {
+    p.clock.now = at;
+    if (dated) { p.ctx.__m = m; p.run(`latestBodyAt.set(__m, ${dated})`); }
+    p.call('keepNewestMatch', m);
+    return m;
+  };
+  const look = (m, at) => { p.clock.now = at; return p.call('killView', m, TYPES); };
+  return { p, base, body, offer, look };
+}
+
+test('killView: the kills are dated by the body that brought them, not by the first look nor by a later score (js/maps-early.js)', () => {
+  const { p, base, body, offer, look } = killBodies();
+  const S = 1000;
+  const R = p.clock.now + 100 * S;
+  sheetOf(p, base.id, [[R - 10 * MIN - S, 36579], [R - 9 * MIN + 19 * S, 36579], [R - 5 * MIN, 36665], [R - 40 * S, 36665]]
+    .map(([at, Center]) => ({ at, n: { Center, RedHome: 0, BlueHome: 0, GreenHome: 0 } })));
+  const before = offer(body(36665, 0), R - 30 * S, R - MIN);
+  offer(body(36738, 10), R + 8 * S, R);
+  const kept = offer(body(36738, 20), R + 28 * S, R + 20 * S);
+  offer(clone(before), R + 30 * S);
+  const v = look(kept, R + 34 * S);
+  assert.equal(v.clock - R, 0, 'nobody looked before the second body, and a group behind answered in between');
+  assert.equal(Math.round(v.rates.per.get('Center')), 159);
+  // The summary of a gap looks at a body before it is kept.
+  assert.equal(look(body(36800, 30), R + 40 * S).clock - R, 20 * S, 'other kills than the kept body\'s do not take their time');
+});
+
+test('killView: kills that come with no rise in the score are as old as it, and keep their own time once it rises (js/maps-early.js)', () => {
+  const { p, body, offer, look } = killBodies();
+  const R = p.clock.now;
+  offer(body(100, 0), R);
+  const more = offer(body(130, 0), R + MIN);
+  assert.equal(look(more, R + MIN).clock, R);
+  const kept = offer(body(130, 10), R + 2 * MIN);
+  assert.equal(look(kept, R + 3 * MIN).clock, R + MIN);
+});
+
+test('killView: a new week with the total of the last one does not take its time (js/maps-early.js)', () => {
+  const { p, body, offer, look } = killBodies();
+  const R = p.clock.now;
+  offer(body(0, 0), R);
+  const next = body(0, 0);
+  next.start_time = new Date(R + 1000).toISOString();
+  offer(next, R + MIN);
+  assert.equal(look(next, R + 2 * MIN).clock, R + MIN);
+});
+
+test('killView: kills dated on the page\'s own clock move with it until it is measured, a copy\'s do not (js/maps-early.js)', () => {
+  for (const [dated, want] of [[false, -10 * MIN], [true, -11 * MIN]]) {
+    const { p, body, offer, look } = killBodies();
+    const R = p.clock.now;   // the device is 10 min ahead
+    offer(body(100, 0), R, dated && R - 11 * MIN);
+    const kept = offer(body(100, 10), R + 20 * 1000);
+    p.run('moveClock(300000, false)');
+    p.run('clockMeasured = true; moveClock(600000, true)');
+    assert.equal(look(kept, R + MIN).clock - R, want);
+    p.run('moveClock(540000, true)');
+    assert.equal(look(kept, R + MIN).clock - R, want, 'after the first reading it is on the server\'s time');
+    offer(body(130, 20), R + 2 * MIN);
+    p.run('moveClock(600000, true)');
+    const last = offer(body(130, 30), R + 4 * MIN);
+    assert.equal(look(last, R + 5 * MIN).clock - R, -7 * MIN, 'kills that came after it are never moved');
+  }
+});
+
+test('keepNewestMatch: a body with no maps, or an empty one among them, is kept all the same (js/api.js)', () => {
+  for (const maps of [undefined, [null]]) {
+    const { p, base, body, offer } = killBodies();
+    const m = offer({ ...body(100, 0), maps }, p.clock.now);
+    assert.ok(p.run(`newestMatches.get('${base.id}').match`) === m);
+  }
+});
+
 // Two server groups apart, /api/kills taking rows from both as each rises in score. A reading behind an earlier one
 // is a group behind, its counts older than its time: as the base it counts the gap as ten minutes. Thousands apart,
 // and a few hundred, under the ceiling on a window: there only the reading behind gives the group away.
