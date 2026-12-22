@@ -108,6 +108,7 @@ function renderMapKdPopoverContent(popover, serverName, match, color) {
 const popoverMatches = new WeakMap(); // button -> match
 function rebindPopoverMatch(btn, match) {
   if (btn) popoverMatches.set(btn, match);
+  if (typeof labMatchSeen === 'function') labMatchSeen(match);   // LAB (never merged)
 }
 
 function buildMapKdButton(serverName, match, color) {
@@ -379,6 +380,7 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
     + 'taken, upgraded and defended, and from kills.';
   popover.appendChild(popNote(
     finished >= 2 ? `${note} The chart shows finished blocks only.` : note));
+  if (typeof labTrendDoor === 'function') labTrendDoor(popover, match, color);   // LAB (never merged)
 }
 
 function buildSkirmishTrendButton(serverName, match, color) {

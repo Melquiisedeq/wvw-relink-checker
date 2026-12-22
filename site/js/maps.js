@@ -2671,6 +2671,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   popover.textContent = '';
 
   popHeader(popover, `${regionName} Tier ${tierNum} · Live map`, []);
+  if (typeof labMapsDoor === 'function') labMapsDoor(popover, match, triggerEl);   // LAB (never merged)
 
   const byType = new Map((match.maps || []).map((m) => [m.type, m]));
   // A tab exists because the tier has that map, not because its outline has arrived yet.
