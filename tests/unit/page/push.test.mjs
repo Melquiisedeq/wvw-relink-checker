@@ -1,13 +1,14 @@
 // The push (js/api.js, pushOpen to pushMissed): a stand-in WebSocket the test opens, answers and closes,
 // and the page's timers on the harness's clock, Math.random() at `random`. The page's side of a drop
-// (pushDropped), of a landed read (pushLanded) and the read itself (startLatest) are counted.
+// (pushDropped), of a landed read (pushLanded) and the read itself (startLatest, unless a test keeps the
+// page's own) are counted.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MIN, fresh, timers } from './harness.mjs';
 
 const START = Date.parse('2026-11-07T02:00:00Z');
 
-function pushPage({ random = 0.5 } = {}) {
+function pushPage({ random = 0.5, startLatest = true } = {}) {
   const p = fresh();
   p.clock.now = Math.floor(p.clock.now / 1000) * 1000;
   const t = timers(p);
@@ -23,7 +24,7 @@ function pushPage({ random = 0.5 } = {}) {
   const seen = { drops: 0, landed: 0, reads: [], answer: [] };
   p.ctx.__seen = seen;
   p.run('pushDropped = () => { __seen.drops++; }; pushLanded = () => { __seen.landed++; }; offerLate = () => {};');
-  p.set('startLatest', async (url) => { seen.reads.push(url); return seen.answer; });
+  if (startLatest) p.set('startLatest', async (url) => { seen.reads.push(url); return seen.answer; });
   const last = () => sockets.at(-1);
   const open = (ws = last()) => { ws.readyState = 1; ws.onopen(); };
   const close = (code, ws = last()) => { ws.readyState = 3; ws.onclose({ code }); };
@@ -237,19 +238,21 @@ test('pushRead: a version not there drops the push; the next version read lands 
   assert.equal(s.p.run('pushLive()'), false, 'live after a failed read');
   assert.equal(s.seen.drops, 1);
   s.seen.answer = [{ id: '1-1' }];
+  const { landed } = s.seen;
   s.say(s.told(at + 1));
   s.t.run(1500);
   await new Promise((r) => setImmediate(r));
   assert.equal(s.seen.reads.length, 2);
   assert.equal(s.p.run('pushLive()'), true);
-  assert.equal(s.seen.landed, 1);
+  assert.equal(s.seen.landed, landed + 1);
   assert.equal(s.fails(), 0);
 });
 
-test('pushRead: a version another read brought first is not read, and makes the push live', () => {
+test('pushRead: a version another read brought first is not read, is landed, and makes the push live', () => {
   const s = pushPage();
   s.live();
   assert.deepEqual(s.seen.reads, []);
+  assert.equal(s.seen.landed, 1, 'its bodies may have landed after the paint');
   assert.equal(s.fails(), 0);
 });
 
@@ -267,6 +270,114 @@ test('pushClose: a tab hidden before its read is due reads that version when the
   s.say(s.told(at));
   s.t.run(1500);
   assert.deepEqual(s.seen.reads, [s.p.run('LATEST_URL') + '?v=' + s.version(at)]);
+});
+
+// The real startLatest over a fetch the test answers: the visit's read of /api/latest by no version is out,
+// the push has named a version and its wait has ended.
+function firstReadOut() {
+  const s = pushPage({ startLatest: false });
+  const fetched = [];
+  const settle = () => new Promise((r) => setImmediate(r));
+  s.p.ctx.AbortController = AbortController;
+  s.p.ctx.fetch = (url) => new Promise((resolve, reject) => {
+    const json = (data) => resolve({ ok: true, headers: { get: () => new Date(s.p.clock.now).toUTCString() },
+      text: async () => JSON.stringify(data) });
+    fetched.push({ url, fail: () => reject(new TypeError('offline')), json });
+  });
+  const versions = () => fetched.map((f) => f.url).filter((u) => u.startsWith('/api/latest?v='));
+  const url = (at) => s.p.run('LATEST_URL') + '?v=' + s.version(at);
+  // The answer with one match: `history`, one whose finished skirmish is read apart before the body is whole.
+  const answer = async (read, at, { history = false } = {}) => {
+    const body = { id: '1-1', start_time: new Date(START).toISOString(), all_worlds: {}, scores: {}, maps: [],
+      skirmishes: history ? [{ id: 2 }] : [] };
+    read.json({ at, matches: [{ v: 2, id: '1-1', start: START, at, body }] });
+    await settle();
+  };
+  s.lasting();
+  s.p.call('startLatest');
+  const at = s.secs() - 5;
+  s.say(s.told(at));
+  s.t.run(1500);
+  assert.deepEqual(versions(), [], 'a version read with the first read out');
+  return { ...s, at, fetched, plain: fetched[0], answer, settle, versions, url };
+}
+
+test('pushRead: a first read still out that brings that version lands it, once its history is in, and it is not read again', async () => {
+  const s = firstReadOut();
+  await s.answer(s.plain, s.at, { history: true });
+  assert.equal(s.seen.landed, 0, 'landed with no history');
+  s.fetched[1].json({ v: 1, start: START, matches: { '1-1': [{ id: 1 }] } });
+  await s.settle();
+  assert.deepEqual(s.versions(), []);
+  assert.equal(s.seen.landed, 1);
+  assert.equal(s.p.run('pushLive()'), true);
+});
+
+test('pushRead: a first read still out that brings no match, failed or its history failed, leaves its version to be read', async () => {
+  for (const fails of ['read', 'history']) {
+    const s = firstReadOut();
+    if (fails === 'read') s.plain.fail();
+    else {
+      await s.answer(s.plain, s.at, { history: true });
+      s.fetched[1].fail();
+    }
+    await s.settle();
+    assert.deepEqual(s.versions(), [s.url(s.at)], `the ${fails} failed`);
+  }
+});
+
+test('pushRead: a newer version named while an older one waits, for the first read or its history, is the only one read, and waits for neither a history nor a ?v= read', async () => {
+  for (const waits of ['read', 'history']) {
+    const s = firstReadOut();
+    if (waits === 'history') await s.answer(s.plain, s.at, { history: true });
+    s.say(s.told(s.at + 1));
+    if (waits === 'read') await s.answer(s.plain, s.at - 60);
+    s.t.run(1500);
+    await s.settle();
+    assert.deepEqual(s.versions(), [s.url(s.at + 1)], `waiting for the ${waits}`);
+    if (waits === 'history') {
+      s.fetched[1].fail();
+      await s.settle();
+    }
+    s.say(s.told(s.at + 2));
+    s.t.run(1500);
+    await s.settle();
+    assert.deepEqual(s.versions(), [s.url(s.at + 1), s.url(s.at + 2)], `after the ${waits}`);
+  }
+});
+
+test('pushRead: of two reads by no version, the first to end leaves the second one waited for', async () => {
+  const s = firstReadOut();
+  s.p.call('startLatest');
+  await s.answer(s.plain, s.at - 60);
+  s.say(s.told(s.at + 1));
+  s.t.run(1500);
+  await s.settle();
+  assert.deepEqual(s.versions(), [s.url(s.at)], 'only the version the first read did not bring');
+});
+
+test('pushClose: a tab hidden with a read waiting for the first one reads nothing until a socket names the version again', async () => {
+  const s = firstReadOut();
+  s.hide();
+  await s.answer(s.plain, s.at - 60);
+  assert.deepEqual(s.versions(), [], 'a read while hidden');
+  s.show();
+  s.open();
+  s.say(s.told(s.at));
+  s.t.run(1500);
+  assert.deepEqual(s.versions(), [s.url(s.at)]);
+});
+
+test('pushRead: a socket dropped while its read waits for the first one: what that read brings is landed, and the next socket has still to prove itself', async () => {
+  const s = firstReadOut();
+  s.close(1011);
+  s.t.run(s.p.run('PUSH_RETRY_MS'));
+  assert.equal(s.sockets.length, 2);
+  s.open();
+  await s.answer(s.plain, s.at);
+  assert.equal(s.seen.landed, 1);
+  assert.deepEqual(s.versions(), []);
+  assert.equal(s.p.run('pushLive()'), false, 'live on a socket that named nothing');
 });
 
 test('pushMissed: a summary newer by 30 s than the newest version heard or held keeps the push live; by more, drops it', () => {
