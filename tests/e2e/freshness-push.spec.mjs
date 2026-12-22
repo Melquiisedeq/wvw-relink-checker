@@ -77,6 +77,67 @@ async function live(page, wvw) {
   return push;
 }
 
+// The page opened with the clock held and its first read of /api/latest unanswered: `route` is that read.
+async function firstReadOut(page, wvw) {
+  await page.addInitScript(HALF);
+  const push = await livePush(page, wvw);
+  push.greet = false;
+  await page.clock.pauseAt(wvw.opensAt + 1000);
+  const asked = new Promise(done => page.route(COPY, done, { times: 1 }));
+  const n = reads(page);
+  await page.goto(wvw.url);
+  const route = await asked;
+  await expect.poll(() => push.open, 'the socket is open').toBe(1);
+  return { push, n, route };
+}
+
+// The message on the page, and its wait (1.5 s, HALF) run out with the first read still unanswered.
+async function namedMeanwhile(page, wvw, push) {
+  const told = await wvw.told();
+  const at = Math.max(...told.matches.map(m => m.at));
+  await push.tell(told);
+  await expect.poll(() => pushHeardAt(page), 'the version heard').toBe(at);
+  await page.clock.runFor(1600);
+  return at;
+}
+
+test('a first read that ends after the paint, at the version pushed, is on the list without a second read', async ({ page, wvw }) => {
+  const { push, n, route } = await firstReadOut(page, wvw);
+  await page.clock.runFor(1600);
+  await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
+  const drawn = await scoreOf(page, FOCUS);
+  // The game's bodies on show are the opening's; the read is answered two minutes on.
+  await page.clock.setSystemTime(await wvw.now() + 2 * MIN);
+  await namedMeanwhile(page, wvw, push);
+  await route.fallback();
+  await expect.poll(() => scoreOf(page, FOCUS), 'the new score').toBeGreaterThan(drawn);
+  await wvw.settle();
+  expect(n.versions, 'versions read').toEqual([]);
+  expect(n.copy, 'reads of /api/latest').toBe(1);
+});
+
+test('a push newer than what the first read brings is read after it, and on the list', async ({ page, wvw }) => {
+  const { push, n, route } = await firstReadOut(page, wvw);
+  await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(0);
+  await page.clock.runFor(1600);
+  await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
+  const drawn = await scoreOf(page, FOCUS);
+  const opened = await wvw.now();
+  await page.clock.setSystemTime(opened + 2 * MIN);
+  const at = await namedMeanwhile(page, wvw, push);
+  expect(n.versions, 'versions read with the first read out').toEqual([]);
+  // The first read is answered as of the opening, the version's read as of its own minute.
+  await page.clock.setSystemTime(opened);
+  await page.route(VERSION, async r => {
+    await page.clock.setSystemTime(opened + 2 * MIN);
+    await r.fallback();
+  });
+  await route.fallback();
+  await expect.poll(() => n.versions, 'the version read').toEqual([at]);
+  await expect.poll(() => scoreOf(page, FOCUS), 'the new score').toBeGreaterThan(drawn);
+  expect(n.copy, 'reads of /api/latest by no version').toBe(1);
+});
+
 test('a push is read by its version and on the list within 1-4 s of the message', async ({ page, wvw }) => {
   const push = await live(page, wvw);
   // The first peek, armed before the push was live, out of the way.

@@ -357,11 +357,6 @@ function fightSamples(match) {
     });
 }
 
-// When a match's kills last moved: the time of the first reading (shared
-// history, this browser's log, or the body in hand) whose total over the four
-// maps reached the newest total. The body counts from when this page first
-// saw its total, not from every repaint.
-const killFirstSeen = new Map(); // match id -> { total, at }
 const killCountingSince = new Map(); // match id -> when killView first found no window for it
 
 // Silent past this, the corner says only how far the kill data goes.
@@ -429,19 +424,18 @@ function killView(match, types, now = steadyNow()) {
   const kept = newestMatches.get(match.id);
   view.alive = !!kept && !!kept.rose && now - kept.at <= KILLS_ALIVE_MS;
 
+  // `clock`: when the kills last moved, the time of the first reading (shared history, this browser's log, or the
+  // body in hand) whose total over the four maps reached the newest total. The body counts from when its total came
+  // (keepNewestMatch, js/api.js), not from when someone looked.
   const list = fightSamples(match);
   const body = fightTotals(match);
   const bodyTotal = sumKills(body);
   const series = list.map((s) => ({ at: s.at, total: sumKills(s.n) }));
   const listTop = series.reduce((m, s) => Math.max(m, s.total), 0);
   if (!series.length || bodyTotal > listTop) {
-    let seen = killFirstSeen.get(match.id);
-    if (!seen || seen.total !== bodyTotal) {
-      seen = { total: bodyTotal, at: now };
-      killFirstSeen.set(match.id, seen);
-    }
     // A body's kills are as old as its score: one body carries both.
-    series.push({ at: rose > 0 ? Math.min(seen.at, rose) : seen.at, total: bodyTotal });
+    const at = kept && kept.killTotal === bodyTotal ? Math.min(kept.killsAt, rose) : rose;
+    series.push({ at, total: bodyTotal });
     series.sort((a, b) => a.at - b.at);
   }
   view.high = killHighs(body, list);

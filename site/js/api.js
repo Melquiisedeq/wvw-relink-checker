@@ -88,6 +88,10 @@ function moveClock(lead, measured) {
       if (!measured) k.clockAt = k.at;
     }
     if (measured) delete k.clockAt;
+    if (k.killsOnOwnClock) {
+      k.killsAt += was - lead;
+      k.killsOnOwnClock = !measured;
+    }
   }
   moveFightSamples(was - lead, measured);
 }
@@ -256,6 +260,7 @@ function findLink(guildId, maps) {
 // one already seen; /api/latest offers our copy.
 // matchId -> { match, at }; `at` is when the match's score last went up, as this page
 // saw it or as our copy dates its body. The time of an answer says nothing about the data's age.
+// `killsAt` is when a body first brought its kills (`killTotal`, all maps): the score rises without them, so `at` moves past it.
 const newestMatches = new Map();
 // Body from /api/latest -> when our readers saw its score go up (ms). A body
 // of our copy can be older than the moment it wins here.
@@ -398,7 +403,12 @@ function keepNewestMatch(match) {
     rose = served - at <= (typeof KILLS_ALIVE_MS === 'number' ? KILLS_ALIVE_MS : 0);
   }
   const clockAt = clockMeasured ? undefined : (at === served ? served : (kept && at === kept.at ? kept.clockAt : undefined));
-  newestMatches.set(match.id, { match, at, rose, gapFrom, clockAt });
+  const killTotal = (Array.isArray(match.maps) ? match.maps : []).reduce((n, m) => n + colorSum(m && m.kills), 0);
+  const sameKills = same && killTotal === kept.killTotal;
+  // Kills that come with no rise in the score have only this answer's time.
+  const killsAt = sameKills ? kept.killsAt : (moved ? at : served);
+  const killsOnOwnClock = sameKills ? kept.killsOnOwnClock : !clockMeasured && killsAt === served;
+  newestMatches.set(match.id, { match, at, rose, gapFrom, clockAt, killTotal, killsAt, killsOnOwnClock });
   weekStoreOffer(match);
   return match;
 }
@@ -829,6 +839,9 @@ let latestHistory = new Map();
 let latestAsked = false;
 let latestAskedAt = 0;
 let latestHeldAt = 0;   // s: the newest `at` of a copy read
+// The read of /api/latest by no version still in the air: `held` resolves once latestHeldAt has its `at`
+// or it failed, `bodies` as latestRead does.
+let latestPlain = null;
 // The last summary read: id -> { start, score, at } (ms, the score sum, ms), and when.
 let latestSummary = new Map();
 let latestSummaryAt = 0;
@@ -846,12 +859,29 @@ document.addEventListener('visibilitychange', () => {
 // A whole answer within LATEST_BODY_MAX holds no part over it; past it, each is measured.
 const latestOver = (text, part) => text.length > LATEST_BODY_MAX && JSON.stringify(part).length > LATEST_BODY_MAX;
 
+// The answer's text and data, its `at` kept in latestHeldAt.
+async function latestFetch(url) {
+  const text = await fetchOwnApi(url, 'no-store', true);
+  const data = JSON.parse(text);
+  if (data && Number.isSafeInteger(data.at) && data.at > latestHeldAt) latestHeldAt = data.at;
+  return { text, data };
+}
+
 // Resolves, never rejects, to the bodies that passed every check.
-async function latestRead(url = LATEST_URL) {
+function latestRead(url = LATEST_URL) {
+  const answer = latestFetch(url);
+  const bodies = latestBodies(answer);
+  if (url === LATEST_URL) {
+    const own = { bodies, held: answer.then(() => {}, () => {}) };
+    latestPlain = own;
+    bodies.then(() => { if (latestPlain === own) latestPlain = null; });
+  }
+  return bodies;
+}
+
+async function latestBodies(answer) {
   try {
-    const text = await fetchOwnApi(url, 'no-store', true);
-    const data = JSON.parse(text);
-    if (data && Number.isSafeInteger(data.at) && data.at > latestHeldAt) latestHeldAt = data.at;
+    const { text, data } = await answer;
     floorClock();
     const list = data && Array.isArray(data.matches) ? data.matches.slice(0, LATEST_MATCHES_MAX) : [];
     const out = [];
@@ -1218,13 +1248,27 @@ function pushMessage(ws, data) {
 }
 
 async function pushRead(at, version) {
-  pushReadTimer = null;
   if (document.visibilityState === 'hidden') return;
   const ws = pushSocket;
+  // pushReadTimer stays set through the waits, so pushClose gives this read up too;
+  // a newer version or that close changes it.
+  const due = pushReadTimer;
+  let bodies = [];
+  // The read in the air may bring this version: its `at` tells first, its bodies come after.
+  const air = latestPlain;
+  if (air) {
+    await air.held;
+    if (pushReadTimer !== due) return;
+    if (at <= latestHeldAt) {
+      bodies = await air.bodies;
+      if (pushReadTimer !== due) return;
+    }
+  }
+  pushReadTimer = null;
   const lasted = () => { if (ws && ws === pushSocket) { pushOk = true; pushFails = 0; } };
-  // Another read brought that version first: the push named it all the same.
-  if (at <= latestHeldAt) { lasted(); return; }
-  const bodies = await startLatest(LATEST_URL + '?v=' + version);
+  // Another read brought that version first, its bodies maybe after the paint: the push named it all the same.
+  if (!air && at <= latestHeldAt) { lasted(); pushLanded(); return; }
+  if (!bodies.length) bodies = await startLatest(LATEST_URL + '?v=' + version);
   if (bodies.length) {
     lasted();
     offerLate(bodies);
