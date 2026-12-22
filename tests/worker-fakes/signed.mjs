@@ -4,6 +4,10 @@ import { createHmac } from 'node:crypto';
 import assert from 'node:assert/strict';
 import worker from '../../worker/index.mjs';
 
+// The Worker asks Cloudflare where it runs; no test goes out to the network for it.
+const netFetch = globalThis.fetch;
+globalThis.fetch = (url, init) => (String(url).endsWith('/cdn-cgi/trace') ? Promise.resolve(new Response('colo=TST\n')) : netFetch(url, init));
+
 // The two headers the entrance checks: the time, and HMAC-SHA256 over time, path and body
 // (text or bytes).
 export function signHeaders(key, t, path, body) {

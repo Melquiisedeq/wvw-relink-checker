@@ -128,6 +128,8 @@ const STALE_RELINK_S = 45 * 60;
 // Every match id the entrance accepts, so the rebuild and the cleanup read the kills table by its key.
 const MATCHES = [];
 for (const r of [1, 2]) for (let t = 1; t <= 9; t++) MATCHES.push(r + '-' + t);
+const TRACE_URLS = ['https://1.1.1.1/cdn-cgi/trace', 'https://www.cloudflare.com/cdn-cgi/trace'];
+const TRACE_TIMEOUT_MS = 3000;
 
 export default {
   async fetch(request, env, ctx) {
@@ -136,7 +138,10 @@ export default {
     const m = /^\/api\/ingest\/([a-z]+(?:-[a-z]+)*)$/.exec(url.pathname);
     if (m) {
       if (request.method !== 'POST') return text(405, 'method');
-      return accept(request, env, ctx, m[1], url.pathname);
+      const res = await accept(request, env, ctx, m[1], url.pathname);
+      // A 200 to a source that is not relayed: signed, accepted and written here.
+      if (res.status === 200 && !m[1].startsWith('latest-')) locate(env, ctx);
+      return res;
     }
     if (url.pathname === '/api/latest' && url.search.startsWith('?v=')) {
       if (request.method !== 'GET') return text(405, 'method');
@@ -255,6 +260,44 @@ async function accept(request, env, ctx, source, path) {
     }
   }
   return text(200, 'ok');
+}
+
+// Temporary diagnostic: one log line saying in which data centre this code runs (colo) and which
+// D1 region answers it (d1). It never rejects, and no answer to a push waits for it.
+async function where(env, at) {
+  const colo = async () => {
+    for (const url of TRACE_URLS) {
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(TRACE_TIMEOUT_MS) });
+        // Read whatever the status, or the connection stays held.
+        const body = await res.text();
+        // Text from outside: only three capitals reach the log.
+        const found = res.status === 200 && /^colo=([A-Z]{3})$/m.exec(body);
+        if (found) return found[1];
+      } catch {
+        // Down or silent: the next address.
+      }
+    }
+    return null;
+  };
+  const d1 = async () => {
+    try {
+      return (await env.DB.prepare('SELECT 1').all()).meta.served_by_region || null;
+    } catch {
+      return null;
+    }
+  };
+  const [c, d] = await Promise.all([colo(), d1()]);
+  console.log(JSON.stringify({ live: 'where', at, colo: c, d1: d }));
+}
+
+// Once per isolate, for the pushes the Worker writes itself.
+let located = false;
+function locate(env, ctx) {
+  if (located) return;
+  located = true;
+  const done = where(env, 'worker');
+  if (ctx && ctx.waitUntil) ctx.waitUntil(done);
 }
 
 // The message's n matches as [id, start, score, sha, raw] in ?1 (then TAKEN_COLS, with taken), the clock in ?2, the reader in
@@ -1428,6 +1471,12 @@ export class Live {
       return refuse(400, source, 'not a relayed message');
     }
     const body = new Uint8Array(await request.arrayBuffer());
+    // Once per waking: hibernation drops the field.
+    if (!this.located) {
+      this.located = true;
+      const done = where(this.env, 'object');
+      if (this.state.waitUntil) this.state.waitUntil(done);
+    }
     return acceptLatest(this.env, source, body, Number(t), Math.floor(Date.now() / 1000), (matches, version) => {
       // Outside the answer when the runtime offers it; the message is taken whether the notice works or not.
       const told = this.tell(version ? { matches, version } : { matches });

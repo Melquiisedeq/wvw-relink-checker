@@ -193,6 +193,8 @@ export function fakeLive(fetch = async () => new Response('ok'), { relay, env } 
   const real = () => {
     if (!object) {
       object = withPair(() => new Live(state, bound.env));
+      // Its one report of where it runs is taken as made, so ctx.waitUntil holds the push's work alone.
+      object.located = true;
       object.notify = async (body) => {
         const r = new Request('https://live/notify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
         live.requests.push(r);
