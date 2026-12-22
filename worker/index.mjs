@@ -143,7 +143,7 @@ export default {
     if (url.pathname === '/api/latest' && url.search.startsWith('?v=')) {
       if (request.method !== 'GET') return text(405, 'method');
       try {
-        return await readLatestVersion(env, ctx, url, (request.cf && request.cf.colo) || null);
+        return await readLatestVersion(env, ctx, url);
       } catch (e) {
         console.log(JSON.stringify({ read: 'latest version', failed: String(e) }));
         return text(503, 'unavailable');
@@ -257,73 +257,6 @@ async function accept(request, env, ctx, source, path) {
     }
   }
   return text(200, 'ok');
-}
-
-// Temporary timing lines: where a relayed push, and a version read the cache misses, spend
-// their time. A push is drawn with TIMING_SAMPLE; its D1 queries are named by their SQL.
-const TIMING_SAMPLE = 1 / 20;
-const TRIPS = [
-  ['claim', /^(UPDATE|SELECT t, received FROM) source /], ['taken', /^SELECT id, start, at, /], ['latest', /^INSERT INTO latest /],
-  ['reread', /^SELECT id, at FROM latest /], ['jumps', /^SELECT id, start, score, at FROM latest$/],
-  ['board', /^INSERT INTO board /], ['history', /^INSERT INTO history /], ['kills', /^INSERT OR IGNORE INTO kills /],
-  ['rebuildWrite', /^(UPDATE|INSERT INTO) recent /], ['rebuildRead', /(FROM|JOIN) (recent|kills)\b/]
-];
-
-// env.DB, noting in `trips` each query's name, start, time and SQL time; first() gives no SQL time.
-function timedDb(db, trips) {
-  const timed = (statement, name) => {
-    const go = async (how, args) => {
-      const from = Date.now();
-      let out;
-      try {
-        return (out = await statement[how](...args));
-      } finally {
-        const sql = out && out.meta ? out.meta.duration : undefined;
-        trips.push({ name, from, ms: Date.now() - from, sql });
-      }
-    };
-    return {
-      bind: (...args) => timed(statement.bind(...args), name),
-      run: (...args) => go('run', args),
-      all: (...args) => go('all', args),
-      first: (...args) => go('first', args)
-    };
-  };
-  return { prepare: (q) => timed(db.prepare(q), (TRIPS.find(([, re]) => re.test(q)) || ['other'])[0]) };
-}
-
-// Flat numbers, one field per name, so the dashboard can take a percentile of each. `db` is the
-// time with any query in flight: queries that overlap count once.
-// `total` runs to the answer and `told` to the tabs' notice; trips may end after both.
-function pushLine({ source, woke, status, from, received, payload, trips, total, told }) {
-  const line = {
-    timing: 'push', source, woke, status, total, told, body: received - from,
-    before: trips.length ? trips[0].from - from : total, trips: trips.length, db: 0, sql: 0, payload
-  };
-  let covered = 0;
-  for (const t of [...trips].sort((a, b) => a.from - b.from)) {
-    line.db += Math.max(0, t.from + t.ms - Math.max(t.from, covered));
-    covered = Math.max(covered, t.from + t.ms);
-    line[t.name] = (line[t.name] || 0) + t.ms;
-    if (typeof t.sql !== 'number') continue;
-    line.sql += t.sql;
-    line[t.name + 'Sql'] = (line[t.name + 'Sql'] || 0) + t.sql;
-  }
-  return line;
-}
-
-function readLine({ colo, status, from, match, trips }) {
-  const sum = (key) => trips.reduce((n, t) => n + (t[key] || 0), 0);
-  return { timing: 'read', colo, status, total: Date.now() - from, match, latest: sum('ms'), latestSql: sum('sql') };
-}
-
-// A line that cannot be written takes nothing else down.
-function logTiming(line) {
-  try {
-    console.log(JSON.stringify(line()));
-  } catch {
-    // Only the line is lost.
-  }
 }
 
 // The message's n matches as [id, start, score, sha, raw] in ?1 (then TAKEN_COLS, with taken), the clock in ?2, the reader in
@@ -1254,8 +1187,7 @@ async function readNotes(env, ctx, url) {
 // key. The tag is checked first, with no D1, object or cache (none passes without
 // VERSION_KEY); a minted version is read from D1 until its copy is in the data centre's
 // cache, one since passed over kept as a miss. Its copy never changes once written.
-async function readLatestVersion(env, ctx, url, colo) {
-  const from = Date.now();
+async function readLatestVersion(env, ctx, url) {
   const v = /^\?v=([1-9]\d{9})\.([0-9a-f]{32})$/.exec(url.search);
   if (!v || !hasVersionKey(env)) return miss(SUMMARY_MAX_AGE);
   const want = Number(v[1]);
@@ -1268,20 +1200,13 @@ async function readLatestVersion(env, ctx, url, colo) {
   // Older than any copy /api/latest still serves: nothing to read.
   const now = nowS();
   if (now - want > STALE_LATEST_S) return miss(LATEST_VERSION_MAX_AGE);
-  // match stays null unless the cache misses; only a miss is logged.
-  const asked = Date.now();
-  const trips = [];
-  let match = null;
-  const res = await cached(ctx, LATEST_KEY + '?v=' + want, async () => {
-    match = Date.now() - asked;
-    const copy = await latestCopy({ ...env, DB: timedDb(env.DB, trips) });
+  return cached(ctx, LATEST_KEY + '?v=' + want, async () => {
+    const copy = await latestCopy(env);
     if (!copy || copy.newest < want) return text(503, 'stale');
     // Passed over: a 404 until it leaves STALE_LATEST_S, timed from before the read.
     if (copy.newest !== want) return miss(STALE_LATEST_S - (now - want));
     return json(copy.body, LATEST_VERSION_MAX_AGE);
   });
-  if (match !== null) logTiming(() => readLine({ colo, status: res.status, from, match, trips }));
-  return res;
 }
 
 // The first 16 bytes of the HMAC-SHA-256 under VERSION_KEY of VERSION_DOMAIN + at.
@@ -1542,8 +1467,6 @@ export class Live {
   constructor(state, env) {
     this.state = state;
     this.env = env;
-    // 1 until the first push takes it: for the timing line.
-    this.woke = 1;
     // Whether this waking has logged what the runtime tells of a socket's queue.
     this.queueLogged = false;
     // {ws, tag, until} of the sockets that left with a queue (LEFT_KEEP_MS). Such a socket keeps the object from hibernating.
@@ -1561,44 +1484,21 @@ export class Live {
   // What relay() sends. The signature was checked there and is not checked again; a source that is
   // not a reader's would write under another's name.
   async ingest(request) {
-    const from = Date.now();
     const source = request.headers.get(RELAY_SOURCE) || '';
     const t = request.headers.get(RELAY_TIME) || '';
     if (!source.startsWith('latest-') || !Object.hasOwn(SOURCES, source) || !/^\d{10}$/.test(t)) {
       return refuse(400, source, 'not a relayed message');
     }
-    // Every push takes it, drawn or not, or a later one would claim the waking.
-    const woke = this.woke;
-    this.woke = 0;
     const body = new Uint8Array(await request.arrayBuffer());
-    const drawn = Math.random() < TIMING_SAMPLE ? { source, woke, from, received: Date.now(), payload: body.length, trips: [] } : null;
-    const env = drawn ? { ...this.env, DB: timedDb(this.env.DB, drawn.trips) } : this.env;
     // Outside the answer when the runtime offers it (waitUntil keeps the object until it settles).
     const hold = (p) => this.state.waitUntil ? this.state.waitUntil(p) : p;
-    let told;
-    let rest;
     const now = nowS();
-    const res = await acceptLatest(env, source, body, now, () => this.claim(env.DB, source, Number(t), now), (matches, version, entries) => {
+    return acceptLatest(this.env, source, body, now, () => this.claim(source, Number(t), now), (matches, version, entries) => {
       // The message is taken whether the notice works or not.
-      const asked = Date.now();
-      told = asked - from;
       let done = this.tell(version ? { matches, version } : { matches });
-      if (drawn) done = done.then(() => logTiming(() => ({ timing: 'tell', source, ms: Date.now() - asked })));
       if (version && entries && openOnes(this.state.getWebSockets(PACKED)).length) done = done.then(() => this.sendMatches(version, entries));
       return hold(done);
-    }, (p) => {
-      rest = p;
-      return hold(p);
-    });
-    if (drawn) {
-      // The answer may still wait for notify's storage.put to be confirmed, which total does not
-      // count. The line waits for the writes past the answer, so that it holds their trips.
-      const total = Date.now() - from;
-      const line = () => logTiming(() => pushLine({ ...drawn, status: res.status, total, told }));
-      if (rest) hold(rest.then(line));
-      else line();
-    }
-    return res;
+    }, hold);
   }
 
   // The readers' replay guard, one row each here: a message passes only if signed after the last one accepted.
@@ -1606,12 +1506,12 @@ export class Live {
   // reads and what this starts from with no row here, or with one too old to refuse anything the clock lets in: D1's
   // may be ahead then, claimed by a version of the Worker that guards there. D1 not answering throws: never let in
   // unguarded. Not blockConcurrencyWhile: a throw inside it resets the object.
-  async claim(db, source, t, now) {
+  async claim(source, t, now) {
     const { kv } = this.state.storage;
     const key = CLAIM_KEY + source;
     let last = kv.get(key);
     if (!last || last.t < now - MAX_SKEW_S) {
-      const row = await db.prepare('SELECT t, received FROM source WHERE name = ?1').bind(source).first();
+      const row = await this.env.DB.prepare('SELECT t, received FROM source WHERE name = ?1').bind(source).first();
       // Again: another message may have claimed while D1 answered.
       last = kv.get(key);
       if (row && (!last || row.t > last.t)) last = { t: row.t, copied: row.received };
@@ -1621,7 +1521,7 @@ export class Live {
     if (!last || t <= last.t || t < now - MAX_SKEW_S) return null;
     const due = now - last.copied >= CLAIM_COPY_S;
     kv.put(key, { t, copied: due ? now : last.copied });
-    return { copied: due ? orLogged(source, 'claimCopy', () => claimTime(db, source, t, now)) : null };
+    return { copied: due ? orLogged(source, 'claimCopy', () => claimTime(this.env.DB, source, t, now)) : null };
   }
 
   async tell(body) {

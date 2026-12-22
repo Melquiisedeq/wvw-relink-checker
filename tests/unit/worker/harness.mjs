@@ -14,19 +14,14 @@ export function workerHarness({ start, secrets = {}, env: extra, ctx: defaultCtx
   const live = 'LIVE' in env ? null : fakeLive();
   if (live) env.LIVE = live.ns;
   let clock = start;
-  // What Math.random gives the Worker: 0.5 draws no push for the timing lines.
-  let draw = 0.5;
   const call = async (req, ctx = defaultCtx) => {
     const real = Date.now;
-    const random = Math.random;
     Date.now = () => clock;
-    Math.random = () => draw;
     env.LIVE?.serve?.(env, ctx);
     try {
       return await worker.fetch(req, env, ctx);
     } finally {
       Date.now = real;
-      Math.random = random;
     }
   };
   return {
@@ -36,8 +31,7 @@ export function workerHarness({ start, secrets = {}, env: extra, ctx: defaultCtx
     live,
     call,
     get now() { return clock; },
-    advance(ms) { clock += ms; },
-    drawing(n) { draw = n; }
+    advance(ms) { clock += ms; }
   };
 }
 
