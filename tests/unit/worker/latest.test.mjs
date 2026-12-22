@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
-import { workerHarness } from './harness.mjs';
+import { workerHarness, pinned, quiet } from './harness.mjs';
 import { signHeaders, defineSignatureTests } from '../../worker-fakes/signed.mjs';
 
 const SOURCES = {
@@ -46,7 +46,8 @@ function setup(opts = {}) {
   const h = workerHarness({
     start: NOW,
     secrets: { INGEST_KILLS: KEYS.kills, ...Object.fromEntries(Object.entries(SOURCES).map(([s, e]) => [e, KEYS[s]])) },
-    env: opts.env
+    env: opts.env,
+    ctx: opts.ctx
   });
   const { call } = h;
   let last = 0;
@@ -85,7 +86,7 @@ test('each reader has its own door and its own replay clock', async () => {
     assert.equal(await w.post(s, body([match('1-1')]), { t: t - 1 }), 200, s);
   }
   assert.equal(w.count('source'), 5);
-  assert.deepEqual({ ...w.sql.prepare("SELECT t FROM source WHERE name = 'latest-supa-eu'").get() }, { t: t - 1 });
+  assert.deepEqual([US, EU].map(w.live.guard), [t - 1, t - 1]);
 });
 
 test('a source dropped from the Worker stays refused even with its secret in the environment', async () => {
@@ -98,7 +99,7 @@ defineSignatureTests(test, [{
   body: () => body([match('1-1')]), otherKey: KEYS[EU], otherPath: '/api/ingest/' + EU,
   untouched: (w) => {
     assert.equal(w.count('latest'), 0);
-    assert.equal(w.sql.prepare('SELECT t FROM source WHERE name = ?').get(US).t, 0, 'no claim either');
+    assert.equal(w.live.guard(US), 0, 'no claim either');
     assert.equal(w.live.relayed.length, 0, 'nor a request to the object');
   }
 }]);
@@ -126,7 +127,7 @@ test('the entrance refuses what is not a small message to a reader that exists',
     await t.test(name, async () => assert.equal(await send(), want));
   }
   assert.equal(w.count('latest'), 0);
-  assert.equal(w.sql.prepare("SELECT t FROM source WHERE name = ?").get(US).t, 0, 'no claim either');
+  assert.equal(w.live.guard(US), 0, 'no claim either');
 });
 
 test('replay: one reader does not block another', async () => {
@@ -134,6 +135,148 @@ test('replay: one reader does not block another', async () => {
   const t = Math.floor(w.now / 1000);
   assert.equal(await w.post(US, body([match('1-1')]), { t }), 200);
   assert.equal(await w.post(EU, body([match('1-1')]), { t: t - 1 }), 200);
+});
+
+// The D1 statements with `text` in them wait for `before`, which may throw, until the function given back is called.
+function onQuery(w, text, before) {
+  const real = w.env.DB;
+  w.env.DB = {
+    prepare: (q) => {
+      const st = real.prepare(q);
+      if (!q.includes(text)) return st;
+      const over = (s) => ({
+        bind: (...a) => over(s.bind(...a)),
+        ...Object.fromEntries(['run', 'all', 'first'].map((k) => [k, async () => { await before(); return s[k](); }]))
+      });
+      return over(st);
+    }
+  };
+  return () => { w.env.DB = real; };
+}
+const copyOf = (w, reader) => ({ ...w.sql.prepare('SELECT t, received FROM source WHERE name = ?').get(reader) });
+const D1_DOWN = async () => { throw new Error('D1 is down'); };
+
+test('replay: of the same message twice at once, one passes, with the guard kept or still to be read from D1', async () => {
+  const w = setup();
+  const twice = (t) => pinned(w, async () => (await Promise.all([1, 2].map(() => w.post(US, body([match('1-1')]), { t })))).sort());
+  const t = Math.floor(w.now / 1000);
+  // Neither read answers before both were asked.
+  let asked = 0;
+  let both;
+  const met = new Promise((r) => { both = r; });
+  const off = onQuery(w, 'FROM source', () => { if (++asked === 2) both(); return met; });
+  assert.deepEqual(await twice(t), [200, 409]);
+  assert.equal(asked, 2);
+  off();
+  assert.deepEqual(await twice(t + 1), [200, 409]);
+});
+
+test('replay: the guard outlives the object\'s memory; with its storage lost it starts from D1, and D1 not answering is a 503', async () => {
+  const w = setup();
+  const t = Math.floor(w.now / 1000);
+  const send = (at, rise = 0) => w.post(US, body([match('1-1', { scores: [1000 + rise, 2000, 3000] })]), { t: at });
+  assert.equal(await send(t), 200);
+  assert.equal(await send(t + 1, 1), 200);
+  w.live.wake();
+  assert.equal(await send(t + 1, 2), 409, 'past what D1 holds, so only the object\'s own row refuses it');
+  w.live.wake({ lost: true });
+  const off = onQuery(w, 'FROM source', D1_DOWN);
+  assert.equal(await send(t, 2), 503);
+  assert.equal(await send(t + 2, 2), 503, 'a new message too');
+  assert.equal(w.live.guard(US), 0);
+  assert.equal(w.row('1-1').score, 6001);
+  off();
+  assert.equal(await send(t, 2), 409);
+  assert.equal(await send(t + 2, 2), 200);
+});
+
+test('replay: with no row in the object nor in D1 nothing goes in', async () => {
+  const w = setup();
+  w.sql.prepare('DELETE FROM source WHERE name = ?').run(US);
+  assert.equal(await w.post(US, body([match('1-1')])), 409);
+  assert.equal(w.row('1-1'), undefined);
+});
+
+test('replay: a message whose body came so late that its time is past the clock is refused, though newer than the guard', async () => {
+  for (const [late, status] of [[300, 200], [301, 409]]) {
+    const w = setup();
+    const { get } = w.env.LIVE;
+    w.env.LIVE.get = (id) => ({ fetch: (...a) => { w.advance(late * 1000); return get(id).fetch(...a); } });
+    assert.equal(await w.post(US, body([match('1-1')])), status, `${late} s`);
+  }
+});
+
+test('replay: what a Worker that guards in D1 took meanwhile is refused, though the object holds an older time', async () => {
+  const w = setup();
+  assert.equal(await w.post(US, body([match('1-1')])), 200);
+  w.advance(20 * MIN);
+  const t = Math.floor(w.now / 1000);
+  w.sql.prepare('UPDATE source SET t = ?, received = ? WHERE name = ?').run(t, t, US);
+  assert.equal(await w.post(US, body([match('1-1')]), { t }), 409);
+  assert.equal(await w.post(US, body([match('1-1')]), { t: t + 1 }), 200);
+});
+
+test('the claim is copied to D1 with the first message and again only 10 minutes on, never by one refused', async () => {
+  const w = setup();
+  const start = Math.floor(w.now / 1000);
+  const send = async (at, t) => {
+    w.advance((start + at) * 1000 - w.now);
+    const status = await w.post(US, body([match('1-1')]), t === undefined ? {} : { t: start + t });
+    const row = copyOf(w, US);
+    return [status, row.t - start, row.received - start];
+  };
+  assert.deepEqual(await send(0), [200, 0, 0]);
+  assert.deepEqual(await send(20), [200, 0, 0]);
+  assert.deepEqual(await send(599, 610), [200, 0, 0]);
+  assert.deepEqual(await send(600, 610), [409, 0, 0]);
+  const asked = w.live.got;
+  assert.equal(JSON.parse((await w.get('/api/health')).body)[US], start);
+  assert.equal(w.live.got, asked, 'the object is not needed for it');
+  assert.deepEqual(await send(600, 611), [200, 611, 600]);
+  assert.deepEqual(await send(1199), [200, 611, 600]);
+});
+
+test('the copy to D1 holds no answer, and failing it only logs', async () => {
+  const waits = [];
+  const w = setup({ ctx: { waitUntil: (p) => waits.push(p) } });
+  let fail;
+  const held = new Promise((_, no) => { fail = no; });
+  onQuery(w, 'UPDATE source', () => held);
+  const { r, lines } = await quiet(async () => {
+    const status = await w.post(US, body([match('1-1')]));
+    let over = false;
+    const all = Promise.all(waits).then(() => { over = true; });
+    await new Promise((r) => setImmediate(r));
+    assert.equal(over, false, 'waitUntil keeps the object for the copy');
+    fail(new Error('D1 is down'));
+    await all;
+    return status;
+  });
+  assert.equal(r, 200);
+  assert.deepEqual(lines.filter((l) => l.claimCopy), [{ source: US, claimCopy: 'failed', why: 'Error: D1 is down' }]);
+  assert.equal(copyOf(w, US).t, 0);
+});
+
+test('a message whose rows D1 refuses is a 503 only once the copy of its claim is written', async () => {
+  const w = setup();
+  let release;
+  const held = new Promise((r) => { release = r; });
+  onQuery(w, 'UPDATE source', () => held);
+  let threw;
+  const thrown = new Promise((r) => { threw = r; });
+  onQuery(w, 'INSERT INTO latest', () => { threw(); return D1_DOWN(); });
+  const { r } = await quiet(async () => {
+    let status = null;
+    const answer = w.post(US, body([match('1-1')])).then((s) => { status = s; });
+    await thrown;
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+    assert.equal(status, null);
+    release();
+    await answer;
+    return status;
+  });
+  assert.equal(r, 503);
+  assert.equal(copyOf(w, US).t, w.live.guard(US));
 });
 
 test('a bad summary refuses the whole message, and not even the claim is written', async (t) => {
@@ -183,7 +326,7 @@ test('a bad summary refuses the whole message, and not even the claim is written
   }
   assert.equal(w.count('latest'), 0);
   assert.equal(w.count('kills'), 0);
-  assert.equal(w.sql.prepare('SELECT t FROM source WHERE name = ?').get(US).t, 0);
+  assert.equal(w.live.guard(US), 0);
 });
 
 test('what is kept is the live part as sent, with its reader', async () => {

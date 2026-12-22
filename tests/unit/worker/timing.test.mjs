@@ -113,13 +113,29 @@ test('timing: a drawn push says what each kind of query took, and the notice to 
   const sent = (await live.relayed[1].arrayBuffer()).byteLength;
   assert.deepEqual(lines.find((l) => l.timing === 'push'), {
     // `total` ends at the answer (`told` and the notice's 9); the kills and the rebuild past it are among the trips all the same.
-    timing: 'push', source: 'latest-supa-us', woke: 0, status: 200, total: 156, told: 147, body: 7, before: 7, trips: 12, db: 208, sql: 154, payload: sent,
-    claim: 40, claimSql: 20, taken: 3, takenSql: 1.5, latest: 50, latestSql: 25, jumps: 5, jumpsSql: 2.5,
+    timing: 'push', source: 'latest-supa-us', woke: 0, status: 200, total: 116, told: 107, body: 7, before: 7, trips: 11, db: 168, sql: 134, payload: sent,
+    taken: 3, takenSql: 1.5, latest: 50, latestSql: 25, jumps: 5, jumpsSql: 2.5,
     board: 20, boardSql: 10, history: 100, historySql: 50, kills: 24, killsSql: 12,
     // The recent row is read with first(), which gives no SQL time.
     rebuildRead: 4 * 2, rebuildReadSql: 3 * 1, rebuildWrite: 60, rebuildWriteSql: 30
   });
   assert.deepEqual(lines.filter((l) => l.timing === 'tell'), [{ timing: 'tell', source: 'latest-supa-us', ms: 9 }]);
+});
+
+test('timing: `claim` is what the replay guard took of D1, on a push that read and copied it, and absent from one that did not', async () => {
+  const waits = [];
+  const w = setup({ env: SUPA_ENV, ctx: { waitUntil: (p) => waits.push(p) } });
+  slow(w);
+  w.drawing(DRAWN);
+  const claims = [];
+  for (const us of [1000, 1100]) {
+    const { lines } = await quiet(() => pinned(w, async () => { await push(w, us, 1000); await Promise.all(waits); }));
+    const { claim, claimSql } = lines.find((l) => l.timing === 'push');
+    claims.push([claim, claimSql]);
+    w.advance(120e3);
+  }
+  // The read, 2, is a first(), which gives no SQL time; the copy is 40.
+  assert.deepEqual(claims, [[2 + 40, 20], [undefined, undefined]]);
 });
 
 test('timing: a drawn push that is refused says the status it answered', async () => {
@@ -159,7 +175,7 @@ test('timing: a failing query ends a drawn push as it ends any other, and is cou
     const { r, lines } = await quiet(() => push(w, 1000, 1000).then(String, String));
     return { r, rows: tables(w), said: lines.filter((l) => !l.timing), line: lines.find((l) => l.timing === 'push') };
   };
-  for (const re of [/^UPDATE source/, /^SELECT id, start, at,/]) {
+  for (const re of [/^SELECT t, received FROM source/, /^SELECT id, start, at,/]) {
     const plain = await run(NOT_DRAWN, re);
     const drawn = await run(DRAWN, re);
     assert.deepEqual([drawn.r, drawn.rows, drawn.said], [plain.r, plain.rows, plain.said]);

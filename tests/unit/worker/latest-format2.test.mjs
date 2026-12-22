@@ -60,10 +60,10 @@ test('format 2: a part that is not JSON or out of shape is left out alone; the o
     '1-1 live not JSON', '1-2 history ids', '1-3 live not this match', '1-4 live scores', '1-5 live not JSON',
     '1-6 live not this match', '1-7 live sha256', '1-8 live not an object', '1-9 history length', '2-1 history not JSON']);
   // Every part broken: nothing to keep, and not even the replay claim is written.
-  const before = w.sql.prepare("SELECT t FROM source WHERE name = 'latest-supa-eu'").get().t;
+  const before = w.live.guard('latest-supa-eu');
   const all = await quiet(() => pushV2(w, 'latest-supa-eu', [{ id: '1-1', live: 'x' }]));
   assert.equal(all.r, 422);
-  assert.equal(w.sql.prepare("SELECT t FROM source WHERE name = 'latest-supa-eu'").get().t, before);
+  assert.equal(w.live.guard('latest-supa-eu'), before);
 });
 
 test('format 2: a summary out of shape refuses the whole message, before any write', async (sub) => {
@@ -91,7 +91,7 @@ test('format 2: a summary out of shape refuses the whole message, before any wri
       assert.equal(w.sql.prepare('SELECT count(*) n FROM latest').get().n, 0);
     });
   }
-  assert.equal(w.sql.prepare("SELECT t FROM source WHERE name = 'latest-supa-us'").get().t, 0);
+  assert.equal(w.live.guard('latest-supa-us'), 0);
   // A well-formed live part over 64 KiB, its hash right: only the cap refuses it.
   assert.equal(await pushV2(w, 'latest-supa-us', [{ id: '1-1', live: { ...liveOf('1-1'), pad: 'x'.repeat(64 * 1024) } }]), 422);
   assert.equal(w.sql.prepare('SELECT count(*) n FROM latest').get().n, 0);
@@ -113,7 +113,7 @@ test('the old format (v 1) is refused, with nothing written, and the claim is le
   const old = Buffer.concat([Buffer.from(JSON.stringify({ v: 1, matches: [entry] }) + '\n'), gz]);
   assert.equal(await w.post('latest-supa-us', old, { key: SUPA['latest-supa-us'] }), 422);
   assert.equal(w.sql.prepare('SELECT count(*) n FROM latest').get().n, 0);
-  assert.equal(w.sql.prepare("SELECT t FROM source WHERE name = 'latest-supa-us'").get().t, 0);
+  assert.equal(w.live.guard('latest-supa-us'), 0);
   assert.equal(await pushV2(w, 'latest-supa-us', [{ id: '1-1' }]), 200);
   const { matches } = JSON.parse((await w.get('/api/latest')).body);
   assert.deepEqual(matches.map((m) => [m.id, m.v, typeof m.body]), [['1-1', 2, 'object']]);

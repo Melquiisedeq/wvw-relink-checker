@@ -112,12 +112,13 @@ test('a push whose upsert fails is answered only once the board and history writ
 // claim, and the reader's next run goes in. And the object takes a message only at its /ingest,
 // from a reader's source with its time.
 test('a reader\'s message the object cannot take is a 503 that writes nothing, and the object takes only a reader\'s message at /ingest', async (sub) => {
-  const written = (w) => ({
+  const written = (w, live = w.live) => ({
     latest: w.sql.prepare('SELECT count(*) n FROM latest').get().n,
     kills: w.sql.prepare('SELECT count(*) n FROM kills').get().n,
-    claims: w.sql.prepare('SELECT count(*) n FROM source WHERE t > 0').get().n
+    claims: Object.keys(SUPA).filter(live.guard).length,
+    copies: w.sql.prepare('SELECT count(*) n FROM source WHERE t > 0').get().n
   });
-  const none = { latest: 0, kills: 0, claims: 0 };
+  const none = { latest: 0, kills: 0, claims: 0, copies: 0 };
   for (const [name, fail] of [
     ['unreachable', async () => { throw Object.assign(new Error('Durable Object is overloaded https://x.example/'), { overloaded: true }); }],
     ['reset, retryable', async () => { throw Object.assign(new Error('Durable Object reset https://x.example/'), { retryable: true }); }]
@@ -128,14 +129,14 @@ test('a reader\'s message the object cannot take is a 503 that writes nothing, a
       const w = setup({ env: { ...SUPA_ENV, LIVE: live.ns } });
       const { r, lines } = await quiet(() => pushV2(w, 'latest-supa-us', [{ id: '1-1' }]));
       assert.equal(r, 503);
-      assert.deepEqual(written(w), none);
+      assert.deepEqual(written(w, live), none);
       assert.deepEqual(lines.filter((l) => l.relay), [{ source: 'latest-supa-us', relay: 'failed', ...(name === 'unreachable'
         ? { retryable: false, overloaded: true } : { retryable: true, overloaded: false }) }]);
       assert.ok(!JSON.stringify(lines).includes('x.example'), 'the runtime\'s text is not logged');
       down = false;
       w.advance(1000);
       assert.equal((await quiet(() => pushV2(w, 'latest-supa-us', [{ id: '1-1' }]))).r, 200, 'the next run goes in');
-      assert.equal(written(w).latest, 1);
+      assert.equal(written(w, live).latest, 1);
     });
   }
   await sub.test('the object\'s own door', async () => {
