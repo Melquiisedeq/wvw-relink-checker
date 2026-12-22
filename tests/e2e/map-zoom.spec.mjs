@@ -317,20 +317,22 @@ test.describe('the map: zoom and drag', () => {
     const marker = page.locator(`${POP} .wvw-marker`).locator('visible=true').first();
     const handle = await marker.elementHandle();
     const selected = page.locator(`${POP} .wvw-marker.is-selected`);
-    const press = (after) => handle.evaluate(async (el, wait) => {
+    // A synthetic event is stamped when built, so each one is given its stamp: a busy machine changes nothing.
+    const press = (gap) => handle.evaluate(async (el, clickGap) => {
       const b = el.getBoundingClientRect();
       const x = b.x + b.width / 2, y = b.y + b.height / 2;
-      const pe = (type, dx) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x + dx, clientY: y }));
+      const fire = (event, at) => el.dispatchEvent(Object.defineProperty(event, 'timeStamp', { value: at }));
+      const pe = (type, dx) => fire(new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x + dx, clientY: y }), 1000);
       pe('pointerdown', 0);
       pe('pointermove', 10);
       pe('pointerup', 10);
-      await new Promise((r) => setTimeout(r, wait));
-      el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    }, after);
-    await press(0);
+      await new Promise((r) => setTimeout(r, 0));
+      fire(new MouseEvent('click', { bubbles: true }), 1000 + clickGap);
+    }, gap);
+    await press(100);
     await expect(selected, 'a timer ran between the pointerup and its click: still swallowed').toHaveCount(0);
-    await press(300);
-    await expect(selected, 'a click long after a drag is not the drag\'s').toHaveCount(1);
+    await press(101);
+    await expect(selected, 'a click past 100 ms after a drag is not the drag\'s').toHaveCount(1);
     await wvw.settle();
   });
 });
