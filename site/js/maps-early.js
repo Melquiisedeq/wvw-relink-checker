@@ -251,7 +251,8 @@ function ageByScoreSum(byMatch) {
     const week = Date.parse(kept.match.start_time);
     const sum = colorSum(kept.match.scores);
     const line = ((byMatch.get(id)) || []).find((s) => s.score === sum && !(s.at < week));
-    if (line && line.at < kept.at) kept.at = line.at;
+    // A line with fewer kills than the body dates its score alone.
+    if (line && line.at < kept.at) dateKeptBack(kept, line.at, sumKills(line.n) >= kept.killTotal);
   }
 }
 
@@ -432,10 +433,13 @@ function killView(match, types, now = steadyNow()) {
   const bodyTotal = sumKills(body);
   const series = list.map((s) => ({ at: s.at, total: sumKills(s.n) }));
   const listTop = series.reduce((m, s) => Math.max(m, s.total), 0);
-  if (!series.length || bodyTotal > listTop) {
-    // A body's kills are as old as its score: one body carries both.
-    const at = kept && kept.killTotal === bodyTotal ? Math.min(kept.killsAt, rose) : rose;
-    series.push({ at, total: bodyTotal });
+  const killsAt = kept && kept.killTotal === bodyTotal ? kept.killsAt : undefined;
+  const unread = !series.length || bodyTotal > listTop;
+  // A reading holding the body's total may be later than the body that brought it, itself too close to the last to be
+  // written. Before the oldest reading the body adds nothing: "the kill history goes back to" names that reading.
+  if (unread || (bodyTotal === listTop && killsAt > series[0].at)) {
+    // With no reading of its total, a body's kills are as old as its score: one body carries both.
+    series.push({ at: unread ? Math.min(killsAt ?? rose, rose) : killsAt, total: bodyTotal });
     series.sort((a, b) => a.at - b.at);
   }
   view.high = killHighs(body, list);
@@ -469,7 +473,7 @@ function killView(match, types, now = steadyNow()) {
       // kill came before the oldest, when is unknown.
       killCountingSince.delete(match.id);
       view.still = true;
-      view.upTo = series[series.length - 1].at;
+      view.upTo = list[list.length - 1].at;
       view.rates = { per: new Map(Object.keys(body).map((type) => [type, 0])), span: HOT_WANT_MS };
     } else {
       // Mid-week with no history to lean on: this page's own readings fill in.
