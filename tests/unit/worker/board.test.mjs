@@ -2,7 +2,7 @@
 // Run: node --test "tests/unit/**/*.test.mjs"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, SUPA_ENV, pushV2 } from './harness.mjs';
+import { setup, SUPA_ENV, pushV2, quiet, fakeLive } from './harness.mjs';
 
 const latestScore = (w) => w.sql.prepare("SELECT score FROM latest WHERE id = '1-1'").get();
 
@@ -154,4 +154,69 @@ test('board: 18 matches are one statement, and without the table the message sti
   }
   assert.equal(bare.sql.prepare('SELECT count(*) n FROM latest').get().n, 1);
   assert.ok(lines.some((l) => JSON.parse(l).board === 'failed'), lines.join('\n'));
+});
+
+// The D1 queries matching a key of `on` run its function first.
+function before(w, on) {
+  const real = w.env.DB;
+  const wrap = (st, first) => ({
+    bind: (...a) => wrap(st.bind(...a), first),
+    run: async () => { await first(); return st.run(); },
+    all: async () => { await first(); return st.all(); },
+    first: () => st.first()
+  });
+  w.env.DB = {
+    prepare: (q) => {
+      const found = Object.entries(on).find(([start]) => q.startsWith(start));
+      return found ? wrap(real.prepare(q), found[1]) : real.prepare(q);
+    }
+  };
+}
+
+const gate = () => {
+  let open;
+  const shut = new Promise((r) => { open = r; });
+  return { shut, open };
+};
+
+const BOTH = [{ id: '1-1', board: { vp: [500, 400, 300], skirmishes: [[53, 100, 200, 300], [54, 1, 2, 3]] }, hist: { n: 53 } }];
+
+test('board: the board, the history and the upsert of a push are in flight together', async () => {
+  const w = setup({ env: SUPA_ENV });
+  const held = gate();
+  const all = gate();
+  const started = [];
+  const at = (name) => () => {
+    if (started.push(name) === 3) all.open();
+    return held.shut;
+  };
+  before(w, { 'INSERT INTO board ': at('board'), 'INSERT INTO history ': at('history'), 'INSERT INTO latest ': at('latest') });
+  await quiet(async () => {
+    const pushed = pushV2(w, 'latest-supa-us', BOTH);
+    // A real timer, so that writes in series fail the assert instead of hanging the test.
+    let timer;
+    await Promise.race([all.shut, new Promise((r) => { timer = setTimeout(r, 5000); })]);
+    clearTimeout(timer);
+    const flying = [...started].sort();
+    held.open();
+    await pushed;
+    assert.deepEqual(flying, ['board', 'history', 'latest']);
+  });
+});
+
+test('board: the tabs are told only once the board and the history of the push are written', async () => {
+  const live = fakeLive();
+  const w = setup({ env: { ...SUPA_ENV, LIVE: live.ns } });
+  const held = gate();
+  const killed = gate();
+  before(w, { 'INSERT INTO board ': () => held.shut, 'INSERT INTO history ': () => held.shut, 'INSERT OR IGNORE INTO kills ': killed.open });
+  await quiet(async () => {
+    const pushed = pushV2(w, 'latest-supa-us', BOTH);
+    await killed.shut;
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+    const early = live.requests.length;
+    held.open();
+    await pushed;
+    assert.deepEqual([early, live.requests.length], [0, 1]);
+  });
 });

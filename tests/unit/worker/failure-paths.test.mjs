@@ -81,6 +81,33 @@ test('a reader\'s message whose kills rebuild fails is still taken in, the failu
   assert.ok(lines.some((l) => l.recent === 'failed' && l.why.includes('recent down')), 'logged');
 });
 
+test('a push whose upsert fails is answered only once the board and history writes beside it end', async () => {
+  const w = setup({ env: SUPA_ENV });
+  let release;
+  const held = new Promise((r) => { release = r; });
+  let threw;
+  const thrown = new Promise((r) => { threw = r; });
+  const real = w.env.DB;
+  const then = (st, before) => ({ bind: (...a) => then(st.bind(...a), before), run: async () => { await before(); return st.run(); }, all: async () => { await before(); return st.all(); }, first: () => st.first() });
+  w.env.DB = {
+    prepare: (q) => (/^INSERT INTO latest /.test(q) ? then(real.prepare(q), async () => { threw(); throw new Error('D1 is down'); })
+      : /^INSERT INTO (board|history) /.test(q) ? then(real.prepare(q), () => held) : real.prepare(q))
+  };
+  const board = { vp: [500, 400, 300], skirmishes: [[53, 100, 200, 300], [54, 1, 2, 3]] };
+  let answered = null;
+  const { lines } = await quiet(async () => {
+    const pushed = pushV2(w, 'latest-supa-us', [{ id: '1-1', board, hist: { n: 53 } }]).then((s) => { answered = s; });
+    await thrown;
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+    assert.equal(answered, null, 'not answered with a write in flight');
+    release();
+    await pushed;
+  });
+  assert.equal(answered, 503);
+  assert.deepEqual(lines.map((l) => l.relay), ['failed']);
+  assert.deepEqual(['board', 'history'].map((t) => w.sql.prepare('SELECT count(*) n FROM ' + t).get().n), [1, 1]);
+});
+
 // The object unreachable (the stub's fetch throws before the object runs): a 503, no row and no
 // claim, and the reader's next run goes in. And the object takes a message only at its /ingest,
 // from a reader's source with its time.
