@@ -290,15 +290,18 @@ function timedDb(db, trips) {
   return { prepare: (q) => timed(db.prepare(q), (TRIPS.find(([, re]) => re.test(q)) || ['other'])[0]) };
 }
 
-// Flat numbers, one field per name, so the dashboard can take a percentile of each.
+// Flat numbers, one field per name, so the dashboard can take a percentile of each. `db` is the
+// time with any query in flight: queries that overlap count once.
 function pushLine({ source, woke, status, from, received, payload, trips }) {
   const total = Date.now() - from;
   const line = {
     timing: 'push', source, woke, status, total, body: received - from,
     before: trips.length ? trips[0].from - from : total, trips: trips.length, db: 0, sql: 0, payload
   };
-  for (const t of trips) {
-    line.db += t.ms;
+  let covered = 0;
+  for (const t of [...trips].sort((a, b) => a.from - b.from)) {
+    line.db += Math.max(0, t.from + t.ms - Math.max(t.from, covered));
+    covered = Math.max(covered, t.from + t.ms);
     line[t.name] = (line[t.name] || 0) + t.ms;
     if (typeof t.sql !== 'number') continue;
     line.sql += t.sql;
@@ -502,6 +505,16 @@ async function claimTime(db, source, t, now) {
   return !!claim.meta && claim.meta.changes === 1;
 }
 
+// What `write` gives, or null with a line: it never rejects.
+async function orLogged(source, what, write) {
+  try {
+    return await write();
+  } catch (e) {
+    console.log(JSON.stringify({ source, [what]: 'failed', why: String(e) }));
+    return null;
+  }
+}
+
 // The latest entrance: <summary JSON, one line> "\n" <the parts, in the summary's order>.
 // Per match the live part (the body with only its running skirmish) when the
 // entry has `live`, then its finished skirmishes when it has `hist`; both plain JSON. Each part
@@ -547,52 +560,48 @@ async function acceptLatest(env, source, body, t, now, tell) {
   const applied = [];
   const lost = [];
   let version = now;
-  if (rows.length) {
-    const taken = await takenRows(env.DB, ms, rows, now);
-    let { results, meta } = await (taken
-      ? env.DB.prepare(latestUpsertSql(true, rows.length)).bind(JSON.stringify(rows), now, source, JSON.stringify(taken), ...texts)
-      : env.DB.prepare(latestUpsertSql(false, rows.length)).bind(JSON.stringify(rows), now, source, ...texts)).all();
-    // https://developers.cloudflare.com/d1/worker-api/prepared-statements/ says a write's
-    // `results` are empty: if RETURNING gave none and rows changed, this message's are the
-    // reader's newest (supabase/reader.mjs sends its messages one at a time).
-    if (!results.length && meta && meta.changes > 0) {
-      ({ results } = await env.DB.prepare(
-        'SELECT id, at FROM latest WHERE reader = ?1 AND at = (SELECT MAX(at) FROM latest WHERE reader = ?1)'
-      ).bind(source).all());
-    }
-    const won = new Set(results.map((r) => r.id));
-    for (const m of ms) if (m.stored) (won.has(m.id) ? applied : lost).push(m);
-    if (results.length) version = results[0].at;
-  }
-  if (lost.length) await logJumps(env.DB, source, lost, now);
+  let entered = 0;
 
   // Every match of the message, applied or not: the other reader may have the
-  // same score and the same skirmish. Its failure only logs: without
-  // schema-005 the message still goes in.
+  // same score and the same skirmish. Neither write waits for the upsert, and each
+  // one's failure only logs: without schema-005 or schema-006 the message still goes in.
   const off = ms.filter((m) => typeof m.board === 'string');
   if (off.length) console.log(JSON.stringify({ source, board: 'left out', why: off.map((m) => m.id + ' ' + m.board) }));
-  let board = null;
+  const beside = Promise.all([
+    orLogged(source, 'board', () => boardInsert(env.DB, ms, Date.now())),
+    orLogged(source, 'history', () => historyInsert(env.DB, ms, now))
+  ]);
+  let board, history;
   try {
-    board = await boardInsert(env.DB, ms, Date.now());
-  } catch (e) {
-    console.log(JSON.stringify({ source, board: 'failed', why: String(e) }));
-  }
-  // The same: without schema-006 only the history is lost.
-  let history = null;
-  try {
-    history = await historyInsert(env.DB, ms, now);
-  } catch (e) {
-    console.log(JSON.stringify({ source, history: 'failed', why: String(e) }));
-  }
-
-  // The kills lines of the matches that moved, through the same rule as the
-  // sheet's. Stamped by our clock: a reader's runs up to 5 min off, and
-  // a line in its future would keep out every source's lines until then.
-  let entered = 0;
-  if (applied.length) {
-    const at = Date.now();
-    const rows = applied.map((m) => [m.id, at, ...m.kills, m.start, m.score]);
-    entered = (await killsInsert(env.DB, rows, true).run()).meta.changes;
+    if (rows.length) {
+      const taken = await takenRows(env.DB, ms, rows, now);
+      let { results, meta } = await (taken
+        ? env.DB.prepare(latestUpsertSql(true, rows.length)).bind(JSON.stringify(rows), now, source, JSON.stringify(taken), ...texts)
+        : env.DB.prepare(latestUpsertSql(false, rows.length)).bind(JSON.stringify(rows), now, source, ...texts)).all();
+      // https://developers.cloudflare.com/d1/worker-api/prepared-statements/ says a write's
+      // `results` are empty: if RETURNING gave none and rows changed, this message's are the
+      // reader's newest (supabase/reader.mjs sends its messages one at a time).
+      if (!results.length && meta && meta.changes > 0) {
+        ({ results } = await env.DB.prepare(
+          'SELECT id, at FROM latest WHERE reader = ?1 AND at = (SELECT MAX(at) FROM latest WHERE reader = ?1)'
+        ).bind(source).all());
+      }
+      const won = new Set(results.map((r) => r.id));
+      for (const m of ms) if (m.stored) (won.has(m.id) ? applied : lost).push(m);
+      if (results.length) version = results[0].at;
+    }
+    if (lost.length) await logJumps(env.DB, source, lost, now);
+    // The kills lines of the matches that moved, through the same rule as the
+    // sheet's. Stamped by our clock: a reader's runs up to 5 min off, and
+    // a line in its future would keep out every source's lines until then.
+    if (applied.length) {
+      const at = Date.now();
+      const rows = applied.map((m) => [m.id, at, ...m.kills, m.start, m.score]);
+      entered = (await killsInsert(env.DB, rows, true).run()).meta.changes;
+    }
+  } finally {
+    // On a throw too: no write is left in flight behind the answer.
+    [board, history] = await beside;
   }
   console.log(JSON.stringify({ source, ok: true, applied: applied.length, lost: lost.length, board, history }));
   if (entered) {

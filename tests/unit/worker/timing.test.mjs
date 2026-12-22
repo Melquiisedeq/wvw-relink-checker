@@ -3,7 +3,7 @@
 // Run: node --test "tests/unit/**/*.test.mjs"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EU_WEEK, setup, SUPA_ENV, pushV2, quiet, withCache, fakeLive, VERSION_KEY, vname } from './harness.mjs';
+import { EU_WEEK, setup, SUPA_ENV, pushV2, SUPA, quiet, withCache, fakeLive, VERSION_KEY, vname } from './harness.mjs';
 
 const DRAWN = 0;
 const NOT_DRAWN = 0.5;
@@ -16,23 +16,45 @@ const entries = (us, eu) => [
 const push = (w, us, eu) => pushV2(w, 'latest-supa-us', entries(us, eu));
 
 // Each query takes its kind's milliseconds of the harness clock, and says half of them were SQL.
+// The history's outlasts the queries started after it.
 const COST = [
   [/^UPDATE source/, 40], [/^SELECT id, start, at,/, 3], [/^INSERT INTO latest/, 50], [/^SELECT id, start, score, at FROM latest$/, 5],
-  [/^INSERT INTO board/, 20], [/^INSERT INTO history/, 30], [/^INSERT OR IGNORE INTO kills/, 24],
+  [/^INSERT INTO board/, 20], [/^INSERT INTO history/, 100], [/^INSERT OR IGNORE INTO kills/, 24],
   [/^(UPDATE|INSERT INTO) recent/, 60], [/./, 2]
 ];
+// The Worker's own time before a query, with none in flight unless an earlier one still runs.
+const GAP = [/^(INSERT OR IGNORE INTO kills|(UPDATE|INSERT INTO) recent)/, 6];
 function slow(w) {
   const real = w.env.DB;
+  const flying = [];
+  // The query whose end comes first ends first and takes the clock there, so queries overlap.
+  const land = () => {
+    flying.sort((a, b) => a.end - b.end);
+    const q = flying.shift();
+    w.advance(q.end - w.now);
+    q.done();
+    if (flying.length) setImmediate(land);
+  };
+  const takes = (ms) => new Promise((done) => {
+    if (!flying.length) setImmediate(land);
+    flying.push({ end: w.now + ms, done });
+  });
   const wrap = (st, ms) => {
     const go = async (how) => {
+      const landed = takes(ms);
       const out = await st[how]();
-      w.advance(ms);
+      await landed;
       if (how !== 'first') out.meta.duration = ms / 2;
       return out;
     };
     return { bind: (...a) => wrap(st.bind(...a), ms), run: () => go('run'), all: () => go('all'), first: () => go('first') };
   };
-  w.env.DB = { prepare: (q) => wrap(real.prepare(q), COST.find(([re]) => re.test(q))[1]) };
+  w.env.DB = {
+    prepare: (q) => {
+      if (GAP[0].test(q)) w.advance(GAP[1]);
+      return wrap(real.prepare(q), COST.find(([re]) => re.test(q))[1]);
+    }
+  };
 }
 
 // A query matching `re` fails.
@@ -86,13 +108,42 @@ test('timing: a drawn push says what each kind of query took, and the notice to 
   assert.equal(r, 200);
   const sent = (await live.relayed[1].arrayBuffer()).byteLength;
   assert.deepEqual(lines.find((l) => l.timing === 'push'), {
-    timing: 'push', source: 'latest-supa-us', woke: 0, status: 200, total: 256, body: 7, before: 7, trips: 12, db: 240, sql: 119, payload: sent,
+    timing: 'push', source: 'latest-supa-us', woke: 0, status: 200, total: 230, body: 7, before: 7, trips: 12, db: 208, sql: 154, payload: sent,
     claim: 40, claimSql: 20, taken: 3, takenSql: 1.5, latest: 50, latestSql: 25, jumps: 5, jumpsSql: 2.5,
-    board: 20, boardSql: 10, history: 30, historySql: 15, kills: 24, killsSql: 12,
+    board: 20, boardSql: 10, history: 100, historySql: 50, kills: 24, killsSql: 12,
     // The recent row is read with first(), which gives no SQL time.
     rebuildRead: 4 * 2, rebuildReadSql: 3 * 1, rebuildWrite: 60, rebuildWriteSql: 30
   });
   assert.deepEqual(lines.filter((l) => l.timing === 'tell'), [{ timing: 'tell', source: 'latest-supa-us', ms: 9 }]);
+});
+
+test('timing: a drawn push that is refused says the status it answered', async () => {
+  const w = setup({ env: SUPA_ENV });
+  w.drawing(DRAWN);
+  const { r, lines } = await quiet(() => w.post('latest-supa-us', '{}\n', { key: SUPA['latest-supa-us'] }));
+  assert.equal(r, 422);
+  assert.equal(lines.find((l) => l.timing === 'push').status, 422);
+});
+
+test('timing: a drawn push does not wait for the notice to the tabs', async () => {
+  let release;
+  const held = new Promise((r) => { release = r; });
+  const waits = [];
+  const live = fakeLive(async () => { await held; return new Response('ok'); });
+  const w = setup({ env: { ...SUPA_ENV, LIVE: live.ns }, ctx: { waitUntil: (p) => waits.push(p) } });
+  w.drawing(DRAWN);
+  await quiet(async () => {
+    let answered = null;
+    const pushed = push(w, 1000, 1000).then((s) => { answered = s; });
+    let timer;
+    await Promise.race([pushed, new Promise((r) => { timer = setTimeout(r, 5000); })]);
+    clearTimeout(timer);
+    const early = answered;
+    release();
+    await pushed;
+    await Promise.all(waits);
+    assert.equal(early, 200);
+  });
 });
 
 test('timing: a failing query ends a drawn push as it ends any other, and is counted', async () => {
