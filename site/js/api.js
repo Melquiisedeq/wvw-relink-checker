@@ -262,6 +262,15 @@ function findLink(guildId, maps) {
 // saw it or as our copy dates its body. The time of an answer says nothing about the data's age.
 // `killsAt` is when a body first brought its kills (`killTotal`, all maps): the score rises without them, so `at` moves past it.
 const newestMatches = new Map();
+// Every date that moves a kept body back goes through here. `withKills`: the kills are as old as the score, so they go too;
+// kills that came later with no rise in the score keep their time.
+function dateKeptBack(kept, at, withKills = kept.killsAt <= kept.at) {
+  if (withKills && at < kept.killsAt) {
+    kept.killsAt = at;
+    kept.killsOnOwnClock = false;
+  }
+  kept.at = at;
+}
 // Body from /api/latest -> when our readers saw its score go up (ms). A body
 // of our copy can be older than the moment it wins here.
 const latestBodyAt = new WeakMap();
@@ -401,6 +410,7 @@ function keepNewestMatch(match) {
     // quiet-map claim needs (KILLS_ALIVE_MS, js/maps-early.js).
     at = Math.min(served, copyAt);
     rose = served - at <= (typeof KILLS_ALIVE_MS === 'number' ? KILLS_ALIVE_MS : 0);
+    if (!moved) dateKeptBack(kept, at);
   }
   const clockAt = clockMeasured ? undefined : (at === served ? served : (kept && at === kept.at ? kept.clockAt : undefined));
   const killTotal = (Array.isArray(match.maps) ? match.maps : []).reduce((n, m) => n + colorSum(m && m.kills), 0);
@@ -584,7 +594,7 @@ function ageFirstSightFromHistory(byMatch, staleMs, totalsOf) {
     if (Number.isFinite(week) && last.at < week) continue;
     const totals = totalsOf(kept.match);
     if (Object.keys(totals).some((t) => totals[t] > (Number(last.n && last.n[t]) || 0))) continue;
-    kept.at = last.at;
+    dateKeptBack(kept, last.at);
     n++;
   }
   return n;
@@ -612,7 +622,7 @@ function ageBehindHistory(byMatch, totalsOf) {
       ? list.find((line) => line.at >= week && isAhead(line))
       : null;
     if (firstAhead) {
-      kept.at = firstAhead.at;
+      dateKeptBack(kept, firstAhead.at);
       n++;
       continue;
     }
@@ -620,7 +630,7 @@ function ageBehindHistory(byMatch, totalsOf) {
     // since its last answer is the rise's own, unless a map is ahead of it.
     const ahead = Object.keys(now).some((t) => now[t] > (Number(last.n && last.n[t]) || 0));
     if (!(kept.gapFrom && last.at > kept.gapFrom - steadyClockLead && !ahead)) continue;
-    kept.at = last.at;
+    dateKeptBack(kept, last.at);
     n++;
   }
   return n;
@@ -669,7 +679,7 @@ function ageBehindLog(ids) {
     const kept = newestMatches.get(id);
     if (!kept || kept.rose) continue;
     const at = loggedAheadAt(kept.match);
-    if (at && at < kept.at) kept.at = at;
+    if (at && at < kept.at) dateKeptBack(kept, at);
   }
 }
 
@@ -995,7 +1005,7 @@ function latestSummaryLearn(sum, merge = false) {
   // A body kept before the summary came: a first sight is redated, as keepNewestMatch does.
   for (const k of newestMatches.values()) {
     const at = summaryDate(k.match);
-    if (at < k.at && !k.rose) { k.at = at; k.rose = steadyNow() - at <= (typeof KILLS_ALIVE_MS === 'number' ? KILLS_ALIVE_MS : 0); }
+    if (at < k.at && !k.rose) { dateKeptBack(k, at); k.rose = steadyNow() - at <= (typeof KILLS_ALIVE_MS === 'number' ? KILLS_ALIVE_MS : 0); }
   }
   return out;
 }
