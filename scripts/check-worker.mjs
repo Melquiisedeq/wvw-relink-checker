@@ -45,7 +45,8 @@ const PAUSE_SECONDS = 5;
 const TIMEOUT_SECONDS = 30;
 const MATCH_RE = /^[12]-[1-9]$/;
 // The readers deliver only when something is newer, so a frozen game API
-// silences them with no fault of ours: same 90 minutes as kills.
+// silences them with no fault of ours: same 90 minutes as kills. A reader's time in
+// /api/health is a copy, written at most every 10 minutes (CLAIM_COPY_S): its last delivery may be newer.
 const LATEST_REQUIRED = ['latest-supa-us', 'latest-supa-eu'];
 const LATEST_STALE = 90 * 60;
 // The cleanup runs daily (worker/wrangler.jsonc, crons); 2 h of slack.

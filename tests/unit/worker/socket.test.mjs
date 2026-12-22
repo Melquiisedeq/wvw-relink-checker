@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { Live } from '../../../worker/index.mjs';
-import { NA_WEEK, EU_WEEK, setup, SUPA_ENV, NA_DONE, pushV2, quiet, fakeLive, liveOf, VERSION_KEY, vname } from './harness.mjs';
+import { NA_WEEK, EU_WEEK, setup, SUPA_ENV, NA_DONE, pushV2, quiet, fakeLive, fakeStorage, liveOf, VERSION_KEY, vname } from './harness.mjs';
 
 const wsRequest = (headers, method = 'GET', query = '') => new Request('https://wvwrelink.com/api/ws' + query, { method, headers });
 
@@ -22,7 +22,6 @@ class FakeSocket {
 }
 
 function fakeState() {
-  const store = new Map();
   return {
     sockets: [],
     auto: null,
@@ -30,10 +29,7 @@ function fakeState() {
     getTags(ws) { return ws.tags; },
     getWebSockets(tag) { return this.sockets.filter((ws) => tag === undefined || ws.tags.includes(tag)); },
     setWebSocketAutoResponse(pair) { this.auto = pair; },
-    storage: {
-      get: async (k) => (store.has(k) ? structuredClone(store.get(k)) : undefined),
-      put: async (k, v) => { store.set(k, structuredClone(v)); }
-    }
+    storage: fakeStorage()
   };
 }
 

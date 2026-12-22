@@ -191,6 +191,8 @@ export async function withCache(fn) {
 // over the Worker's env (its fake D1), and a stub the test writes for the rest: the upgrade, and
 // the object's notice to its sockets, handed to the stub as a POST carrying its body.
 // `requests` holds what the stub got, `relayed` the relayed requests, `object()` is the real Live;
+// `guard(reader)` is the time of the last message its replay guard took (0: none); `wake()` makes the
+// object again over its storage, `wake({ lost: true })` with none;
 // `relay(request, pass)` stands in for the object's answer (a throw is the runtime's). The
 // Worker's ctx.waitUntil, when its call has one, is the object's. workerHarness serves its env;
 // any other caller passes `env`.
@@ -219,6 +221,11 @@ export function fakeLive(fetch = async () => new Response('ok'), { relay, env } 
     return object;
   };
   live.object = real;
+  live.guard = (reader) => state.storage.kv.get('claim:' + reader)?.t ?? 0;
+  live.wake = ({ lost } = {}) => {
+    object = null;
+    if (lost) state.storage = fakeStorage();
+  };
   live.ns = {
     serve: (e, ctx) => { bound = { env: e, ctx }; },
     idFromName: (name) => { live.names.push(name); return name; },
@@ -240,12 +247,12 @@ export function fakeLive(fetch = async () => new Response('ok'), { relay, env } 
   return live;
 }
 
-function fakeStorage() {
+// One store behind both APIs, as the runtime's: https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/
+export function fakeStorage() {
   const store = new Map();
-  return {
-    get: async (k) => (store.has(k) ? structuredClone(store.get(k)) : undefined),
-    put: async (k, v) => { store.set(k, structuredClone(v)); }
-  };
+  const get = (k) => (store.has(k) ? structuredClone(store.get(k)) : undefined);
+  const put = (k, v) => { store.set(k, structuredClone(v)); };
+  return { get: async (k) => get(k), put: async (k, v) => put(k, v), kv: { get, put } };
 }
 
 // The constructor names the runtime's WebSocketRequestResponsePair, which Node lacks.

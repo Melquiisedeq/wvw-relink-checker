@@ -263,7 +263,7 @@ async function accept(request, env, ctx, source, path) {
 // their time. A push is drawn with TIMING_SAMPLE; its D1 queries are named by their SQL.
 const TIMING_SAMPLE = 1 / 20;
 const TRIPS = [
-  ['claim', /^UPDATE source /], ['taken', /^SELECT id, start, at, /], ['latest', /^INSERT INTO latest /],
+  ['claim', /^(UPDATE|SELECT t, received FROM) source /], ['taken', /^SELECT id, start, at, /], ['latest', /^INSERT INTO latest /],
   ['reread', /^SELECT id, at FROM latest /], ['jumps', /^SELECT id, start, score, at FROM latest$/],
   ['board', /^INSERT INTO board /], ['history', /^INSERT INTO history /], ['kills', /^INSERT OR IGNORE INTO kills /],
   ['rebuildWrite', /^(UPDATE|INSERT INTO) recent /], ['rebuildRead', /(FROM|JOIN) (recent|kills)\b/]
@@ -521,7 +521,7 @@ async function orLogged(source, what, write) {
 // Per match the live part (the body with only its running skirmish) when the
 // entry has `live`, then its finished skirmishes when it has `hist`; both plain JSON. Each part
 // is checked alone, and one that fails is left out with the reason logged, the others kept.
-async function acceptLatest(env, source, body, t, now, tell, hold) {
+async function acceptLatest(env, source, body, now, claim, tell, hold) {
   const nl = body.indexOf(10);
   if (nl < 0) return refuse(400, source, 'no summary line');
   let summary;
@@ -549,7 +549,8 @@ async function acceptLatest(env, source, body, t, now, tell, hold) {
   if (left.length) console.log(JSON.stringify({ source, parts: 'left out', why: left }));
   if (ms.every((m) => !m.stored && !(m.hist && m.hist.text))) return refuse(422, source, 'no part');
 
-  if (!await claimTime(env.DB, source, t, now)) return refuse(409, source, 'replay or out of order');
+  const claimed = await claim();
+  if (!claimed) return refuse(409, source, 'replay or out of order');
 
   // One statement for the whole message, atomic in SQLite: two readers at once cannot make a
   // match go back. A first write enters (it passed the checks above); after
@@ -592,7 +593,7 @@ async function acceptLatest(env, source, body, t, now, tell, hold) {
     }
   } catch (e) {
     // No write is left in flight behind the 503.
-    await Promise.all([board, history]);
+    await Promise.all([board, history, claimed.copied]);
     throw e;
   }
   // The kills lines of the matches that moved, through the same rule as the
@@ -611,6 +612,7 @@ async function acceptLatest(env, source, body, t, now, tell, hold) {
   const rest = (async () => {
     if (await entered) await orLogged(source, 'recent', () => rebuildRecent(env.DB, now, true));
     await jumps;
+    await claimed.copied;
     console.log(JSON.stringify({ source, ok: true, applied: applied.length, lost: lost.length, board: await board, history: await history }));
   })();
   const held = hold(rest);
@@ -1529,9 +1531,13 @@ function sendAll(sockets, msg, queued) {
   }
 }
 
+// The replay guard's rows in the object's storage, and how old D1's copy of one gets before it is written again.
+const CLAIM_KEY = 'claim:';
+const CLAIM_COPY_S = 10 * 60;
+
 // One object, idFromName(LIVE_NAME), holds every tab's socket through the hibernation API:
 // acceptWebSocket, never ws.accept(), or it pays duration while the sockets sit open. Its
-// fields are lost when it hibernates; what a new socket is sent lives in its storage.
+// fields are lost when it hibernates; what a new socket is sent, and the readers' replay guard, live in its storage.
 export class Live {
   constructor(state, env) {
     this.state = state;
@@ -1571,7 +1577,8 @@ export class Live {
     const hold = (p) => this.state.waitUntil ? this.state.waitUntil(p) : p;
     let told;
     let rest;
-    const res = await acceptLatest(env, source, body, Number(t), Math.floor(Date.now() / 1000), (matches, version, entries) => {
+    const now = nowS();
+    const res = await acceptLatest(env, source, body, now, () => this.claim(env.DB, source, Number(t), now), (matches, version, entries) => {
       // The message is taken whether the notice works or not.
       const asked = Date.now();
       told = asked - from;
@@ -1592,6 +1599,29 @@ export class Live {
       else line();
     }
     return res;
+  }
+
+  // The readers' replay guard, one row each here: a message passes only if signed after the last one accepted.
+  // null refuses it; `copied` settles when D1's row, if due, was written. That row (`source`) is what /api/health
+  // reads and what this starts from with no row here, or with one too old to refuse anything the clock lets in: D1's
+  // may be ahead then, claimed by a version of the Worker that guards there. D1 not answering throws: never let in
+  // unguarded. Not blockConcurrencyWhile: a throw inside it resets the object.
+  async claim(db, source, t, now) {
+    const { kv } = this.state.storage;
+    const key = CLAIM_KEY + source;
+    let last = kv.get(key);
+    if (!last || last.t < now - MAX_SKEW_S) {
+      const row = await db.prepare('SELECT t, received FROM source WHERE name = ?1').bind(source).first();
+      // Again: another message may have claimed while D1 answered.
+      last = kv.get(key);
+      if (row && (!last || row.t > last.t)) last = { t: row.t, copied: row.received };
+    }
+    // No await from the read above to the put, or two messages at once would both pass.
+    // The clock was checked at the headers, and a body held back can outlast it.
+    if (!last || t <= last.t || t < now - MAX_SKEW_S) return null;
+    const due = now - last.copied >= CLAIM_COPY_S;
+    kv.put(key, { t, copied: due ? now : last.copied });
+    return { copied: due ? orLogged(source, 'claimCopy', () => claimTime(db, source, t, now)) : null };
   }
 
   async tell(body) {
