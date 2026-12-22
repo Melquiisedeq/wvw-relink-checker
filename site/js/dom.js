@@ -28,10 +28,12 @@ tipLive.setAttribute('role', 'status');
 document.body.appendChild(tipLive);
 let tipAnchor = null;
 
-// Under the box, centred on it, held 8 px inside the window; over it when only there it fits.
-function tipSpot(box, w, h, vw, vh) {
+// Under the box, centred on it, held 8 px inside the window; over it when only there it fits. `blocks`: the boxes of
+// its group; the bubble goes under the ones stacked below the box, where it fits there.
+function tipSpot(box, w, h, vw, vh, blocks = []) {
   const left = Math.max(8, Math.min(box.left + box.width / 2 - w / 2, vw - w - 8));
-  let top = box.bottom + 8;
+  let top = Math.max(box.bottom, ...blocks.filter((b) => b.top >= box.bottom).map((b) => b.bottom)) + 8;
+  if (top + h > vh - 8) top = box.bottom + 8;
   if (top + h > vh - 8 && box.top - h - 8 >= 8) top = box.top - h - 8;
   return { left: Math.round(left), top: Math.round(top) };
 }
@@ -46,8 +48,10 @@ function placeTip() {
   const tip = tipLive.firstChild;
   if (!tipAnchor || !tip) return;
   if (!tipAnchor.isConnected) { closeTip(); return; }
+  const bar = tipAnchor.closest('.relink-inner');
+  const blocks = bar ? Array.from(bar.querySelectorAll('.explain-target'), (b) => b.getBoundingClientRect()) : [];
   const spot = tipSpot(tipAnchor.getBoundingClientRect(), tip.offsetWidth, tip.offsetHeight,
-    document.documentElement.clientWidth, window.innerHeight);
+    document.documentElement.clientWidth, window.innerHeight, blocks);
   // Through the CSSOM: the CSP refuses a style attribute, not el.style.
   tip.style.left = `${spot.left}px`;
   tip.style.top = `${spot.top}px`;

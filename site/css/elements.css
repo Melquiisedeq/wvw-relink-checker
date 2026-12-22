@@ -88,6 +88,8 @@ a{color:var(--accent);}
 }
 /* The ring of button:focus-visible (css/base.css) on the text that acts as one. */
 .explain-target:focus-visible{outline:2px solid var(--accent-bright);outline-offset:2px;border-radius:4px;}
+/* The relink bar's block whose bubble is open: the bubble can sit under another block. The focus ring wins. */
+.relink-inner .explain-target[aria-expanded="true"]:not(:focus-visible){outline:1px solid var(--accent-bright);outline-offset:4px;border-radius:4px;}
 /* The tier arrow's mark stays as drawn; the tap reaches 44 px around it. */
 .movement-indicator.explain-target{position:relative;cursor:pointer;}
 .movement-indicator.explain-target::after{

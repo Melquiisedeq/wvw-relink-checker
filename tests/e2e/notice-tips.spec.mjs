@@ -27,24 +27,24 @@ async function open(page, wvw, state = MONTH) {
   await wvw.settle();
 }
 
-test('a tap on a block opens its sentence under it, inside a 320 px screen, one bubble at a time', async ({ page, wvw }) => {
+test('a tap on a block opens its sentence under the stacked blocks, the block outlined, inside a 320 px screen, one bubble at a time', async ({ page, wvw }) => {
   await open(page, wvw);
-  const reset = block(page, /Next Reset/);
+  const [reset, lockout] = [block(page, /Next Reset/), block(page, /Season Lockout/)];
   await reset.tap();
   await expect(bubble(page, RESET)).toBeVisible();
   await expect(reset).toHaveAttribute('aria-expanded', 'true');
-  const [b, t] = [await reset.boundingBox(), await bubble(page, RESET).boundingBox()];
-  expect(t.y, 'under the block').toBeGreaterThanOrEqual(b.y + b.height);
+  await expect(reset).toHaveCSS('outline-style', 'solid');
+  await expect(lockout).toHaveCSS('outline-style', 'none');
+  const [last, t] = [await lockout.boundingBox(), await page.locator('.explain-tip').boundingBox()];
+  expect(t.y, 'under the last block, the other countdown in sight').toBeGreaterThanOrEqual(last.y + last.height + 7);
   expect(t.x, '8 px from the left edge at least').toBeGreaterThanOrEqual(8);
   expect(t.x + t.width, '8 px from the right edge at least').toBeLessThanOrEqual(312);
-  // The finger, not `locator.tap()`, which waits for a covered target: the press closes the bubble, the click reaches the block.
-  const lockout = await block(page, /Season Lockout/).boundingBox();
-  const [x, y] = [lockout.x + lockout.width / 2, lockout.y + lockout.height / 2];
-  expect(x >= t.x && x <= t.x + t.width && y >= t.y && y <= t.y + t.height, 'the tapped point is under the bubble').toBe(true);
-  await page.touchscreen.tap(x, y);
+  await lockout.tap();
   await expect(bubble(page, LOCKOUT)).toBeVisible();
   await expect(bubble(page, RESET), 'the first one closed').toHaveCount(0);
   await expect(reset).toHaveAttribute('aria-expanded', 'false');
+  await expect(reset).toHaveCSS('outline-style', 'none');
+  await expect(lockout).toHaveCSS('outline-style', 'solid');
 });
 
 test('a second tap, a tap elsewhere, Esc and Tab away each close it', async ({ page, wvw }) => {
@@ -57,13 +57,13 @@ test('a second tap, a tap elsewhere, Esc and Tab away each close it', async ({ p
 
   await reset.tap();
   await expect(bubble(page, RESET)).toBeVisible();
-  // The h1's centre is under the bubble at this width: tap its last pixels, below the bubble's bottom edge.
-  const [h1, tip] = [page.getByRole('heading', { level: 1 }), await page.locator('.explain-tip').boundingBox()];
-  const box = await h1.boundingBox();
-  const y = box.height - 6;
-  expect(box.y + y, 'the tapped point is below the bubble').toBeGreaterThan(tip.y + tip.height);
-  await h1.tap({ position: { x: box.width / 2, y } });
+  // The bubble covers the page's title at this width: the tap goes to the heading under it.
+  const under = page.getByText('Highlights · NA', { exact: true });
+  const [tip, box] = [await page.locator('.explain-tip').boundingBox(), await under.boundingBox()];
+  expect(box.y + box.height / 2, 'the tapped point is below the bubble').toBeGreaterThan(tip.y + tip.height);
+  await under.tap();
   await expect(bubble(page, RESET), 'a tap elsewhere').toHaveCount(0);
+  await expect(reset, 'its outline with it').toHaveCSS('outline-style', 'none');
 
   await reset.tap();
   await expect(bubble(page, RESET)).toBeVisible();
@@ -87,6 +87,7 @@ test('Tab to a block and Enter or Space opens it, Enter held opens it once', asy
   await page.keyboard.down('Enter');
   await page.keyboard.up('Enter');
   await expect(bubble(page, RESET)).toBeVisible();
+  await expect(block(page, /Next Reset/), 'the keyboard\'s ring, not the open block\'s outline').toHaveCSS('outline-width', '2px');
   await page.keyboard.press('Tab');
   await expect(block(page, /Season Lockout/)).toBeFocused();
   await page.keyboard.press(' ');
