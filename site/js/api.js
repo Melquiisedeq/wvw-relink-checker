@@ -88,6 +88,10 @@ function moveClock(lead, measured) {
       if (!measured) k.clockAt = k.at;
     }
     if (measured) delete k.clockAt;
+    if (k.killsOnOwnClock) {
+      k.killsAt += was - lead;
+      k.killsOnOwnClock = !measured;
+    }
   }
   moveFightSamples(was - lead, measured);
 }
@@ -256,6 +260,7 @@ function findLink(guildId, maps) {
 // one already seen; /api/latest offers our copy.
 // matchId -> { match, at }; `at` is when the match's score last went up, as this page
 // saw it or as our copy dates its body. The time of an answer says nothing about the data's age.
+// `killsAt` is when a body first brought its kills (`killTotal`, all maps): the score rises without them, so `at` moves past it.
 const newestMatches = new Map();
 // Body from /api/latest -> when our readers saw its score go up (ms). A body
 // of our copy can be older than the moment it wins here.
@@ -398,7 +403,12 @@ function keepNewestMatch(match) {
     rose = served - at <= (typeof KILLS_ALIVE_MS === 'number' ? KILLS_ALIVE_MS : 0);
   }
   const clockAt = clockMeasured ? undefined : (at === served ? served : (kept && at === kept.at ? kept.clockAt : undefined));
-  newestMatches.set(match.id, { match, at, rose, gapFrom, clockAt });
+  const killTotal = (Array.isArray(match.maps) ? match.maps : []).reduce((n, m) => n + colorSum(m && m.kills), 0);
+  const sameKills = same && killTotal === kept.killTotal;
+  // Kills that come with no rise in the score have only this answer's time.
+  const killsAt = sameKills ? kept.killsAt : (moved ? at : served);
+  const killsOnOwnClock = sameKills ? kept.killsOnOwnClock : !clockMeasured && killsAt === served;
+  newestMatches.set(match.id, { match, at, rose, gapFrom, clockAt, killTotal, killsAt, killsOnOwnClock });
   weekStoreOffer(match);
   return match;
 }
