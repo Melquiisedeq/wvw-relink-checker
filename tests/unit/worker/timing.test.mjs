@@ -3,7 +3,7 @@
 // Run: node --test "tests/unit/**/*.test.mjs"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EU_WEEK, setup, SUPA_ENV, pushV2, SUPA, quiet, withCache, fakeLive, VERSION_KEY, vname } from './harness.mjs';
+import { EU_WEEK, setup, SUPA_ENV, pushV2, SUPA, quiet, withCache, fakeLive, pinned, VERSION_KEY, vname } from './harness.mjs';
 
 const DRAWN = 0;
 const NOT_DRAWN = 0.5;
@@ -99,16 +99,21 @@ test('timing: a drawn push says what each kind of query took, and the notice to 
       return pass();
     }
   });
-  w = setup({ env: { ...SUPA_ENV, LIVE: live.ns } });
+  const waits = [];
+  w = setup({ env: { ...SUPA_ENV, LIVE: live.ns }, ctx: { waitUntil: (p) => waits.push(p) } });
   slow(w);
-  await quiet(() => push(w, 1000, 1000));
+  // The answer's status, then the writes and the lines past it.
+  const whole = () => pinned(w, async () => { const s = await push(w, w.drawn ? 1100 : 1000, 1000); await Promise.all(waits); return s; });
+  await quiet(whole);
   w.advance(120e3);
   w.drawing(DRAWN);
-  const { r, lines } = await quiet(() => push(w, 1100, 1000));
+  w.drawn = true;
+  const { r, lines } = await quiet(whole);
   assert.equal(r, 200);
   const sent = (await live.relayed[1].arrayBuffer()).byteLength;
   assert.deepEqual(lines.find((l) => l.timing === 'push'), {
-    timing: 'push', source: 'latest-supa-us', woke: 0, status: 200, total: 230, body: 7, before: 7, trips: 12, db: 208, sql: 154, payload: sent,
+    // `total` ends at the answer (`told` and the notice's 9); the kills and the rebuild past it are among the trips all the same.
+    timing: 'push', source: 'latest-supa-us', woke: 0, status: 200, total: 156, told: 147, body: 7, before: 7, trips: 12, db: 208, sql: 154, payload: sent,
     claim: 40, claimSql: 20, taken: 3, takenSql: 1.5, latest: 50, latestSql: 25, jumps: 5, jumpsSql: 2.5,
     board: 20, boardSql: 10, history: 100, historySql: 50, kills: 24, killsSql: 12,
     // The recent row is read with first(), which gives no SQL time.

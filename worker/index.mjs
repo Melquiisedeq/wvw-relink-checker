@@ -292,10 +292,10 @@ function timedDb(db, trips) {
 
 // Flat numbers, one field per name, so the dashboard can take a percentile of each. `db` is the
 // time with any query in flight: queries that overlap count once.
-function pushLine({ source, woke, status, from, received, payload, trips }) {
-  const total = Date.now() - from;
+// `total` runs to the answer and `told` to the tabs' notice; trips may end after both.
+function pushLine({ source, woke, status, from, received, payload, trips, total, told }) {
   const line = {
-    timing: 'push', source, woke, status, total, body: received - from,
+    timing: 'push', source, woke, status, total, told, body: received - from,
     before: trips.length ? trips[0].from - from : total, trips: trips.length, db: 0, sql: 0, payload
   };
   let covered = 0;
@@ -519,7 +519,7 @@ async function orLogged(source, what, write) {
 // Per match the live part (the body with only its running skirmish) when the
 // entry has `live`, then its finished skirmishes when it has `hist`; both plain JSON. Each part
 // is checked alone, and one that fails is left out with the reason logged, the others kept.
-async function acceptLatest(env, source, body, t, now, tell) {
+async function acceptLatest(env, source, body, t, now, tell, hold) {
   const nl = body.indexOf(10);
   if (nl < 0) return refuse(400, source, 'no summary line');
   let summary;
@@ -560,18 +560,14 @@ async function acceptLatest(env, source, body, t, now, tell) {
   const applied = [];
   const lost = [];
   let version = now;
-  let entered = 0;
 
   // Every match of the message, applied or not: the other reader may have the
   // same score and the same skirmish. Neither write waits for the upsert, and each
   // one's failure only logs: without schema-005 or schema-006 the message still goes in.
   const off = ms.filter((m) => typeof m.board === 'string');
   if (off.length) console.log(JSON.stringify({ source, board: 'left out', why: off.map((m) => m.id + ' ' + m.board) }));
-  const beside = Promise.all([
-    orLogged(source, 'board', () => boardInsert(env.DB, ms, Date.now())),
-    orLogged(source, 'history', () => historyInsert(env.DB, ms, now))
-  ]);
-  let board, history;
+  const board = orLogged(source, 'board', () => boardInsert(env.DB, ms, Date.now()));
+  const history = orLogged(source, 'history', () => historyInsert(env.DB, ms, now));
   try {
     if (rows.length) {
       const taken = await takenRows(env.DB, ms, rows, now);
@@ -590,31 +586,35 @@ async function acceptLatest(env, source, body, t, now, tell) {
       for (const m of ms) if (m.stored) (won.has(m.id) ? applied : lost).push(m);
       if (results.length) version = results[0].at;
     }
-    if (lost.length) await logJumps(env.DB, source, lost, now);
-    // The kills lines of the matches that moved, through the same rule as the
-    // sheet's. Stamped by our clock: a reader's runs up to 5 min off, and
-    // a line in its future would keep out every source's lines until then.
-    if (applied.length) {
-      const at = Date.now();
-      const rows = applied.map((m) => [m.id, at, ...m.kills, m.start, m.score]);
-      entered = (await killsInsert(env.DB, rows, true).run()).meta.changes;
-    }
-  } finally {
-    // On a throw too: no write is left in flight behind the answer.
-    [board, history] = await beside;
+  } catch (e) {
+    // No write is left in flight behind the 503.
+    await Promise.all([board, history]);
+    throw e;
   }
-  console.log(JSON.stringify({ source, ok: true, applied: applied.length, lost: lost.length, board, history }));
-  if (entered) {
-    try {
-      await rebuildRecent(env.DB, now, true);
-    } catch (e) {
-      console.log(JSON.stringify({ source, recent: 'failed', why: String(e) }));
-    }
+  // The kills lines of the matches that moved, through the same rule as the
+  // sheet's. Stamped by our clock: a reader's runs up to 5 min off, and
+  // a line in its future would keep out every source's lines until then.
+  // Sent before the answer goes, so before the same reader's next message.
+  let entered = null;
+  if (applied.length) {
+    const at = Date.now();
+    const lines = applied.map((m) => [m.id, at, ...m.kills, m.start, m.score]);
+    entered = orLogged(source, 'kills', async () => (await killsInsert(env.DB, lines, true).run()).meta.changes);
   }
-  // Last, after every write: the tabs fetch what this names, so it must already be in D1.
+  const jumps = lost.length ? orLogged(source, 'jumps', () => logJumps(env.DB, source, lost, now)) : null;
+  await history;
+  // Never rejects: it may run past the answer.
+  const rest = (async () => {
+    if (await entered) await orLogged(source, 'recent', () => rebuildRecent(env.DB, now, true));
+    await jumps;
+    console.log(JSON.stringify({ source, ok: true, applied: applied.length, lost: lost.length, board: await board, history: await history }));
+  })();
+  const held = hold(rest);
+  // What the tabs read first on the notice, latest and history, must already be in D1.
   if (applied.length) {
     await tell(applied.map((m) => ({ id: m.id, start: m.start, score: m.score, at: version })), await versionName(env, version));
   }
+  await held;
   return new Response(JSON.stringify({ applied: applied.map((m) => m.id) }) + '\n', {
     headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
   });
@@ -1517,16 +1517,29 @@ export class Live {
     const body = new Uint8Array(await request.arrayBuffer());
     const drawn = Math.random() < TIMING_SAMPLE ? { source, woke, from, received: Date.now(), payload: body.length, trips: [] } : null;
     const env = drawn ? { ...this.env, DB: timedDb(this.env.DB, drawn.trips) } : this.env;
+    // Outside the answer when the runtime offers it (waitUntil keeps the object until it settles).
+    const hold = (p) => this.state.waitUntil ? this.state.waitUntil(p) : p;
+    let told;
+    let rest;
     const res = await acceptLatest(env, source, body, Number(t), Math.floor(Date.now() / 1000), (matches, version) => {
-      // Outside the answer when the runtime offers it; the message is taken whether the notice works or not.
+      // The message is taken whether the notice works or not.
       const asked = Date.now();
-      let told = this.tell(version ? { matches, version } : { matches });
-      if (drawn) told = told.then(() => logTiming(() => ({ timing: 'tell', source, ms: Date.now() - asked })));
-      if (this.state.waitUntil) this.state.waitUntil(told);
-      else return told;
+      told = asked - from;
+      let done = this.tell(version ? { matches, version } : { matches });
+      if (drawn) done = done.then(() => logTiming(() => ({ timing: 'tell', source, ms: Date.now() - asked })));
+      return hold(done);
+    }, (p) => {
+      rest = p;
+      return hold(p);
     });
-    // The answer may still wait for notify's storage.put to be confirmed, which total does not count.
-    if (drawn) logTiming(() => pushLine({ ...drawn, status: res.status }));
+    if (drawn) {
+      // The answer may still wait for notify's storage.put to be confirmed, which total does not
+      // count. The line waits for the writes past the answer, so that it holds their trips.
+      const total = Date.now() - from;
+      const line = () => logTiming(() => pushLine({ ...drawn, status: res.status, total, told }));
+      if (rest) hold(rest.then(line));
+      else line();
+    }
     return res;
   }
 

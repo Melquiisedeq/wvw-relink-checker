@@ -142,6 +142,17 @@ export function countQueries(w) {
   return n;
 }
 
+// Date.now reads the harness clock past the answer too: what waitUntil holds runs after call() put it back.
+export async function pinned(w, fn) {
+  const real = Date.now;
+  Date.now = () => w.now;
+  try {
+    return await fn();
+  } finally {
+    Date.now = real;
+  }
+}
+
 export function quiet(fn) {
   const log = console.log;
   const lines = [];
