@@ -346,7 +346,7 @@ test('the object: a notice goes to every socket as numbers, and a new socket get
   });
 });
 
-test('the ingest tells the object after D1, outside the answer, only what was applied', async () => {
+test('the ingest tells the object after latest and history, outside the answer, only what was applied', async () => {
   const waits = [];
   const ctx = { waitUntil: (p) => waits.push(p) };
   let rowAtNotice = null;
@@ -357,12 +357,7 @@ test('the ingest tells the object after D1, outside the answer, only what was ap
   const live = fakeLive(async (req) => {
     const one = (q) => ({ ...w.sql.prepare(q).get() });
     rowAtNotice = one("SELECT score, at FROM latest WHERE id = '1-1'");
-    writesAtNotice = {
-      board: one("SELECT count(*) n FROM board WHERE match = '1-1'").n,
-      history: one("SELECT n FROM history WHERE match = '1-1'").n,
-      kills: one('SELECT count(*) n FROM kills').n,
-      recent: one('SELECT at FROM recent WHERE id = 1').at
-    };
+    writesAtNotice = one("SELECT n FROM history WHERE match = '1-1'").n;
     await held;
     return new Response('ok');
   });
@@ -370,19 +365,22 @@ test('the ingest tells the object after D1, outside the answer, only what was ap
   const board = { vp: [500, 400, 300], skirmishes: [[NA_DONE, 100, 200, 300], [NA_DONE + 1, 1, 2, 3]] };
   const { r, lines } = await quiet(() => pushV2(w, 'latest-supa-us', [{ id: '1-1', board, hist: { n: NA_DONE } }, { id: '1-2' }]));
   assert.equal(r, 200, 'answered while the notice is still held');
-  assert.equal(waits.length, 1);
+  // The writes past the answer and the notice.
+  assert.equal(waits.length, 2);
   await new Promise((res) => setImmediate(res));
   const at = Math.floor(w.now / 1000);
   assert.deepEqual(rowAtNotice, { score: 6000, at }, 'the row was in D1 when the object was told');
-  assert.deepEqual(writesAtNotice, { board: 1, history: NA_DONE, kills: 2, recent: w.now }, 'and every other write of the message');
+  assert.equal(writesAtNotice, NA_DONE, 'and the history');
   assert.deepEqual(await live.requests[0].json(), { matches: [
     { id: '1-1', start: NA_WEEK, score: 6000, at }, { id: '1-2', start: NA_WEEK, score: 6000, at }] });
   release();
   await Promise.all(waits);
   assert.ok(!lines.some((l) => l.push));
-  // A message that applied nothing (the same score again) tells nobody.
+  // A message that applied nothing (the same score again) tells nobody: only its writes are held.
   assert.equal(await pushV2(w, 'latest-supa-eu', [{ id: '1-1' }]), 200);
-  assert.equal(waits.length, 1);
+  await Promise.all(waits);
+  assert.equal(waits.length, 3);
+  assert.equal(live.requests.length, 1);
 });
 
 test('the ingest: a notice that fails only logs, and the message is taken', async (sub) => {

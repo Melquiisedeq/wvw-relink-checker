@@ -2,7 +2,7 @@
 // Run: node --test "tests/unit/**/*.test.mjs"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, SUPA_ENV, pushV2, quiet, fakeLive } from './harness.mjs';
+import { setup, SUPA_ENV, pushV2, quiet, fakeLive, pinned } from './harness.mjs';
 
 const latestScore = (w) => w.sql.prepare("SELECT score FROM latest WHERE id = '1-1'").get();
 
@@ -204,19 +204,111 @@ test('board: the board, the history and the upsert of a push are in flight toget
   });
 });
 
-test('board: the tabs are told only once the board and the history of the push are written', async () => {
+// Past the pending I/O of a fake that settles at once: whatever could go ahead has gone.
+const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+
+test('board: the tabs are told once latest and history are written, with the board, the kills and recent still to end', async () => {
   const live = fakeLive();
-  const w = setup({ env: { ...SUPA_ENV, LIVE: live.ns } });
+  const waits = [];
+  const w = setup({ env: { ...SUPA_ENV, LIVE: live.ns }, ctx: { waitUntil: (p) => waits.push(p) } });
+  const history = gate();
   const held = gate();
-  const killed = gate();
-  before(w, { 'INSERT INTO board ': () => held.shut, 'INSERT INTO history ': () => held.shut, 'INSERT OR IGNORE INTO kills ': killed.open });
-  await quiet(async () => {
-    const pushed = pushV2(w, 'latest-supa-us', BOTH);
-    await killed.shut;
-    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  const asked = gate();
+  before(w, {
+    'INSERT INTO history ': () => history.shut, 'INSERT INTO board ': () => held.shut,
+    'INSERT OR IGNORE INTO kills ': () => { asked.open(); return held.shut; }
+  });
+  await pinned(w, () => quiet(async () => {
+    let status = null;
+    const pushed = pushV2(w, 'latest-supa-us', BOTH).then((s) => { status = s; });
+    await asked.shut;
+    await settle();
     const early = live.requests.length;
+    history.open();
+    await settle();
+    const then = [live.requests.length, status, boardRows(w).length, w.sql.prepare('SELECT count(*) n FROM recent').get().n];
     held.open();
     await pushed;
-    assert.deepEqual([early, live.requests.length], [0, 1]);
-  });
+    await Promise.all(waits);
+    assert.equal(early, 0, 'not before the history');
+    assert.deepEqual(then, [1, 200, 0, 0], 'told and answered with nothing else written');
+    assert.deepEqual([boardRows(w).length, w.sql.prepare('SELECT count(*) n FROM recent').get().n], [1, 1]);
+  }));
+});
+
+test('board: the board, the kills, recent or the jump log failing only logs, holds neither the notice nor the answer', async (sub) => {
+  const broken = { board: 'INSERT INTO board ', kills: 'INSERT OR IGNORE INTO kills ', recent: 'SELECT at, rows FROM recent ', jumps: 'SELECT id, start, score, at FROM latest' };
+  for (const [what, query] of Object.entries(broken)) {
+    await sub.test(what, async () => {
+      const live = fakeLive();
+      const waits = [];
+      const w = setup({ env: { ...SUPA_ENV, LIVE: live.ns }, ctx: { waitUntil: (p) => waits.push(p) } });
+      const told = gate();
+      // 1-2 comes again unchanged in the push under test: it loses, which is what the jump log reads.
+      await pinned(w, () => quiet(async () => {
+        await pushV2(w, 'latest-supa-us', [{ id: '1-2' }]);
+        await Promise.all(waits);
+      }));
+      w.advance(60e3);
+      live.requests.length = 0;
+      const real = w.env.DB;
+      const down = async () => { await told.shut; throw new Error('D1 is down'); };
+      const st = { bind: () => st, run: down, all: down, first: down };
+      w.env.DB = { prepare: (q) => (q.startsWith(query) ? st : real.prepare(q)) };
+      const { r, lines } = await pinned(w, () => quiet(async () => {
+        const status = await pushV2(w, 'latest-supa-us', [...BOTH, { id: '1-2' }]);
+        const notices = live.requests.length;
+        told.open();
+        await Promise.all(waits);
+        return [status, notices];
+      }));
+      assert.deepEqual(r, [200, 1]);
+      assert.deepEqual(lines.filter((l) => l[what] === 'failed').map((l) => l.why), ['Error: D1 is down']);
+      assert.equal(lines.filter((l) => l.ok).length, 1);
+    });
+  }
+});
+
+test('board: a push taken while the writes of the one before are in flight leaves D1 as two in series do', async () => {
+  const run = async (overlap) => {
+    const waits = [];
+    const w = setup({ env: SUPA_ENV, ctx: { waitUntil: (p) => waits.push(p) } });
+    const push = (score, vp) => pushV2(w, 'latest-supa-us', [{
+      id: '1-1', scores: [score, 2000, 3000], kills: [score, 2, 3, 4], board: { vp, skirmishes: BOTH[0].board.skirmishes }, hist: { n: 53 }
+    }]);
+    const held = gate();
+    const reached = gate();
+    let lines;
+    await pinned(w, async () => {
+      ({ lines } = await quiet(async () => {
+        await push(1000, [500, 400, 300]);
+        await Promise.all(waits);
+        w.advance(60e3);
+        if (overlap) {
+          let boards = 0, recents = 0;
+          // The second push's own writes of the same tables are not held.
+          before(w, { 'INSERT INTO board ': () => (boards++ ? null : held.shut), 'UPDATE recent ': () => { if (recents++) return null; reached.open(); return held.shut; } });
+        }
+        await push(1100, [501, 400, 300]);
+        // The first's writes are at their gates (its rebuild has read), or done.
+        if (overlap) await reached.shut;
+        else await Promise.all(waits);
+        w.advance(60e3);
+        await push(1200, [502, 400, 300]);
+        // The second ends whole first; then what the first left.
+        await settle();
+        held.open();
+        await Promise.all(waits);
+      }));
+    });
+    return {
+      tables: ['latest', 'board', 'history', 'kills', 'recent'].map((t) => [t, w.sql.prepare('SELECT * FROM ' + t).all().map((r) => ({ ...r }))]),
+      overtaken: lines.filter((l) => l.why === 'write overtaken').length
+    };
+  };
+  const series = await run(false);
+  const overlapped = await run(true);
+  assert.equal(series.overtaken, 0);
+  assert.equal(overlapped.overtaken, 1);
+  assert.deepEqual(overlapped.tables, series.tables);
 });
