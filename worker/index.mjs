@@ -128,8 +128,6 @@ const STALE_RELINK_S = 45 * 60;
 // Every match id the entrance accepts, so the rebuild and the cleanup read the kills table by its key.
 const MATCHES = [];
 for (const r of [1, 2]) for (let t = 1; t <= 9; t++) MATCHES.push(r + '-' + t);
-const TRACE_URLS = ['https://1.1.1.1/cdn-cgi/trace', 'https://www.cloudflare.com/cdn-cgi/trace'];
-const TRACE_TIMEOUT_MS = 3000;
 
 export default {
   async fetch(request, env, ctx) {
@@ -138,15 +136,12 @@ export default {
     const m = /^\/api\/ingest\/([a-z]+(?:-[a-z]+)*)$/.exec(url.pathname);
     if (m) {
       if (request.method !== 'POST') return text(405, 'method');
-      const res = await accept(request, env, ctx, m[1], url.pathname);
-      // A 200 to a source that is not relayed: signed, accepted and written here.
-      if (res.status === 200 && !m[1].startsWith('latest-')) locate(env, ctx);
-      return res;
+      return accept(request, env, ctx, m[1], url.pathname);
     }
     if (url.pathname === '/api/latest' && url.search.startsWith('?v=')) {
       if (request.method !== 'GET') return text(405, 'method');
       try {
-        return await readLatestVersion(env, ctx, url);
+        return await readLatestVersion(env, ctx, url, (request.cf && request.cf.colo) || null);
       } catch (e) {
         console.log(JSON.stringify({ read: 'latest version', failed: String(e) }));
         return text(503, 'unavailable');
@@ -262,42 +257,68 @@ async function accept(request, env, ctx, source, path) {
   return text(200, 'ok');
 }
 
-// Temporary diagnostic: one log line saying in which data centre this code runs (colo) and which
-// D1 region answers it (d1). It never rejects, and no answer to a push waits for it.
-async function where(env, at) {
-  const colo = async () => {
-    for (const url of TRACE_URLS) {
+// Temporary timing lines: where a relayed push, and a version read the cache misses, spend
+// their time. A push is drawn with TIMING_SAMPLE; its D1 queries are named by their SQL.
+const TIMING_SAMPLE = 1 / 20;
+const TRIPS = [
+  ['claim', /^UPDATE source /], ['taken', /^SELECT id, start, at, /], ['latest', /^INSERT INTO latest /],
+  ['reread', /^SELECT id, at FROM latest /], ['jumps', /^SELECT id, start, score, at FROM latest$/],
+  ['board', /^INSERT INTO board /], ['history', /^INSERT INTO history /], ['kills', /^INSERT OR IGNORE INTO kills /],
+  ['rebuildWrite', /^(UPDATE|INSERT INTO) recent /], ['rebuildRead', /(FROM|JOIN) (recent|kills)\b/]
+];
+
+// env.DB, noting in `trips` each query's name, start, time and SQL time; first() gives no SQL time.
+function timedDb(db, trips) {
+  const timed = (statement, name) => {
+    const go = async (how, args) => {
+      const from = Date.now();
+      let out;
       try {
-        const res = await fetch(url, { signal: AbortSignal.timeout(TRACE_TIMEOUT_MS) });
-        // Read whatever the status, or the connection stays held.
-        const body = await res.text();
-        // Text from outside: only three capitals reach the log.
-        const found = res.status === 200 && /^colo=([A-Z]{3})$/m.exec(body);
-        if (found) return found[1];
-      } catch {
-        // Down or silent: the next address.
+        return (out = await statement[how](...args));
+      } finally {
+        const sql = out && out.meta ? out.meta.duration : undefined;
+        trips.push({ name, from, ms: Date.now() - from, sql });
       }
-    }
-    return null;
+    };
+    return {
+      bind: (...args) => timed(statement.bind(...args), name),
+      run: (...args) => go('run', args),
+      all: (...args) => go('all', args),
+      first: (...args) => go('first', args)
+    };
   };
-  const d1 = async () => {
-    try {
-      return (await env.DB.prepare('SELECT 1').all()).meta.served_by_region || null;
-    } catch {
-      return null;
-    }
-  };
-  const [c, d] = await Promise.all([colo(), d1()]);
-  console.log(JSON.stringify({ live: 'where', at, colo: c, d1: d }));
+  return { prepare: (q) => timed(db.prepare(q), (TRIPS.find(([, re]) => re.test(q)) || ['other'])[0]) };
 }
 
-// Once per isolate, for the pushes the Worker writes itself.
-let located = false;
-function locate(env, ctx) {
-  if (located) return;
-  located = true;
-  const done = where(env, 'worker');
-  if (ctx && ctx.waitUntil) ctx.waitUntil(done);
+// Flat numbers, one field per name, so the dashboard can take a percentile of each.
+function pushLine({ source, woke, status, from, received, payload, trips }) {
+  const total = Date.now() - from;
+  const line = {
+    timing: 'push', source, woke, status, total, body: received - from,
+    before: trips.length ? trips[0].from - from : total, trips: trips.length, db: 0, sql: 0, payload
+  };
+  for (const t of trips) {
+    line.db += t.ms;
+    line[t.name] = (line[t.name] || 0) + t.ms;
+    if (typeof t.sql !== 'number') continue;
+    line.sql += t.sql;
+    line[t.name + 'Sql'] = (line[t.name + 'Sql'] || 0) + t.sql;
+  }
+  return line;
+}
+
+function readLine({ colo, status, from, match, trips }) {
+  const sum = (key) => trips.reduce((n, t) => n + (t[key] || 0), 0);
+  return { timing: 'read', colo, status, total: Date.now() - from, match, latest: sum('ms'), latestSql: sum('sql') };
+}
+
+// A line that cannot be written takes nothing else down.
+function logTiming(line) {
+  try {
+    console.log(JSON.stringify(line()));
+  } catch {
+    // Only the line is lost.
+  }
 }
 
 // The message's n matches as [id, start, score, sha, raw] in ?1 (then TAKEN_COLS, with taken), the clock in ?2, the reader in
@@ -1209,7 +1230,8 @@ async function readNotes(env, ctx, url) {
 // key. The tag is checked first, with no D1, object or cache (none passes without
 // VERSION_KEY); a minted version is read from D1 until its copy is in the data centre's
 // cache, one since passed over kept as a miss. Its copy never changes once written.
-async function readLatestVersion(env, ctx, url) {
+async function readLatestVersion(env, ctx, url, colo) {
+  const from = Date.now();
   const v = /^\?v=([1-9]\d{9})\.([0-9a-f]{32})$/.exec(url.search);
   if (!v || !hasVersionKey(env)) return miss(SUMMARY_MAX_AGE);
   const want = Number(v[1]);
@@ -1222,13 +1244,20 @@ async function readLatestVersion(env, ctx, url) {
   // Older than any copy /api/latest still serves: nothing to read.
   const now = nowS();
   if (now - want > STALE_LATEST_S) return miss(LATEST_VERSION_MAX_AGE);
-  return cached(ctx, LATEST_KEY + '?v=' + want, async () => {
-    const copy = await latestCopy(env);
+  // match stays null unless the cache misses; only a miss is logged.
+  const asked = Date.now();
+  const trips = [];
+  let match = null;
+  const res = await cached(ctx, LATEST_KEY + '?v=' + want, async () => {
+    match = Date.now() - asked;
+    const copy = await latestCopy({ ...env, DB: timedDb(env.DB, trips) });
     if (!copy || copy.newest < want) return text(503, 'stale');
     // Passed over: a 404 until it leaves STALE_LATEST_S, timed from before the read.
     if (copy.newest !== want) return miss(STALE_LATEST_S - (now - want));
     return json(copy.body, LATEST_VERSION_MAX_AGE);
   });
+  if (match !== null) logTiming(() => readLine({ colo, status: res.status, from, match, trips }));
+  return res;
 }
 
 // The first 16 bytes of the HMAC-SHA-256 under VERSION_KEY of VERSION_DOMAIN + at.
@@ -1452,6 +1481,8 @@ export class Live {
   constructor(state, env) {
     this.state = state;
     this.env = env;
+    // 1 until the first push takes it: for the timing line.
+    this.woke = 1;
     // Answered by the runtime without waking the object; it never reaches webSocketMessage.
     state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
@@ -1465,24 +1496,29 @@ export class Live {
   // What relay() sends. The signature was checked there and is not checked again; a source that is
   // not a reader's would write under another's name.
   async ingest(request) {
+    const from = Date.now();
     const source = request.headers.get(RELAY_SOURCE) || '';
     const t = request.headers.get(RELAY_TIME) || '';
     if (!source.startsWith('latest-') || !Object.hasOwn(SOURCES, source) || !/^\d{10}$/.test(t)) {
       return refuse(400, source, 'not a relayed message');
     }
+    // Every push takes it, drawn or not, or a later one would claim the waking.
+    const woke = this.woke;
+    this.woke = 0;
     const body = new Uint8Array(await request.arrayBuffer());
-    // Once per waking: hibernation drops the field.
-    if (!this.located) {
-      this.located = true;
-      const done = where(this.env, 'object');
-      if (this.state.waitUntil) this.state.waitUntil(done);
-    }
-    return acceptLatest(this.env, source, body, Number(t), Math.floor(Date.now() / 1000), (matches, version) => {
+    const drawn = Math.random() < TIMING_SAMPLE ? { source, woke, from, received: Date.now(), payload: body.length, trips: [] } : null;
+    const env = drawn ? { ...this.env, DB: timedDb(this.env.DB, drawn.trips) } : this.env;
+    const res = await acceptLatest(env, source, body, Number(t), Math.floor(Date.now() / 1000), (matches, version) => {
       // Outside the answer when the runtime offers it; the message is taken whether the notice works or not.
-      const told = this.tell(version ? { matches, version } : { matches });
+      const asked = Date.now();
+      let told = this.tell(version ? { matches, version } : { matches });
+      if (drawn) told = told.then(() => logTiming(() => ({ timing: 'tell', source, ms: Date.now() - asked })));
       if (this.state.waitUntil) this.state.waitUntil(told);
       else return told;
     });
+    // The answer may still wait for notify's storage.put to be confirmed, which total does not count.
+    if (drawn) logTiming(() => pushLine({ ...drawn, status: res.status }));
+    return res;
   }
 
   async tell(body) {

@@ -14,14 +14,19 @@ export function workerHarness({ start, secrets = {}, env: extra, ctx: defaultCtx
   const live = 'LIVE' in env ? null : fakeLive();
   if (live) env.LIVE = live.ns;
   let clock = start;
+  // What Math.random gives the Worker: 0.5 draws no push for the timing lines.
+  let draw = 0.5;
   const call = async (req, ctx = defaultCtx) => {
     const real = Date.now;
+    const random = Math.random;
     Date.now = () => clock;
+    Math.random = () => draw;
     env.LIVE?.serve?.(env, ctx);
     try {
       return await worker.fetch(req, env, ctx);
     } finally {
       Date.now = real;
+      Math.random = random;
     }
   };
   return {
@@ -31,7 +36,8 @@ export function workerHarness({ start, secrets = {}, env: extra, ctx: defaultCtx
     live,
     call,
     get now() { return clock; },
-    advance(ms) { clock += ms; }
+    advance(ms) { clock += ms; },
+    drawing(n) { draw = n; }
   };
 }
 
@@ -193,8 +199,6 @@ export function fakeLive(fetch = async () => new Response('ok'), { relay, env } 
   const real = () => {
     if (!object) {
       object = withPair(() => new Live(state, bound.env));
-      // Its one report of where it runs is taken as made, so ctx.waitUntil holds the push's work alone.
-      object.located = true;
       object.notify = async (body) => {
         const r = new Request('https://live/notify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
         live.requests.push(r);
