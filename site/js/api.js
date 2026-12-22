@@ -96,8 +96,8 @@ function moveClock(lead, measured) {
   moveFightSamples(was - lead, measured);
 }
 // The page's "now" never falls before the newest `at` the server gave: a lead past it (one the refused readings left stale) drops to it.
-function floorClock() {
-  const floor = Date.now() - latestHeldAt * 1000;
+function floorClock(at = latestHeldAt) {
+  const floor = Date.now() - at * 1000;
   if (floor < steadyClockLead - CLOCK_BAND_MS) moveClock(floor, false);
 }
 // 'no-cache' by default, but a tab restored with the browser (or discarded and shown again) gets from the HTTP cache a read
@@ -812,8 +812,8 @@ async function latestInstead(one, early, err) {
 // peek read (js/standings.js), while it is LATEST_SUMMARY_FRESH_MS old or
 // less; without one, when the game gave a body behind the kept one, or the
 // match has not risen here for LATEST_QUIET_MS (any one match, not all nine:
-// one of nine almost always rises). A push (below) reads its version instead,
-// /api/latest?v=<at>.<tag>, outside that gap. Each body goes through
+// one of nine almost always rises). A push (below) brings its version's matches or
+// reads /api/latest?v=<at>.<tag> instead, outside that gap. Each body goes through
 // keepNewestMatch like any other, so it wins only by being further
 // along. Only ids the game already gave this visit are taken, id and start must
 // match the body's own, and each part's size is capped.
@@ -834,11 +834,11 @@ const LATEST_HISTORY_URL = { 1: '/api/history/1?v=', 2: '/api/history/2?v=' };
 // A version that lacked a match is asked again after this (the Worker keeps a partial one 60 s).
 const LATEST_HISTORY_RETRY_MS = 60 * 1000;
 // region:start:n -> { at, lists }: the finished skirmishes 1 to n of the matches the
-// answer held (id -> list), for the versions the last read needed.
+// answer held (id -> list), for the versions each region's last bodies needed.
 let latestHistory = new Map();
 let latestAsked = false;
 let latestAskedAt = 0;
-let latestHeldAt = 0;   // s: the newest `at` of a copy read
+let latestHeldAt = 0;   // s: the newest `at` of a copy read, or of a push's matches taken over one (pushTake)
 // The read of /api/latest by no version still in the air: `held` resolves once latestHeldAt has its `at`
 // or it failed, `bodies` as latestRead does.
 let latestPlain = null;
@@ -846,7 +846,8 @@ let latestPlain = null;
 let latestSummary = new Map();
 let latestSummaryAt = 0;
 // Set while the tab is hidden, from the start in a tab opened in the
-// background, until a read of /api/latest with it shown. The peek
+// background, until a read of /api/latest with it shown, or a push's matches
+// that make the version whole (pushTake). The peek
 // (js/standings.js) watched nothing meanwhile, and the read the tab's return
 // brings sees every match risen since it left, so latestWanted asks nothing:
 // a server group behind would be painted, a skirmish's victory points
@@ -935,6 +936,8 @@ async function latestJoin(bodies) {
     }
     kept.set(key, h);
   }));
+  // A push brings only the matches it moved: the region it does not name keeps its history.
+  for (const [key, h] of latestHistory) if (!bodies.some((b) => b.id[0] === key[0])) kept.set(key, h);
   latestHistory = kept;
   return bodies.filter((b) => {
     const v = needs.get(b);
@@ -1054,8 +1057,8 @@ function offerLatest(bodies) {
 
 // A read that answered after its paint: an open map whose match it moved
 // reads again (mapAhead, js/popover.js), which paints the body kept. That read
-// asks no copy: the body kept is the copy's, and the last ask is under
-// LATEST_GAP_MS old.
+// asks no copy: the body kept is the copy's, no longer behind what the
+// summary or the push told.
 function offerLate(bodies) {
   const was = new Map(bodies.map((b) => [b.id, newestMatches.get(b.id)]));
   const kept = offerLatest(bodies);
@@ -1089,7 +1092,9 @@ async function mergeLatest(list, early) {
 // hears a push at once, and a version's copy, final once written, is read from
 // the database by the first ask in each data centre and from its cache after:
 // so the read waits a random part of PUSH_SPREAD_MS, for the asks of the other
-// tabs to find it there. The page sends only 'ping'; anything else closes the
+// tabs to find it there. Where the browser can open gzip the socket is asked as
+// ?v=2, and behind each message comes a binary with the matches it moved
+// (pushTake), which takes that read's place. The page sends only 'ping'; anything else closes the
 // socket. Closed, it comes back after a random part of a doubling wait; refused
 // (the Worker's ceilings) or PUSH_TRIES times in a row without a 'pong' or a version
 // read, after PUSH_REST_MS: each try is a request on the day's quota. Showing
@@ -1105,6 +1110,10 @@ const PUSH_SHOWN_MS = 60 * 1000;
 const PUSH_PING_MS = 30 * 1000;        // plus a random part of as much again
 const PUSH_PONG_MS = 10 * 1000;
 const PUSH_MESSAGE_MAX = 8 * 1024;
+const PUSH_DATA_MAX = 64 * 1024;       // bytes, as they come
+const PUSH_DATA_OPEN_MAX = 512 * 1024; // bytes, open
+// The least a version's read waits on a socket asked as ?v=2: the binary that takes its place is on its way.
+const PUSH_DATA_WAIT_MS = 1000;
 // A version further past the server clock than this is no one's (the Worker writes none
 // over 60 s ahead, LATEST_AHEAD_S in worker/index.mjs).
 const PUSH_AHEAD_MS = 70 * 1000;
@@ -1124,6 +1133,8 @@ let pushReadTimer = null;
 let pushHeard = 0;   // s: the `at` of the newest version a message named, read or being read
 // On this socket the last version read came by a push and nothing says one was missed since.
 let pushOk = false;
+// The binaries, opened one at a time in the order they came: each follows the one before.
+let pushTaking = Promise.resolve();
 
 const pushLive = () => pushOk && !!pushSocket && pushSocket.readyState === 1;
 
@@ -1150,7 +1161,9 @@ function pushOpen() {
   pushTried = Date.now();
   pushFails = Math.min(pushFails + 1, PUSH_TRIES);
   let ws;
-  try { ws = new WebSocket(PUSH_URL); } catch { pushRetry(); return; }
+  const packed = typeof DecompressionStream === 'function';
+  try { ws = new WebSocket(PUSH_URL + (packed ? '?v=2' : '')); } catch { pushRetry(); return; }
+  if (packed) ws.binaryType = 'arraybuffer';
   pushSocket = ws;
   ws.onopen = () => pushPing(ws);
   ws.onmessage = (e) => pushMessage(ws, e.data);
@@ -1220,9 +1233,13 @@ function pushMessage(ws, data) {
     pushPing(ws);
     return;
   }
+  if (typeof data !== 'string') {
+    pushTaking = pushTaking.then(() => pushTake(ws, data)).catch(() => { /* the version's read is due */ });
+    return;
+  }
   let list, version;
   try {
-    if (typeof data !== 'string' || data.length > PUSH_MESSAGE_MAX) return;
+    if (data.length > PUSH_MESSAGE_MAX) return;
     const msg = JSON.parse(data);
     list = msg && Array.isArray(msg.matches) ? msg.matches.slice(0, LATEST_MATCHES_MAX) : [];
     version = msg && typeof msg.version === 'string' ? PUSH_VERSION_RE.exec(msg.version) : null;
@@ -1243,7 +1260,76 @@ function pushMessage(ws, data) {
   if (at > Math.max(pushHeard, latestHeldAt) && at <= ahead) {
     pushHeard = at;
     clearTimeout(pushReadTimer);
-    pushReadTimer = setTimeout(() => pushRead(at, version[0]), Math.random() * PUSH_SPREAD_MS);
+    pushReadTimer = setTimeout(() => pushRead(at, version[0]),
+      (ws.binaryType === 'arraybuffer' ? PUSH_DATA_WAIT_MS : 0) + Math.random() * PUSH_SPREAD_MS);
+  }
+}
+
+// The text of a binary; rejects past PUSH_DATA_OPEN_MAX, counted as it opens: a small message can hold a huge one.
+function pushUnpack(data) {
+  let size = 0;
+  const counted = new TransformStream({
+    transform(part, out) {
+      size += part.byteLength;
+      if (size > PUSH_DATA_OPEN_MAX) throw new Error('too large');
+      out.enqueue(part);
+    }
+  });
+  return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip')).pipeThrough(counted)).text();
+}
+
+// {version, prev, matches}: the entries of /api/latest that version wrote (Live.sendMatches, worker/index.mjs).
+// Over a copy held up to `prev` they make that version's whole, and its read is given up. Anything else, a
+// throw too, leaves the bodies in hand as they are, and the read the notice set brings the whole copy.
+async function pushTake(ws, data) {
+  if (!(data.byteLength <= PUSH_DATA_MAX)) return;
+  const text = await pushUnpack(data);
+  const msg = JSON.parse(text);
+  const at = Number((PUSH_VERSION_RE.exec(msg.version) || [])[1]);
+  // The notice came first and passed the clock's check: a version it did not name is no one's.
+  if (!(at > latestHeldAt && at <= pushHeard)) return;
+  if (!Number.isSafeInteger(msg.prev) || msg.prev < 0 || msg.prev > latestHeldAt) return;
+  // offerLatest drops a match this page has not read, and a week turning is judged over all of a region's matches
+  // (copyWeekHeldBack): both take the whole copy.
+  if (!msg.matches.length || !msg.matches.every((e) => newestMatches.has(e.id))) return;
+  if (['NA', 'EU'].some((region) => regionResetting(region, steadyNow()))) return;
+  const bodies = await latestBodies({ text, data: msg });
+  // Hiding the tab lets the socket go too.
+  if (bodies.length !== msg.matches.length || pushSocket !== ws) return;
+  floorClock(at);
+  offerLate(bodies);
+  // A match an earlier copy had to leave out, or a new week the reset held back (copyWeekHeldBack), comes only with a
+  // whole copy: until then this version is not held.
+  const behind = [...newestMatches.values()].some(({ match }) => {
+    const told = latestSummary.get(match.id);
+    if (!told || told.at > at * 1000) return false;
+    return told.start > Date.parse(match.start_time) || (matchIsLive(match) && summaryAhead(match));
+  });
+  if (!behind) {
+    latestHeldAt = Math.max(latestHeldAt, at);
+    latestMissed = false;
+    pushConfirm();
+    pushOk = true;
+    pushFails = 0;
+    if (at >= pushHeard) {
+      clearTimeout(pushReadTimer);
+      pushReadTimer = null;
+    }
+  }
+  pushLanded();
+}
+
+// The bodies in hand offered again, as a whole copy offers the matches its version did not move: how long each went
+// without an answer (matchAnsweredAt, missedLastOffer in js/maps-early.js) dates its next move. Each with a copy's mark,
+// or it would count as the game's own answer (gameAnsweredAt); one of another score than the copy's keeps its own mark.
+function pushConfirm() {
+  for (const { match: m } of [...newestMatches.values()]) {
+    if (!latestSummary.has(m.id)) continue;
+    const at = summaryDate(m);
+    const again = { ...m };
+    latestBodyAt.set(again, at);
+    keepNewestMatch(again);
+    if (at === undefined) newestMatches.get(m.id).match = m;
   }
 }
 

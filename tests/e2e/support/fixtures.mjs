@@ -198,7 +198,9 @@ export const test = base.extend({
     const told = async () => (server ? server.told(await now() - lead) : null);
     // `told` without asking the page: from the last offset it gave, so a socket's greeting leaves at once.
     const toldNow = () => (server ? server.told(Date.now() + offset - lead) : null);
-    await use({ url: (origin || site.url) + '/', told, recordedAt, opensAt, guilds, tiers: expectedTiers(), toldNow, hold, problems, problem, allowLog: re => allowed.push(re), settle, now, skew, ahead, timeline });
+    // The binary behind that message, as of the same instant.
+    const toldData = async () => (server ? server.toldData(await now() - lead) : null);
+    await use({ url: (origin || site.url) + '/', told, recordedAt, opensAt, guilds, tiers: expectedTiers(), toldNow, toldData, hold, problems, problem, allowLog: re => allowed.push(re), settle, now, skew, ahead, timeline });
 
     // A failure here must not hide the test's own: it joins the problems below.
     await addCoverage(covering).catch(e => problem('coverage: ' + (e?.message || e)));

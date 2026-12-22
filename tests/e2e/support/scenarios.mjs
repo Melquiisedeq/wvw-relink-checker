@@ -329,6 +329,7 @@ export { wake } from './steps.mjs';
 //   const push = await livePush(page, wvw);
 //   await push.tell();             // the ingest stored a newer copy: every open socket hears it
 //   await push.sync();             // told only if the world has a version not told yet (each step of a test)
+//   push.data = true;              // from here each tell to a ?v=2 socket brings its matches, in the binary behind it
 //   push.refuse = true;            // each new connection closed at once, 1013 (or the code given: 4013, 1011)
 //   push.hangUp = true;            // each new connection gets its first message, then is closed, 1011
 //   push.greet = false;            // a new connection gets no first message: the next push.sync is its first
@@ -338,11 +339,15 @@ export async function livePush(page, wvw) {
   let synced = 0;
   const newestOf = msg => Math.max(0, ...msg.matches.map(m => m.at));
   const push = {
-    opened: 0, pings: 0, misuse: 0, refuse: false, mute: false, quiet: false, hangUp: false, greet: true,
+    opened: 0, pings: 0, misuse: 0, data: false, refuse: false, mute: false, quiet: false, hangUp: false, greet: true,
     get open() { return open.size; },
     async tell(msg) {
       const text = typeof msg === 'string' ? msg : JSON.stringify(msg ?? await wvw.told());
-      for (const ws of open) ws.send(text);
+      const data = push.data ? await wvw.toldData() : null;
+      for (const ws of open) {
+        ws.send(text);
+        if (data && ws.url().endsWith('?v=2')) ws.send(data);
+      }
     },
     async sync() {
       const msg = await wvw.told();
@@ -352,7 +357,7 @@ export async function livePush(page, wvw) {
     },
     drop(code = 1001) { for (const ws of [...open]) { open.delete(ws); ws.close({ code, reason: 'going away' }); } },
   };
-  await page.routeWebSocket('wss://wvwrelink.com/api/ws', async ws => {
+  await page.routeWebSocket(/^wss:\/\/wvwrelink\.com\/api\/ws(\?v=2)?$/, async ws => {
     push.opened++;
     if (push.refuse) return ws.close({ code: push.refuse === true ? 1013 : push.refuse, reason: 'try again later' });
     open.add(ws);

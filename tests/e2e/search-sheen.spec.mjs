@@ -30,6 +30,8 @@ for (const [gap, stays] of [[200, true], [3000, false]]) {
     await load(page, wvw);
     await expect.poll(() => push.open, 'the socket is open').toBe(1);
     push.greet = true;
+    // The matches come with the message, so the repaint is at once, not after a read's wait.
+    push.data = true;
     await play(page, 31 * 1000);
     await wvw.settle();
     await moveOn(page, wvw);
