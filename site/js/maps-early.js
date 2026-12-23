@@ -371,7 +371,7 @@ const KILLS_LATE_KILLS = 15;
 // A jump after more than this of still kills is the source catching up: when it happened is unknown, so no swords
 // while the window holds the jump...
 const KILLS_CATCHUP_MS = 10 * 60 * 1000;
-// ...unless the stall was no longer than this and the jump, spread over it, still reaches HOT_FLOOR per 10 min.
+// ...unless the stall was no longer than this and the jump, spread from its start, still reaches HOT_FLOOR per 10 min.
 const KILLS_CATCHUP_MAX_MS = 20 * 60 * 1000;
 
 function sumKills(n) {

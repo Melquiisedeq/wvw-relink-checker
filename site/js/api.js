@@ -96,8 +96,8 @@ function floorClock(at = latestHeldAt) {
   if (floor < steadyClockLead - CLOCK_BAND_MS) moveClock(floor, false);
 }
 // 'no-cache' by default. A tab restored with the browser (or discarded and shown again) answers any read made
-// before its load event from the HTTP cache, however old the copy, if the answer is cacheable: so the Worker
-// answers these routes 'no-store'. 'default' only where a stale answer is read again (latestJoin).
+// before its load event from the HTTP cache, however old the copy, a 'no-cache' one too if the answer is cacheable:
+// so the Worker answers what is read 'no-cache' with 'no-store'. 'default' only where a stale answer is read again (latestJoin).
 async function fetchOwnApi(url, cache = 'no-cache', raw = false) {
   const sentAt = Date.now();
   return fetchWithTimeout(url, { cache }, OWN_API_TIMEOUT_MS, async (res) => {
