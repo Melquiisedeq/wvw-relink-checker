@@ -851,7 +851,7 @@ function hlPanel() {
 // Painted only when something it says has changed, so the animations run on and nothing redraws for nothing; the
 // focus goes back to the control it was on (data-hl).
 let hlBox = null;
-let hlSaid = '';
+let hlSaid = null;
 const hlText = (n) => (n ? n.textContent + [...n.querySelectorAll('[aria-label],[aria-pressed]')]
   .map((e) => `|${e.getAttribute('aria-label')}|${e.getAttribute('aria-pressed')}|${e.className.baseVal ?? e.className}`).join('') : '');
 function paintHighlights() {
@@ -882,10 +882,9 @@ function startHighlights() {
   const link = document.createElement('link');
   link.rel = 'stylesheet';
   link.href = HL_SHEET;
+  link.onerror = () => document.getElementById('hlBox').remove();
   link.onload = () => {
-    hlBox = document.createElement('div');
-    hlBox.className = 'hl-box';
-    document.querySelector('.search-panel').before(hlBox);
+    hlBox = document.getElementById('hlBox');
     new MutationObserver(() => { hlPick = null; paintHighlights(); })
       .observe(document.documentElement, { attributes: true, attributeFilter: ['data-rail-first'] });
     paintHighlights();

@@ -22,6 +22,7 @@ for (const file of NEEDED) {
     }
     await expect(page.getByText(RELOAD).first(), 'said where it is seen, above the field').toBeVisible();
     await expect(page.locator('#searchAnswer .search-err')).toHaveText(RELOAD);
+    await expect(page.locator('#hlBox'), 'no empty panel above the notice').toHaveCount(0);
     expect(down.reads, 'reads cut off').toBeGreaterThan(0);
     await page.locator('#guildInput').fill(wvw.guilds[0]);
     await page.locator('#runBtn').click();

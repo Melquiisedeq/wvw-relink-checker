@@ -34,6 +34,7 @@ window.addEventListener('error', (e) => {
   said.className = 'search-err';
   said.textContent = "Part of the page didn't load. Reload to fix it.";
   document.getElementById('searchAnswer').replaceChildren(said);
+  document.getElementById('hlBox')?.remove(); // nothing will fill it, and it would stand above the notice
   for (const id of ['standingsStatusNA', 'standingsStatusEU']) {
     document.getElementById(id).textContent = "Part of the page didn't load. Reload to fix it.";
   }

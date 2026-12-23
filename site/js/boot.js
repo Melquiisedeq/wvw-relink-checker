@@ -2,14 +2,15 @@
 // Boot (loads last): the first load, the background refreshes, the ember field, and idling when nobody is looking.
 
 // js/highlights.js and js/news.js are asked for after the first standings, never in the opening; each starts once loaded.
-function loadLater(src, start) {
+function loadLater(src, start, lost) {
   const s = document.createElement('script');
   s.src = src;
   s.onload = start;
+  if (lost) s.onerror = lost;
   document.head.appendChild(s);
 }
 function loadPanels() {
-  loadLater('js/highlights.js', () => startHighlights());
+  loadLater('js/highlights.js', () => startHighlights(), () => document.getElementById('hlBox').remove());
   loadLater('js/news.js', () => startNews());
 }
 
