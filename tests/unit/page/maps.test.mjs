@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { matches, MIN, fresh, openMatch, clone, stubDom, stubEl, cornerPage, paintCorners } from './harness.mjs';
+import { OLD_TICK, WAR_CAPTURE } from '../../e2e/support/gw2.mjs';
 
 const SEC = 1000;
 
@@ -282,6 +283,12 @@ test('paintCapturesNow: forty rows at most, then how many older ones it leaves o
 
 // ---- What a map's objectives are worth (js/maps.js buildScoreBar, tallyMaps, renderObjectiveDetail) --------
 const ob = (id, type, owner, extra = {}) => ({ id, type, owner, points_tick: 0, points_capture: 0, ...extra });
+
+test('the score bar\'s tick and capture tables are the factory\'s (js/maps.js)', () => {
+  const p = fresh();
+  assert.deepEqual(clone(p.run('BAR_TICK')), clone(OLD_TICK));
+  assert.deepEqual(clone(p.run('BAR_CAPTURE')), clone(WAR_CAPTURE));
+});
 
 test('buildScoreBar: each side as wide as its share of what its objectives paid before the War Score; a side on zero is not drawn (js/maps.js)', () => {
   const p = fresh();

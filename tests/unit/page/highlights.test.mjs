@@ -586,6 +586,9 @@ test('the Busiest map\'s tile: what it says and shows, taken by, held now by, th
   takenFor(p, m, { ...one, maps: { [id]: 8 } });
   assert.deepEqual(tile(), { aria: `Busiest map, NA · T1: 8 objectives taken in the last 30 minutes on ${where}. Open the live map on it`,
     big: '8', unit: 'objectives taken', line: [`${where} · last 30 min`], takers: [], split: 0, ring: 1 });
+  takenFor(p, m, { ...one, maps: { [id]: 1 } });
+  assert.deepEqual(tile(), { aria: `Busiest map, NA · T1: 1 objective taken in the last 30 minutes on ${where}. Open the live map on it`,
+    big: '1', unit: 'objective taken', line: [`${where} · last 30 min`], takers: [], split: 0, ring: 1 });
   // A count of no take in 30 min, whatever the owners' dates say: none, and the week's newest take, from the owners.
   w.take(m, 0, 'Tower', 10 * MIN);
   takenFor(p, m, { ...one, maps: {}, by: {} });

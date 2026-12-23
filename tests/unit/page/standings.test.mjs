@@ -461,6 +461,29 @@ test('relinkReset and copyTurnsWeek: a relink, named by the game\'s timer or by 
   assert.equal(p.call('relinkReset', 'EU', turn), false, 'EU: /api/relink not read');
 });
 
+test('offerLatest: at EU\'s reset, NA\'s week still running, the copy turns EU whole or not at all (js/api.js, js/standings.js)', () => {
+  const p = fresh();
+  const turn = p.call('lastResetOf', 'EU', p.clock.now) + p.run('RELINK_WEEK_MS');
+  p.clock.now = turn + MIN;
+  p.set('assignEU', turn - p.run('RELINK_WEEK_MS'));
+  const held = matches.filter((m) => m.id[0] === '2');
+  for (const m of [...naTiers(), ...held]) p.call('keepNewestMatch', m);
+  // The starts drawn, as the board leaves them: EU's says whether EU has turned.
+  p.set('resetNA', turn - p.run('RELINK_WEEK_MS') + 8 * 60 * MIN);
+  p.set('resetEU', turn - p.run('RELINK_WEEK_MS'));
+  assert.equal(p.call('regionResetting', 'EU', p.clock.now), true);
+  const offer = (bodies) => {
+    p.ctx.__b = bodies;
+    p.run('__b.forEach((b) => latestBodyAt.set(b, Date.now() - 30000)); offerLatest(__b)');
+    return held.map((m) => Date.parse(p.run(`newestMatches.get('${m.id}').match.start_time`)) === turn);
+  };
+  const copy = held.map((m) => bodyAt(m, turn));
+  assert.deepEqual(offer(copy.slice(1)), held.map(() => false), 'a tier missing: EU stays');
+  assert.deepEqual(offer(copy), held.map(() => true), 'every tier: EU turns');
+  p.set('resetEU', turn);
+  assert.equal(p.call('regionResetting', 'EU', p.clock.now), false, 'EU drawn on its new week: its reset is over');
+});
+
 test('regionsInHand: a region answered with five tiers is in hand only with all five; a lone search match is not (js/standings.js)', () => {
   const p = fresh();
   const hold = (ids) => p.run(`matchDataCache.clear(); for (const id of ${JSON.stringify(ids)}) matchDataCache.set(id, {})`);
