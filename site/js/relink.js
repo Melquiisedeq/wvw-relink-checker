@@ -656,10 +656,10 @@ function decideRelinkBar(now, t) {
     // In a reset's window with the lockout far off, the lockout steps aside and the reset stands alone;
     // in the season's last week the bar keeps both blocks.
     resetAlone: lockoutCalm && relinkUrgent && !relinkWeek,
-    naLeft: hasRelink && t.relinkNA !== null ? t.relinkNA - now : null,
-    euLeft: hasRelink && t.relinkEU !== null ? t.relinkEU - now : null,
-    naResetting: hasRelink && regionResetting('NA', now, t.resetNA),
-    euResetting: hasRelink && regionResetting('EU', now, t.resetEU),
+    naLeft: t.relinkNA !== null ? t.relinkNA - now : null,
+    euLeft: t.relinkEU !== null ? t.relinkEU - now : null,
+    naResetting: regionResetting('NA', now, t.resetNA),
+    euResetting: regionResetting('EU', now, t.resetEU),
   };
 }
 

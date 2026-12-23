@@ -769,9 +769,6 @@ function strikeCorner(hud, on, tab) {
   if (ref && ref.currentTime !== null) for (const a of hud.getAnimations({ subtree: true })) a.currentTime = ref.currentTime;
 }
 
-const HUD_EXPLAIN = {
-  fights: 'Player kills on this map in the last 10 minutes. Orange swords mark each map past 50; with several, the busiest one strikes.',
-};
 const HUD_RESET_TIP = 'Counting starts about 10 minutes after the reset: there is nothing earlier this week to compare with.';
 const HUD_NO_WINDOW_TIP = 'Not enough kill data to count 10 minutes.';
 
@@ -797,7 +794,7 @@ function buildMapCorners(wrap, matchId) {
   note.id = `wvw-hud-note-${++plotSerial}`;
   note.hidden = true;
   let openKey = null;
-  const tips = { fights: HUD_EXPLAIN.fights, when: '' };
+  const tips = { fights: '', when: '' };
   const hover = window.matchMedia && matchMedia('(hover: hover)').matches;
   const close = () => {
     openKey = null;
@@ -869,8 +866,8 @@ function buildMapCorners(wrap, matchId) {
   const left = corner('l', 'fights', fightsBtn);
 
   const ago = missedEl('time', 'wvw-hud-ago');
-  const mark = missedEl('span', 'wvw-hud-mark');
-  const word = missedEl('span', 'wvw-hud-word', 'data from ');
+  const mark = missedEl('span');
+  const word = missedEl('span', '', 'data from ');
   const val = missedEl('span', 'wvw-hud-when');
   ago.append(mark, word, val);
   const whenBtn = missedEl('button');
@@ -1204,7 +1201,7 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
   const land = svgEl('g', { class: picture ? 'over-terrain' : '' });
   const edgeW = (picture && picture.edge) || 14;
   const tinted = [];
-  const fills = svgEl('g', { class: 'wvw-fills' });
+  const fills = svgEl('g', {});
   const unders = svgEl('g', { class: 'wvw-edges-under', 'stroke-width': edgeW });
   const overs = svgEl('g', { class: 'wvw-edges', 'stroke-width': edgeW * 0.44 });
   for (const sec of sectors) {
@@ -1665,7 +1662,6 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
       t.fill.setAttribute('class', `wvw-sector own-${owner}`);
       t.edge.setAttribute('class', `own-${owner}`);
     }
-    apply();   // repainted markers lost their zoom scale
     paintFocus(focus);   // owners moved: who is lit may have too, in the same frame
   };
 
@@ -2365,7 +2361,7 @@ function missedChip(c, here, goTo, spot) {
   b.dataset.map = c.map;
   const src = markerIcon(c.type, c.to);
   if (src) b.appendChild(missedImg(src, 16));
-  b.appendChild(missedEl('span', 'wvw-chip-name', missedShortName(c.id)));
+  b.appendChild(missedEl('span', '', missedShortName(c.id)));
   // Who held it before: a dot in that colour.
   const from = missedEl('span', `wvw-chip-from own-${c.from}`);
   from.setAttribute('aria-hidden', 'true');
@@ -2515,7 +2511,7 @@ function paintMissedNow(view) {
     }
     rows.push(row);
   }
-  const body = missedEl('div', 'wvw-missed-body');
+  const body = missedEl('div');
   // Rows first on every width: on a phone they are what a tap opened it for.
   const parts = narrow ? [...rows, sub] : [sub, ...rows];
   for (const p of parts) body.appendChild(p);
@@ -3009,7 +3005,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
       if (!arr.length) emptyReads.add(asked);
       // The popover can be closed and another tab picked while this is in the air.
       if (activeTrigger !== triggerEl || current !== type) return;
-      if (arr && arr.length) sectorsByType.set(type, arr);
+      if (arr.length) sectorsByType.set(type, arr);
       draw(type, arr);
     });
   };

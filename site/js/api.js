@@ -47,11 +47,6 @@ async function fetchJson(url, attempt = 0, cacheMode = 'no-store', timeoutMs = R
     });
     if (waitMs === null) return body;
   } catch (err) {
-    if (err.name === 'AbortError') {
-      const timeout = new Error('Request timed out');
-      timeout.timedOut = true;
-      throw timeout;
-    }
     if (err instanceof TypeError) {
       if (attempt < MAX_RETRIES) {
         await sleep(500 * (attempt + 1));
@@ -333,8 +328,7 @@ function matchIsBehind(fresh, kept) {
   const scoreA = colorSum(fresh.scores);
   const scoreB = colorSum(kept.scores);
   // Disagreeing, a map the game zeroed (killRestarts) leaves the comparison.
-  if (actA !== actB && scoreA !== scoreB && (actA < actB) !== (scoreA < scoreB)
-    && typeof killRestartedMaps === 'function') {
+  if (actA !== actB && scoreA !== scoreB && (actA < actB) !== (scoreA < scoreB)) {
     const gone = actA < actB ? killRestartedMaps(fresh, kept) : killRestartedMaps(kept, fresh);
     if (gone.length && Array.isArray(fresh.maps) && Array.isArray(kept.maps)) {
       const left = (m) => m.maps.reduce((n, map) => (!map || gone.includes(map.type) ? n
@@ -359,9 +353,7 @@ function keepNewestMatch(match) {
   // the maps' "What happened" summary (js/maps-early.js, loaded after this file).
   // Every match body passes here, so a fault there must not cost the page
   // its data: it is caught and the body is kept as if it had not run.
-  if (typeof missedMatchOffered === 'function') {
-    try { missedMatchOffered(match, kept); } catch { /* the summary only */ }
-  }
+  try { missedMatchOffered(match, kept); } catch { /* the summary only */ }
   // An answer that does not move the data still ends a gap - a read asked
   // before a sleep can land after it - so the rise after it in the same burst
   // happened inside the gap too: it keeps `gapFrom` (tests/unit/page/api.test.mjs).
@@ -370,8 +362,7 @@ function keepNewestMatch(match) {
     if (gapped) kept.gapFrom = answeredBefore;
     // Fewer kills under a higher score may be the game's zero: only our readers' rows confirm it, and an open map
     // reads them again only after a gap.
-    if (matchActivity(match) < matchActivity(kept.match) && colorSum(match.scores) > colorSum(kept.match.scores)
-      && typeof keepKillSheet === 'function') keepKillSheet();
+    if (matchActivity(match) < matchActivity(kept.match) && colorSum(match.scores) > colorSum(kept.match.scores)) keepKillSheet();
     return kept.match;
   }
   // First sight, a new week, or a higher score: the data moved. The same
@@ -406,7 +397,7 @@ function keepNewestMatch(match) {
     // Our copy dates its body, a gap or not; "rose" only as recent as the
     // quiet-map claim needs (KILLS_ALIVE_MS, js/maps-early.js).
     at = Math.min(served, copyAt);
-    rose = served - at <= (typeof KILLS_ALIVE_MS === 'number' ? KILLS_ALIVE_MS : 0);
+    rose = served - at <= KILLS_ALIVE_MS;
     if (!moved) dateKeptBack(kept, at);
   }
   const clockAt = clockMeasured ? undefined : (at === served ? served : (kept && at === kept.at ? kept.clockAt : undefined));
@@ -576,11 +567,9 @@ function weekLineupOfTeam(teamId) {
 // this page saw, never from a line older than the match's own week, never
 // for a body with more kills on a map than the line: its rise is one no
 // reader of ours wrote down (one dropped the match), not the game's API behind.
-// `byMatch`: Map matchId -> samples [{at, n}] oldest first. Returns how many
-// changed.
+// `byMatch`: Map matchId -> samples [{at, n}] oldest first.
 function ageFirstSightFromHistory(byMatch, staleMs, totalsOf) {
   const now = steadyNow();
-  let n = 0;
   for (const [id, kept] of newestMatches) {
     if (kept.rose) continue;
     const list = byMatch.get(id);
@@ -592,9 +581,7 @@ function ageFirstSightFromHistory(byMatch, staleMs, totalsOf) {
     const totals = totalsOf(kept.match);
     if (Object.keys(totals).some((t) => totals[t] > (Number(last.n && last.n[t]) || 0))) continue;
     dateKeptBack(kept, last.at);
-    n++;
   }
-  return n;
 }
 
 // A first-sight body with fewer kills on some map than a line of the
@@ -605,7 +592,6 @@ function ageFirstSightFromHistory(byMatch, staleMs, totalsOf) {
 // above: the line proves it on its own.
 // `totalsOf(match)`: kills per map type, the keys of the lines' `n`.
 function ageBehindHistory(byMatch, totalsOf) {
-  let n = 0;
   for (const [id, kept] of newestMatches) {
     if (kept.rose) continue;
     const list = byMatch.get(id);
@@ -620,7 +606,6 @@ function ageBehindHistory(byMatch, totalsOf) {
       : null;
     if (firstAhead) {
       dateKeptBack(kept, firstAhead.at);
-      n++;
       continue;
     }
     // The score rose inside a gap this page did not watch: a line written
@@ -628,9 +613,7 @@ function ageBehindHistory(byMatch, totalsOf) {
     const ahead = Object.keys(now).some((t) => now[t] > (Number(last.n && last.n[t]) || 0));
     if (!(kept.gapFrom && last.at > kept.gapFrom - steadyClockLead && !ahead)) continue;
     dateKeptBack(kept, last.at);
-    n++;
   }
-  return n;
 }
 
 // When the match's score last went up, as this page or our copy saw it; 0 if never.
@@ -660,7 +643,6 @@ const rereadMatches = async (url, timeoutMs) => (await rereadSettled(url, timeou
 // The time of this browser's fight log reading a body is behind (js/maps-early.js,
 // loaded after this file), else 0. A fault there costs only the check.
 function loggedAheadAt(match) {
-  if (typeof fightLogAheadAt !== 'function') return 0;
   try { return fightLogAheadAt(match) || 0; } catch { return 0; }
 }
 
@@ -983,7 +965,7 @@ const latestGapOver = (now) => now - latestAskedAt >= LATEST_GAP_MS - 1000;
 const latestTold = (now) => now - latestSummaryAt <= LATEST_SUMMARY_FRESH_MS;
 
 // Keeps what a summary of /api/latest says of each match, checked like the
-// copy's own entries; anything else is dropped. Returns the kept table.
+// copy's own entries; anything else is dropped.
 // `merge`: a push names only the matches it moved; the others stay as known.
 function latestSummaryLearn(sum, merge = false) {
   const out = merge ? new Map(latestSummary) : new Map();
@@ -998,9 +980,8 @@ function latestSummaryLearn(sum, merge = false) {
   // A body kept before the summary came: a first sight is redated, as keepNewestMatch does.
   for (const k of newestMatches.values()) {
     const at = summaryDate(k.match);
-    if (at < k.at && !k.rose) { dateKeptBack(k, at); k.rose = steadyNow() - at <= (typeof KILLS_ALIVE_MS === 'number' ? KILLS_ALIVE_MS : 0); }
+    if (at < k.at && !k.rose) { dateKeptBack(k, at); k.rose = steadyNow() - at <= KILLS_ALIVE_MS; }
   }
-  return out;
 }
 
 // The summary's `at` (ms) for `m`'s week and score; undefined otherwise.

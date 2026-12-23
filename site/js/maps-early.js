@@ -65,18 +65,16 @@ function fightLogAheadAt(match) {
   if (!match || typeof match.id !== 'string' || !matchIsLive(match)) return 0;
   const log = readFightLog();
   const list = Object.prototype.hasOwnProperty.call(log, match.id) ? log[match.id] : null;
-  if (!Array.isArray(list)) return 0;
+  if (!list) return 0;
   const week = Date.parse(match.start_time);
   if (!Number.isFinite(week)) return 0;
   const now = steadyNow();
   const have = fightTotals(match);
   let first = 0;
-  for (const s of list.slice(-FIGHT_MAX_SAMPLES)) {
-    const at = s && typeof s === 'object' ? Number(s.at) : NaN;
+  for (const { at, n } of list.slice(-FIGHT_MAX_SAMPLES)) {
     // Before the week began: last week's kills, or another match's after a relink.
-    if (!Number.isFinite(at) || at < week || at > now || now - at > FIGHT_KEEP_MS) continue;
-    const n = s.n && typeof s.n === 'object' ? s.n : null;
-    if (!n || !Object.keys(have).some((t) => { const v = Number(n[t]); return Number.isFinite(v) && v > have[t]; })) continue;
+    if (at < week || at > now || now - at > FIGHT_KEEP_MS) continue;
+    if (!Object.keys(have).some((t) => { const v = Number(n[t]); return Number.isFinite(v) && v > have[t]; })) continue;
     if (!first || at < first) first = at;
   }
   return first;
@@ -665,30 +663,17 @@ function missedRingUntil(matchId, objId) {
   return ring && ring.until > Date.now() && ring.ids.has(objId) ? ring.until : 0;
 }
 
-// When the kills between two bodies were made, from the data and not from this
-// page's clock: the start is when the history (the shared rows and this
-// browser's log) first showed the total of the body before; the end, when it
-// first showed the total of the body after, or `back` for a body the history
-// has not seen. The body before happened between the reading just under its
-// total and the one that reached it: the start is sure when that total is
-// exact, the two readings are close, or the page's own time is close. Without
-// a reading under it (the oldest there is) or with a wide gap and an old body,
-// the start is only an upper bound: sure is false and the text says "since
-// before". Never later than the page's own `since`.
-// And never later than the oldest `last_flipped` among the objectives listed
-// (`changes`): that is the game's own time for the flip, so a body that was old
-// when the tab hid or the API stalled cannot leave a listed flip outside the
-// period written. When that flip is older than what the history proves, the
-// start is the flip itself and it is sure: the time is exact data, not a bound.
-// A time that is not a number, or past `end`, says nothing and is skipped.
-// The end is likewise never earlier than the newest of those flips.
+// When the summary starts, from the data and not from this page's clock: when the history (the shared rows and
+// this browser's log) first showed the total of the body before, never later than the page's own `since`. `sure`
+// when that total is exact, or the reading before it or the page's own time is close; else only an upper bound,
+// and the text says "since before". A listed flip (`changes`) older than that is the start, and sure: its
+// `last_flipped` is the game's own time. One that is not a number, or past `back`, is skipped.
 // The history's rows bound when a total first showed: within this of the
 // page's own reading, or this close to the row before it, the start is fixed.
 const MISSED_BOUND_MS = 3 * 60 * 1000;
 
 function missedPeriod(before, after, since, back, changes = [], prior = null) {
   const need = missedKillTotal(before);
-  const got = missedKillTotal(after);
   const list = fightSamples(after);
   const total = (s) => sumKills(s.n);
   const i = list.findIndex((s) => total(s) >= need);
@@ -703,21 +688,12 @@ function missedPeriod(before, after, since, back, changes = [], prior = null) {
   // readings now show an earlier one.
   if (prior && prior.sure && prior.start <= start) { start = prior.start; sure = true; }
   let oldest = Infinity;
-  let newest = -Infinity;
   for (const c of changes) {
     if (!Number.isFinite(c.flipped) || c.flipped > back) continue;
     oldest = Math.min(oldest, c.flipped);
-    newest = Math.max(newest, c.flipped);
   }
   if (oldest < start) { start = oldest; sure = true; }
-  let end = back;
-  if (got > need) {
-    const j = list.findIndex((s) => total(s) === got && s.at > start);
-    if (j >= 0) end = Math.min(back, list[j].at);
-  }
-  // The history may show the new total before a listed flip happened (its
-  // rows are 30 to 60 s apart): the end is never before the newest of them.
-  return { start, end: Math.max(end, newest), sure };
+  return { start, sure };
 }
 
 // A summary over this long is born folded: a list of hours reads as the
@@ -954,8 +930,7 @@ function paintMapBadge(btn) {
   const info = tierMapButtons.get(btn);
   const { regionName, tierNum } = info;
   const match = newestBodyOf(info.match);
-  const types = MAP_PANEL_ORDER.filter((t) => (match.maps || []).some((m) => m.type === t));
-  const { hot } = hotMapOf(match, types);
+  const { hot } = hotMapOf(match);
   const had = btn.querySelector('.tier-map-badge');
   const name = hot ? (MAP_TAB_NAME[hot] || hot) : '';
   btn.setAttribute('aria-label', `Show the live map for ${regionName} Tier ${tierNum}` + (name ? ` \u2014 busiest: ${name}` : ''));

@@ -234,7 +234,7 @@ function showRegion(gridEl, statusEl, matches, label, syncedAt, failed) {
   if (ok) return setStandingsStatus(statusEl, true, syncedAt);
   // null is a failed request, asked again; [] is an empty answer. Right after
   // the region's reset both are asked again and leave the table up.
-  if ((matches === null || resetting) && failed) failed.push({ el: statusEl, label: `${label} standings`, region: label });
+  if (matches === null || resetting) failed.push({ el: statusEl, label: `${label} standings`, region: label });
   else setStandingsStatus(statusEl, false, `Couldn't load ${label} standings.`);
 }
 
@@ -898,9 +898,9 @@ async function refreshStandings() {
 }
 
 // A line of stats, each label and its value in one cell (span.stat-cell).
-function buildStatsLine(pairs, className) {
+function buildStatsLine(pairs) {
   const container = document.createElement('span');
-  container.className = className;
+  container.className = 'standing-side-stats';
 
   for (const [label, value] of pairs) {
     const cell = document.createElement('span');
@@ -925,7 +925,7 @@ function appendStatKey(value, key) {
 }
 
 // The Skirmish, Activity and K/D cells of a rail card.
-function buildStandingStats(match, color, stats, className) {
+function buildStandingStats(match, color, stats) {
   const { kills, deaths, kd, skirmish, serverName, leaders } = stats;
 
   const statPairs = [];
@@ -936,7 +936,7 @@ function buildStandingStats(match, color, stats, className) {
   const kdIndex = statPairs.length;
   statPairs.push(['K/D', kd]);
 
-  const statsLine = buildStatsLine(statPairs, className);
+  const statsLine = buildStatsLine(statPairs);
   const values = statsLine.querySelectorAll('.stat-value');
 
   if (skirmishIndex !== -1) {
@@ -1024,7 +1024,7 @@ function renderStandingSide(match, color, rankByColor, leaders, leaderScore) {
   appendSideHead(top, match, color, rank, serverName, vpNum.toLocaleString());
 
   const statsLine = buildStandingStats(match, color,
-    { kills, deaths, kd, skirmish, serverName, leaders }, 'standing-side-stats');
+    { kills, deaths, kd, skirmish, serverName, leaders });
 
   row.appendChild(top);
   row.appendChild(statsLine);

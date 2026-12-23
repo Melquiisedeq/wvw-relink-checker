@@ -329,7 +329,6 @@ function copyGuildsShot(btn, popover, teamName) {
 
 function renderGuildsPopoverContent(popover, teamName, data, triggerEl) {
   popover.textContent = '';
-  popover.classList.remove('info-popover--expanded');
   popover.__allianceData = null;
   popover.__soloData = data ? data.solo : null;
 

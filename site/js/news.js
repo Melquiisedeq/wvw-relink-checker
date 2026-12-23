@@ -319,7 +319,7 @@ function newsLeadPage(lead, items) {
 }
 function newsLead(lead, page) {
   const box = newsEl('div', `news-lead news-lead-${lead.kind}`);
-  box.appendChild(newsEl('div', 'news-lead-ic')).appendChild(newsIcon(NEWS_ICONS[lead.kind], 'news-lead-svg'));
+  box.appendChild(newsEl('div', 'news-lead-ic')).appendChild(newsIcon(NEWS_ICONS[lead.kind], ''));
   const body = newsEl('div', 'news-lead-body');
   const dt = body.appendChild(newsEl('span', page ? 'news-dt news-dt-link' : 'news-dt', `${newsDay(lead.at)} · ${NEWS_LEAD_LABEL[lead.kind]}`));
   if (page) dt.append(' · ', newsDayLink(lead.at, page, ''));
@@ -345,7 +345,7 @@ function newsTwo(list) {
 }
 function newsTimeline(items, days, leadPage) {
   const byDay = newsByDay(items);
-  const box = newsEl('div', 'news-c');
+  const box = newsEl('div');
   const tl = newsEl('div', 'news-tl');
   for (const list of byDay.slice(0, days)) {
     const page = newsDayPage(list);
