@@ -264,3 +264,11 @@ test('a name from the game cannot start a workflow command in the log', async ()
   assert.equal(r.out.join('\n').split('\n').filter((l) => l.startsWith('::')).length, 1);
   assert.ok(r.out.some((l) => l.startsWith('::error::') && l.includes('Bad%0A::error::injected::x%0D100%25')));
 });
+
+test('every request says who is asking', async () => {
+  const agents = [];
+  const fetchFn = fakeFetch((url, init) => { agents.push(init.headers['User-Agent']); return world(agreeing())(url); });
+  await main({ fetchFn, sleep: fakeSleep(), root: ROOT });
+  assert.ok(agents.length > 3);
+  assert.deepEqual([...new Set(agents)], ['wvwrelink-health-check']);
+});

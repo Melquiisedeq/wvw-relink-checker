@@ -2,7 +2,7 @@
 // sleep replaced, and the exit code and the CI log are what is asserted.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { main, BASE, ROOT, contractKeys, loadContract, positionless } from '../../../scripts/check-api.mjs';
+import { main, BASE, ROOT, contractKeys, loadContract, makeFetch, positionless } from '../../../scripts/check-api.mjs';
 import { fakeFetch, fakeSleep, lines, errors } from './fake-http.mjs';
 
 const GUID = '00000000-0000-0000-0000-000000000001';
@@ -246,4 +246,11 @@ test('the contract gives the required keys: no optional ones, and no coord for o
   assert.deepEqual(contractKeys(contract, '/wvw/objectives?ids=all').sort(), ['id', 'map_id', 'map_type', 'name', 'type']);
   assert.deepEqual(contractKeys(contract, '/wvw/timers/lockout'), ['na']);
   assert.throws(() => contractKeys(contract, '/nowhere'), /names no route/);
+});
+
+test('the request carries the check\'s name and a time limit', async () => {
+  let seen;
+  await makeFetch({ fetchFn: async (url, init) => { seen = init; return new Response('[]'); }, sleep: fakeSleep() })('/x');
+  assert.equal(seen.headers['User-Agent'], 'wvwrelink-health-check');
+  assert.ok(seen.signal instanceof AbortSignal);
 });

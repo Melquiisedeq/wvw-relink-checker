@@ -319,3 +319,11 @@ test('a key whose parent path never shrinks is reported as new, not looped on', 
     assert.deepEqual(found, [`new field in the live answer: ${odd} (num)`], JSON.stringify(odd));
   }
 });
+
+test('every request says who is asking', async () => {
+  const agents = [];
+  const fetchFn = fakeFetch((url, init) => { agents.push(init.headers['User-Agent']); return { body: entries.get(url.slice(BASE.length)) }; });
+  await main({ fetchFn, sleep: fakeSleep(), root: ROOT });
+  assert.ok(agents.length > 20);
+  assert.deepEqual([...new Set(agents)], ['wvwrelink-health-check']);
+});
