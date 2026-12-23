@@ -25,7 +25,53 @@ const taken = page => page.evaluate(() => window.__taken);
 const selected = page => page.$$eval(`${POP} .is-selected`, gs => gs.map(g => g.dataset.obj));
 const heading = page => page.locator(`${POP} .wvw-detail`).textContent();
 
+const snap = async tab => {
+  await tab.evaluate(t => Promise.all(t.getAnimations().map(a => a.finished.catch(() => {}))));
+  return (await tab.screenshot()).toString('base64');
+};
+
+// The strongest contrast focus makes, pixel against the same pixel without it,
+// just inside the right edge: 1 when the ring is drawn outside the box, where
+// the tab's clip-path cuts it away.
+const ringContrast = (page, off, on) => page.evaluate(async shots => {
+  const columns = await Promise.all(shots.map(async b64 => {
+    const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const ctx = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d');
+    ctx.drawImage(bmp, 0, 0);
+    return [2, 3].map(d => {
+      const [r, g, b] = [...ctx.getImageData(bmp.width - d, bmp.height >> 1, 1, 1).data].map(v => {
+        const c = v / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    });
+  }));
+  return Math.max(...columns[0].map((a, i) => {
+    const b = columns[1][i];
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  }));
+}, [off, on]);
+
 test.describe('keyboard on the map', () => {
+  test('Tab onto a map tab or a pane tab, open or not: its ring shows inside it', async ({ page, wvw }) => {
+    await boardOpen(page, wvw);
+    const pop = page.locator(POP);
+    const tabs = [
+      ['the open map tab', pop.locator('button[aria-current="true"]')],
+      ['a closed map tab', pop.getByRole('button', { name: /^(EBG|Red BL|Blue BL|Green BL)$/ }).and(pop.locator(':not([aria-current])')).first()],
+      ['the open pane tab', pop.getByRole('tab', { name: 'Board' })],
+      ['a closed pane tab', pop.getByRole('tab', { name: 'Captures' })],
+    ];
+    for (const [what, tab] of tabs) {
+      await pop.focus();
+      const off = await snap(tab);
+      for (let i = 0; i < 40 && !(await tab.evaluate(t => t === document.activeElement)); i++) await page.keyboard.press('Tab');
+      await expect(tab, `Tab reaches ${what}`).toBeFocused();
+      expect(await ringContrast(page, off, await snap(tab)), `the ring on ${what}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   test('a marker: Tab reaches it, Enter and Space pick it, other keys do not', async ({ page, wvw }) => {
     await boardOpen(page, wvw);
     await page.locator(POP).focus();

@@ -15,9 +15,8 @@ function formatCountdown(msRemaining) {
   return `${minutes}m`;
 }
 
-// Each region's weekly reset, in UTC: [day of week, hour]. The same hours
-// as RESET in worker/index.mjs and supabase/reader.mjs and the map-corners spec's
-// rows: change every copy (tests/unit/page/reset-schedule.test.mjs fails if they disagree).
+// Each region's weekly reset, in UTC: [day of week, hour]. Copied in worker/index.mjs, supabase/reader.mjs and
+// tests/unit/page/map-corners.test.mjs: change every copy (reset-schedule.test.mjs fails if they disagree).
 const RESET_SCHEDULE = { NA: [6, 2], EU: [5, 18] };
 const RESET_ARRIVAL_MS = 15 * 60 * 1000;
 
@@ -69,7 +68,7 @@ function buildRelinkStat(title, value, isPrimary, tooltip, warn) {
 }
 
 const RELINK_URGENT_MS = 2 * 60 * 60 * 1000;
-// Time for a new week's maps to open after start_time; the opening line ends with it.
+// Time for a new week's maps to open after start_time: the bar stays urgent until then.
 const RELINK_OPENING_MS = 5 * 60 * 1000;
 // The fuse for an API that has stopped answering.
 const RELINK_STUCK_MS = 30 * 60 * 1000;
@@ -215,7 +214,7 @@ async function fetchTimers() {
   updateRelinkBanner();
 }
 
-// Tiers publish the new week one at a time, so the one furthest ahead has seen the relink.
+// Tiers publish the new week one at a time, so the one furthest ahead has seen the reset.
 function latestOf(matches, field) {
   const times = matches
     .map((m) => Date.parse(m && m[field]))
@@ -227,6 +226,8 @@ function latestOf(matches, field) {
 // A failed region arrives as null and keeps its figures: an empty list would take
 // down its half of the banner.
 function updateRelinkFromMatches(naMatches, euMatches) {
+  const dates = () => [relinkNA, relinkEU, resetNA, resetEU].join();
+  const was = dates();
   if (naMatches) {
     relinkNA = latestOf(naMatches, 'end_time');
     resetNA = latestOf(naMatches, 'start_time');
@@ -235,7 +236,8 @@ function updateRelinkFromMatches(naMatches, euMatches) {
     relinkEU = latestOf(euMatches, 'end_time');
     resetEU = latestOf(euMatches, 'start_time');
   }
-  if (bannerMayDraw) updateRelinkBanner();
+  // Drawing the bar again closes a balloon open on it.
+  if (bannerMayDraw && dates() !== was) updateRelinkBanner();
 }
 
 // Pins the green layer (.relink-inner::before, rebuilt every minute) to the red's
@@ -388,8 +390,8 @@ function shineSweep(holder, band, phase) {
 }
 
 // ---- The teams notice -------------------------------------------------
-// The Apps Script trigger counts the finding and the page reads it from the sheet
-// (RELINK_SHEET_URL in config.js).
+// The Apps Script trigger finds the change; the page reads it from /api/relink, and from the sheet
+// (RELINK_SHEET_URL in config.js) when that fails.
 
 // One text cell, "window:published": number cells would come back through the CSV
 // export formatted. Only two integers are accepted; the sheet is world-readable.
@@ -585,8 +587,8 @@ function hideTeamsNotice() {
   teamsNotice.textContent = '';
 }
 
-// Drawn only while the banner is rebuilding and the sheet says the table moved
-// for *this* relink; last month's row fails that comparison, so nothing switches it off.
+// Drawn only while the banner is rebuilding and the state read says the table moved
+// for *this* relink; last month's fails that comparison, so nothing switches it off.
 function updateTeamsNotice(rebuilding) {
   const windowId = assignNA !== null ? Math.floor(assignNA / 1000) : null;
   if (!rebuilding || windowId === null || teamsNoticeDismissed(windowId)) {
@@ -654,10 +656,10 @@ function decideRelinkBar(now, t) {
     // In a reset's window with the lockout far off, the lockout steps aside and the reset stands alone;
     // in the season's last week the bar keeps both blocks.
     resetAlone: lockoutCalm && relinkUrgent && !relinkWeek,
-    naLeft: hasRelink && t.relinkNA !== null ? t.relinkNA - now : null,
-    euLeft: hasRelink && t.relinkEU !== null ? t.relinkEU - now : null,
-    naResetting: hasRelink && regionResetting('NA', now, t.resetNA),
-    euResetting: hasRelink && regionResetting('EU', now, t.resetEU),
+    naLeft: t.relinkNA !== null ? t.relinkNA - now : null,
+    euLeft: t.relinkEU !== null ? t.relinkEU - now : null,
+    naResetting: regionResetting('NA', now, t.resetNA),
+    euResetting: regionResetting('EU', now, t.resetEU),
   };
 }
 

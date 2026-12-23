@@ -6,7 +6,7 @@
   gap:24px;
   padding:18px 16px 32px;
 }
-.wrap{width:100%;max-width:720px;order:0;}
+.wrap{width:100%;max-width:720px;}
 .rail{width:100%;max-width:720px;}
 /* A screen tall before the standings arrive, so filling them does not shift the footer. */
 .rail{min-height:100vh;}
@@ -26,9 +26,24 @@ html[data-rail-first="eu"]:not(.rails-placed) .rail-right{order:1;}
   .rail-right{order:1;}
   html[data-rail-first="eu"]:not(.rails-placed) .rail-left{order:1;}
   html[data-rail-first="eu"]:not(.rails-placed) .rail-right{order:-1;}
-  .wrap{order:0;}
   /* With no bar there is nothing to rise beside; updateRelinkBanner writes that inline display. */
   #relinkBanner[style*="display: none"] + .page .rail{margin-top:0;}
+}
+/* The highlights' place, held at their height until js/highlights.js fills it, so they do not push the search down.
+   Rows and heights are the panel's own at each width (css/highlights.css). */
+.hl-box{margin-bottom:14px;min-width:0;}
+.hl-hold{height:41.25rem;padding:10px 12px 12px;display:grid;gap:8px;grid-template:1rem 146fr 121fr 171fr 182fr / minmax(0,1fr);}
+.hl-hold > span{font-size:.66rem;font-weight:800;color:#a3adbb;text-transform:uppercase;letter-spacing:.1em;}
+.hl-hold > .skel{border-radius:10px;}
+@media (min-width:360px){
+  .hl-hold{height:37.875rem;grid-template:1rem 162fr 221fr 167fr / repeat(2,minmax(0,1fr));}
+  .hl-hold > :nth-child(-n+2),.hl-hold > :last-child{grid-column:1 / -1;}
+}
+@media (min-width:380px){.hl-hold{height:36.125rem;}}
+@media (min-width:420px){.hl-hold{height:34.875rem;}}
+@media (min-width:600px){
+  .hl-hold{height:24.0625rem;grid-template:1rem 140fr 189fr / repeat(3,minmax(0,1fr));}
+  .hl-hold > :last-child{grid-column:auto;}
 }
 .title-row{display:flex;align-items:center;gap:12px;margin-bottom:8px;}
 /* The closed contour is what the urgency pulse travels around. */
@@ -83,6 +98,9 @@ html[data-rail-first="eu"]:not(.rails-placed) .rail-right{order:1;}
   text-shadow:0 1px 2px rgba(0,0,0,.7), 0 0 14px rgba(127,214,242,.35);
 }
 @media (max-width:460px){
+  /* Both blocks' height from the start: they come with the game's answers. */
+  .relink-banner:empty{min-height:104px;}
+  .relink-banner:not(.is-reset-alone) .relink-inner{min-height:86px;}
   .relink-inner{flex-direction:column;gap:8px;}
   .relink-divider{
     width:50%;height:2px;margin:0;
@@ -194,4 +212,4 @@ h1{
 .relink-banner.is-relink-week ~ .page .header-rule::before,
 .relink-banner.is-rebuild ~ .page .header-rule::before,
 .relink-banner.is-lockout ~ .page .header-rule::before{animation:none;}
-.subtitle{color:var(--muted);font-size:.92rem;margin-bottom:24px;line-height:1.5;max-width:720px;}
+.subtitle{color:var(--muted);line-height:1.5;}

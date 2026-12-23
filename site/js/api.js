@@ -27,9 +27,9 @@ async function fetchWithTimeout(url, options, ms, read) {
 }
 
 /**
- * Fetch JSON with a timeout and a small retry budget. Retries on 429
- * (respecting Retry-After), 5xx server errors, and network failures.
- * Does not retry other 4xx codes since those won't succeed on retry.
+ * Fetch JSON with a timeout and a small retry budget: 429, 5xx and network failures are tried again,
+ * any other 4xx is not, since a retry gives the same. A browser never shows us Retry-After here (the
+ * API does not expose it across origins), so a 429 waits RETRY_AFTER_FALLBACK_MS.
  */
 async function fetchJson(url, attempt = 0, cacheMode = 'no-store', timeoutMs = REQUEST_TIMEOUT_MS, onHeaders = null) {
   let waitMs = null;   // set when the answer asks for another try
@@ -47,11 +47,6 @@ async function fetchJson(url, attempt = 0, cacheMode = 'no-store', timeoutMs = R
     });
     if (waitMs === null) return body;
   } catch (err) {
-    if (err.name === 'AbortError') {
-      const timeout = new Error('Request timed out');
-      timeout.timedOut = true;
-      throw timeout;
-    }
     if (err instanceof TypeError) {
       if (attempt < MAX_RETRIES) {
         await sleep(500 * (attempt + 1));
@@ -100,11 +95,9 @@ function floorClock(at = latestHeldAt) {
   const floor = Date.now() - at * 1000;
   if (floor < steadyClockLead - CLOCK_BAND_MS) moveClock(floor, false);
 }
-// 'no-cache' by default, but a tab restored with the browser (or discarded and shown again) gets from the HTTP cache a read
-// made before its load event however old the copy, and after it, for the page's life, while the copy is fresh: a
-// 'no-cache' one too if the answer is cacheable. What the page reads
-// 'no-cache' is answered 'no-store' by the Worker. 'default' only where a stale answer is read again (latestJoin);
-// 'no-store' also sets the server clock from the answer's Date.
+// 'no-cache' by default. A tab restored with the browser (or discarded and shown again) answers any read made
+// before its load event from the HTTP cache, however old the copy, a 'no-cache' one too if the answer is cacheable:
+// so the Worker answers what is read 'no-cache' with 'no-store'. 'default' only where a stale answer is read again (latestJoin).
 async function fetchOwnApi(url, cache = 'no-cache', raw = false) {
   const sentAt = Date.now();
   return fetchWithTimeout(url, { cache }, OWN_API_TIMEOUT_MS, async (res) => {
@@ -165,7 +158,7 @@ async function resolveGuildId(rawName) {
 // Guild name, tag and emblem, kept between visits; the browser's own cache keeps none of them.
 const GUILD_STORE_KEY = 'wvw-guilds-v1';
 const GUILD_STORE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-// Enough for a season of WvW without unbounded growth: a guild seen once and never again is dropped by the trim below.
+// Enough for a season of WvW without unbounded growth: past it the trim below drops the ones read longest ago.
 const GUILD_STORE_MAX = 400;
 
 let guildStore = null;
@@ -192,7 +185,7 @@ function guildStoreFlush() {
   guildStoreTimer = setTimeout(() => {
     guildStoreTimer = null;
     try {
-      // Newest first, so a trim drops whatever has gone longest unseen.
+      // Newest read first, so a trim drops the ones read longest ago.
       const rows = [...guildStore.entries()].sort((a, b) => b[1].at - a[1].at);
       localStorage.setItem(GUILD_STORE_KEY,
         JSON.stringify(Object.fromEntries(rows.slice(0, GUILD_STORE_MAX))));
@@ -242,8 +235,7 @@ async function getGuildInfo(guildId, allowStored = false) {
   }
 }
 
-// Uses hasOwnProperty so a crafted key like "__proto__" can't resolve
-// through the prototype chain.
+// hasOwnProperty: see getTeamName (js/config.js).
 function findLink(guildId, maps) {
   if (Object.prototype.hasOwnProperty.call(maps.na, guildId)) {
     return { region: 'NA', teamId: maps.na[guildId] };
@@ -336,8 +328,7 @@ function matchIsBehind(fresh, kept) {
   const scoreA = colorSum(fresh.scores);
   const scoreB = colorSum(kept.scores);
   // Disagreeing, a map the game zeroed (killRestarts) leaves the comparison.
-  if (actA !== actB && scoreA !== scoreB && (actA < actB) !== (scoreA < scoreB)
-    && typeof killRestartedMaps === 'function') {
+  if (actA !== actB && scoreA !== scoreB && (actA < actB) !== (scoreA < scoreB)) {
     const gone = actA < actB ? killRestartedMaps(fresh, kept) : killRestartedMaps(kept, fresh);
     if (gone.length && Array.isArray(fresh.maps) && Array.isArray(kept.maps)) {
       const left = (m) => m.maps.reduce((n, map) => (!map || gone.includes(map.type) ? n
@@ -362,9 +353,7 @@ function keepNewestMatch(match) {
   // the maps' "What happened" summary (js/maps-early.js, loaded after this file).
   // Every match body passes here, so a fault there must not cost the page
   // its data: it is caught and the body is kept as if it had not run.
-  if (typeof missedMatchOffered === 'function') {
-    try { missedMatchOffered(match, kept); } catch { /* the summary only */ }
-  }
+  try { missedMatchOffered(match, kept); } catch { /* the summary only */ }
   // An answer that does not move the data still ends a gap - a read asked
   // before a sleep can land after it - so the rise after it in the same burst
   // happened inside the gap too: it keeps `gapFrom` (tests/unit/page/api.test.mjs).
@@ -373,8 +362,7 @@ function keepNewestMatch(match) {
     if (gapped) kept.gapFrom = answeredBefore;
     // Fewer kills under a higher score may be the game's zero: only our readers' rows confirm it, and an open map
     // reads them again only after a gap.
-    if (matchActivity(match) < matchActivity(kept.match) && colorSum(match.scores) > colorSum(kept.match.scores)
-      && typeof keepKillSheet === 'function') keepKillSheet();
+    if (matchActivity(match) < matchActivity(kept.match) && colorSum(match.scores) > colorSum(kept.match.scores)) keepKillSheet();
     return kept.match;
   }
   // First sight, a new week, or a higher score: the data moved. The same
@@ -409,7 +397,7 @@ function keepNewestMatch(match) {
     // Our copy dates its body, a gap or not; "rose" only as recent as the
     // quiet-map claim needs (KILLS_ALIVE_MS, js/maps-early.js).
     at = Math.min(served, copyAt);
-    rose = served - at <= (typeof KILLS_ALIVE_MS === 'number' ? KILLS_ALIVE_MS : 0);
+    rose = served - at <= KILLS_ALIVE_MS;
     if (!moved) dateKeptBack(kept, at);
   }
   const clockAt = clockMeasured ? undefined : (at === served ? served : (kept && at === kept.at ? kept.clockAt : undefined));
@@ -579,11 +567,9 @@ function weekLineupOfTeam(teamId) {
 // this page saw, never from a line older than the match's own week, never
 // for a body with more kills on a map than the line: its rise is one no
 // reader of ours wrote down (one dropped the match), not the game's API behind.
-// `byMatch`: Map matchId -> samples [{at, n}] oldest first. Returns how many
-// changed.
+// `byMatch`: Map matchId -> samples [{at, n}] oldest first.
 function ageFirstSightFromHistory(byMatch, staleMs, totalsOf) {
   const now = steadyNow();
-  let n = 0;
   for (const [id, kept] of newestMatches) {
     if (kept.rose) continue;
     const list = byMatch.get(id);
@@ -595,9 +581,7 @@ function ageFirstSightFromHistory(byMatch, staleMs, totalsOf) {
     const totals = totalsOf(kept.match);
     if (Object.keys(totals).some((t) => totals[t] > (Number(last.n && last.n[t]) || 0))) continue;
     dateKeptBack(kept, last.at);
-    n++;
   }
-  return n;
 }
 
 // A first-sight body with fewer kills on some map than a line of the
@@ -608,7 +592,6 @@ function ageFirstSightFromHistory(byMatch, staleMs, totalsOf) {
 // above: the line proves it on its own.
 // `totalsOf(match)`: kills per map type, the keys of the lines' `n`.
 function ageBehindHistory(byMatch, totalsOf) {
-  let n = 0;
   for (const [id, kept] of newestMatches) {
     if (kept.rose) continue;
     const list = byMatch.get(id);
@@ -623,7 +606,6 @@ function ageBehindHistory(byMatch, totalsOf) {
       : null;
     if (firstAhead) {
       dateKeptBack(kept, firstAhead.at);
-      n++;
       continue;
     }
     // The score rose inside a gap this page did not watch: a line written
@@ -631,9 +613,7 @@ function ageBehindHistory(byMatch, totalsOf) {
     const ahead = Object.keys(now).some((t) => now[t] > (Number(last.n && last.n[t]) || 0));
     if (!(kept.gapFrom && last.at > kept.gapFrom - steadyClockLead && !ahead)) continue;
     dateKeptBack(kept, last.at);
-    n++;
   }
-  return n;
 }
 
 // When the match's score last went up, as this page or our copy saw it; 0 if never.
@@ -642,12 +622,9 @@ function matchScoreRoseAt(matchId) {
   return kept ? kept.at : 0;
 }
 
-// fetchJson for any wvw/matches URL that returns match bodies, one or a
-// list, same shape back. Reads again, in parallel, only in the window of the
-// reset, when a body of last week or an unfinished list can differ from
-// the next read; a body behind within its week comes from the visitor's group,
-// pinned to their IP, and a read repeats it (see "The newest body per match"):
-// /api/latest is asked instead.
+// fetchJson for any wvw/matches URL that returns match bodies, one or a list, same shape back. Reads again, in
+// parallel, only what the reset's window can change (matchesToReread); a body behind within its week is the visitor's
+// group repeating it, pinned to their IP, so /api/latest is asked instead (see "The newest body per match").
 const MATCH_REREADS = 2;
 
 const isMatchBody = (m) => !!m && typeof m.id === 'string';
@@ -666,7 +643,6 @@ const rereadMatches = async (url, timeoutMs) => (await rereadSettled(url, timeou
 // The time of this browser's fight log reading a body is behind (js/maps-early.js,
 // loaded after this file), else 0. A fault there costs only the check.
 function loggedAheadAt(match) {
-  if (typeof fightLogAheadAt !== 'function') return 0;
   try { return fightLogAheadAt(match) || 0; } catch { return 0; }
 }
 
@@ -731,9 +707,8 @@ function matchesToReread(list, regions) {
 // matchesToReread names are read again, twice at once, and the answer is the
 // union by id, the newest body of each, in id order; a gap still missing gets
 // the last body seen, if any. Nothing to read again, nothing more is asked.
-// A body behind in its own week, or a first sight behind the fight log, is
-// not read again: /api/latest is asked instead, for the first sight if it
-// was not in the last LATEST_GAP_MS, for the body behind if latestWanted says so.
+// /api/latest is asked for a first sight behind the fight log if it was not in the last LATEST_GAP_MS, for a body
+// behind if latestWanted says so.
 async function fetchMatches(url, timeoutMs = REQUEST_TIMEOUT_MS, regions = []) {
   // The first read of a visit, the first after the tab was hidden, and a
   // single match gone quiet with no summary read lately, ask /api/latest
@@ -990,7 +965,7 @@ const latestGapOver = (now) => now - latestAskedAt >= LATEST_GAP_MS - 1000;
 const latestTold = (now) => now - latestSummaryAt <= LATEST_SUMMARY_FRESH_MS;
 
 // Keeps what a summary of /api/latest says of each match, checked like the
-// copy's own entries; anything else is dropped. Returns the kept table.
+// copy's own entries; anything else is dropped.
 // `merge`: a push names only the matches it moved; the others stay as known.
 function latestSummaryLearn(sum, merge = false) {
   const out = merge ? new Map(latestSummary) : new Map();
@@ -1005,9 +980,8 @@ function latestSummaryLearn(sum, merge = false) {
   // A body kept before the summary came: a first sight is redated, as keepNewestMatch does.
   for (const k of newestMatches.values()) {
     const at = summaryDate(k.match);
-    if (at < k.at && !k.rose) { dateKeptBack(k, at); k.rose = steadyNow() - at <= (typeof KILLS_ALIVE_MS === 'number' ? KILLS_ALIVE_MS : 0); }
+    if (at < k.at && !k.rose) { dateKeptBack(k, at); k.rose = steadyNow() - at <= KILLS_ALIVE_MS; }
   }
-  return out;
 }
 
 // The summary's `at` (ms) for `m`'s week and score; undefined otherwise.
@@ -1108,7 +1082,7 @@ async function mergeLatest(list, early) {
 // socket. Closed, it comes back after a random part of a doubling wait; refused
 // (the Worker's ceilings) or PUSH_TRIES times in a row without a 'pong' or a version
 // read, after PUSH_REST_MS: each try is a request on the day's quota. Showing
-// the tab or the network back ('online') ends any wait.
+// the tab or the network back ('online') ends any wait, a rest no sooner than PUSH_SHOWN_MS after the last try.
 const PUSH_URL = location.origin === 'https://wvwrelink.com' ? 'wss://wvwrelink.com/api/ws' : null;
 const PUSH_SPREAD_MS = 3 * 1000;
 const PUSH_RETRY_MS = 1000;            // the first wait's ceiling, doubled per failure
@@ -1160,8 +1134,9 @@ function startPush() {
 
 function pushShown() {
   const wait = pushFails < PUSH_TRIES ? 0 : pushTried + PUSH_SHOWN_MS - Date.now();
-  if (wait <= 0) pushOpen();
-  else if (!pushRetryTimer) pushRetryTimer = setTimeout(() => { pushRetryTimer = null; pushOpen(); }, wait);
+  if (wait <= 0) { pushOpen(); return; }
+  clearTimeout(pushRetryTimer);   // the rest's, up to 15 min
+  pushRetryTimer = setTimeout(() => { pushRetryTimer = null; pushOpen(); }, wait);
 }
 
 function pushOpen() {
@@ -1452,11 +1427,10 @@ function colorForTeam(match, teamId) {
   return COLORS.find((c) => matchTeamId(match, c) === String(teamId)) || null;
 }
 
-// Runs `fn` on an interval while the tab is visible, and catches up
-// immediately when focus returns if enough time has passed. Skips a run
-// if the previous one is still in flight. An fn that returns false skipped
-// its work, so the run does not count and the next tick or focus tries again.
-// Returns the run, for a caller that owes one (the same guards apply).
+// Runs `fn` on an interval while the tab is visible, and at once when it is shown again if enough time has
+// passed. Skips a run if the previous one is still in flight. An fn that returns false skipped its work, so
+// the run does not count and the next tick or show tries again. Returns the run, for a caller that owes one
+// (the same guards apply).
 function schedulePeriodicRefresh(fn, intervalMs) {
   let inFlight = false;
   // Seeded with "now": callers load right before scheduling, and without it a quick

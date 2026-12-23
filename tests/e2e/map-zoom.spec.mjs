@@ -16,7 +16,7 @@ test.describe('the map: zoom and drag', () => {
   }
   const zoom = (page, name) => page.locator(`${POP} .wvw-zoom button[aria-label="${name}"]`);
 
-  test('the buttons zoom in and out and recentre; the wheel zooms; a drag pans', async ({ page, wvw }) => {
+  test('the buttons zoom in and out and recentre; the wheel zooms, turned sideways it does not; a drag pans', async ({ page, wvw }) => {
     const full = await map(page, wvw);
     await zoom(page, 'Zoom in').click();
     const inn = await view(page);
@@ -32,6 +32,10 @@ test.describe('the map: zoom and drag', () => {
     const box = await page.locator(`${POP} .wvw-plot-wrap`).boundingBox();
     const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
     await page.mouse.move(cx, cy);
+    await page.evaluate(() => { window.__wheel = new Promise(done => addEventListener('wheel', e => done([e.deltaX, e.deltaY]), { once: true })); });
+    await page.mouse.wheel(-300, 0);
+    expect(await page.evaluate(() => window.__wheel), 'the sideways turn reached the page').toEqual([-300, 0]);
+    expect(await view(page), 'the wheel turned sideways').toEqual(full);
     await page.mouse.wheel(0, -300);
     await expect.poll(async () => (await view(page))[2], { message: 'the wheel zooming in' }).toBeLessThan(full[2]);
     await page.mouse.wheel(0, 3000);

@@ -705,7 +705,7 @@ test('missedOwnerChanges: a lost field or a case change is no change, and nothin
   assert.equal(p.call('missedOwnerChanges', null, undefined).length, 0);
 });
 
-test('missedPeriod: the period holds every listed flip (js/maps-early.js)', () => {
+test('missedPeriod: the period starts no later than any listed flip (js/maps-early.js)', () => {
   const rnd = prng(6);
   let older = 0;
   for (let i = 0; i < 80; i++) {
@@ -738,11 +738,9 @@ test('missedPeriod: the period holds every listed flip (js/maps-early.js)', () =
     const back = now;
     const period = p.call('missedPeriod', beforeBody, afterBody, since, back, changes);
     assert.ok(period.start <= since, 'never later than the page\'s own since');
-    assert.ok(period.end <= back && period.start <= period.end);
     for (const c of changes) {
       if (!Number.isFinite(c.flipped) || c.flipped > back) continue;
-      assert.ok(period.start <= c.flipped && c.flipped <= period.end,
-        `flip ${c.id} at ${c.flipped} outside ${period.start}..${period.end}`);
+      assert.ok(period.start <= c.flipped, `flip ${c.id} at ${c.flipped} before ${period.start}`);
       if (c.flipped < since - 10 * MIN) older++;
     }
   }

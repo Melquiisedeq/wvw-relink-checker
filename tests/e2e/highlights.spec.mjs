@@ -5,6 +5,7 @@
 import { test, expect } from './support/fixtures.mjs';
 import { load, phone, search } from './support/steps.mjs';
 import { loadNow, loadSettled } from './support/page.mjs';
+import { abort, hold } from './support/faults.mjs';
 import { MIN, copyTaken, downAtOpen, frozenMidFight, longTeams, oneTakeAgo, playing, redOnly, regionGoneAtOpen, turnRegionGone, weekAtZero } from './support/scenarios.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 } });
@@ -23,6 +24,32 @@ async function readAgain(page, wvw, ms) {
   await wvw.settle();
 }
 
+// Below 360 px, and in each step of .hl-hold's heights (css/layout.css), the place held is the panel's own.
+for (const width of [320, 360, 390, 430, 1280]) {
+  test(`${width} px: the search opens where it stays once the panel is in`, async ({ page, wvw }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const release = await hold(page, wvw.url + 'js/highlights.js');
+    const sheet = page.waitForRequest(wvw.url + 'css/highlights.css');
+    await page.goto(wvw.url, { waitUntil: 'commit' });
+    await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
+    await expect.poll(() => release.reads).toBe(1);
+    await sheet; // asked for beside the script, which is still held
+    const field = () => page.locator('#guildInput').evaluate(e => e.getBoundingClientRect().top + scrollY);
+    const before = await field();
+    release();
+    await expect(closest(page)).toBeVisible();
+    // A team name that takes one line more than another moves it by a line, never by the panel.
+    expect(Math.abs(await field() - before)).toBeLessThanOrEqual(24);
+  });
+}
+
+for (const file of ['js/highlights.js', 'css/highlights.css']) {
+  test(`${file} missing: its place closes and the search goes up`, async ({ page, wvw }) => {
+    await abort(page, wvw, new RegExp(`/${file}$`));
+    await load(page, wvw);
+    await expect(page.locator('#hlBox')).toHaveCount(0);
+  });
+}
 test('the scales, the swords\' flash and the Busiest\'s ring beat on the same 2.8 s', async ({ page, wvw }) => {
   await load(page, wvw);
   for (const part of [hot(page).locator('.wvw-clash-flash'), busy(page).locator('.hl-pulse-ring'),

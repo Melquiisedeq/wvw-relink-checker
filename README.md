@@ -59,20 +59,20 @@ counted, as the table below shows.** There is one small server of mine, at `wvwr
 data from this project's own three Apps Scripts (one reads the game's update notes on its wiki, not a spreadsheet) and two Supabase readers, each signed, and the page reads five things
 back from it — the kills history, whether the new teams are out (both fall
 back to the spreadsheets if it cannot answer), the newest match bodies, the
-history of each region's finished skirmishes and, once after the standings are in, the WvW lines of the game's update notes. While the tab is visible the page also keeps a connection open to it, to hear when newer match bodies are in; it sends only `ping`. Nothing you type goes near it.
+history of each region's finished skirmishes and, after the standings are in and again when you come back to the tab after a while, the WvW lines of the game's update notes. While the tab is visible the page also keeps a connection open to it, to hear when newer match bodies are in; it sends only `ping`. Nothing you type goes near it.
 
 | Host | What for |
 |---|---|
 | `api.guildwars2.com` | The guild names you type go here to be resolved — that request *is* the lookup. Also all match, objective and upgrade data. |
 | `render.guildwars2.com` | Guild emblem images, for objectives claimed by a guild, and the profession icons beside the balance lines of the update notes. Images only. |
-| `wvwrelink.com/api` | This site's own server: the kills history when you open a tier's maps, whether the new teams are out (read only in the days before a relink), the newest match bodies, kept only when further along than the game's own answer, the history of finished skirmishes and the WvW lines of the game's update notes, read once after the standings. |
+| `wvwrelink.com/api` | This site's own server: the kills history, for the swords and the maps, whether the new teams are out (read only in the days before a relink), the newest match bodies, kept only when further along than the game's own answer, the history of finished skirmishes and the WvW lines of the game's update notes, read after the standings and again when you come back to the tab after a while. |
 | `docs.google.com` | Three public spreadsheets, read-only: the community guild list when you click a shield icon, and the kills history and the new-teams notice when `/api` does not answer. |
 | `static.cloudflareinsights.com`, `cloudflareinsights.com` | Cloudflare Web Analytics: its script, and a report of each visit and how fast the page loaded. |
 
 Eight things are kept in your browser's own storage, and a ninth, an older
 version's, is deleted. None of them ever leave your device; three clear
 themselves out as they age, the guilds you found keep only the newest eight,
-the game updates you have seen keep only the lines the game-update notes still list,
+the game updates you have seen keep the lines the game-update notes still list and up to 200 of those that left them,
 and the other three are a single value each that gets overwritten.
 
 | Key | What it holds |
