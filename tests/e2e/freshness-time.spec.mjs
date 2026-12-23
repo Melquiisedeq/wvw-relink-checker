@@ -423,7 +423,7 @@ test.describe("the visitor's server group down, our copy stopped", () => {
 });
 
 // /api/latest wins over every read of the visitor's, with a body our readers
-// saw rise `age` minutes ago: the corner gives that time, never the moment it
+// saw rise 20 minutes ago: the corner gives that time, never the moment it
 // won, and claims a quiet map only on a rise seen within 3 min.
 test.describe("our copy ahead of the visitor's server group, and old", () => {
   const HELD = 40 * MIN;   // copyAheadOld: when our readers stopped
@@ -438,7 +438,7 @@ test.describe("our copy ahead of the visitor's server group, and old", () => {
       let seen = await r.check('map open', READ_OPEN_MS);
       expect(seen.map.at, '"data from": the copy\'s time').toBe(served);
       expect(seen.map.stale, `the corner marked old on data 20 min old`).toBe(true);
-      if (age > 6) expect(quiet(seen), `"${seen.map.small}": a quiet map on a rise 20 min old`).toBe(false);
+      expect(quiet(seen), `"${seen.map.small}": a quiet map on a rise 20 min old`).toBe(false);
       await r.pass(8, 2, 'map open', READ_OPEN_MS);
       seen = r.looks[r.looks.length - 1];
       expect(seen.map.at, '"data from": still the copy\'s time').toBe(served);
