@@ -138,8 +138,15 @@ export async function logOpeningScores(page) {
   return () => page.evaluate(() => window.__opened);
 }
 
-// The total score a reopening of the map would start from (null: nothing recalled).
-export const recalledScore = page => page.evaluate(() => freshRecall.data && colorSum(freshRecall.data.scores));
+// Logs the total score of each body the open map paints; returns the reader of the last one (null: none painted).
+export async function logPaintedScores(page) {
+  await page.evaluate(() => {
+    window.__painted = [];
+    const paint = paintMapBoard;
+    paintMapBoard = function (board, m, ...rest) { window.__painted.push(colorSum(m.scores)); return paint.call(this, board, m, ...rest); };
+  });
+  return () => page.evaluate(() => window.__painted.at(-1) ?? null);
+}
 
 // The community guild list forgotten, as on a page that never read it.
 export const forgetCommunityGuilds = page => page.evaluate(() => { communityGuildsCache = null; });
@@ -223,8 +230,8 @@ export const waypointIdOf = (page, obj) => page.evaluate(o => WAYPOINT_AT[o][2],
 // What the map's refresh starts each of its reads of the game as: twice, together.
 export const doubleMapReads = page => page.evaluate(() => { const read = mapAhead; mapAhead = ids => { read(ids); read(ids); }; });
 
-// The match the open map recalls (null: none).
-export const recalledMatchId = page => page.evaluate(() => freshRecall && freshRecall.data && freshRecall.data.id);
+// The match of the button that opened the map on screen.
+export const openMapMatchId = page => page.evaluate(() => tierMapButtons.get(activeTrigger)?.match.id);
 
 // When the page last read the copy's summary (ms; 0: never).
 export const summaryReadAt = page => page.evaluate(() => latestSummaryAt);

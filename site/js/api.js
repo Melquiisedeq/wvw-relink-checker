@@ -128,8 +128,9 @@ async function fetchOwnApi(url, cache = 'no-cache', raw = false) {
 const fetchJsonCached = (url) => fetchJson(url, 0, 'default');
 
 // A table kept from before the teams notice went up (teamsNoticeUpAt, js/relink.js) is the old month's, whatever its age.
-async function getWvwMaps() {
-  if (wvwMapCache && wvwMapCachedAt >= teamsNoticeUpAt
+// `anew`: read again whatever the age.
+async function getWvwMaps(anew = false) {
+  if (!anew && wvwMapCache && wvwMapCachedAt >= teamsNoticeUpAt
     && Date.now() - wvwMapCachedAt < WVW_MAP_TTL_MS) return wvwMapCache;
   const askedAt = Date.now();
 
@@ -1160,8 +1161,9 @@ function startPush() {
 
 function pushShown() {
   const wait = pushFails < PUSH_TRIES ? 0 : pushTried + PUSH_SHOWN_MS - Date.now();
-  if (wait <= 0) pushOpen();
-  else if (!pushRetryTimer) pushRetryTimer = setTimeout(() => { pushRetryTimer = null; pushOpen(); }, wait);
+  if (wait <= 0) { pushOpen(); return; }
+  clearTimeout(pushRetryTimer);   // the rest's, up to 15 min
+  pushRetryTimer = setTimeout(() => { pushRetryTimer = null; pushOpen(); }, wait);
 }
 
 function pushOpen() {

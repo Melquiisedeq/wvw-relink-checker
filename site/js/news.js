@@ -102,6 +102,21 @@ function newsUntil(at, m) {
   return at - t > 180 * 864e5 ? Date.UTC(year + 1, NEWS_MONTHS.indexOf(m[1]), Number(m[2]), 12) : t;
 }
 
+// The one "from A to B" that holds in WvW, or null. After each but the last only its modes may stand:
+// anything else there makes the next pair another value's, and the name before the first is not its own.
+const NEWS_PAIR_RE = /\bfrom\s+([\d.,%]*[\d%](?:\s+seconds?)?)\s+to\s+([\d.,%]*[\d%](?:\s+seconds?)?)/g;
+const NEWS_MODES_RE = /^\s+in\s+(?:(?:PvE|PvP|WvW|and|only)[\s,]*)+$/;
+function newsPair(text) {
+  const pairs = [...text.matchAll(NEWS_PAIR_RE)];
+  const tails = pairs.map((m, i) => text.slice(m.index + m[0].length, pairs[i + 1]?.index));
+  if (!tails.slice(0, -1).every((t) => NEWS_MODES_RE.test(t))) return null;
+  const ours = pairs.filter((m, i) => {
+    const modes = tails[i].split(/[.;]/)[0];
+    return /\bWvW\b/.test(modes) || !/\bPv[EP]\b/.test(modes);
+  });
+  return ours.length === 1 ? ours[0] : null;
+}
+
 function newsItem(r) {
   const day = NEWS_DAY_RE.exec(r.day);
   if (!day || typeof r.text !== 'string' || !r.text || r.text.length > NEWS_MAX_TEXT) return null;
@@ -116,7 +131,7 @@ function newsItem(r) {
   let before = '';
   let after = '';
   let desc = '';
-  const fromTo = /\bfrom\s+([\d.,%]+(?:\s+seconds?)?)\s+to\s+([\d.,%]+(?:\s+seconds?)?)/.exec(rest);
+  const fromTo = newsPair(rest);
   if ((kind === 'buff' || kind === 'nerf') && fromTo) {
     before = newsSeconds(fromTo[1]);
     after = newsSeconds(fromTo[2]);

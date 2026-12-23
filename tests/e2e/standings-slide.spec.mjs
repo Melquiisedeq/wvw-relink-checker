@@ -126,6 +126,20 @@ test.describe('a side overtakes in a tier', () => {
     });
   }
 
+  test('the tier keeps its height while they slide', async ({ page, wvw }) => {
+    await load(page, wvw);
+    const { list, byRank: [first, second] } = await board(page, FOCUS);
+    overtake(list, second, first);
+    await serveList(page, list);
+    await repaint(page, wvw, { hold: true });
+    const height = () => page.locator(`.standing-match[data-match-id="${FOCUS}"]`).evaluate(b => b.getBoundingClientRect().height);
+    expect((await rest(page)).running, 'the slide held half way').toBeGreaterThan(0);
+    const during = await height();
+    await page.evaluate(() => document.getAnimations().filter(a => !a.animationName).forEach(a => a.play()));
+    await ended(page);
+    expect(during, 'the height half way against the height at rest').toBeCloseTo(await height(), 1);
+  });
+
   test('lasts as long as the columns take to swap', async ({ page, wvw }) => {
     await load(page, wvw);
     const { list, byRank: [first, second] } = await board(page, FOCUS);

@@ -3,7 +3,7 @@
 // between two Checks, and the list of guilds shown under the field.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fresh, loadPage, recordedAt, openMatch, clone } from './harness.mjs';
+import { MIN, fresh, loadPage, recordedAt, openMatch, clone } from './harness.mjs';
 
 const GAME = 'https://api.guildwars2.com/v2/';
 const ID = '11111111-2222-3333-4444-555555555555';
@@ -73,6 +73,33 @@ test('getGuildInfo: a 404 is kept against the id, the second Check reads nothing
   assert.equal(g.reads(GUILD), 1, 'a 404 is not retried');
   assert.equal((await g.lookUp(ID)).error, NOT_FOUND);
   assert.equal(g.reads(GUILD), 1, 'the second Check, from the cache');
+});
+
+// The game's 404 for a guild carries no CORS header, so the browser reports it as a dropped connection.
+test('lookUp: a pasted ID whose read drops is not found when the guild tables, read in this search, do not have it (js/search.js)', async () => {
+  const NA = `${GAME}wvw/guilds/na`;
+  const g = game(found({ ...tables({}), [GUILD]: 'net' }));
+  assert.deepEqual(await g.lookUp(ID), { error: NOT_FOUND });
+  assert.equal(g.reads(NA), 1, 'the tables this search read are not read again');
+  g.p.clock.now += MIN;
+  assert.deepEqual(await g.lookUp(ID.toLowerCase()), { error: NOT_FOUND }, 'the second Check, the tables kept from the first');
+  assert.equal(g.reads(NA), 2, 'read anew: a kept table says nothing of the connection');
+
+  const silent = { error: SILENT, retry: true };
+  const cases = {
+    'an ID the tables have': [found({ [GUILD]: 'net' }), ID],
+    'one they have, typed in small letters': [tables({ 'ABCDEFAB-2222-3333-4444-555555555555': team }), 'abcdefab-2222-3333-4444-555555555555'],
+    'a name the search knew': [found({ ...tables({}), [GUILD]: 'net' }), NAME],
+    'a 429': [found({ ...tables({}), [GUILD]: [429, null] }), ID],
+  };
+  for (const [name, [routes, asked]] of Object.entries(cases)) assert.deepEqual(await game(routes).lookUp(asked), silent, name);
+
+  for (const [again, why] of [['net', 'the tables failing too: the connection, not the ID'], [[200, { [ID]: team }], 'the tables read anew have it']]) {
+    const g = game(found({ ...tables({}), [GUILD]: 'net', [NA]: (n) => (n === 1 ? [200, {}] : again) }));
+    await g.lookUp(ID);
+    g.p.clock.now += MIN;
+    assert.deepEqual(await g.lookUp(ID), silent, why);
+  }
 });
 
 test('getGuildInfo: a 429 is not kept against the id, the next Check asks again (js/api.js)', async () => {

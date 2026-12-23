@@ -559,8 +559,7 @@ function hlLeaders() {
     const first = tied.filter((r, k) => next[k] === at);
     if (first.length > 1) return null;
     const rest = Math.max(...next.filter((n) => n !== at));
-    first[0].ahead = at - rest;
-    return first[0];
+    return { ...first[0], ahead: at - rest };   // a copy: the row is every metric's
   };
   // What a team's VP would be if the skirmish under way ended now (the Closest match's own count), none without a
   // table that holds.

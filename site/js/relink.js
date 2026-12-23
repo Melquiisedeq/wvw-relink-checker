@@ -227,6 +227,8 @@ function latestOf(matches, field) {
 // A failed region arrives as null and keeps its figures: an empty list would take
 // down its half of the banner.
 function updateRelinkFromMatches(naMatches, euMatches) {
+  const dates = () => [relinkNA, relinkEU, resetNA, resetEU].join();
+  const was = dates();
   if (naMatches) {
     relinkNA = latestOf(naMatches, 'end_time');
     resetNA = latestOf(naMatches, 'start_time');
@@ -235,7 +237,8 @@ function updateRelinkFromMatches(naMatches, euMatches) {
     relinkEU = latestOf(euMatches, 'end_time');
     resetEU = latestOf(euMatches, 'start_time');
   }
-  if (bannerMayDraw) updateRelinkBanner();
+  // Drawing the bar again closes a balloon open on it.
+  if (bannerMayDraw && dates() !== was) updateRelinkBanner();
 }
 
 // Pins the green layer (.relink-inner::before, rebuilt every minute) to the red's

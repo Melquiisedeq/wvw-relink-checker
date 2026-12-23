@@ -279,7 +279,8 @@ const emberField = (function () {
   window.addEventListener('resize', () => {
     if (resizeQueued) return;
     resizeQueued = true;
-    requestAnimationFrame(() => { resizeQueued = false; resize(); });
+    // Sizing the canvas clears it, and with the embers stopped no frame draws them back.
+    requestAnimationFrame(() => { resizeQueued = false; resize(); if (!running) draw(); });
   });
 
   function stop() {

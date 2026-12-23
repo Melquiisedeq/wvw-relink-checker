@@ -145,6 +145,24 @@ for (const code of [4013, 1013]) {
   });
 }
 
+test('pushShown: the network back during the rest, the tab in sight all along, brings the next try to a minute after the last, however many times it comes back', () => {
+  const s = pushPage();
+  s.lasting();
+  s.close(1013);
+  s.t.run(10 * MIN);
+  assert.equal(s.sockets.length, 2, 'the try at the first rest\'s end');
+  s.close(1013);
+  const tried = s.p.clock.now;
+  for (let i = 0; i < 4; i++) { s.t.run(10 * 1000); s.p.call('pushShown'); }
+  s.t.run(tried + MIN - 1 - s.p.clock.now);
+  assert.equal(s.sockets.length, 2, 'not within a minute of the last try');
+  s.t.run(1);
+  assert.equal(s.sockets.length, 3, 'at the minute, not at the end of the 10 min rest');
+  s.close(1013);
+  s.t.run(tried + 10 * MIN - s.p.clock.now);
+  assert.equal(s.sockets.length, 3, 'refused again, the first rest\'s end tries nothing: the new rest holds');
+});
+
 for (const [random, rest] of [[0, 5 * MIN], [0.999, 14.99 * MIN]]) {
   test(`pushRetry: the rest at the draw ${random} is ${rest / MIN} min`, () => {
     const s = pushPage({ random });

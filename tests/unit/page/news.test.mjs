@@ -46,6 +46,31 @@ test('newsItem: a rule that replaces a Borderlands map is a map; a value change 
   assert.deepEqual([nerf.before, nerf.after, nerf.desc, nerf.only, nerf.prof, nerf.name], ['1.1', '0.935', 'Power coefficient', true, 'Elementalist', 'Blazing Barrage']);
 });
 
+test('newsItem: a value split by mode is read as before and after in WvW, never the PvE one; not one value in WvW, the whole sentence (js/news.js)', () => {
+  const p = fresh();
+  const read = (text, type) => clone(p.call('newsItem', row(text, type)));
+  const values = {
+    'Reduced the cooldown from 8 seconds to 6 seconds in PvE and from 12 seconds to 10 seconds in WvW and PvP.': ['12 s', '10 s', 'Cooldown'],
+    'Reduced the cooldown from 8 to 6 in PvE only, from 14 to 12 in PvP, and from 12 to 10 in WvW.': ['12', '10', 'Cooldown'],
+    'Reduced the cooldown from 45 to 40 in PvP and WvW and from 30 to 25 in PvE.': ['45', '40', 'Cooldown'],
+  };
+  for (const [text, want] of Object.entries(values)) {
+    const it = read(`Some Skill: ${text}`, 'nerf');
+    assert.deepEqual([it.before, it.after, it.desc], want, text);
+  }
+  const whole = [
+    'Increased the cooldown from 25 seconds to 30 seconds and reduced the blur duration from 2 seconds to 1 second in WvW only.',
+    'Reduced the cooldown from 8 to 6 in PvE and from 14 to 12 in PvP.',
+    'Reduced the cooldown from 8 to 6 in PvE and from 14 to 12 in PvP and from 12 to 10 in WvW and from 9 to 8 in WvW.',
+    'Reduced the cooldown from 8 to 6 in PvE. Reduced the damage from 2 to 1 in WvW.',
+    'Reduced the damage from 3 to 2 and the cooldown from 8 to 6 in PvE.',
+  ];
+  for (const text of whole) {
+    const it = read(`Some Skill: ${text}`, 'nerf');
+    assert.deepEqual([it.before, it.after, it.desc], ['', '', text], text);
+  }
+});
+
 test('newsGroup: three rows of one update\'s value table are one line, two stay two (js/news.js)', () => {
   const p = fresh();
   const rows = (n) => Array.from({ length: n }, (_, i) => row(`Keep ${i}: 250 → 100 (T0)`, 'wvw_rule'));

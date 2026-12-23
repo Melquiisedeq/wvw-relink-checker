@@ -107,9 +107,6 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && mapCatchUp) mapCatchUp();
 });
 window.addEventListener('focus', () => { if (mapCatchUp) mapCatchUp(); });
-// The last answer a poll got, paired with the standings match it was pulled against: one slot, as only
-// one tier's maps are open (fillTierMaps).
-let freshRecall = null;
 
 function markerIcon(type, owner) {
   const base = MARKER_ICON[type];
@@ -1502,6 +1499,7 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
 
   wrap.addEventListener('wheel', (e) => {
     e.preventDefault();
+    if (!e.deltaY) return;
     settle();   // atEvent reads the screen matrix: with no slide on
     const at = atEvent(e);
     zoomBy(e.deltaY > 0 ? 1.18 : 1 / 1.18, at.x, at.y);
@@ -3211,7 +3209,6 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     // and its late answer would stop the poll of the one on screen.
     if (activePopover === popover && fresh.maps.some((m) => byType.has(m.type) && byType.get(m.type).id !== m.id)) {
       replaced = true;
-      freshRecall.data = fresh;
       clearInterval(mapPollTimer);
       mapCatchUp = null;
       mapAhead = null;
@@ -3221,8 +3218,6 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     }
     for (const m of fresh.maps) if (byType.has(m.type)) byType.set(m.type, m);
     liveMatch = fresh;
-    // Outlives the popover, so reopening starts from here.
-    freshRecall.data = fresh;
     hotFresh = true;
     recordFightSamples([fresh], asked);
     markHotTab(liveMatch);
@@ -3360,21 +3355,10 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
 
 // The rest of a tier's opening, once maps-early.js has opened the popover
 // with its spinner and this file has loaded.
-// `swap`: the same popover opened again on a body with other map ids, { type, focus } of the tab that was
-// open; the standings match it is paired with in freshRecall stays the one it was.
+// `swap`: the same popover opened again on a body with other map ids, { type, focus } of the tab that was open.
 async function fillTierMaps(popover, match, regionName, tierNum, triggerEl, swap = null) {
-  // Reopen with what we already know, not with what the standings panel is holding: a reopen would paint
-  // from a snapshot this popover had already bettered, then correct itself a second later.
-  // Which of the two is newer is decided by identity, not by clocks: every standings refresh parses fresh
-  // JSON, so a match object we have seen before means that panel has not refreshed and ours is newer. A
-  // different object means it is ahead of us, and it wins.
-  if (!swap) {
-    if (freshRecall && freshRecall.from === match) {
-      if (freshRecall.data) match = freshRecall.data;
-    } else {
-      freshRecall = { from: match, data: null };
-    }
-  }
+  // The button's body is as old as the standings panel's last read.
+  match = newestBodyOf(match);
 
   const wanted = (match.maps || []).filter((m) => MAP_PANEL_ORDER.includes(m.type));
   const firstType = swap && wanted.some((m) => m.type === swap.type)

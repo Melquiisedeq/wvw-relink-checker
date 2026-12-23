@@ -245,7 +245,8 @@ function slideAnimate({ box, boxRect, moves, stripMove, border }) {
     shadow.style.width = `${m.rect.width}px`;
     shadow.style.height = `${m.rect.height}px`;
     box.classList.add('slide-host');
-    box.appendChild(shadow);
+    // Last, it would take the last card's :last-child, and the tier would grow by a margin.
+    box.prepend(shadow);
     live.shadow = shadow;
     live.anims.push(shadow.animate([
       { transform: `translateY(${m.dy}px)`, opacity: 0 },

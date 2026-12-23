@@ -7,7 +7,7 @@
 import { test, expect } from './support/fixtures.mjs';
 import { abort, fail, hold } from './support/faults.mjs';
 import { load, firstTier, frames, recordedJson } from './support/steps.mjs';
-import { LOG_SCRIPT_FILLS, holdCatalogueAndLogFills, scriptFills, keptScore, logOpeningScores, mapsScriptIn, recalledScore, refreshBoard } from './support/page.mjs';
+import { LOG_SCRIPT_FILLS, holdCatalogueAndLogFills, scriptFills, keptScore, logOpeningScores, logPaintedScores, mapsScriptIn, refreshBoard } from './support/page.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 const PLOT = ".info-popover .wvw-plot g[role='button']";
@@ -141,6 +141,7 @@ test.describe('a late answer', () => {
     });
     await expect.poll(() => mapsScriptIn(page), { message: 'maps.js in' }).toBe(true);
     const opened = await logOpeningScores(page);
+    const shownScore = await logPaintedScores(page);
     // The match quiet long enough that the opening's read asks /api/latest beside it.
     await wvw.skew(100000);
     const kept = () => keptScore(page, t.id);
@@ -160,13 +161,13 @@ test.describe('a late answer', () => {
     await expect.poll(kept).toBe(sum(rec) + 1);
     gates[1].go();
     await expect.poll(kept).toBe(sum(rec) + 5);
-    await expect.poll(() => recalledScore(page),
-      { message: 'the reopening\'s answer recalled' }).toBe(sum(rec) + 5);
+    await expect.poll(() => shownScore(),
+      { message: 'the reopening\'s answer on the map' }).toBe(sum(rec) + 5);
     // Past the 1.2 s the first opening's read waits for /api/latest, on the page's clock.
     await page.clock.fastForward(2000);
     latestGo();
     await wvw.settle();
-    expect.soft(await recalledScore(page), 'the recall after the late answer').toBe(sum(rec) + 5);
+    expect.soft(await shownScore(), 'the map after the late answer').toBe(sum(rec) + 5);
     await page.keyboard.press('Escape');
     await t.button.click();
     await expect(page.locator(PLOT).first()).toBeAttached();

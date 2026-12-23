@@ -450,6 +450,33 @@ test('updateRelinkFromMatches: a region that failed (null) keeps its figures, th
   }
 });
 
+test('updateRelinkFromMatches: a load that brings the same four dates leaves the bar alone; one date changed draws it again', () => {
+  const p = relinkPage();
+  const body = (start, end) => ({ start_time: new Date(NOW + start).toISOString(), end_time: new Date(NOW + end).toISOString() });
+  const load = (na, eu) => { p.set('__na', [body(...na)]); p.set('__eu', [body(...eu)]); p.run('updateRelinkFromMatches(__na, __eu)'); };
+  let draws = 0;
+  p.set('updateRelinkBanner', () => { draws++; });
+  p.set('bannerMayDraw', true);
+  let na = [-2 * DAY, 5 * DAY];
+  let eu = [-3 * DAY, 4 * DAY];
+  load(na, eu);
+  assert.equal(draws, 1, 'the first load draws');
+  load(na, eu);
+  assert.equal(draws, 1, 'the same dates: an open balloon of the bar stays');
+  const one = { 'NA start': () => { na = [na[0] + HOUR, na[1]]; }, 'NA end': () => { na = [na[0], na[1] + HOUR]; },
+    'EU start': () => { eu = [eu[0] + HOUR, eu[1]]; }, 'EU end': () => { eu = [eu[0], eu[1] + HOUR]; } };
+  for (const [name, move] of Object.entries(one)) {
+    draws = 0;
+    move();
+    load(na, eu);
+    assert.equal(draws, 1, name);
+  }
+  draws = 0;
+  p.set('bannerMayDraw', false);
+  load([-DAY, 6 * DAY], eu);
+  assert.equal(draws, 0, 'not before the bar may draw');
+});
+
 // ---- When the teams notice asks (getRelinkState, updateTeamsNotice) --------------------------------------------------
 // In the rebuild window: the page's one-minute tick calls updateTeamsNotice(true) through updateRelinkBanner.
 // `own` is /api/relink, `sheet` the spreadsheet's cell; each answers `cell` or fails, and counts its reads.
