@@ -134,6 +134,12 @@ test('a late script a served script names that is not served: red', async () => 
   await red({ files: { 'js/late.js': "'js/deep.js'" } }, /js\/deep\.js \(HTTP 404/);
 });
 
+test('a stylesheet a script adds later is fetched, and red when it is not served', async () => {
+  const r = await run({ files: { 'js/boot.js': "href = 'css/late.css'", 'css/late.css': '' } });
+  assert.ok(r.asked.includes('GET https://wvwrelink.com/css/late.css'));
+  await red({ files: { 'js/boot.js': "href = 'css/late.css'" } }, /css\/late\.css \(HTTP 404/);
+});
+
 test('a script already in the HTML is not fetched again when another names it', async () => {
   const r = await run({ files: { 'js/boot.js': "'js/two.js'" } });
   assert.equal(r.asked.filter((a) => a.endsWith('/js/two.js')).length, 1);
