@@ -272,7 +272,7 @@ test.describe('no kill history mid-week', () => {
     const opened = await page.evaluate(() => Date.now());
     const clock = ms => page.evaluate(t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), ms);
     expect(await balloon(page, 'l'), 'the tip names the start and the end of the count')
-      .toBe(`Counting since ${await clock(opened)}, ready about ${await clock(opened + 10 * 60e3)}: the kill history does not reach 10 minutes back yet.`);
+      .toBe(`Counting since ${await clock(opened)}, ready about ${await clock(opened + 10 * 60e3)}.`);
     for (let i = 0; i < 4; i++) await later(page, wvw, 3 * 60e3);
     await expect(big, 'the page measured the window by itself').toHaveText(/^\d+$/);
     expect(await balloon(page, 'l')).toMatch(/^Player kills on this map in the last \d+ minutes\./);

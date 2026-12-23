@@ -940,29 +940,29 @@ function buildMapCorners(wrap, matchId) {
       const wait = view && view.counting;
       text = view && view.noWindow === 'reset' ? HUD_RESET_TIP
         : wait && wait.ready > steadyNow()
-          ? `Counting since ${missedHhmm(wait.since)}, ready about ${missedHhmm(wait.ready)}: the kill history does not reach 10 minutes back yet.`
+          ? `Counting since ${missedHhmm(wait.since)}, ready about ${missedHhmm(wait.ready)}.`
           : HUD_NO_WINDOW_TIP;
     } else {
       const t = missedHhmm(view.clock);
       const behind = (fallback) => missedHhmm(isStale && at ? at : fallback);
       // The tail names the stall only when it, not the pace, kept the swords off.
       const tail = view.jumpHeld
-        ? ` No swords: the last jump came after ${Math.round(view.stall / 60000)} min without new kill data.` : '';
+        ? ` No swords: the kills came all at once after ${Math.round(view.stall / 60000)} min with no updates.` : '';
       if (view.long) {
         // The count is a running total: the kills made in the gap are in it. Same start as the minutes in the corner.
         text = `${line.kills} kills from ${missedHhmm(view.clock - view.rates.span)} to ${t}, with no updates until ${missedHhmm(view.gap.to)}.`
           + (hole ? ' The swords count the pace per 10 minutes.' : '')
           + (odd ? ` The game's API has been behind since ${behind(view.clock)}, so this is not now.` : unproven ? ` No newer data from the game's API since ${t} yet.` : old ? ` No new kills since ${t}, as on a quiet map.` : '') + tail;
       } else if (odd && view.still) {
-        text = `The kill count has not moved from ${t}, the oldest reading, to ${missedHhmm(view.upTo)}. The game's API has been behind since ${behind(view.upTo)}, so this is not now.`;
+        text = `The kill count has not moved from ${t} to ${missedHhmm(view.upTo)}. The game's API has been behind since ${behind(view.upTo)}, so this is not now.`;
       } else if (unproven && view.still) {
-        text = `The kill count has not moved from ${t}, the oldest reading, to ${missedHhmm(view.upTo)}. No newer data from the game's API yet: an empty map or the API behind, too soon to tell.`;
+        text = `The kill count has not moved from ${t} to ${missedHhmm(view.upTo)}. No newer data from the game's API yet: an empty map or the API behind, too soon to tell.`;
       } else if (unproven) {
         text = `${line.kills} kills in the ${line.mins} min up to ${t}. No newer data from the game's API yet: a quiet map or the API behind, too soon to tell.${tail}`;
       } else if (odd) {
         text = `${line.kills} kills in the ${line.mins} min up to ${t}. The game's API has been behind since ${behind(view.clock)}, so this is not now.${tail}`;
       } else if (old && view.still) {
-        text = `No new kills since before ${t}, as on an empty map: the kill history goes back to ${t} and the count has not moved in it. ${line.kills} kills in the last ${line.mins} min.`;
+        text = `No new kills since before ${t}, as on an empty map. ${line.kills} kills in the last ${line.mins} min.`;
       } else if (old) {
         text = `No new kills since ${t}, as on a quiet map. ${line.kills} kills in the ${line.mins} min up to then.${tail}`;
       } else {
