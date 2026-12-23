@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { strip, decode, makeFetchText } from '../../../scripts/workflow-text.mjs';
 import { fakeFetch, fakeSleep } from './fake-http.mjs';
 
-test('strip takes Python\'s whitespace: FS, GS, RS, US and NEL go, the BOM stays', () => {
+test('strip: FS, GS, RS, US and NEL go, the BOM stays', () => {
   assert.equal(strip(' \t\n\v\f\r\x1c\x1d\x1e\x1f\x85\xa0 　x '), 'x');
   assert.equal(strip('\ufeffx'), '\ufeffx');
   for (const c of ['\u1680', '\u2000', '\u200a', '\u2029', '\u202f', '\u205f']) assert.equal(strip(`${c}x${c}`), 'x', c.charCodeAt(0).toString(16));

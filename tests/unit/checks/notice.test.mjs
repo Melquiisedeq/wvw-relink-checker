@@ -140,7 +140,7 @@ test('what the cell holds is quoted on one line, cut at 80 characters and never 
   assert.ok(!/c{81}/.test(beat.log));
 });
 
-test('the cell is read with Python\'s whitespace: FS and NEL go, a BOM stays', async () => {
+test('the cell is trimmed: FS and NEL go, a BOM stays', async () => {
   assert.equal((await run({ cell: `\x1c${WINDOW}:${WINDOW - DAY}\x1f`, beat: `\x85${NOW - 60}\x85` })).code, 0);
   await red({ cell: `\ufeff${WINDOW}:5` }, /does not hold two integers/);
 });

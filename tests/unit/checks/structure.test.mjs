@@ -96,13 +96,13 @@ test('checkScripts: a js file nothing loads', () => {
 });
 test('checkScripts: config.js then dom.js come first', () => {
   fails((r) => edit(r, 'site/index.html', '<script src="js/config.js">', '<script src="js/api.js"></script>\n<script src="js/config.js">'),
-    /The first two scripts in index\.html are "js\/api\.js", "js\/config\.js"/);
+    /The first two scripts in index\.html are "js\/api\.js", "js\/config\.js"\./);
 });
 test('checkScripts: config.js first but something else second', () => {
-  fails((r) => edit(r, 'site/index.html', '<script src="js/dom.js">', '<script src="js/api.js"></script>\n<script src="js/dom.js">'), /The first two scripts in index\.html are "js\/config\.js", "js\/api\.js"/);
+  fails((r) => edit(r, 'site/index.html', '<script src="js/dom.js">', '<script src="js/api.js"></script>\n<script src="js/dom.js">'), /The first two scripts in index\.html are "js\/config\.js", "js\/api\.js"\./);
 });
 test('checkScripts: dom.js second but something else first', () => {
-  fails((r) => edit(r, 'site/index.html', 'src="js/config.js"', 'src="js/api.js"'), /The first two scripts in index\.html are "js\/api\.js", "js\/dom\.js"/);
+  fails((r) => edit(r, 'site/index.html', 'src="js/config.js"', 'src="js/api.js"'), /The first two scripts in index\.html are "js\/api\.js", "js\/dom\.js"\./);
 });
 test('checkScripts: no script in the body is reported as missing', () => {
   fails((r) => write(r, 'site/index.html', read(r, 'site/index.html').replace(/<script src="js\/(?!region)[^"]*"><\/script>\n/g, '')), /The first two scripts in index\.html are missing/);
@@ -232,6 +232,6 @@ test('checkAppsScriptScopes: the scopes differ', () => {
 });
 test('checkAppsScriptScopes: the notes project asks for more than external requests', () => {
   fails((r) => write(r, 'apps-script/notes/appsscript.json', '{"oauthScopes":["https://www.googleapis.com/auth/spreadsheets.currentonly","https://www.googleapis.com/auth/script.external_request"]}'),
-    /apps-script\/notes\/appsscript\.json: oauthScopes must be exactly "https:\/\/www\.googleapis\.com\/auth\/script\.external_request"/);
+    /apps-script\/notes\/appsscript\.json: oauthScopes must be exactly "https:\/\/www\.googleapis\.com\/auth\/script\.external_request"\./);
   fails((r) => write(r, 'apps-script/notes/appsscript.json', '{'), /apps-script\/notes\/appsscript\.json: missing or not JSON/);
 });
