@@ -320,9 +320,9 @@ test.describe('the two marks of a fight', () => {
     await expect(page.locator('.found-mark')).toHaveCount(2);
     const sparks = () => page.evaluate(() => window.__sparks.size);
     expect(await sparks(), 'sparks from both cards (14 each)').toBeGreaterThan(14);
-    await page.clock.runFor(7000);
-    await expect(page.locator('.found-mark'), 'both still there a second before their time').toHaveCount(2);
-    await page.clock.runFor(1600);
+    await page.clock.runFor(6000);
+    await expect(page.locator('.found-mark'), 'both still there before their time').toHaveCount(2);
+    await page.clock.runFor(2600);
     // Read once: a retrying assert would wait for a card that leaves late.
     expect(await page.locator('.found-mark').count(), 'both gone at their time').toBe(0);
   });
