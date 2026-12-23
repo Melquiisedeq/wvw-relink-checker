@@ -53,7 +53,7 @@ test('corners: no reading 8 to 15 min back takes the newest one 10 min back or m
     assert.equal(c.read.line2, `${lead} ${s.hh(sc.top)}`, name);
     assert.equal(c.read.dim, dim, name);
     assert.equal(c.read.swords, false, `${name}: a window over 20 min lights no swords`);
-    assert.ok(c.tip.includes(` No kill data reached us between ${s.hh(base)} and ${s.hh(name === 'stall25' ? sc.top + 7 * MIN : sc.top)}.`), `${name}: ${c.tip}`);
+    assert.ok(c.tip.startsWith(`${c.read.big} kills from ${s.hh(base)} to ${s.hh(sc.top)}, with no updates until ${s.hh(name === 'stall25' ? sc.top + 7 * MIN : sc.top)}.`), `${name}: ${c.tip}`);
   }
   // The texts of the long window's balloon, by what kept the data old.
   const late = paint(at(cases.gapLate[0]));
@@ -72,7 +72,7 @@ test('corners: up to 20 min a gap in the data keeps the swords by the pace per 1
     const to = sc.rows ? 7 * MIN + sc.top : sc.top;
     assert.deepEqual(c.read, { big: c.read.big, small: `kills in ${mins} min`, line2: `data gap ${s.hh(sc.top + mins * MIN)}–${s.hh(to)}`, dim: false, swords: true }, `${mins} min`);
     assert.match(c.read.big, /^\d+$/);
-    assert.equal(c.tip, `${c.read.big} kills in the ${mins} min up to ${s.hh(sc.top)}. No kill data reached us between ${s.hh(sc.top + mins * MIN)} and ${s.hh(to)}. The swords count the pace per 10 minutes.`);
+    assert.equal(c.tip, `${c.read.big} kills from ${s.hh(sc.top + mins * MIN)} to ${s.hh(sc.top)}, with no updates until ${s.hh(to)}. The swords count the pace per 10 minutes.`);
   }
 });
 
@@ -124,7 +124,7 @@ test('corners: a jump after a stall lights the swords only spread over a stall o
   const long = at({ top: 20e3, base: 25 * MIN, add: 155, still: 5 * MIN });
   const lg = paint(long);
   assert.equal(lg.read.swords, false);
-  assert.equal(lg.tip, `${lg.read.big} kills in the 25 min up to ${long.hh(20e3)}. No kill data reached us between ${long.hh(25 * MIN + 20e3)} and ${long.hh(5 * MIN + 20e3)}.`);
+  assert.equal(lg.tip, `${lg.read.big} kills from ${long.hh(25 * MIN + 20e3)} to ${long.hh(20e3)}, with no updates until ${long.hh(5 * MIN + 20e3)}.`);
 });
 
 test('corners: the step after the jump keeps the stall\'s count, its swords held and its balloon naming the stall (js/maps.js)', () => {

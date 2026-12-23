@@ -940,7 +940,8 @@ function buildMapCorners(wrap, matchId) {
       const tail = view.jumpHeld
         ? ` No swords: the last jump came after ${Math.round(view.stall / 60000)} min without new kill data.` : '';
       if (view.long) {
-        text = `${line.kills} kills in the ${line.mins} min up to ${t}. No kill data reached us between ${missedHhmm(view.gap.from)} and ${missedHhmm(view.gap.to)}.`
+        // The window starts at the gap: the count is a running total, so the kills made in the gap are in it.
+        text = `${line.kills} kills from ${missedHhmm(view.gap.from)} to ${t}, with no updates until ${missedHhmm(view.gap.to)}.`
           + (hole ? ' The swords count the pace per 10 minutes.' : '')
           + (odd ? ` The game's API has been behind since ${behind(view.clock)}, so this is not now.` : unproven ? ` No newer data from the game's API since ${t} yet.` : old ? ` No new kills since ${t}, as on a quiet map.` : '') + tail;
       } else if (odd && view.still) {
