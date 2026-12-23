@@ -51,13 +51,8 @@ const filesIn = (root, dir, suffix) =>
   fs.readdirSync(path.join(root, 'site', dir)).filter((f) => f.endsWith(suffix)).sort();
 const lines = (text) => text.split(/\r\n|[\n\r]/);
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// A string as Python's repr writes it: the message ends up on one annotation line.
-const quote = (s) => {
-  const q = s.includes("'") && !s.includes('"') ? '"' : "'";
-  const body = s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t');
-  return q + (q === "'" ? body.replace(/'/g, "\\'") : body) + q;
-};
-const list = (a) => `[${a.map(quote).join(', ')}]`;
+// Quoted, so a line break inside a value cannot leave the annotation line.
+const list = (a) => a.map((x) => JSON.stringify(x)).join(', ');
 
 // Every <script> tag: its src, whether it is async, whether in <head>. Parsed,
 // not grepped: the JSON-LD block has no src at all.
@@ -327,7 +322,7 @@ function storageKeys(problems, root) {
   const note = (name, arg, writes) => {
     const key = fixed(arg);
     if (key === null) {
-      problems.push(`js/${name} passes ${quote(arg.trim())} as a storage key and this check cannot read it `
+      problems.push(`js/${name} passes ${JSON.stringify(arg.trim())} as a storage key and this check cannot read it `
         + 'as a fixed text. Use a quoted string or a const with one, so '
         + 'the README key table can be compared.');
       return;

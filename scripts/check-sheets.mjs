@@ -29,7 +29,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { escape, strip, fixed, makeFetchText } from './workflow-text.mjs';
+import { escape, strip, makeFetchText } from './workflow-text.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -79,8 +79,8 @@ export function sheetIds(root = ROOT) {
 export const csvUrl = (sheetId, tab) =>
   `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(tab)}`;
 
-// Python's csv.reader on the text of a file: quotes, a doubled quote, commas inside quotes, a quoted
-// line break, \r\n; a blank line is an empty row. A bare \r inside a line is the error csv raises.
+// CSV rows: quotes, a doubled quote, commas inside quotes, a quoted line break, \r\n; a blank line is an
+// empty row. A bare \r inside an unquoted line is an error.
 export function parseCsv(text) {
   const rows = [];
   let row = [];
@@ -107,7 +107,7 @@ export function parseCsv(text) {
         else if (c === '\n' || c === '\r') { save(); state = 'eol'; }
         else { field += c; state = 'field'; }
       } else if (c !== '\n' && c !== '\r') {
-        throw new Error('new-line character seen in unquoted field - do you need to open the file in universal-newline mode?');
+        throw new Error('the CSV has a bare carriage return inside a line');
       }
     }
     // The end of the line: a row is done unless a quote is still open.
@@ -227,15 +227,15 @@ export async function main({ fetchFn = fetch, sleep, now = () => Date.now(), roo
     const ageMinutes = (now() - newest) / 60000;
     const matches = new Set(stamped.filter((r) => r.length > 1 && strip(r[1])).map((r) => strip(r[1]))).size;
 
-    notes.push(`${left('kills', 22)} ${stamped.length} rows, ${matches} matches, newest ${fixed(ageMinutes, 1)} min old`);
+    notes.push(`${left('kills', 22)} ${stamped.length} rows, ${matches} matches, newest ${ageMinutes.toFixed(1)} min old`);
 
     if (ageMinutes > KILLS_STALE_MINUTES) {
       if (await gameApiDown()) {
         problems.push('The game API is not answering, so kills.gs has nothing to write; the newest row in the kills '
-          + `sheet is ${fixed(ageMinutes, 0)} minutes old. This clears when the game API is back.`);
+          + `sheet is ${ageMinutes.toFixed(0)} minutes old. This clears when the game API is back.`);
         return;
       }
-      problems.push(`The newest row in the kills sheet is ${fixed(ageMinutes, 0)} minutes old. The Apps Script trigger runs every five minutes and `
+      problems.push(`The newest row in the kills sheet is ${ageMinutes.toFixed(0)} minutes old. The Apps Script trigger runs every five minutes and `
         + 'writes whenever a score rose, so it has stopped - and the crossed swords stop with it, silently.');
     }
   }

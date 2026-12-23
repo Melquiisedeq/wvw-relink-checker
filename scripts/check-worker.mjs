@@ -32,7 +32,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { escape, show, dumps, truthy, isObject, len, describe, makeGet } from './workflow-text.mjs';
+import { escape, filled, isObject, describe, makeGet } from './workflow-text.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -323,8 +323,8 @@ export async function checkCopy(ctx, age, now, problems, notes) {
     for (const v of versions) {
       let data;
       [data, why] = await ctx.getJson(`${API}history/${region}?v=${v}`);
-      if (why === null && isObject(data) && truthy(data.matches)) {
-        notes.push(`${label(`/api/history/${region}`)} v=${v}, ${len(data.matches)} matches`);
+      if (why === null && isObject(data) && filled(data.matches)) {
+        notes.push(`${label(`/api/history/${region}`)} v=${v}, ${Object.keys(data.matches).length} matches`);
         found = true;
         break;
       }
@@ -355,7 +355,7 @@ export async function checkLatest(ctx, problems, notes) {
     MATCH_RE.test(k) && isObject(v) && isInt(v.start) && isInt(v.score) && isInt(v.at)
     && LATEST_REQUIRED.includes(v.by))).map(([k]) => k);
   if (bad.length) {
-    problems.push(`/api/latest/summary: ${bad.length} of ${entries.length} matches are not {start, score, at, by} from a known latest-* source, e.g. ${dumps({ [bad[0]]: data[bad[0]] }).slice(0, 120)}`);
+    problems.push(`/api/latest/summary: ${bad.length} of ${entries.length} matches are not {start, score, at, by} from a known latest-* source, e.g. ${JSON.stringify({ [bad[0]]: data[bad[0]] }).slice(0, 120)}`);
     return;
   }
   const counts = {};
@@ -439,7 +439,7 @@ export async function checkReads(ctx, problems, notes) {
       && typeof r[1] === 'string' && MATCH_RE.test(r[1])
       && r.slice(2).every(isInt)));
     if (bad.length) {
-      problems.push(`/api/kills: ${bad.length} of ${rows.length} rows are not [at, match, center, red, blue, green], e.g. ${dumps(bad[0]).slice(0, 120)}`);
+      problems.push(`/api/kills: ${bad.length} of ${rows.length} rows are not [at, match, center, red, blue, green], e.g. ${JSON.stringify(bad[0]).slice(0, 120)}`);
     } else {
       notes.push(`${label('/api/kills')} ${rows.length} rows`);
       ctx.killsRows = rows;
@@ -450,7 +450,7 @@ export async function checkReads(ctx, problems, notes) {
   if (why) {
     problems.push(`/api/relink: ${why}. The page is reading the relink sheet.`);
   } else if (!(isObject(data) && isInt(data.window) && isInt(data.published))) {
-    problems.push(`/api/relink is not {window, published} as integers: ${dumps(data).slice(0, 120)}`);
+    problems.push(`/api/relink is not {window, published} as integers: ${JSON.stringify(data).slice(0, 120)}`);
   } else {
     notes.push(`${label('/api/relink')} ${data.window}:${data.published}`);
   }
@@ -465,7 +465,7 @@ export async function checkDoors(ctx, problems, notes) {
   for (const [name, url, method, body, want] of doors) {
     const [status] = await ctx.request(url, method, body);
     if (status !== want) {
-      problems.push(`${name} answered ${show(status)}, expected ${want}: ${method} ${url}`);
+      problems.push(`${name} answered ${status ?? 'nothing'}, expected ${want}: ${method} ${url}`);
     } else {
       notes.push(`${label(name)} HTTP ${status}`);
     }

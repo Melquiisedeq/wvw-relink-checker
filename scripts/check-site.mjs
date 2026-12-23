@@ -27,7 +27,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { escape, show, makeGet } from './workflow-text.mjs';
+import { escape, makeGet } from './workflow-text.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const SITE = 'https://wvwrelink.com/';
@@ -92,7 +92,7 @@ export async function domainChecks({ get, statusOf, now }, problems, notes) {
   if (status === 200) {
     problems.push(`${OLD_PAGES} answers 200: GitHub Pages is publishing the repository again. Settings > Pages > Unpublish.`);
   } else {
-    notes.push(`${label('old GitHub Pages address')} HTTP ${show(status)}`);
+    notes.push(`${label('old GitHub Pages address')} ${status === null ? 'no answer' : `HTTP ${status}`}`);
   }
 
   const [, body, error] = await get(RDAP);

@@ -24,7 +24,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { escape, show, truthy, isObject, makeGet } from './workflow-text.mjs';
+import { escape, filled, isObject, makeGet } from './workflow-text.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const BASE = 'https://api.guildwars2.com/v2';
@@ -40,13 +40,13 @@ const sortedText = (items) => [...items].sort(byText);
 const isNumber = (x) => typeof x === 'number' || typeof x === 'boolean';
 // An absent key and a null compare equal.
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-// item['key'] of a parsed object: a missing key stops the check.
+// A missing key stops the check.
 function must(item, key) {
-  if (!isObject(item) || !Object.hasOwn(item, key)) throw new TypeError(`KeyError: '${key}'`);
+  if (!isObject(item) || !Object.hasOwn(item, key)) throw new TypeError(`an item of the copy or of the game has no "${key}"`);
   return item[key];
 }
 const get = (item, key) => {
-  if (!isObject(item)) throw new TypeError("AttributeError: no .get on a value that is not an object");
+  if (!isObject(item)) throw new TypeError(`an item of the copy or of the game is not an object, so it has no "${key}"`);
   return item[key];
 };
 
@@ -55,7 +55,7 @@ export function readStatic(file = path.join(ROOT, 'site', 'js', 'wvw-static.js')
   const text = fs.readFileSync(file, 'utf8');
   const marker = 'const WVW_STATIC = ';
   const at = text.indexOf(marker);
-  if (at < 0) throw new Error('ValueError: substring not found');
+  if (at < 0) throw new Error(`${file} has no "${marker.trim()}"`);
   const start = at + marker.length;
   let depth = 0;
   let inString = false;
@@ -72,7 +72,7 @@ export function readStatic(file = path.join(ROOT, 'site', 'js', 'wvw-static.js')
       return JSON.parse(text.slice(start, i + 1));
     }
   }
-  throw new Error('JSONDecodeError: the literal does not close');
+  throw new Error(`the WVW_STATIC literal in ${file} does not close`);
 }
 
 // Two lists of numbers, equal in length and within TOLERANCE.
@@ -113,8 +113,8 @@ export function compareObjectives(copy, live, mapIds) {
     const b = theirs.get(oid);
     const changed = OBJECTIVE_FIELDS.filter((k) => !same(a[k], b[k]));
     // A point the game does not give (a spawn has no coord) is absent in the copy too.
-    changed.push(...POINT_FIELDS.filter((k) => (truthy(b[k]) || truthy(a[k])) && !near(a[k], b[k])));
-    if (changed.length) problems.push(`Objective ${show(oid)} (${show(b.name)}) differs in ${changed.join(', ')}.`);
+    changed.push(...POINT_FIELDS.filter((k) => (filled(b[k]) || filled(a[k])) && !near(a[k], b[k])));
+    if (changed.length) problems.push(`Objective ${oid} (${b.name}) differs in ${changed.join(', ')}.`);
   }
   return problems;
 }
@@ -134,7 +134,7 @@ export function compareSectors(mapId, copy, live) {
     const b = theirs.get(sid);
     const changed = same(a.name, b.name) ? [] : ['name'];
     if (!near(a.bounds, b.bounds)) changed.push('bounds');
-    if (changed.length) problems.push(`Map ${mapId}: sector ${show(sid)} (${show(b.name)}) differs in ${changed.join(', ')}.`);
+    if (changed.length) problems.push(`Map ${mapId}: sector ${sid} (${b.name}) differs in ${changed.join(', ')}.`);
   }
   return problems;
 }
@@ -142,11 +142,11 @@ export function compareSectors(mapId, copy, live) {
 // sectors: a Map of map id to the game's list, one per map compared. Returns the problems, empty when equal.
 export function compare(copy, objectives, sectors) {
   const mapIds = new Set(sectors.keys());
-  const problems = compareObjectives(truthy(copy.objectives) ? copy.objectives : [], objectives, mapIds);
+  const problems = compareObjectives(filled(copy.objectives) ? copy.objectives : [], objectives, mapIds);
   for (const mapId of [...mapIds].sort((a, b) => a - b)) {
-    const mine = truthy(copy.sectors) ? copy.sectors[String(mapId)] : undefined;
+    const mine = filled(copy.sectors) ? copy.sectors[String(mapId)] : undefined;
     const theirs = sectors.get(mapId);
-    problems.push(...compareSectors(mapId, truthy(mine) ? mine : [], truthy(theirs) ? theirs : []));
+    problems.push(...compareSectors(mapId, filled(mine) ? mine : [], filled(theirs) ? theirs : []));
   }
   return problems;
 }
@@ -155,8 +155,8 @@ export function compare(copy, objectives, sectors) {
 export function inPlay(matches) {
   const ids = new Set();
   for (const match of Array.isArray(matches) ? matches : []) {
-    const maps = isObject(match) && truthy(match.maps) ? match.maps : [];
-    if (typeof maps === 'number' || maps === true) throw new TypeError("TypeError: 'maps' is not iterable");
+    const maps = isObject(match) && filled(match.maps) ? match.maps : [];
+    if (typeof maps === 'number' || maps === true) throw new TypeError(`/wvw/matches gave maps=${maps}, which is not a list`);
     if (!Array.isArray(maps)) continue;
     for (const m of maps) if (isObject(m) && Number.isInteger(m.id)) ids.add(m.id);
   }
@@ -164,7 +164,7 @@ export function inPlay(matches) {
 }
 
 const asInt = (k) => {
-  if (!/^\s*[+-]?[0-9]+\s*$/.test(k)) throw new Error(`ValueError: invalid literal for int(): ${k}`);
+  if (!/^\s*[+-]?[0-9]+\s*$/.test(k)) throw new Error(`js/wvw-static.js has a sectors key that is not a map id: ${k}`);
   return Number(k);
 };
 
@@ -173,7 +173,7 @@ export async function main({ fetchFn = fetch, sleep, root = ROOT } = {}) {
   const copy = readStatic(path.join(root, 'site', 'js', 'wvw-static.js'));
   let problems = [];
   const notes = [];
-  const copied = Object.keys(truthy(copy.sectors) ? copy.sectors : {}).map(asInt).sort((a, b) => a - b);
+  const copied = Object.keys(filled(copy.sectors) ? copy.sectors : {}).map(asInt).sort((a, b) => a - b);
   const [matches, matchError] = await fetchJson(`${BASE}/wvw/matches?ids=all`);
   const mapIds = inPlay(matches);
   if (matchError) problems.push(`/wvw/matches did not answer (${matchError}).`);
@@ -200,7 +200,7 @@ export async function main({ fetchFn = fetch, sleep, root = ROOT } = {}) {
     const objectiveCount = must(copy, 'objectives').filter((o) => sectors.has(get(o, 'map_id'))).length;
     const sectorCount = [...sectors.keys()].reduce((n, m) => {
       const list = must(copy, 'sectors')[String(m)];
-      return n + (truthy(list) ? list.length : 0);
+      return n + (filled(list) ? list.length : 0);
     }, 0);
     notes.push(`${objectiveCount} objectives and ${sectorCount} sectors compared, maps ${mapIds.join(', ')}`);
   }

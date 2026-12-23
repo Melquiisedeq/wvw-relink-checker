@@ -26,7 +26,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { escape, repr, isObject } from './workflow-text.mjs';
+import { escape, isObject } from './workflow-text.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const ENDPOINT = 'https://api.cloudflare.com/client/v4/graphql';
@@ -54,7 +54,7 @@ export function databaseId(root = ROOT) {
 export function buildQuery(account, database, first, last) {
   if (!ACCOUNT_RE.test(account)) throw new Refusal('CLOUDFLARE_ACCOUNT_ID is not 32 hex characters.');
   for (const value of [first, last]) {
-    if (!DATE_RE.test(value)) throw new Refusal(`Not a date: ${repr(value)}`);
+    if (!DATE_RE.test(value)) throw new Refusal(`Not a date: ${JSON.stringify(value)}`);
   }
   return '{ viewer { accounts(filter: {accountTag: "' + account + '"}) {'
     + ' d1AnalyticsAdaptiveGroups(limit: 10, orderBy: [date_ASC],'

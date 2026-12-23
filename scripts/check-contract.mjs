@@ -41,7 +41,7 @@ export function tname(v) {
 export function resolve(shape, defs) {
   if (typeof shape === 'string' && shape.startsWith('$')) {
     const name = shape.slice(1);
-    if (!Object.hasOwn(defs, name)) throw new TypeError(`KeyError: '${name}'`);
+    if (!Object.hasOwn(defs, name)) throw new TypeError(`gw2-contract.json has no def "${name}"`);
     return resolve(defs[name], defs);
   }
   if (Array.isArray(shape)) return [resolve(shape[0], defs)];

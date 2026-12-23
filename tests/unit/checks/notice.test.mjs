@@ -79,9 +79,9 @@ test('the timer: down, three tries with a pause between, then an error about the
 
 test('the timer: no na field, and a na that is not a date', async () => {
   await red({ na: '{"eu":"2025-12-01T00:00:00Z"}' }, /no readable na field/);
-  await red({ na: '{"na":"2025-13-01T00:00:00Z"}' }, /does not match format/);
-  await red({ na: '{"na":"2027-02-29T00:00:00Z"}' }, /does not match format/);
-  await red({ na: '{"na":"2025-12-01T24:00:00Z"}' }, /does not match format/);
+  await red({ na: '{"na":"2025-13-01T00:00:00Z"}' }, /is not a date like/);
+  await red({ na: '{"na":"2027-02-29T00:00:00Z"}' }, /is not a date like/);
+  await red({ na: '{"na":"2025-12-01T24:00:00Z"}' }, /is not a date like/);
 });
 
 test('parseTimestamp reads a UTC instant, one-digit fields and all', () => {

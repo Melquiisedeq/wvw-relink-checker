@@ -138,7 +138,7 @@ export async function nextRelink(fetchText) {
   const found = /"na"\s*:\s*"([0-9TZ:-]+)"/.exec(body);
   if (!found) return [null, 'no readable na field'];
   const epoch = parseTimestamp(found[1]);
-  return epoch === null ? [null, `time data '${found[1]}' does not match format '%Y-%m-%dT%H:%M:%SZ'`] : [epoch, null];
+  return epoch === null ? [null, `"${found[1]}" is not a date like 2026-01-31T12:00:00Z`] : [epoch, null];
 }
 
 // The A2 of the same tab, derived from the URL the page itself uses. If the page's

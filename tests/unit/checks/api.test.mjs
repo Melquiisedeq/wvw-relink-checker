@@ -110,9 +110,9 @@ test('items that are not objects are named "objects"', async () => {
 
 test('a route that came back empty, or as something else than a list, is told apart', async () => {
   await red({ routes: { '/wvw/matches': [] } }, /\/wvw\/matches came back empty rather than a list/);
-  await red({ routes: { '/wvw/matches': { a: 1 } } }, /\/wvw\/matches came back dict rather than/);
-  await red({ routes: { '/wvw/matches': null } }, /\/wvw\/matches came back NoneType rather than/);
-  await red({ routes: { '/wvw/matches': '"x"' } }, /\/wvw\/matches came back str rather than/);
+  await red({ routes: { '/wvw/matches': { a: 1 } } }, /\/wvw\/matches came back \{"a":1\} rather than/);
+  await red({ routes: { '/wvw/matches': null } }, /\/wvw\/matches came back null rather than/);
+  await red({ routes: { '/wvw/matches': '"x"' } }, /\/wvw\/matches came back "x" rather than/);
 });
 
 test('a timer without the region the banner reads: red, and the route is named', async () => {
@@ -225,15 +225,15 @@ test('the guild pipeline: the first guild of the table, its name searched back, 
 
 test('the guild table: a failure, an empty table and a list are each red', async () => {
   await red({ status: { '/wvw/guilds/na': 500 } }, /\/wvw\/guilds\/na did not answer \(HTTP 500 after 3 attempts\)\. This is the table that says which team/);
-  await red({ routes: { '/wvw/guilds/na': {} } }, /\/wvw\/guilds\/na came back dict rather than an object of guilds/);
-  await red({ routes: { '/wvw/guilds/na': [1] } }, /came back list rather than an object of guilds/);
+  await red({ routes: { '/wvw/guilds/na': {} } }, /\/wvw\/guilds\/na came back \{\} rather than an object of guilds/);
+  await red({ routes: { '/wvw/guilds/na': [1] } }, /came back \[1\] rather than an object of guilds/);
 });
 
-test('a guild mapped to something that is not a 5-digit team id: red, with the value as Python wrote it', async () => {
-  await red({ routes: { '/wvw/guilds/na': { [GUID]: 'abc' } } }, /maps 00000000-0000-0000-0000-000000000001 to 'abc', which is not a 5-digit team id/);
+test('a guild mapped to something that is not a 5-digit team id: red, with the value quoted', async () => {
+  await red({ routes: { '/wvw/guilds/na': { [GUID]: 'abc' } } }, /maps 00000000-0000-0000-0000-000000000001 to "abc", which is not a 5-digit team id/);
   await red({ routes: { '/wvw/guilds/na': { [GUID]: 9999 } } }, /to 9999, which is not/);
-  await red({ routes: { '/wvw/guilds/na': { [GUID]: null } } }, /to None, which is not/);
-  await red({ routes: { '/wvw/guilds/na': { [GUID]: '1e5' } } }, /to '1e5', which is not/);
+  await red({ routes: { '/wvw/guilds/na': { [GUID]: null } } }, /to null, which is not/);
+  await red({ routes: { '/wvw/guilds/na': { [GUID]: '1e5' } } }, /to "1e5", which is not/);
   const r = await run({ routes: { '/wvw/guilds/na': { [GUID]: 11009 } } });
   assert.equal(r.code, 0, r.log);
 });
@@ -246,11 +246,11 @@ test('the guild itself: a failure, or an answer without id, name or tag, is red'
 
 test('the search: a failure, or one that does not return the guild, is red', async () => {
   await red({ status: { '/guild/search?name=A': 500 } }, /\/guild\/search did not answer \(HTTP 500 after 3 attempts\)\./);
-  await red({ routes: { '/guild/search?name=A': ['other'] } }, /\/guild\/search for "A" did not return 00000000-0000-0000-0000-000000000001 - it returned \['other'\]\./);
-  await red({ routes: { '/guild/search?name=A': { a: 1 } } }, /it returned \{'a': 1\}\./);
+  await red({ routes: { '/guild/search?name=A': ['other'] } }, /\/guild\/search for "A" did not return 00000000-0000-0000-0000-000000000001 - it returned \["other"\]\./);
+  await red({ routes: { '/guild/search?name=A': { a: 1 } } }, /it returned \{"a":1\}\./);
 });
 
-test('the name is searched the way Python quoted it: / kept, ! * \' ( ) escaped', async () => {
+test('the name is searched percent-encoded: / kept, ! * \' ( ) escaped', async () => {
   const name = "A b/c (d)!*'~é";
   const r = await run({ guild: { name }, routes: { [`/guild/search?name=${encodeURIComponent(name)}`]: [GUID] } });
   assert.ok(r.asked.includes(`GET ${BASE}/guild/search?name=A%20b/c%20%28d%29%21%2A%27~%C3%A9`), r.asked.join('\n'));
@@ -287,5 +287,5 @@ test('the contract gives the required keys: no optional ones, and no coord for o
   const contract = loadContract();
   assert.deepEqual(contractKeys(contract, '/wvw/objectives?ids=all').sort(), ['id', 'map_id', 'map_type', 'name', 'type']);
   assert.deepEqual(contractKeys(contract, '/wvw/timers/lockout'), ['na']);
-  assert.throws(() => contractKeys(contract, '/nowhere'), /KeyError/);
+  assert.throws(() => contractKeys(contract, '/nowhere'), /names no route/);
 });
