@@ -123,7 +123,7 @@ document.addEventListener('pointerdown', (e) => {
 
 function rememberGuild(name) {
   const list = [name, ...recentGuilds().filter((x) => x.toLowerCase() !== name.toLowerCase())].slice(0, RECENT_GUILDS_MAX);
-  try { localStorage.setItem(RECENT_GUILDS_KEY, JSON.stringify(list)); } catch { /* the list just won't persist */ }
+  try { localStorage.setItem(RECENT_GUILDS_KEY, JSON.stringify(list)); } catch { /* no storage: the list stays as it was */ }
   paintRecentGuilds();
 }
 paintRecentGuilds();
@@ -416,10 +416,9 @@ function playAnswerCrest() {
 }
 
 // ---- the found team's card in the standings ------------------------------------------------
-// A sheen and a soft ring for MARK_MS from when the card comes into view; a standings repaint
-// rebuilds the card, and markAfterRepaint paints it again.
-// `matchId` limits it to that match's tier: sides without a team all carry the same name.
-// `color` limits it to that side too: two sides without a team carry the same name.
+// A sheen and a soft ring for MARK_MS from when the card comes into view. A standings repaint may rebuild the
+// card: markAfterRepaint paints it again.
+// `matchId` limits it to that tier and `color` to that side: sides without a team all carry the same name.
 function cardOfTeam(name, matchId, color) {
   const roots = matchId ? [...document.querySelectorAll('.standing-match')].filter((t) => t.dataset.matchId === matchId) : [document];
   for (const root of roots) {
@@ -520,7 +519,7 @@ function ringPath(w, h) {
 // The strip hangs before the ring is measured: it makes the tier taller, and a ring measured
 // without it would cross it.
 function playSpot(tier, teamName, guild, matchId, fight) {
-  // The last spotlight's timers would take this ring and its dimming down early, and paint the last one's mark and sparks under it.
+  // The last spotlight's timers would take this ring down early and paint the last one's mark under it.
   clearTimeout(found.hitTimer);
   clearTimeout(found.spotTimer);
   for (const old of document.querySelectorAll('.tier-spot')) old.remove();

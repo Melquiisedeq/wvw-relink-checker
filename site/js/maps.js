@@ -91,9 +91,8 @@ function objectiveAt(meta) {
   return at || null;
 }
 
-// The game's own icons off the wiki, in assets/icons. Only Keep and Tower are published in all four
-// colours; the rest are rebuilt by replaying on them the grey -> team change learned from those two.
-// Shipped at 96px rather than the published 32, which a 143px marker at full zoom would stretch far further.
+// The game's own icons off the wiki, in assets/icons at 96px: the published 32 blurs at full zoom. Only Keep and
+// Tower are published in all four colours; the others are recoloured to match those two.
 const MARKER_ICON = Object.freeze({
   Castle: 'Event_Castle', Keep: 'Event_Keep', Tower: 'Event_Tower',
   Camp: 'Event_Camp', Ruins: 'Event_Ruins',
@@ -115,8 +114,8 @@ function markerIcon(type, owner) {
   return `assets/icons/${base}${COLORS.includes(c) ? `_${c}` : ''}.webp`;
 }
 
-// Every upgrade a guild can install, copied in as well: serving every picture ourselves keeps img-src
-// 'self'. An id that is not here draws nothing, so a new upgrade degrades to its name alone.
+// Every upgrade a guild can install, its picture served from assets/icons. An id that is not here draws nothing,
+// so a new upgrade degrades to its name alone.
 const UPGRADE_ICONS = new Set([
   '1202661','1202662','1202663','1202664','1202665','1202666','1202667',
   '1202668','1202669','1202670','1202671','1202672','1202673','1202674',
@@ -136,7 +135,7 @@ let tacticCatalogue = null;
 const tacticAsked = new Set();
 const sectorCache = new Map();
 
-// The written-out copy, checked once; missing or malformed, everything falls back to the API.
+// The written-out copy (js/wvw-static.js), or null: the callers then ask the API.
 function staticPack() {
   return (typeof WVW_STATIC === 'object' && WVW_STATIC) || null;
 }
@@ -191,12 +190,10 @@ async function getTacticCatalogue(ids) {
   return tacticCatalogue;
 }
 
-// A foreground id per guild, plus a catalogue of what each draws, as layered PNGs. Only the first layer
-// is used, painted white. One request per session.
 let emblemPieces = null;
 let emblemPiecesPromise = null;
 
-// Both halves of the catalogue (backdrop and device shapes), fetched together because an emblem needs both.
+// Both halves of the emblem catalogue (backdrop and device shapes), once per session: an emblem needs both.
 function getEmblemPieces() {
   if (emblemPieces) return Promise.resolve(emblemPieces);
   if (!emblemPiecesPromise) {
@@ -556,7 +553,6 @@ function legacyCopy(text) {
   return ok;
 }
 
-// Straight to the clipboard, with the old way behind it: the modern API needs a secure context and permission.
 function copyChatLink(text) {
   const legacy = () => {
     try { return legacyCopy(text); }
@@ -671,8 +667,8 @@ function waypointBadge(r, p) {
     // Above the shields. Pushing outward keeps the real bearing.
     out = Math.max(out, r * 1.55);
   } else if (a > 95 && a < 190) {
-    // Straight into the claim badge, where all four EBG waypoints lie. Clearing a box that deep would strand
-    // the icon next to another marker, so it takes the upper left, the one corner nothing else uses.
+    // Straight into the claim badge: clearing a box that deep would strand the icon next to another marker, so it takes
+    // the upper left, the one corner nothing else uses.
     a = 315;
     out = r * 1.5;
   }
@@ -773,9 +769,6 @@ function strikeCorner(hud, on, tab) {
   if (ref && ref.currentTime !== null) for (const a of hud.getAnimations({ subtree: true })) a.currentTime = ref.currentTime;
 }
 
-const HUD_EXPLAIN = {
-  fights: 'Player kills on this map in the last 10 minutes. Orange swords mark each map past 50; with several, the busiest one strikes.',
-};
 const HUD_RESET_TIP = 'Counting starts about 10 minutes after the reset: there is nothing earlier this week to compare with.';
 const HUD_NO_WINDOW_TIP = 'Not enough kill data to count 10 minutes.';
 
@@ -801,7 +794,7 @@ function buildMapCorners(wrap, matchId) {
   note.id = `wvw-hud-note-${++plotSerial}`;
   note.hidden = true;
   let openKey = null;
-  const tips = { fights: HUD_EXPLAIN.fights, when: '' };
+  const tips = { fights: '', when: '' };
   const hover = window.matchMedia && matchMedia('(hover: hover)').matches;
   const close = () => {
     openKey = null;
@@ -873,8 +866,8 @@ function buildMapCorners(wrap, matchId) {
   const left = corner('l', 'fights', fightsBtn);
 
   const ago = missedEl('time', 'wvw-hud-ago');
-  const mark = missedEl('span', 'wvw-hud-mark');
-  const word = missedEl('span', 'wvw-hud-word', 'data from ');
+  const mark = missedEl('span');
+  const word = missedEl('span', '', 'data from ');
   const val = missedEl('span', 'wvw-hud-when');
   ago.append(mark, word, val);
   const whenBtn = missedEl('button');
@@ -1123,8 +1116,8 @@ function tierShields(r, tier) {
   return g;
 }
 
-// One map, drawn. Returns the wrapper plus a redraw hook, so the caller
-// can swap maps without rebuilding the whole popover.
+// One map, drawn: the wrapper, with applyLive, ringChanged, selectObjective and paintFocus on it, or null with
+// nothing to place.
 function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
   // Who holds what, and only that. Empty means nobody knows yet, a real state and not an error.
   const ownersOf = (data, isLive) => {
@@ -1208,7 +1201,7 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
   const land = svgEl('g', { class: picture ? 'over-terrain' : '' });
   const edgeW = (picture && picture.edge) || 14;
   const tinted = [];
-  const fills = svgEl('g', { class: 'wvw-fills' });
+  const fills = svgEl('g', {});
   const unders = svgEl('g', { class: 'wvw-edges-under', 'stroke-width': edgeW });
   const overs = svgEl('g', { class: 'wvw-edges', 'stroke-width': edgeW * 0.44 });
   for (const sec of sectors) {
@@ -1233,18 +1226,15 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
   pts.sort((a, b) => OBJ_DRAW_ORDER.indexOf(a.ob.type) - OBJ_DRAW_ORDER.indexOf(b.ob.type));
   const nodes = [];
 
-  // Everything about a marker that can change while you look at it, in one function, so a live update runs
-  // the same code as the first draw. The listeners live on the group itself, so emptying it is safe, and the
-  // selected class is carried across.
-  // What each marker was last drawn from, so the 30 s refresh redraws only the objectives that changed. The
-  // tier and the waypoint are part of the key: they come from upgradeCatalogue, which usually lands after the
-  // first drawing, and a key of the objective alone would leave those markers without shields for good.
+  // What each marker was last drawn from, so a refresh redraws only the objectives that changed. Tier and waypoint are
+  // in the key because upgradeCatalogue usually lands after the first drawing.
   const drawnFrom = new WeakMap();
   const markerKey = (p) => {
     const tierInfo = objectiveTier(p.meta, p.ob);
     return JSON.stringify(p.ob) + '|' + (tierInfo ? tierInfo.tier : '-')
       + '|' + hasWaypoint(p.ob, tierInfo);
   };
+  // The first draw and the live update both. The marker's listeners live on the group itself, so emptying it is safe.
   const paintMarker = (g, p) => {
     drawnFrom.set(g, markerKey(p));
     const r = OBJ_SIZE[p.ob.type] || 14;
@@ -1672,12 +1662,10 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
       t.fill.setAttribute('class', `wvw-sector own-${owner}`);
       t.edge.setAttribute('class', `own-${owner}`);
     }
-    apply();   // repainted markers lost their zoom scale
     paintFocus(focus);   // owners moved: who is lit may have too, in the same frame
   };
 
-  // The ring on markers that changed hands without being repainted, and a
-  // chip's tap: the same as a click on the marker.
+  // The ring on markers that changed hands without being repainted.
   wrap.ringChanged = () => {
     for (let i = 0; i < pts.length; i++) {
       const until = missedRingUntil(match.id, pts[i].meta.id);
@@ -1686,6 +1674,7 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
       }
     }
   };
+  // The same as a click on the marker.
   wrap.selectObjective = (id) => {
     const i = pts.findIndex((p) => p.meta.id === id);
     if (i >= 0) nodes[i].dispatchEvent(new MouseEvent('click'));
@@ -1741,7 +1730,6 @@ const SCORE_TYPES = ['Camp', 'Tower', 'Keep', 'Castle'];
 function tallyMaps(maps, isLive) {
   const by = new Map();
   for (const c of COLORS) by.set(c, { ppt: 0, counts: new Map() });
-  // Which of the four are in play: across the match all four; over one borderland the castle drops out.
   const present = new Set();
   if (!isLive) return { by, types: [] };
   for (const m of maps || []) {
@@ -1950,9 +1938,6 @@ function paintMapBoard(board, match, isLive) {
   // Ties keep the fixed colour order, so a 0-0 map does not shuffle on every refresh.
   rows.sort((a, b) => (b.ppt - a.ppt) || (COLORS.indexOf(a.color) - COLORS.indexOf(b.color)));
 
-  // The grid is set here rather than in the stylesheet because the
-  // column count is the map's, not the design's. el.style goes through
-  // the CSSOM, which the page's CSP does not govern.
   const grid = `repeat(${types.length}, var(--board-cell))`;
 
   // The header the game's panel has too, with the column names filled in.
@@ -2173,8 +2158,7 @@ function renderObjectiveDetail(panel, p, match) {
   if (ob.claimed_by) {
     claimCell.className = 'wvw-claimed';
     claimCell.textContent = 'loading…';
-    // Straight through the same cache the guild checker uses, so a guild
-    // that holds three objectives is still only looked up once.
+    // guildEmblem keeps one lookup per guild, shared with the markers.
     guildEmblem(ob.claimed_by).then(({ info, layers }) => {
       claimCell.textContent = '';
       if (layers.length) {
@@ -2290,7 +2274,7 @@ function renderObjectiveDetail(panel, p, match) {
   if (cols.childElementCount) panel.appendChild(cols);
 }
 
-// ---- its pieces ----------------------------------------------------------
+// ---- the "What happened" block (its state: js/maps-early.js) -------------
 const missedHhmm = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 // " yesterday" (to follow the hour) when `ms` falls on the calendar day before `ref`'s, in the visitor's clock.
@@ -2377,7 +2361,7 @@ function missedChip(c, here, goTo, spot) {
   b.dataset.map = c.map;
   const src = markerIcon(c.type, c.to);
   if (src) b.appendChild(missedImg(src, 16));
-  b.appendChild(missedEl('span', 'wvw-chip-name', missedShortName(c.id)));
+  b.appendChild(missedEl('span', '', missedShortName(c.id)));
   // Who held it before: a dot in that colour.
   const from = missedEl('span', `wvw-chip-from own-${c.from}`);
   from.setAttribute('aria-hidden', 'true');
@@ -2527,7 +2511,7 @@ function paintMissedNow(view) {
     }
     rows.push(row);
   }
-  const body = missedEl('div', 'wvw-missed-body');
+  const body = missedEl('div');
   // Rows first on every width: on a phone they are what a tap opened it for.
   const parts = narrow ? [...rows, sub] : [sub, ...rows];
   for (const p of parts) body.appendChild(p);
@@ -2544,7 +2528,7 @@ const CAPTURE_TYPES = new Set(['Camp', 'Tower', 'Keep', 'Castle']);
 // The tabs' pane (renderTierMapsContent). MAP_STACKED is css/maps.css's
 // breakpoint, where the column goes under the map.
 const MAP_STACKED = '(max-width: 760px)';
-const PANE_ROOM = 80;    // px left under the board, stacked: room for charts later
+const PANE_ROOM = 80;    // px left under the board, stacked
 const PANE_MIN = 210;    // px, stacked
 const PANE_FLOOR = 150;  // px, beside the map: under this the column outgrows the map
 
@@ -3021,7 +3005,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
       if (!arr.length) emptyReads.add(asked);
       // The popover can be closed and another tab picked while this is in the air.
       if (activeTrigger !== triggerEl || current !== type) return;
-      if (arr && arr.length) sectorsByType.set(type, arr);
+      if (arr.length) sectorsByType.set(type, arr);
       draw(type, arr);
     });
   };
@@ -3250,9 +3234,8 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     }
   };
 
-  // The maps keep themselves current while they are open. The standings refresh cannot: it rebuilds the
-  // whole board, and the button this popover is anchored to goes with it. So this asks for one match, not
-  // all nine, and repaints in place.
+  // A standings refresh may rebuild the board, taking this popover's button with it, so none runs while one is open
+  // (refreshStandings). This asks for one match, not all nine, and repaints in place.
   // Visible is enough, focus is not asked for: the window beside the game is where these maps are read.
   // Only a hidden tab skips the tick, and mapCatchUp pulls the moment it is shown again.
   clearInterval(mapPollTimer);
@@ -3291,12 +3274,9 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     tabs.appendChild(b);
     tabByType.set(type, b);
   }
-  // The swords wait for the fresh reading rather than being painted from the one this popover opened with:
-  // that reading can be five minutes old and pick a different map, so painting at once would move the swords
-  // a breath later. The tab titles are already set above, so nothing is blank. A fetch that never lands keeps
-  // the stale reading, which still beats no swords.
-  // Unless the body this page keeps rose within HOT_NOW_MS: that one is as fresh as the read, so the swords
-  // and the kills go up at once.
+  // The swords wait for the fresh reading: the one this popover opened with can be minutes old and pick another map,
+  // and they would jump a breath later. Unless the body this page keeps rose within HOT_NOW_MS: then they go up at
+  // once. A read that never lands leaves the stale one, after 2.5 s.
   const keptNow = newestMatches.get(match.id);
   if (keptNow && scoreFresh(keptNow.at, HOT_NOW_MS)) {
     liveMatch = keptNow.match;
@@ -3318,16 +3298,11 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   if (swap && swap.focus) tabByType.get(opening).focus();
   if (typeof highlightsMapOpened === 'function') highlightsMapOpened(match.id, goTo); // a highlight's map tab
 
-  // And once, right now, rather than waiting out the first poll.
-  // This popover opens with the match the standings panel is holding, and that panel refreshes every five
-  // minutes, so a snapshot that old can be missing many of the objectives under it. One request, blocks
-  // nothing (the map is already up), and fixes the swords in the same move.
+  // Now, rather than at the first poll: the body in hand can be five minutes old.
   pullFresh();
 
-  // The other three terrain pictures, once the first map is up, so a tab switch does not start its own
-  // download. The lite pictures only: the full ones wait for a zoom that needs them. decode() rather than
-  // just src, because the decode runs on the main thread. One at a time, in tab order, so they do not race
-  // the pictures the VISIBLE map is still pulling.
+  // The other lite terrain pictures, decoded once the first map is up, so a tab switch starts no download of its own.
+  // One at a time, so they do not race what the visible map is still pulling.
   const warmTerrain = () => {
     const queue = available.filter((t) => t !== current);
     const next = () => {
@@ -3345,7 +3320,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     };
     next();
   };
-  // Not for a connection that has asked to be spared: this is megabytes of maps nobody asked to see.
+  // Not for a connection that has asked to be spared: nobody asked to see these yet.
   const conn = navigator.connection;
   if (!conn || !(conn.saveData || /(^|-)2g$/.test(conn.effectiveType || ''))) {
     if (window.requestIdleCallback) requestIdleCallback(warmTerrain, { timeout: 4000 });

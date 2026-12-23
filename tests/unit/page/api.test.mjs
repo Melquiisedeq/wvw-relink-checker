@@ -480,7 +480,8 @@ test('latestSummaryLearn: keeps a number start and score under a match id, nothi
     '1-2': { start: '5', score: 9 }, '1-3': { start: 5, score: NaN }, '1-4': null, '1-5': 'x',
     '3-1': { start: 5, score: 9 }, '__proto__x': { start: 5, score: 9 }, '2-9': { start: 7, score: 0 },
   };
-  const kept = page.run('[...latestSummaryLearn(__s)]');
+  page.run('latestSummaryLearn(__s)');
+  const kept = page.run('[...latestSummary]');
   assert.deepEqual(JSON.parse(JSON.stringify(kept)), [['1-1', { start: 5, score: 9, at: 1000 }], ['2-1', { start: 5, score: 9 }],
     ['2-2', { start: 5, score: 9 }], ['2-3', { start: 5, score: 9 }], ['2-9', { start: 7, score: 0 }]]);
 });
@@ -1038,7 +1039,7 @@ for (const lead of [5 * MIN, -5 * MIN]) {
   test(`clock ${side} by 5 min: showRegion asks regionResetting for the server's time (js/standings.js)`, () => {
     const { p, server } = skewed();
     const nows = resettingNows(p);
-    p.call('showRegion', p.ctx.document, p.ctx.document, [], 'NA', 0, false);
+    p.call('showRegion', p.ctx.document, p.ctx.document, [], 'NA', 0, []);
     assert.deepEqual(nows.slice(0, 1), [server]);
   });
 
@@ -1114,7 +1115,8 @@ for (const lead of [5 * MIN, -5 * MIN]) {
     const { p, server } = skewed();
     keep(p, body(server), server);
     p.ctx.__by = new Map([['1-1', [{ at: server - probe(5 * MIN), n: {} }]]]);
-    assert.equal(p.run('ageFirstSightFromHistory(__by, 5 * 60000, () => ({}))'), ahead ? 0 : 1);
+    p.run('ageFirstSightFromHistory(__by, 5 * 60000, () => ({}))');
+    assert.equal(p.run("newestMatches.get('1-1').at === __by.get('1-1')[0].at"), !ahead);
   });
 
   test(`clock ${side} by 5 min: a summary redates a kept body and says if it rose lately by the server's time (js/api.js)`, () => {

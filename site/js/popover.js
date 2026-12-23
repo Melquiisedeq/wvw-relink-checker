@@ -98,8 +98,8 @@ function markPopoverTrigger(btn) {
   btn.setAttribute('aria-expanded', 'false');
 }
 
-// Toggles the guild-list popover between anchored and a centered "expanded" modal
-// with its own backdrop (screenshots).
+// Toggles a popover between anchored and a centered "expanded" modal with its own backdrop: the guild list by
+// its button, the maps always expanded.
 function setPopoverExpanded(popover, triggerEl, expand) {
   popover.classList.toggle('info-popover--expanded', expand);
   const expandBtn = popover.querySelector('.info-popover-expand');

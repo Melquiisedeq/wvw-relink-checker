@@ -34,8 +34,7 @@ if (pageWhole) {
   schedulePeriodicRefresh(fetchTimers, TIMERS_REFRESH_MS);
 }
 
-// Embers on one canvas. The timing curves below are the CSS keyframes written out by hand,
-// and pausing while nobody is watching is this file's job.
+// Embers on one canvas; pausing while nobody is watching is this file's job.
 const emberField = (function () {
   const canvas = document.getElementById('fxEmbers');
   if (!canvas || !canvas.getContext) return { start() {}, stop() {}, nextFrame: (cb) => requestAnimationFrame(cb) };
@@ -115,7 +114,7 @@ const emberField = (function () {
     }
     return g;
   }
-  // Three quarters of the dot's own radius: matches the CSS .ember core's half-brightness points.
+  // The core's radius: three quarters of the dot's own.
   function look(colour, size) {
     return { halo: sprite(colour, size), core: colour.core, r: size / 2 * .75 };
   }
@@ -163,7 +162,6 @@ const emberField = (function () {
     const x = cx - d / 2, y = cy - d / 2;
     ctx.globalAlpha = alpha;
     ctx.drawImage(l.halo, x, y, d, d);
-    // Drawn, not scaled from a bitmap: see the halo above.
     ctx.beginPath();
     ctx.arc(cx, cy, l.r * k, 0, Math.PI * 2);
     ctx.fillStyle = l.core;
@@ -179,13 +177,12 @@ const emberField = (function () {
 
     for (const e of rising) {
       const p = ((clock + e.phase) % e.dur) / e.dur;
-      // ember-rise: opacity 0 -> .9 at 10% -> .7 at 82% -> 0 at the top, so it
-      // holds its glow most of the way up and goes out only near the end. The
-      // transform has ends only, so it runs straight across.
+      // Opacity 0 -> .9 at 10% -> .7 at 82% -> 0 at the top: it holds its glow most of the way up.
+      // The rise itself is linear.
       const a = p < .10 ? p / .10 * .9
               : p < .82 ? .9 - (p - .10) / .72 * .2
               :           .7 * (1 - (p - .82) / .18);
-      const y = H + 10.5 - H * 1.02 * p;      // bottom:-12px, then -102vh
+      const y = H + 10.5 - H * 1.02 * p;      // from just under the bottom edge to just past the top
       const x = e.x * W + 1.5 + e.drift * p;
 
       if (p < e.was) { e.ox = 0; e.vx = 0; }   // back at the bottom
@@ -209,7 +206,7 @@ const emberField = (function () {
 
   }
 
-  // Caps the draw rate. 85 sits between 60 and 144: every frame is drawn at 60 Hz, every second one at 144 Hz (Windows Chromium times frames by the primary monitor's vblank, ui/gl/vsync_thread_win_dxgi.cc).
+  // Caps the draw rate. 85 sits between 60 and 144: every frame is drawn at 60 Hz, every second one at 144 Hz.
   const MIN_FRAME_MS = 1000 / 85;
 
   // Every animation and transition on the page, CSS or element.animate, is paused here and moved
@@ -275,7 +272,7 @@ const emberField = (function () {
   resize();
   draw();
   // One per frame: dragging a window edge fires resize continuously, and each call
-  // reallocates the whole backing store and rasterises the four sprites again.
+  // reallocates the whole backing store and rasterises both sprites again.
   let resizeQueued = false;
   window.addEventListener('resize', () => {
     if (resizeQueued) return;

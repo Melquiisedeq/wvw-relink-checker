@@ -12,23 +12,21 @@ const MAP_TAB_NAME = Object.freeze({
 // How often open tier maps re-read their own match. A copy that lags is
 // fetchMatches' job (js/api.js), not a reason to poll faster.
 const MAP_REFRESH_MS = 30 * 1000;
-// Past this, the corner stops calling the map "updated" and says how long
-// its data has not moved. Not lower without checking a quiet tier at night.
+// Past this without a rising score the data is old: the map's corner marks it and no swords light. Not lower
+// without checking a quiet tier at night.
 const HUD_STALE_MS = 6 * 60 * 1000;
 
 // ---- the fight log --------------------------------------------------
-// What puts the crossed swords on a map tab. Kills are running totals for
-// the week, so a busy map takes two readings apart in time; every standings
-// refresh drops a snapshot here. The shared half is the kills sheet
-// (KILLS_SHEET_ID in js/config.js).
+// What puts the crossed swords on a map tab. Kills are running totals for the week, so a busy map takes two
+// readings apart in time: this browser's own (recordFightSamples) and the shared history (getKillSheet).
 const FIGHT_KEY = 'wvw-fight-v1';
 const FIGHT_KEEP_MS = 40 * 60 * 1000;
 const FIGHT_MIN_GAP_MS = 60 * 1000;
 // The whole keep at one reading a minute: an open map rereads the history only after a gap or while counting from
 // its own readings (js/maps.js, pullFresh), so a stall's start (killView's prevRun and window) is in this log alone.
 const FIGHT_MAX_SAMPLES = FIGHT_KEEP_MS / FIGHT_MIN_GAP_MS;
-// A sample older than this is not a baseline: a dead sheet's rows keep ageing
-// and would give a plausible, meaningless rate.
+// A sample older than this is not a baseline: a stopped history's rows keep ageing and would give a plausible,
+// meaningless rate.
 const FIGHT_STALE_MS = 3 * 60 * 60 * 1000;
 
 // Player kills per map, and only those: deaths also count everyone who
@@ -67,18 +65,16 @@ function fightLogAheadAt(match) {
   if (!match || typeof match.id !== 'string' || !matchIsLive(match)) return 0;
   const log = readFightLog();
   const list = Object.prototype.hasOwnProperty.call(log, match.id) ? log[match.id] : null;
-  if (!Array.isArray(list)) return 0;
+  if (!list) return 0;
   const week = Date.parse(match.start_time);
   if (!Number.isFinite(week)) return 0;
   const now = steadyNow();
   const have = fightTotals(match);
   let first = 0;
-  for (const s of list.slice(-FIGHT_MAX_SAMPLES)) {
-    const at = s && typeof s === 'object' ? Number(s.at) : NaN;
+  for (const { at, n } of list.slice(-FIGHT_MAX_SAMPLES)) {
     // Before the week began: last week's kills, or another match's after a relink.
-    if (!Number.isFinite(at) || at < week || at > now || now - at > FIGHT_KEEP_MS) continue;
-    const n = s.n && typeof s.n === 'object' ? s.n : null;
-    if (!n || !Object.keys(have).some((t) => { const v = Number(n[t]); return Number.isFinite(v) && v > have[t]; })) continue;
+    if (at < week || at > now || now - at > FIGHT_KEEP_MS) continue;
+    if (!Object.keys(have).some((t) => { const v = Number(n[t]); return Number.isFinite(v) && v > have[t]; })) continue;
     if (!first || at < first) first = at;
   }
   return first;
@@ -215,10 +211,8 @@ function killSheetWait() {
   return killSheetFailures ? Math.min(KILLS_RETRY_MS * 2 ** (killSheetFailures - 1), KILLS_SHEET_TTL_MS) : KILLS_SHEET_TTL_MS;
 }
 
-// The standings' reads of our copy enter the fight log at their own date, and
-// readings past FIGHT_STALE_MS leave the count: with the tab visible the history is asked again once the last
-// ask, answered or not, is KILLS_SHEET_TTL_MS old (killSheetWait after a failed read); hidden, never. Null when it
-// does not ask; else getKillSheet's promise.
+// Asks for the history again once the last ask, answered or not, is killSheetWait old: without it the readings age
+// past FIGHT_STALE_MS and leave the count. Only with the tab visible. Null when it does not ask.
 function keepKillSheet() {
   if (document.visibilityState !== 'visible' || Date.now() - killSheetAskedAt < killSheetWait()) return null;
   return getKillSheet();
@@ -374,11 +368,10 @@ const KILLS_ALIVE_MS = 3 * 60 * 1000;
 // Past KILLS_STEP_MS plus the time the match takes to make this many kills at
 // its own pace, silence means late kills, not a quiet map.
 const KILLS_LATE_KILLS = 15;
-// A step after more than this of still kills is the source catching up: when
-// it happened is unknown, so no swords until the next step...
+// A jump after more than this of still kills is the source catching up: when it happened is unknown, so no swords
+// while the window holds the jump...
 const KILLS_CATCHUP_MS = 10 * 60 * 1000;
-// ...unless the stall was no longer than this and the jump spread over the
-// longer of window and stall still reaches HOT_FLOOR per 10 min.
+// ...unless the stall was no longer than this and the jump, spread from its start, still reaches HOT_FLOOR per 10 min.
 const KILLS_CATCHUP_MAX_MS = 20 * 60 * 1000;
 
 function sumKills(n) {
@@ -670,30 +663,17 @@ function missedRingUntil(matchId, objId) {
   return ring && ring.until > Date.now() && ring.ids.has(objId) ? ring.until : 0;
 }
 
-// When the kills between two bodies were made, from the data and not from this
-// page's clock: the start is when the history (the shared rows and this
-// browser's log) first showed the total of the body before; the end, when it
-// first showed the total of the body after, or `back` for a body the history
-// has not seen. The body before happened between the reading just under its
-// total and the one that reached it: the start is sure when that total is
-// exact, the two readings are close, or the page's own time is close. Without
-// a reading under it (the oldest there is) or with a wide gap and an old body,
-// the start is only an upper bound: sure is false and the text says "since
-// before". Never later than the page's own `since`.
-// And never later than the oldest `last_flipped` among the objectives listed
-// (`changes`): that is the game's own time for the flip, so a body that was old
-// when the tab hid or the API stalled cannot leave a listed flip outside the
-// period written. When that flip is older than what the history proves, the
-// start is the flip itself and it is sure: the time is exact data, not a bound.
-// A time that is not a number, or past `end`, says nothing and is skipped.
-// The end is likewise never earlier than the newest of those flips.
+// When the summary starts, from the data and not from this page's clock: when the history (the shared rows and
+// this browser's log) first showed the total of the body before, never later than the page's own `since`. `sure`
+// when that total is exact, or the reading before it or the page's own time is close; else only an upper bound,
+// and the text says "since before". A listed flip (`changes`) older than that is the start, and sure: its
+// `last_flipped` is the game's own time. One that is not a number, or past `back`, is skipped.
 // The history's rows bound when a total first showed: within this of the
 // page's own reading, or this close to the row before it, the start is fixed.
 const MISSED_BOUND_MS = 3 * 60 * 1000;
 
 function missedPeriod(before, after, since, back, changes = [], prior = null) {
   const need = missedKillTotal(before);
-  const got = missedKillTotal(after);
   const list = fightSamples(after);
   const total = (s) => sumKills(s.n);
   const i = list.findIndex((s) => total(s) >= need);
@@ -708,21 +688,12 @@ function missedPeriod(before, after, since, back, changes = [], prior = null) {
   // readings now show an earlier one.
   if (prior && prior.sure && prior.start <= start) { start = prior.start; sure = true; }
   let oldest = Infinity;
-  let newest = -Infinity;
   for (const c of changes) {
     if (!Number.isFinite(c.flipped) || c.flipped > back) continue;
     oldest = Math.min(oldest, c.flipped);
-    newest = Math.max(newest, c.flipped);
   }
   if (oldest < start) { start = oldest; sure = true; }
-  let end = back;
-  if (got > need) {
-    const j = list.findIndex((s) => total(s) === got && s.at > start);
-    if (j >= 0) end = Math.min(back, list[j].at);
-  }
-  // The history may show the new total before a listed flip happened (its
-  // rows are 30 to 60 s apart): the end is never before the newest of them.
-  return { start, end: Math.max(end, newest), sure };
+  return { start, sure };
 }
 
 // A summary over this long is born folded: a list of hours reads as the
@@ -801,7 +772,6 @@ function missedRefreshNote(match, now) {
   return true;
 }
 
-// Called by keepNewestMatch with every body offered and the one kept before it.
 function missedMatchOffered(match, kept) {
   const now = steadyNow();   // the summary runs on the server's clock, like the bodies' `at`, the samples and the flips
   const keptAt = kept ? kept.at : 0;
@@ -960,8 +930,7 @@ function paintMapBadge(btn) {
   const info = tierMapButtons.get(btn);
   const { regionName, tierNum } = info;
   const match = newestBodyOf(info.match);
-  const types = MAP_PANEL_ORDER.filter((t) => (match.maps || []).some((m) => m.type === t));
-  const { hot } = hotMapOf(match, types);
+  const { hot } = hotMapOf(match);
   const had = btn.querySelector('.tier-map-badge');
   const name = hot ? (MAP_TAB_NAME[hot] || hot) : '';
   btn.setAttribute('aria-label', `Show the live map for ${regionName} Tier ${tierNum}` + (name ? ` \u2014 busiest: ${name}` : ''));
@@ -990,14 +959,10 @@ function paintMapBadges(matchId) {
   if (!matchId && typeof paintHighlights === 'function') paintHighlights(); // js/highlights.js, once loaded
 }
 
-// Once, after the first standings: the badge needs the shared history.
-// Then repainted every 30 s from what the page holds - the rate's window
-// moves and the data ages without a new reading - with no request of its
-// own; the history is kept up by keepMapBadges.
-// Started here, so one timer however many times the table is rebuilt.
-// Also where js/maps.js is first asked for: right away, not when the
-// browser is idle, because the ember canvas keeps it from ever being idle
-// and a click soon after the standings would wait on the whole download.
+// Once, after the first standings: the badge needs the shared history. Then repainted every 30 s from what the page
+// holds, as the window moves and the data ages without a new reading; no request (keepMapBadges keeps the history).
+// js/maps.js is asked for here and not when idle: the ember canvas keeps the browser from ever being idle, and an
+// early click would wait on the whole download.
 function primeMapBadges() {
   if (mapBadgesAsked) return;
   mapBadgesAsked = true;
@@ -1058,10 +1023,7 @@ function buildTierMapButton(match, regionName, tierNum) {
   btn.setAttribute('aria-label', `Show the live map for ${regionName} Tier ${tierNum}`);
   btn.title = `Live map · ${regionName} Tier ${tierNum}`;
   markPopoverTrigger(btn);
-  // The folded map. No miniature of the territory: four coloured patches
-  // at this size read as a badge, not a map. The dot does the same job as
-  // the zigzag: the zigzag says the sheet is folded, the dot says something
-  // is drawn on it. Word first, glyph after, matching the server cards.
+  // The folded map. No miniature of the territory: four coloured patches at this size read as a badge, not a map.
   btn.innerHTML = '<span class="tier-map-label">Maps</span>' +
     '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">' +
     '<g stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
