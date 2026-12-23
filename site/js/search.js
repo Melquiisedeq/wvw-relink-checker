@@ -123,10 +123,18 @@ document.addEventListener('pointerdown', (e) => {
 
 function rememberGuild(name) {
   const list = [name, ...recentGuilds().filter((x) => x.toLowerCase() !== name.toLowerCase())].slice(0, RECENT_GUILDS_MAX);
-  try { localStorage.setItem(RECENT_GUILDS_KEY, JSON.stringify(list)); } catch { /* the list just won't persist */ }
+  try { localStorage.setItem(RECENT_GUILDS_KEY, JSON.stringify(list)); } catch { /* no storage: the list stays as it was */ }
   paintRecentGuilds();
 }
 paintRecentGuilds();
+
+// The game's 404 for a guild ID comes without the CORS header, and so does its 500: the page sees both as a dropped
+// connection. The ID is unknown only if the same address answers for a guild the tables have.
+async function idUnknown(name, maps) {
+  if (!GUID_RE.test(name) || findLink(name.toUpperCase(), maps)) return false;
+  const known = Object.keys(maps.na)[0] || Object.keys(maps.eu)[0];
+  try { await fetchJson(`${API_BASE}/guild/${known}`); return true; } catch { return false; }
+}
 
 // What the game said, as the answer card reads it. A finished week, or one the page only
 // remembers, says nothing about the tier or the rivals: the team and its region stay.
@@ -139,7 +147,8 @@ async function lookUp(name) {
     guildId = await resolveGuildId(name);
     info = await getGuildInfo(guildId);
   } catch (e) {
-    return e.notFound ? { error: 'Not found. Check the exact in-game name.' } : { error: "The game isn't answering.", retry: true };
+    return e.notFound || (e.network && await idUnknown(name, maps))
+      ? { error: 'Not found. Check the exact in-game name.' } : { error: "The game isn't answering.", retry: true };
   }
   const link = findLink(guildId, maps);
   if (!link) return { error: `${info.name} has no WvW team yet.` };
@@ -155,11 +164,12 @@ async function lookUp(name) {
 }
 
 async function run() {
-  const name = guildInput.value.trim();
-  if (!name || runBtn.disabled) return;
-  lastAsked = name;
+  const typed = guildInput.value.trim();
+  if (!typed) return;
+  lastAsked = typed;
   // The phone's keyboard closes, so the answer is in sight.
   guildInput.blur();
+  if (runBtn.disabled) return;   // the search under way takes it up when it ends
   dropMark();
   clearTimeout(found.hitTimer);
   dropStrip();
@@ -172,7 +182,8 @@ async function run() {
   // However it ends, the button comes back: otherwise it stays disabled.
   try {
     fx(() => sparksFrom(runBtn));
-    outcome = await lookUp(name);
+    let name;
+    do { name = lastAsked; outcome = await lookUp(name); } while (name !== lastAsked);
     if (outcome.ok) {
       rememberGuild(outcome.guild);
       markFound(outcome.team);
@@ -405,10 +416,9 @@ function playAnswerCrest() {
 }
 
 // ---- the found team's card in the standings ------------------------------------------------
-// A sheen and a soft ring for MARK_MS from when the card comes into view; a standings repaint
-// rebuilds the card, and markAfterRepaint paints it again.
-// `matchId` limits it to that match's tier: sides without a team all carry the same name.
-// `color` limits it to that side too: two sides without a team carry the same name.
+// A sheen and a soft ring for MARK_MS from when the card comes into view. A standings repaint may rebuild the
+// card: markAfterRepaint paints it again.
+// `matchId` limits it to that tier and `color` to that side: sides without a team all carry the same name.
 function cardOfTeam(name, matchId, color) {
   const roots = matchId ? [...document.querySelectorAll('.standing-match')].filter((t) => t.dataset.matchId === matchId) : [document];
   for (const root of roots) {
@@ -509,7 +519,7 @@ function ringPath(w, h) {
 // The strip hangs before the ring is measured: it makes the tier taller, and a ring measured
 // without it would cross it.
 function playSpot(tier, teamName, guild, matchId, fight) {
-  // The last spotlight's timers would take this ring and its dimming down early, and paint the last one's mark and sparks under it.
+  // The last spotlight's timers would take this ring down early and paint the last one's mark under it.
   clearTimeout(found.hitTimer);
   clearTimeout(found.spotTimer);
   for (const old of document.querySelectorAll('.tier-spot')) old.remove();

@@ -1,39 +1,28 @@
 #!/usr/bin/env node
-// Is the published site actually serving everything it asks for?
+// Is the published site serving everything it asks for?
 //
-// check-structure.mjs reads the repository. This reads wvwrelink.com. The two are
-// not the same question: the repository can be perfectly consistent while a file
-// failed to deploy, and then the page loads, looks right, and one feature is
-// missing with nothing in the logs anywhere.
+// check-structure.mjs reads the repository; this reads wvwrelink.com, where a file
+// can fail to deploy while the page still looks right. The list of files comes
+// from the *served* HTML, plus the scripts and stylesheets those load later by a
+// quoted path; each is fetched, and the images the HTML names get a HEAD (the maps
+// and icons the code and stylesheets ask for are not looked for).
 //
-// So the list of files is taken from the *served* HTML, not from the repository,
-// with the scripts and stylesheets those files load later by a quoted path, and every one of them
-// is fetched; the images the HTML names get a HEAD (the maps and icons the code
-// and the stylesheets ask for are not looked for). A 404 on js/maps.js is the whole maps panel gone, and the only
-// place it shows is the console of whoever happened to open the site.
+// The served Content Security Policy is compared with the line in site/_headers:
+// without that header the page looks the same with no policy at all.
 //
-// The Content Security Policy is a response header, so it is compared with the
-// line in site/_headers: a deploy that dropped or mangled that file serves the
-// page with no policy at all, and it looks exactly the same.
+// Also: the old GitHub Pages address stays gone (removing the custom domain does
+// not unpublish it), and the domain, renewed by hand, is not about to expire.
 //
-// Two more facts about the domain, each a date or a status and no judgement:
-// the old GitHub Pages address stays gone (removing the custom domain does not
-// unpublish it), and the domain is not about to expire - it is renewed by hand, on
-// purpose, so this is what remembers.
-//
-// Run it by hand any time:  node scripts/check-site.mjs
+// Run it by hand:  node scripts/check-site.mjs
 // main() takes the fetch, the sleep and the clock, so the unit test answers without a network.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { setTimeout as pause } from 'node:timers/promises';
-import { escape, show, describe } from './workflow-text.mjs';
+import { escape, makeGet } from './workflow-text.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const SITE = 'https://wvwrelink.com/';
-const ATTEMPTS = 3;
-const PAUSE_SECONDS = 5;
 const TIMEOUT_SECONDS = 30;
 export const OLD_PAGES = 'https://melquiisedeq.github.io/wvw-relink-checker/';
 export const RDAP = 'https://rdap.verisign.com/com/v1/domain/wvwrelink.com';
@@ -45,24 +34,12 @@ const withoutSlashes = (p) => p.replace(/^\/+/, '');
 const HEADERS = { 'User-Agent': 'wvwrelink-health-check' };
 
 // The fetch the checks go through: [status, body, error, headers], after the retries.
-export function makeFetch({ fetchFn = fetch, sleep = (s) => pause(s * 1000) } = {}) {
+export function makeFetch({ fetchFn = fetch, sleep } = {}) {
+  const retried = makeGet({ fetchFn, sleep });
+  const read = async (res) => [res.status, await res.text(), null, res.headers];
   async function get(url, method = 'GET') {
-    let last = null;
-    for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-      if (attempt) await sleep(PAUSE_SECONDS);
-      try {
-        const res = await fetchFn(url, { method, headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT_SECONDS * 1000) });
-        if (!res.ok) {
-          last = `HTTP ${res.status}`;
-          await res.body?.cancel();
-          continue;
-        }
-        return [res.status, await res.text(), null, res.headers];
-      } catch (error) {
-        last = describe(error);
-      }
-    }
-    return [null, null, `${last} after ${ATTEMPTS} attempts`, null];
+    const [answer, why] = await retried(url, { method, read });
+    return answer ?? [null, null, why, null];
   }
 
   // The HTTP status, 404 included, or null if nothing answered.
@@ -107,7 +84,7 @@ export async function domainChecks({ get, statusOf, now }, problems, notes) {
   if (status === 200) {
     problems.push(`${OLD_PAGES} answers 200: GitHub Pages is publishing the repository again. Settings > Pages > Unpublish.`);
   } else {
-    notes.push(`${label('old GitHub Pages address')} HTTP ${show(status)}`);
+    notes.push(`${label('old GitHub Pages address')} ${status === null ? 'no answer' : `HTTP ${status}`}`);
   }
 
   const [, body, error] = await get(RDAP);

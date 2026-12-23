@@ -1,47 +1,38 @@
 #!/usr/bin/env node
 // Is wvwrelink.com/api still being fed, still answering, and still shut?
 //
-// The kills script pushes after a tick that moved a match, or one that still owes rows
-// an earlier push did not land, the notice script after every tick, and a push that
-// stops is silent: the sheets carry on, the page falls back to them, and the history
-// in D1 just thins out. /api/health says when each source last reported, which is
-// the one thing to ask from outside.
+// A push that stops is silent: the page falls back to the sheets and the history
+// in D1 thins out. /api/health says when each source last reported (the kills
+// script pushes after a tick that moved a match or one that still owes rows, the
+// notice script after every tick).
 //
-// Then the reads the page tries first, in the shape it reads them - a read
-// that fails costs the page nothing, since it falls back to the sheets, which is
-// exactly why nobody would notice it failing. With the summary fresh, /api/latest
-// must answer 200 and each region's /api/history must hold matches: status and
-// shape only.
+// Then the reads the page tries first, in the shape it reads them: a failing one
+// costs the page nothing, so nobody would notice. With the summary fresh,
+// /api/latest must answer 200 and each region's /api/history must hold matches.
 //
-// The Supabase readers (supabase/reader.mjs) deliver to /api every 20 s from
-// both sides: both must have delivered lately, the summary of the matches must be
-// fresh and made of known sources, and it must not run ahead of the game's own
-// API - which only a stolen signing secret can do.
+// The Supabase readers (supabase/reader.mjs): both sides must have delivered
+// lately, the summary must be fresh and made of known sources, and it must not run
+// ahead of the game's own API, which only a stolen signing secret can do.
 //
-// The update notes: the wiki read by the notes script every 6 hours; /api/notes says when it was
-// last read, and older than NOTES_STALE is a problem (the Worker keeps serving the last good copy,
-// so nothing else shows it).
+// The update notes: /api/notes older than NOTES_STALE is a problem (the Worker
+// keeps serving the last good copy, so nothing else shows it).
 //
-// And the push routes (/api/ingest/*) that must stay shut, each a status and no
-// judgement: they take no GET and no unsigned POST, and the Worker has no workers.dev
-// address (`workers_dev: false` in worker/wrangler.jsonc).
+// The push routes (/api/ingest/*) take no GET and no unsigned POST, and the Worker
+// has no workers.dev address (`workers_dev: false` in worker/wrangler.jsonc).
 //
-// Run it by hand any time:  node scripts/check-worker.mjs
+// Run it by hand:  node scripts/check-worker.mjs
 // main() takes the fetch, the sleep and the clock, so the unit test answers without a network.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { setTimeout as pause } from 'node:timers/promises';
-import { escape, show, dumps, truthy, isObject, len, describe } from './workflow-text.mjs';
+import { escape, filled, isObject, describe, makeGet } from './workflow-text.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 export const API = 'https://wvwrelink.com/api/';
 export const GAME_MATCHES = 'https://api.guildwars2.com/v2/wvw/matches?ids=all';
 export const WORKERS_DEV = 'https://wvwrelink-api.wvwgw2.workers.dev/api/health';
-const ATTEMPTS = 3;
-const PAUSE_SECONDS = 5;
 const TIMEOUT_SECONDS = 30;
 const MATCH_RE = /^[12]-[1-9]$/;
 // The readers deliver only when something is newer, so a frozen game API
@@ -134,7 +125,7 @@ export function readLimits(body) {
 
 // The context every check reads from: what it asks (request, getJson), the Worker's
 // limits, the clock in whole seconds, and what one check leaves for a later one.
-export function makeContext({ fetchFn = fetch, sleep = (s) => pause(s * 1000), now = Date.now, root = ROOT } = {}) {
+export function makeContext({ fetchFn = fetch, sleep, now = Date.now, root = ROOT } = {}) {
   // (status, body) - a 4xx or 5xx included - or (null, error).
   async function request(url, method = 'GET', body = null) {
     try {
@@ -155,23 +146,17 @@ export function makeContext({ fetchFn = fetch, sleep = (s) => pause(s * 1000), n
   }
 
   // The parsed body of a 200, retried; or [null, why].
-  async function getJson(url) {
-    let why = null;
-    for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-      if (attempt) await sleep(PAUSE_SECONDS);
-      const [status, body] = await request(url);
-      if (status === 200) {
-        try {
-          return [JSON.parse(body), null];
-        } catch {
-          why = 'not JSON';
-        }
-      } else {
-        why = status ? `HTTP ${status}` : body;
-      }
+  const get = makeGet({ fetchFn, sleep });
+  const parsed200 = async (res) => {
+    const body = await res.text();
+    if (res.status !== 200) throw { why: `HTTP ${res.status}` };
+    try {
+      return JSON.parse(body);
+    } catch {
+      throw { why: 'not JSON' };
     }
-    return [null, `${why} after ${ATTEMPTS} attempts`];
-  }
+  };
+  const getJson = (url) => get(url, { read: parsed200 });
 
   const limits = readLimits(fs.readFileSync(path.join(root, 'worker', 'index.mjs'), 'utf8'));
   return {
@@ -332,8 +317,8 @@ export async function checkCopy(ctx, age, now, problems, notes) {
     for (const v of versions) {
       let data;
       [data, why] = await ctx.getJson(`${API}history/${region}?v=${v}`);
-      if (why === null && isObject(data) && truthy(data.matches)) {
-        notes.push(`${label(`/api/history/${region}`)} v=${v}, ${len(data.matches)} matches`);
+      if (why === null && isObject(data) && filled(data.matches)) {
+        notes.push(`${label(`/api/history/${region}`)} v=${v}, ${Object.keys(data.matches).length} matches`);
         found = true;
         break;
       }
@@ -364,7 +349,7 @@ export async function checkLatest(ctx, problems, notes) {
     MATCH_RE.test(k) && isObject(v) && isInt(v.start) && isInt(v.score) && isInt(v.at)
     && LATEST_REQUIRED.includes(v.by))).map(([k]) => k);
   if (bad.length) {
-    problems.push(`/api/latest/summary: ${bad.length} of ${entries.length} matches are not {start, score, at, by} from a known latest-* source, e.g. ${dumps({ [bad[0]]: data[bad[0]] }).slice(0, 120)}`);
+    problems.push(`/api/latest/summary: ${bad.length} of ${entries.length} matches are not {start, score, at, by} from a known latest-* source, e.g. ${JSON.stringify({ [bad[0]]: data[bad[0]] }).slice(0, 120)}`);
     return;
   }
   const counts = {};
@@ -448,7 +433,7 @@ export async function checkReads(ctx, problems, notes) {
       && typeof r[1] === 'string' && MATCH_RE.test(r[1])
       && r.slice(2).every(isInt)));
     if (bad.length) {
-      problems.push(`/api/kills: ${bad.length} of ${rows.length} rows are not [at, match, center, red, blue, green], e.g. ${dumps(bad[0]).slice(0, 120)}`);
+      problems.push(`/api/kills: ${bad.length} of ${rows.length} rows are not [at, match, center, red, blue, green], e.g. ${JSON.stringify(bad[0]).slice(0, 120)}`);
     } else {
       notes.push(`${label('/api/kills')} ${rows.length} rows`);
       ctx.killsRows = rows;
@@ -459,7 +444,7 @@ export async function checkReads(ctx, problems, notes) {
   if (why) {
     problems.push(`/api/relink: ${why}. The page is reading the relink sheet.`);
   } else if (!(isObject(data) && isInt(data.window) && isInt(data.published))) {
-    problems.push(`/api/relink is not {window, published} as integers: ${dumps(data).slice(0, 120)}`);
+    problems.push(`/api/relink is not {window, published} as integers: ${JSON.stringify(data).slice(0, 120)}`);
   } else {
     notes.push(`${label('/api/relink')} ${data.window}:${data.published}`);
   }
@@ -474,7 +459,7 @@ export async function checkDoors(ctx, problems, notes) {
   for (const [name, url, method, body, want] of doors) {
     const [status] = await ctx.request(url, method, body);
     if (status !== want) {
-      problems.push(`${name} answered ${show(status)}, expected ${want}: ${method} ${url}`);
+      problems.push(`${name} answered ${status ?? 'nothing'}, expected ${want}: ${method} ${url}`);
     } else {
       notes.push(`${label(name)} HTTP ${status}`);
     }

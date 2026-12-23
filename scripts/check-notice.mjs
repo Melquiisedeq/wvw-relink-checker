@@ -1,58 +1,23 @@
 #!/usr/bin/env node
-// Did the teams notice actually happen for the last relink?
+// Did the teams notice happen for the last relink?
 //
-// The notice is meant to appear every month, in the days between the season
-// lockout closing and the relink landing. A month where it did not appear is a
-// bug, not weather - so this asserts the thing itself rather than any symptom of
-// it, and it runs on a schedule so the answer arrives by email instead of waiting
-// to be noticed.
+// The relink tab of this project's sheet holds "window:published" in A1 (the relink
+// the notice last fired for, and when), and the API holds teamAssignment (the next
+// relink). In a healthy month they are one cycle apart; two cycles apart means a
+// relink went by with no notice.
 //
-// How it can be asked at all: the relink tab of this project's sheet holds
-// "window:published" - the relink the notice last fired for, and when - and the
-// API holds teamAssignment, the relink coming next. In a healthy month those are
-// exactly one cycle apart: the notice fired for the last relink, and the next one
-// is about thirty days out. Two cycles apart means a relink went by with no
-// notice.
+// That can only be asked once a month, so A2 holds a heartbeat: the trigger stamps
+// the time there first, on every run, in and out of the window. The heartbeat asks
+// whether the script RUNS (a deleted trigger, a locked account or a lapsed
+// authorisation leaves no log and no email; a script that runs and fails is emailed
+// by Apps Script), the gap whether a run produced the notice.
 //
-// A missed window fails this check for thirty-six hours after the relink it lost and
-// then goes quiet - see MISSED_ALARM_SECONDS. Nothing about a month that already
-// ended is actionable, and an alarm repeating for four weeks is an alarm that
-// teaches you to filter the sender.
-//
-// That question can only be answered once a month, though, and the answer arrives
-// six weeks after the fault. So the cell beside it, relink!A2, holds a heartbeat:
-// the trigger stamps the time there before it does anything else, on every run, in
-// and out of the window. A stale one says the trigger is not firing - and says it
-// the same day instead of after the window it was going to miss.
-//
-// The two are deliberately different questions. The heartbeat asks whether the
-// script RUNS, which nothing else on earth can see: a deleted trigger, a locked
-// account, a lapsed authorisation and a project Google disabled all produce no
-// execution, no log and no email. A script that runs and then fails is already
-// loud, because Apps Script emails the owner on an uncaught exception. The gap
-// asks whether a run that happened actually produced the notice.
-//
-// Everything the two of them catch, all of which is otherwise silent:
-//
-//   - the Apps Script trigger stopped, deleted, or never firing       (heartbeat)
-//   - the Google account locked, or its authorisation lapsed          (heartbeat)
-//   - the spreadsheet unreachable or unwritable                       (heartbeat)
-//   - the threshold never tripping, because ArenaNet changed how it publishes
-//   - the assignment being published outside the window the trigger watches
-//   - the cell being overwritten by hand, or written in a shape the page rejects
-//   - the sheet not being shared, which only a reader can ever notice
-//
-// It is the counterpart of check-sheets.mjs, which asks whether the kills history
-// is still being written. Same failure mode, same reason it needs asking: a
-// stopped trigger makes no noise at all.
-//
-// Run it by hand any time:  node scripts/check-notice.mjs
+// Run it by hand:  node scripts/check-notice.mjs
 // main() takes the fetch, the sleep and the clock, so the unit test answers without a network.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { setTimeout as pause } from 'node:timers/promises';
 import { escape, strip, makeFetchText } from './workflow-text.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -69,29 +34,16 @@ const STATE_CELL = /^"?([0-9]{1,12}):([0-9]{1,12})"?$/;
 // forty-five sits between them.
 export const MAX_GAP_SECONDS = 45 * 24 * 60 * 60;
 
-// The heartbeat: one epoch integer in A2, written by the trigger every 5
-// minutes. As strict as the state cell, for the same reason: the sheet is
-// world-readable.
+// The heartbeat: one epoch in A2, as strict as the state cell: the sheet is world-readable.
 const HEARTBEAT_CELL = /^"?([0-9]{1,12})"?$/;
 
-// Thirty-six missed ticks. Not tighter: this check runs on a six-hour schedule
-// that GitHub need not keep, so the real cadence, not this number, decides
-// how fast a dead trigger is caught; a
-// tighter threshold only fails on Apps Script jitter and ticks Google skips
-// under quota.
+// The trigger ticks every 5 minutes. Not tighter: GitHub's schedule decides how fast a dead one is
+// caught, and a tighter limit only fails on Apps Script jitter and ticks skipped under quota.
 export const MAX_SILENCE_SECONDS = 3 * 60 * 60;
 
-// How long a missed window keeps failing this check after the relink it lost.
-//
-// The fault is only visible once the relink has gone by, and by then that
-// month's notice is gone: only telling somebody is left, and repeating does not
-// help. Unbounded it would fail on every run for about 27 days. Thirty-six hours
-// holds at least two runs of this workflow at its slowest cadence, two so that a
-// single run failing for an unrelated reason does not swallow the only
-// notification.
-//
-// A trigger that is actually dead keeps failing this check through the
-// heartbeat above, which is the part somebody can fix.
+// How long a missed window keeps failing after the relink it lost. By then that month's notice is
+// gone, so it only tells somebody: long enough for two scheduled runs, so one failing for another
+// reason does not swallow it. A dead trigger keeps failing through the heartbeat.
 export const MISSED_ALARM_SECONDS = 36 * 60 * 60;
 
 const pad = (n, width = 2) => String(n).padStart(width, '0');
@@ -103,9 +55,8 @@ export function iso(epoch) {
 
 const first = (text, n) => Array.from(text).slice(0, n).join('');
 
-// The relink cell's CSV export, exactly as js/config.js builds it: the template's
-// own `${NAME}` is looked up rather than assumed, so renaming that constant fails
-// loudly here instead of quietly checking the wrong sheet. Null when it cannot be read.
+// The relink cell's CSV export, as js/config.js builds it: each `${NAME}` of the template is looked
+// up, so a renamed constant fails here instead of checking the wrong sheet. Null when unreadable.
 export function sheetUrl(root = ROOT) {
   const config = fs.readFileSync(path.join(root, 'site', 'js', 'config.js'), 'utf8');
   const found = SHEET_URL_LINE.exec(config);
@@ -139,21 +90,18 @@ export async function nextRelink(fetchText) {
   const found = /"na"\s*:\s*"([0-9TZ:-]+)"/.exec(body);
   if (!found) return [null, 'no readable na field'];
   const epoch = parseTimestamp(found[1]);
-  return epoch === null ? [null, `time data '${found[1]}' does not match format '%Y-%m-%dT%H:%M:%SZ'`] : [epoch, null];
+  return epoch === null ? [null, `"${found[1]}" is not a date like 2026-01-31T12:00:00Z`] : [epoch, null];
 }
 
-// The A2 of the same tab, derived from the URL the page itself uses. If the page's
-// URL stops asking for a single cell this returns null and says so loudly, because
-// that case is not "the heartbeat moved" - it is the page reading a range that now
-// has two rows in it.
+// The A2 of the same tab, from the page's own URL. Null when that URL no longer asks for one cell:
+// the page would then be reading a range with two rows.
 export function heartbeatUrl(pageUrl) {
   if (!pageUrl.includes('range=A1:A1')) return null;
   return pageUrl.split('range=A1:A1').join('range=A2:A2');
 }
 
-// Is the trigger running at all? True means something is wrong. It does not stop the
-// rest of the check: a dead trigger and a missed window are cause and effect, and
-// seeing both in one email is what makes the cause obvious.
+// True means something is wrong. The rest of the check still runs: a dead trigger and a missed
+// window are cause and effect, and one email shows both.
 export async function checkHeartbeat(fetchText, pageUrl, now, out) {
   const url = heartbeatUrl(pageUrl);
   if (url === null) {
@@ -191,7 +139,7 @@ export async function checkHeartbeat(fetchText, pageUrl, now, out) {
   return true;
 }
 
-export async function main({ fetchFn = fetch, sleep = (s) => pause(s * 1000), now = () => Date.now(), root = ROOT } = {}) {
+export async function main({ fetchFn = fetch, sleep, now = () => Date.now(), root = ROOT } = {}) {
   const fetchText = makeFetchText({ fetchFn, sleep, userAgent: 'wvwrelink-notice-check' });
   const out = [];
   const clock = Math.floor(now() / 1000);

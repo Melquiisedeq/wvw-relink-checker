@@ -11,7 +11,7 @@ import { test, expect } from './support/fixtures.mjs';
 import { fail } from './support/faults.mjs';
 import { FOCUS, MIN, copyBehindAll, playing } from './support/scenarios.mjs';
 import { jump } from './support/steps.mjs';
-import { doubleMapReads, keptScore, recalledMatchId, recalledScore, summaryReadAt } from './support/page.mjs';
+import { doubleMapReads, keptScore, logPaintedScores, mapsScriptIn, openMapMatchId, summaryReadAt } from './support/page.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 }, clock: 'playwright' });
 const PLOT = ".info-popover .wvw-plot g[role='button']";
@@ -21,26 +21,30 @@ const sum = m => ['red', 'blue', 'green'].reduce((n, c) => n + m.scores[c], 0);
 // Under OWN_API_TIMEOUT_MS (js/config.js): a jump past it aborts a read still in flight.
 const STEP = 3000;
 
+// Returns the reader of the score the open map shows.
 async function mapOpen(page, wvw) {
   await page.goto(wvw.url);
   await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
   await wvw.settle();
+  await expect.poll(() => mapsScriptIn(page), { message: 'maps.js in' }).toBe(true);
+  const shownScore = await logPaintedScores(page);
   await page.locator('.tier-map-btn').first().click();
   await expect(page.locator(PLOT).first()).toBeAttached();
   await wvw.settle();
-  expect(await recalledMatchId(page), 'the map open is the match that plays').toBe(FOCUS);
+  expect(await openMapMatchId(page), 'the map open is the match that plays').toBe(FOCUS);
+  return shownScore;
 }
 
 // `minutes` of the page's clock in STEP jumps, each let settle: the page time
 // and the score the map shows after each, and the copy reads in the span.
-async function watch(page, wvw, minutes, step = () => page.clock.fastForward(STEP)) {
+async function watch(page, wvw, shownScore, minutes, step = () => page.clock.fastForward(STEP)) {
   const copies = [];
   page.on('request', r => { if (COPY.test(r.url())) copies.push(r.url()); });
   const samples = [];
   for (let i = 0; i < minutes * MIN / STEP; i++) {
     await step();
     await wvw.settle();
-    const [shown, held] = [await recalledScore(page), await keptScore(page, FOCUS)];
+    const [shown, held] = [await shownScore(), await keptScore(page, FOCUS)];
     samples.push({ t: await wvw.now(), shown, held, copies: copies.length });
   }
   return { samples, copies };
@@ -67,7 +71,7 @@ async function behindWatched(page, wvw, { refused = false, within = 22 * 1000, c
       return route.fallback();
     });
   }
-  await mapOpen(page, wvw);
+  const shownScore = await mapOpen(page, wvw);
   await page.clock.pauseAt(await wvw.now() + STEP);
   paused = true;
   if (refused) await fail(page, wvw, GAME, 429);
@@ -78,7 +82,7 @@ async function behindWatched(page, wvw, { refused = false, within = 22 * 1000, c
     { message: 'the first summary read', timeout: 30 * 1000 }).toBeGreaterThan(0);
   const t0 = await wvw.now();
   const minutes = 3;
-  const { samples, copies } = await watch(page, wvw, minutes, step);
+  const { samples, copies } = await watch(page, wvw, shownScore, minutes, step);
   const end = samples.at(-1).t;
   const copyAt = t => sum(wvw.timeline.body(FOCUS, t - wvw.recordedAt));
   const late = [];
@@ -119,10 +123,10 @@ async function behindWatched(page, wvw, { refused = false, within = 22 * 1000, c
 // (The copy landing past that wait, offerLate: tests/unit/page/api.test.mjs.)
 async function twoReads(page, wvw) {
   test.setTimeout(90 * 1000);
-  await mapOpen(page, wvw);
+  const shownScore = await mapOpen(page, wvw);
   await expect.poll(async () => { await page.clock.fastForward(STEP); await wvw.settle(); return summaryReadAt(page); },
     { message: 'the first summary read', timeout: 30 * 1000 }).toBeGreaterThan(0);
-  const before = await recalledScore(page);
+  const before = await shownScore();
   let release, asked;
   const gate = new Promise(r => { release = r; });
   const held = new Promise(r => { asked = r; });
@@ -145,7 +149,7 @@ async function twoReads(page, wvw) {
   release();
   await wvw.settle();
   expect(await keptScore(page, FOCUS), 'the copy kept').toBeGreaterThan(before);
-  await expect.poll(() => recalledScore(page), { message: 'the copy on the map, painted by the first read', timeout: 5000 }).toBeGreaterThan(before);
+  await expect.poll(() => shownScore(), { message: 'the copy on the map, painted by the first read', timeout: 5000 }).toBeGreaterThan(before);
   expect(reads, 'reads of the game after the copy landed: none, the first read painted it').toEqual([]);
 }
 
@@ -179,13 +183,13 @@ test.describe("the visitor's group in step", () => {
   test.use({ timeline: playing() });
 
   test('the open map never reads the copy', async ({ page, wvw }) => {
-    await mapOpen(page, wvw);
+    const shownScore = await mapOpen(page, wvw);
     const copies = [];
     page.on('request', r => { if (COPY.test(r.url())) copies.push(r.url()); });
-    const before = await recalledScore(page);
+    const before = await shownScore();
     // Four minutes in leaps of 20 s, the peek's marks: each peek and each map poll fires.
     await jump(page, wvw, 4 * MIN, { times: 12 });
-    expect(await recalledScore(page), 'the map moved with the game').toBeGreaterThan(before);
+    expect(await shownScore(), 'the map moved with the game').toBeGreaterThan(before);
     expect(copies, 'reads of /api/latest with the map open').toEqual([]);
   });
 });

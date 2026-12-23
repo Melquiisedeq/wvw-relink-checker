@@ -5,7 +5,6 @@
 // the standings and each repaint of the map badges. Team names are strangers' text: textContent only.
 
 const HL_MIN = 60000;
-const HL_SHEET = 'css/highlights.css';
 const hlNum = (n) => Math.round(Number(n) || 0).toLocaleString('en-US');
 const hlRegionOf = (id) => (String(id).charAt(0) === '1' ? 'NA' : 'EU');
 const hlCap = (c) => c.charAt(0).toUpperCase() + c.slice(1);
@@ -559,8 +558,7 @@ function hlLeaders() {
     const first = tied.filter((r, k) => next[k] === at);
     if (first.length > 1) return null;
     const rest = Math.max(...next.filter((n) => n !== at));
-    first[0].ahead = at - rest;
-    return first[0];
+    return { ...first[0], ahead: at - rest };   // a copy: the row is every metric's
   };
   // What a team's VP would be if the skirmish under way ended now (the Closest match's own count), none without a
   // table that holds.
@@ -569,13 +567,13 @@ function hlLeaders() {
     return sk && sk.vp ? r.vp + sk.vp[r.color] : null;
   };
   const list = [
-    { label: 'Most kills', short: 'Kills', icon: () => hlImg('Event_Swords', 'hl-mk hl-mk-img', 16), r: top((r) => r.kills), val: (r) => r.kills, big: (r) => hlNum(r.kills), unit: 'kills', period: 'this week' },
-    { label: 'Most VP', short: 'VP', icon: () => hlEl('span', 'hl-mk hl-mk-vp', 'VP'), r: top((r) => r.vp, undefined, nowVp), val: (r) => r.vp, big: (r) => hlNum(r.vp), unit: 'VP', period: 'this week' },
+    { label: 'Most kills', short: 'Kills', icon: () => hlImg('Event_Swords', 'hl-mk hl-mk-img', 16), r: top((r) => r.kills), val: (r) => r.kills, big: (r) => hlNum(r.kills), unit: 'kills' },
+    { label: 'Most VP', short: 'VP', icon: () => hlEl('span', 'hl-mk hl-mk-vp', 'VP'), r: top((r) => r.vp, undefined, nowVp), val: (r) => r.vp, big: (r) => hlNum(r.vp), unit: 'VP' },
     { label: 'Capture points', short: 'Captures', icon: () => hlImg('Event_Keep', 'hl-mk hl-mk-img', 16), r: top((r) => r.obj), val: (r) => r.obj, big: (r) => hlNum(r.obj),
-      unit: 'points from captures, scaled by tier', period: 'this week' },
-    { label: 'Most active', short: 'Active', icon: () => hlSvg(HL_BOLT, 'hl-mk hl-mk-svg'), r: top((r) => r.kills + r.deaths), val: (r) => r.kills + r.deaths, big: (r) => hlNum(r.kills + r.deaths), unit: 'kills + deaths', period: 'this week' },
+      unit: 'points from captures, scaled by tier' },
+    { label: 'Most active', short: 'Active', icon: () => hlSvg(HL_BOLT, 'hl-mk hl-mk-svg'), r: top((r) => r.kills + r.deaths), val: (r) => r.kills + r.deaths, big: (r) => hlNum(r.kills + r.deaths), unit: 'kills + deaths' },
     { label: 'Best K/D', short: 'K/D', kd: true, r: top((r) => r.kills / r.deaths, (r) => r.deaths >= HL_KD_MIN_DEATHS),
-      val: (r) => r.kills / r.deaths, big: (r) => (r.kills / r.deaths).toFixed(2), unit: 'kills per death', period: 'this week' },
+      val: (r) => r.kills / r.deaths, big: (r) => (r.kills / r.deaths).toFixed(2), unit: 'kills per death' },
   ];
   const shown = list.filter((x) => x.r && x.val(x.r) > 0);
   // No capture points yet and none taken this week by what the page can see: the slide says so, in the place of its number.
@@ -587,8 +585,8 @@ function hlLeaders() {
 }
 // A VP tie broken by the skirmish under way says so.
 const hlTied = (x) => (x.r.ahead ? ` Tied on VP · ${x.r.ahead} VP ahead this skirmish.` : '');
-const hlLeadersSaid = (list) => list.map((x) => (x.wait ? `${x.label}, ${x.period}: ${HL_NEW_WEEK}.`
-  : `${x.label}, ${x.period}: ${x.r.name}, ${x.big(x.r)} ${x.unit}, ${hlTierTag(x.r.m.id)}.${hlTied(x)}`)).join(' ');
+const hlLeadersSaid = (list) => list.map((x) => (x.wait ? `${x.label}, this week: ${HL_NEW_WEEK}.`
+  : `${x.label}, this week: ${x.r.name}, ${x.big(x.r)} ${x.unit}, ${hlTierTag(x.r.m.id)}.${hlTied(x)}`)).join(' ');
 const HL_NEW_WEEK = 'New week · counted from the first objective taken';
 
 // The turning. hlRot outlives the box: a repaint builds a new one that carries on from the same metric and the same
@@ -694,8 +692,8 @@ hlReducedMq.addEventListener('change', () => hlRotSync());
 document.addEventListener('visibilitychange', () => hlRotHold());
 
 // K/D as the card writes it: "K/D" before the number, green above 1 and red below.
-function hlKdBig(x, cls) {
-  const big = hlEl('span', `hl-big hl-kd ${cls}`);
+function hlKdBig(x) {
+  const big = hlEl('span', 'hl-big hl-kd');
   const n = hlEl('span', 'hl-num', x.big(x.r));
   if (x.r.kills !== x.r.deaths) n.classList.add(x.r.kills > x.r.deaths ? 'kd-good' : 'kd-bad');
   big.append(hlEl('span', 'stat-label', 'K/D'), n);
@@ -722,7 +720,7 @@ function hlLeaderSlide(x, k, n) {
   const name = hlTeamText(x.r.name, x.r.color);
   name.classList.add('hl-lead-name');
   team.append(name, hlChip(x.r.m.id));
-  const num = x.kd ? hlKdBig(x, 'hl-mt-num') : hlBig(x.big(x.r), x.unit);
+  const num = x.kd ? hlKdBig(x) : hlBig(x.big(x.r), x.unit);
   num.classList.add('hl-mt-num');
   s.append(head, team, num);
   if (x.r.ahead) s.appendChild(hlEl('span', 'hl-mt-note', hlTied(x).trim().slice(0, -1)));
@@ -851,7 +849,7 @@ function hlPanel() {
 // Painted only when something it says has changed, so the animations run on and nothing redraws for nothing; the
 // focus goes back to the control it was on (data-hl).
 let hlBox = null;
-let hlSaid = '';
+let hlSaid = null;
 const hlText = (n) => (n ? n.textContent + [...n.querySelectorAll('[aria-label],[aria-pressed]')]
   .map((e) => `|${e.getAttribute('aria-label')}|${e.getAttribute('aria-pressed')}|${e.className.baseVal ?? e.className}`).join('') : '');
 function paintHighlights() {
@@ -877,18 +875,12 @@ function paintHighlights() {
 }
 // Its sheet first, so the panel never shows unstyled; then painted, and painted again with the columns' swap,
 // which drops the region picked here.
-function startHighlights() {
+async function startHighlights(sheet) {
   paintSkirmishGains(); // the tier's rows were drawn before this table was here (js/panels.js)
-  const link = document.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = HL_SHEET;
-  link.onload = () => {
-    hlBox = document.createElement('div');
-    hlBox.className = 'hl-box';
-    document.querySelector('.search-panel').before(hlBox);
-    new MutationObserver(() => { hlPick = null; paintHighlights(); })
-      .observe(document.documentElement, { attributes: true, attributeFilter: ['data-rail-first'] });
-    paintHighlights();
-  };
-  document.head.appendChild(link);
+  const box = document.getElementById('hlBox');
+  if (!await sheet) { box.remove(); return; }
+  hlBox = box;
+  new MutationObserver(() => { hlPick = null; paintHighlights(); })
+    .observe(document.documentElement, { attributes: true, attributeFilter: ['data-rail-first'] });
+  paintHighlights();
 }

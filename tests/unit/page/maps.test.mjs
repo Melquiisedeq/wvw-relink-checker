@@ -407,6 +407,25 @@ async function copyBody(p, body, at) {
   return got;
 }
 
+test('fillTierMaps: a map opened from a body the page has since bettered paints from the newest one (js/maps.js)', async () => {
+  const p = fresh();
+  stubDom(p);
+  const old = clone(openMatch);
+  const newer = clone(openMatch);
+  newer.scores.red += 500;
+  p.call('keepNewestMatch', old);
+  p.call('keepNewestMatch', newer);
+  const painted = [];
+  p.set('renderTierMapsContent', (popover, m) => { painted.push(m); });
+  for (const f of ['getObjectiveCatalogue', 'getUpgradeCatalogue', 'getEmblemPieces', 'getKillSheet', 'getTacticCatalogue', 'getSectors']) p.set(f, async () => []);
+  p.ctx.Image = class {};
+  const popover = stubEl();
+  p.set('activePopover', popover);
+  await p.call('fillTierMaps', popover, old, 'NA', '1', stubEl());
+  assert.equal(painted.length, 1);
+  assert.equal(painted[0].scores.red, newer.scores.red, 'not the body the button was built with');
+});
+
 test('readMayPaint: an older read paints only with a copy body that is further along than the match on screen (js/maps.js)', async () => {
   const p = fresh();
   const bump = (n) => { const m = clone(openMatch); m.scores.red += n; return m; };

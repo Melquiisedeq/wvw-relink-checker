@@ -41,9 +41,9 @@ function renderStandingsRegion(gridEl, matches) {
       continue;
     }
     const tierNum = match.id.split('-')[1];
-    const regionName = REGION_NAMES[region] || `Region ${region}`;
+    const regionName = REGION_NAMES[region];
 
-    const box = buildTierBox(match.id, `Tier ${tierNum || '?'}`, buildTierMapButton(match, regionName, tierNum || '?'));
+    const box = buildTierBox(match.id, `Tier ${tierNum}`, buildTierMapButton(match, regionName, tierNum));
 
     // Last week's score looks like a live one: the numbers wait, the rest stays.
     if (!matchIsLive(match)) {
@@ -104,7 +104,7 @@ function patchStandingMatch({ m, box, sides, leaderScore }) {
   const [region, tierNum] = m.id.split('-');
   const mapBtn = box.querySelector(':scope > .standing-match-title .tier-map-btn');
   if (mapBtn) {
-    tierMapButtons.set(mapBtn, { match: m, regionName: REGION_NAMES[region] || `Region ${region}`, tierNum: tierNum || '?' });
+    tierMapButtons.set(mapBtn, { match: m, regionName: REGION_NAMES[region], tierNum });
     paintMapBadge(mapBtn);
   }
 
@@ -245,7 +245,8 @@ function slideAnimate({ box, boxRect, moves, stripMove, border }) {
     shadow.style.width = `${m.rect.width}px`;
     shadow.style.height = `${m.rect.height}px`;
     box.classList.add('slide-host');
-    box.appendChild(shadow);
+    // Last, it would take the last card's :last-child, and the tier would grow by a margin.
+    box.prepend(shadow);
     live.shadow = shadow;
     live.anims.push(shadow.animate([
       { transform: `translateY(${m.dy}px)`, opacity: 0 },

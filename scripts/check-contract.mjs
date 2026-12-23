@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 // Does the Guild Wars 2 API still carry the keys and types the page reads?
 //
-// check-api.mjs asks whether each route answers and carries its top-level keys.
-// This goes further, in two ways:
+// Further than check-api.mjs, in two ways:
 //   1. every key and type in gw2-contract.json (what site/js/ reads, nested),
 //      checked against a live answer;
-//   2. the live answer's keys and types against the recording the page tests
-//      run on (tests/e2e/data/recordings.json.gz): a field gone, new or of another
-//      type fails, so the recording is re-made when the game changes.
+//   2. the live answer against the recording the page tests run on
+//      (tests/e2e/data/recordings.json.gz): a field gone, new or of another type
+//      fails, so the recording is re-made when the game changes.
 //
 // Guild routes use ids and names already in the recording; no new guild name is
 // looked up. Run it by hand:  node scripts/check-contract.mjs
@@ -17,44 +16,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { setTimeout as pause } from 'node:timers/promises';
-import { escape, isObject, describe } from './workflow-text.mjs';
+import { escape, isObject, makeGet } from './workflow-text.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const BASE = 'https://api.guildwars2.com/v2';
-const ATTEMPTS = 3;
-const PAUSE_SECONDS = 5;
-const TIMEOUT_SECONDS = 30;
 const GUILD_SAMPLE = 5;
 const GUID = /^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$/;
 
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const sameSet = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
-
-// GET and parse, retrying before giving up. Returns [data, error].
-export function makeFetch({ fetchFn = fetch, sleep = (s) => pause(s * 1000) } = {}) {
-  return async function get(route) {
-    let last = null;
-    for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-      if (attempt) await sleep(PAUSE_SECONDS);
-      try {
-        const res = await fetchFn(BASE + route, {
-          headers: { 'User-Agent': 'wvwrelink-health-check' },
-          signal: AbortSignal.timeout(TIMEOUT_SECONDS * 1000),
-        });
-        if (!res.ok) {
-          last = `HTTP ${res.status}`;
-          await res.body?.cancel();
-          continue;
-        }
-        return [await res.json(), null];
-      } catch (error) { // timeout, DNS, truncated body, bad JSON
-        last = describe(error);
-      }
-    }
-    return [null, `${last} after ${ATTEMPTS} attempts`];
-  };
-}
 
 export function tname(v) {
   if (v === null) return 'null';
@@ -70,7 +40,7 @@ export function tname(v) {
 export function resolve(shape, defs) {
   if (typeof shape === 'string' && shape.startsWith('$')) {
     const name = shape.slice(1);
-    if (!Object.hasOwn(defs, name)) throw new TypeError(`KeyError: '${name}'`);
+    if (!Object.hasOwn(defs, name)) throw new TypeError(`gw2-contract.json has no def "${name}"`);
     return resolve(defs[name], defs);
   }
   if (Array.isArray(shape)) return [resolve(shape[0], defs)];
@@ -180,7 +150,8 @@ export function readRecording(root) {
 }
 
 export async function main({ fetchFn = fetch, sleep, root = ROOT } = {}) {
-  const get = makeFetch({ fetchFn, sleep });
+  const fetchJson = makeGet({ fetchFn, sleep });
+  const get = (route) => fetchJson(BASE + route);
   const contract = JSON.parse(fs.readFileSync(path.join(root, 'scripts', 'gw2-contract.json'), 'utf8'));
   const entries = readRecording(root);
   const paths = [...entries.keys()].sort(byText);

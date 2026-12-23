@@ -245,7 +245,7 @@ test('a name from the game cannot start a workflow command in the log', async ()
 
 test('a definition the contract names but lacks stops the check', async () => {
   const root = rooted({}, CONTRACT([{ route: '/x', shape: '$nothing' }]));
-  await assert.rejects(run({ root, recorded: new Map() }), /KeyError: 'nothing'/);
+  await assert.rejects(run({ root, recorded: new Map() }), /has no def "nothing"/);
 });
 
 test('the types of a value, as the contract names them', () => {
