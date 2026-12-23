@@ -30,8 +30,7 @@ for (const width of [320, 360]) {
         }),
         tabs: small('.wvw-tab'), zoom: small('.wvw-zoom button'), shrink: !!pop.querySelector('.info-popover-expand'), close: !!pop.querySelector('.info-popover-close') };
     });
-    // Names still end in an ellipsis when long; what counts is the room they
-    // get: 16 px at 320 and 53 px at 360 before the board gave it back.
+    // Names still end in an ellipsis when long; what counts is the room they get.
     expect(m.room, 'px of room the team names get').toBeGreaterThanOrEqual(width === 320 ? 30 : 65);
     // The name takes the free width, so the numbers stand in one column down the rows.
     expect(m.slack.length, 'rows').toBeGreaterThan(0);
