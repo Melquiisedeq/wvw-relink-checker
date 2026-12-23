@@ -27,9 +27,9 @@ async function fetchWithTimeout(url, options, ms, read) {
 }
 
 /**
- * Fetch JSON with a timeout and a small retry budget. Retries on 429
- * (respecting Retry-After), 5xx server errors, and network failures.
- * Does not retry other 4xx codes since those won't succeed on retry.
+ * Fetch JSON with a timeout and a small retry budget: 429, 5xx and network failures are tried again,
+ * any other 4xx is not, since a retry gives the same. A browser never shows us Retry-After here (the
+ * API does not expose it across origins), so a 429 waits RETRY_AFTER_FALLBACK_MS.
  */
 async function fetchJson(url, attempt = 0, cacheMode = 'no-store', timeoutMs = REQUEST_TIMEOUT_MS, onHeaders = null) {
   let waitMs = null;   // set when the answer asks for another try
@@ -100,11 +100,9 @@ function floorClock(at = latestHeldAt) {
   const floor = Date.now() - at * 1000;
   if (floor < steadyClockLead - CLOCK_BAND_MS) moveClock(floor, false);
 }
-// 'no-cache' by default, but a tab restored with the browser (or discarded and shown again) gets from the HTTP cache a read
-// made before its load event however old the copy, and after it, for the page's life, while the copy is fresh: a
-// 'no-cache' one too if the answer is cacheable. What the page reads
-// 'no-cache' is answered 'no-store' by the Worker. 'default' only where a stale answer is read again (latestJoin);
-// 'no-store' also sets the server clock from the answer's Date.
+// 'no-cache' by default. A tab restored with the browser (or discarded and shown again) answers any read made
+// before its load event from the HTTP cache, however old the copy, if the answer is cacheable: so the Worker
+// answers these routes 'no-store'. 'default' only where a stale answer is read again (latestJoin).
 async function fetchOwnApi(url, cache = 'no-cache', raw = false) {
   const sentAt = Date.now();
   return fetchWithTimeout(url, { cache }, OWN_API_TIMEOUT_MS, async (res) => {
@@ -165,7 +163,7 @@ async function resolveGuildId(rawName) {
 // Guild name, tag and emblem, kept between visits; the browser's own cache keeps none of them.
 const GUILD_STORE_KEY = 'wvw-guilds-v1';
 const GUILD_STORE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-// Enough for a season of WvW without unbounded growth: a guild seen once and never again is dropped by the trim below.
+// Enough for a season of WvW without unbounded growth: past it the trim below drops the ones read longest ago.
 const GUILD_STORE_MAX = 400;
 
 let guildStore = null;
@@ -192,7 +190,7 @@ function guildStoreFlush() {
   guildStoreTimer = setTimeout(() => {
     guildStoreTimer = null;
     try {
-      // Newest first, so a trim drops whatever has gone longest unseen.
+      // Newest read first, so a trim drops the ones read longest ago.
       const rows = [...guildStore.entries()].sort((a, b) => b[1].at - a[1].at);
       localStorage.setItem(GUILD_STORE_KEY,
         JSON.stringify(Object.fromEntries(rows.slice(0, GUILD_STORE_MAX))));
@@ -242,8 +240,7 @@ async function getGuildInfo(guildId, allowStored = false) {
   }
 }
 
-// Uses hasOwnProperty so a crafted key like "__proto__" can't resolve
-// through the prototype chain.
+// hasOwnProperty: see getTeamName (js/config.js).
 function findLink(guildId, maps) {
   if (Object.prototype.hasOwnProperty.call(maps.na, guildId)) {
     return { region: 'NA', teamId: maps.na[guildId] };
@@ -642,12 +639,9 @@ function matchScoreRoseAt(matchId) {
   return kept ? kept.at : 0;
 }
 
-// fetchJson for any wvw/matches URL that returns match bodies, one or a
-// list, same shape back. Reads again, in parallel, only in the window of the
-// reset, when a body of last week or an unfinished list can differ from
-// the next read; a body behind within its week comes from the visitor's group,
-// pinned to their IP, and a read repeats it (see "The newest body per match"):
-// /api/latest is asked instead.
+// fetchJson for any wvw/matches URL that returns match bodies, one or a list, same shape back. Reads again, in
+// parallel, only what the reset's window can change (matchesToReread); a body behind within its week is the visitor's
+// group repeating it, pinned to their IP, so /api/latest is asked instead (see "The newest body per match").
 const MATCH_REREADS = 2;
 
 const isMatchBody = (m) => !!m && typeof m.id === 'string';
@@ -731,9 +725,8 @@ function matchesToReread(list, regions) {
 // matchesToReread names are read again, twice at once, and the answer is the
 // union by id, the newest body of each, in id order; a gap still missing gets
 // the last body seen, if any. Nothing to read again, nothing more is asked.
-// A body behind in its own week, or a first sight behind the fight log, is
-// not read again: /api/latest is asked instead, for the first sight if it
-// was not in the last LATEST_GAP_MS, for the body behind if latestWanted says so.
+// /api/latest is asked for a first sight behind the fight log if it was not in the last LATEST_GAP_MS, for a body
+// behind if latestWanted says so.
 async function fetchMatches(url, timeoutMs = REQUEST_TIMEOUT_MS, regions = []) {
   // The first read of a visit, the first after the tab was hidden, and a
   // single match gone quiet with no summary read lately, ask /api/latest
@@ -1108,7 +1101,7 @@ async function mergeLatest(list, early) {
 // socket. Closed, it comes back after a random part of a doubling wait; refused
 // (the Worker's ceilings) or PUSH_TRIES times in a row without a 'pong' or a version
 // read, after PUSH_REST_MS: each try is a request on the day's quota. Showing
-// the tab or the network back ('online') ends any wait.
+// the tab or the network back ('online') ends any wait, a rest no sooner than PUSH_SHOWN_MS after the last try.
 const PUSH_URL = location.origin === 'https://wvwrelink.com' ? 'wss://wvwrelink.com/api/ws' : null;
 const PUSH_SPREAD_MS = 3 * 1000;
 const PUSH_RETRY_MS = 1000;            // the first wait's ceiling, doubled per failure
@@ -1453,11 +1446,10 @@ function colorForTeam(match, teamId) {
   return COLORS.find((c) => matchTeamId(match, c) === String(teamId)) || null;
 }
 
-// Runs `fn` on an interval while the tab is visible, and catches up
-// immediately when focus returns if enough time has passed. Skips a run
-// if the previous one is still in flight. An fn that returns false skipped
-// its work, so the run does not count and the next tick or focus tries again.
-// Returns the run, for a caller that owes one (the same guards apply).
+// Runs `fn` on an interval while the tab is visible, and at once when it is shown again if enough time has
+// passed. Skips a run if the previous one is still in flight. An fn that returns false skipped its work, so
+// the run does not count and the next tick or show tries again. Returns the run, for a caller that owes one
+// (the same guards apply).
 function schedulePeriodicRefresh(fn, intervalMs) {
   let inFlight = false;
   // Seeded with "now": callers load right before scheduling, and without it a quick

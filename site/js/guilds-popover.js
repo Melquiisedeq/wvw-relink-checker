@@ -433,13 +433,9 @@ async function toggleGuildsPopover(teamName, triggerEl) {
   positionPopover(popover, triggerEl);
 }
 
-// The shield with an info mark: this page's sign for "there is a guild list behind
-// this". The teams notice in js/relink.js calls it; safe across the load order because
-// nothing calls it until a click or a countdown tick.
-//
-// aria-hidden for both callers: the button's own aria-label names what it opens, and
-// the notice supplies the word as text. Not role="img": the screen reader would stop
-// at the icon and lose the rest of the sentence.
+// The shield with an info mark: this page's sign for "there is a guild list behind this", drawn by the teams
+// notice (js/relink.js) too. aria-hidden: the button's aria-label, or the notice's own text, says it.
+// Not role="img": the screen reader would stop at the icon and lose the rest of the sentence.
 function serverGuildsShield(size) {
   return `<svg width="${size}" height="${Math.round(size * 19 / 17)}" viewBox="0 0 24 27" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">`
     + '<path d="M12 2 L21 4.5 V13 C21 19 17 23.5 12 25.5 C7 23.5 3 19 3 13 V4.5 Z" '

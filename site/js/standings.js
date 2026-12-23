@@ -152,9 +152,8 @@ document.addEventListener('animationend', (e) => {
   else if (e.animationName === 'side-pulse') t.classList.remove('side-pulse');
 });
 
-// After the search's arrow (js/search.js): a strip with the guild's name hangs from
-// its team's card. A refresh rebuilds the cards, so it is painted again after every
-// refresh until `until`.
+// After the search's arrow (js/search.js): a strip with the guild's name hangs from its team's card.
+// A refresh can move or rebuild the cards, so it hangs the strip again until `until`.
 let guildFound = null; // { teamName, guildName, until }
 
 function paintGuildFound(root, fresh) {
@@ -893,8 +892,6 @@ function readOwed() {
 
 // A refresh that builds the board again takes an open popover's anchor down, so none runs while one is open.
 async function refreshStandings() {
-  // Reloading would take the popover's anchor down: the tick is skipped, not
-  // spent closing it.
   if (activeTrigger) { standingsSkipped = true; return false; }
   standingsSkipped = false;
   await loadStandings();

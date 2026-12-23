@@ -12,23 +12,21 @@ const MAP_TAB_NAME = Object.freeze({
 // How often open tier maps re-read their own match. A copy that lags is
 // fetchMatches' job (js/api.js), not a reason to poll faster.
 const MAP_REFRESH_MS = 30 * 1000;
-// Past this, the corner stops calling the map "updated" and says how long
-// its data has not moved. Not lower without checking a quiet tier at night.
+// Past this without a rising score the data is old: the map's corner marks it and no swords light. Not lower
+// without checking a quiet tier at night.
 const HUD_STALE_MS = 6 * 60 * 1000;
 
 // ---- the fight log --------------------------------------------------
-// What puts the crossed swords on a map tab. Kills are running totals for
-// the week, so a busy map takes two readings apart in time; every standings
-// refresh drops a snapshot here. The shared half is the kills sheet
-// (KILLS_SHEET_ID in js/config.js).
+// What puts the crossed swords on a map tab. Kills are running totals for the week, so a busy map takes two
+// readings apart in time: this browser's own (recordFightSamples) and the shared history (getKillSheet).
 const FIGHT_KEY = 'wvw-fight-v1';
 const FIGHT_KEEP_MS = 40 * 60 * 1000;
 const FIGHT_MIN_GAP_MS = 60 * 1000;
 // The whole keep at one reading a minute: an open map rereads the history only after a gap or while counting from
 // its own readings (js/maps.js, pullFresh), so a stall's start (killView's prevRun and window) is in this log alone.
 const FIGHT_MAX_SAMPLES = FIGHT_KEEP_MS / FIGHT_MIN_GAP_MS;
-// A sample older than this is not a baseline: a dead sheet's rows keep ageing
-// and would give a plausible, meaningless rate.
+// A sample older than this is not a baseline: a stopped history's rows keep ageing and would give a plausible,
+// meaningless rate.
 const FIGHT_STALE_MS = 3 * 60 * 60 * 1000;
 
 // Player kills per map, and only those: deaths also count everyone who
@@ -215,10 +213,8 @@ function killSheetWait() {
   return killSheetFailures ? Math.min(KILLS_RETRY_MS * 2 ** (killSheetFailures - 1), KILLS_SHEET_TTL_MS) : KILLS_SHEET_TTL_MS;
 }
 
-// The standings' reads of our copy enter the fight log at their own date, and
-// readings past FIGHT_STALE_MS leave the count: with the tab visible the history is asked again once the last
-// ask, answered or not, is KILLS_SHEET_TTL_MS old (killSheetWait after a failed read); hidden, never. Null when it
-// does not ask; else getKillSheet's promise.
+// Asks for the history again once the last ask, answered or not, is killSheetWait old: without it the readings age
+// past FIGHT_STALE_MS and leave the count. Only with the tab visible. Null when it does not ask.
 function keepKillSheet() {
   if (document.visibilityState !== 'visible' || Date.now() - killSheetAskedAt < killSheetWait()) return null;
   return getKillSheet();
@@ -374,11 +370,10 @@ const KILLS_ALIVE_MS = 3 * 60 * 1000;
 // Past KILLS_STEP_MS plus the time the match takes to make this many kills at
 // its own pace, silence means late kills, not a quiet map.
 const KILLS_LATE_KILLS = 15;
-// A step after more than this of still kills is the source catching up: when
-// it happened is unknown, so no swords until the next step...
+// A jump after more than this of still kills is the source catching up: when it happened is unknown, so no swords
+// while the window holds the jump...
 const KILLS_CATCHUP_MS = 10 * 60 * 1000;
-// ...unless the stall was no longer than this and the jump spread over the
-// longer of window and stall still reaches HOT_FLOOR per 10 min.
+// ...unless the stall was no longer than this and the jump, spread over it, still reaches HOT_FLOOR per 10 min.
 const KILLS_CATCHUP_MAX_MS = 20 * 60 * 1000;
 
 function sumKills(n) {
@@ -801,7 +796,6 @@ function missedRefreshNote(match, now) {
   return true;
 }
 
-// Called by keepNewestMatch with every body offered and the one kept before it.
 function missedMatchOffered(match, kept) {
   const now = steadyNow();   // the summary runs on the server's clock, like the bodies' `at`, the samples and the flips
   const keptAt = kept ? kept.at : 0;
@@ -990,14 +984,10 @@ function paintMapBadges(matchId) {
   if (!matchId && typeof paintHighlights === 'function') paintHighlights(); // js/highlights.js, once loaded
 }
 
-// Once, after the first standings: the badge needs the shared history.
-// Then repainted every 30 s from what the page holds - the rate's window
-// moves and the data ages without a new reading - with no request of its
-// own; the history is kept up by keepMapBadges.
-// Started here, so one timer however many times the table is rebuilt.
-// Also where js/maps.js is first asked for: right away, not when the
-// browser is idle, because the ember canvas keeps it from ever being idle
-// and a click soon after the standings would wait on the whole download.
+// Once, after the first standings: the badge needs the shared history. Then repainted every 30 s from what the page
+// holds, as the window moves and the data ages without a new reading; no request (keepMapBadges keeps the history).
+// js/maps.js is asked for here and not when idle: the ember canvas keeps the browser from ever being idle, and an
+// early click would wait on the whole download.
 function primeMapBadges() {
   if (mapBadgesAsked) return;
   mapBadgesAsked = true;
@@ -1058,10 +1048,7 @@ function buildTierMapButton(match, regionName, tierNum) {
   btn.setAttribute('aria-label', `Show the live map for ${regionName} Tier ${tierNum}`);
   btn.title = `Live map · ${regionName} Tier ${tierNum}`;
   markPopoverTrigger(btn);
-  // The folded map. No miniature of the territory: four coloured patches
-  // at this size read as a badge, not a map. The dot does the same job as
-  // the zigzag: the zigzag says the sheet is folded, the dot says something
-  // is drawn on it. Word first, glyph after, matching the server cards.
+  // The folded map. No miniature of the territory: four coloured patches at this size read as a badge, not a map.
   btn.innerHTML = '<span class="tier-map-label">Maps</span>' +
     '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">' +
     '<g stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +

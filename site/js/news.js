@@ -1,10 +1,9 @@
 'use strict';
-// The news panel under the search: the WvW lines of the game's update notes (/api/notes), read
-// after the standings are painted and again when the tab comes back (newsOnShow). Everything in the answer is a stranger's text: it goes in by
-// textContent, and a link is used only when it is a page of the wiki's own host. With no usable
-// answer the panel is never made. A line that came after this browser's first visit is new until it has
-// been on screen for NEWS_SEEN_MS: the "New" badge on it, the dot on another filter that draws it, the
-// bell in the header and the pill at the top all read that one rule (newsUnseen).
+// The news panel under the search: the WvW lines of the game's update notes (/api/notes), read after the first
+// standings; once the panel is up, read again when the tab comes back (newsOnShow). The answer is strangers' text:
+// it goes in by textContent, and a link only when it is a page of the wiki's own host. No usable answer, no panel.
+// A line that came after this browser's first visit is new until it has been on screen for NEWS_SEEN_MS: the badge,
+// the filters' dots, the header's bell and the pill at the top all read that one rule (newsUnseen).
 
 const NEWS_URL = '/api/notes';
 const NEWS_WIKI = 'https://wiki.guildwars2.com';
@@ -580,10 +579,8 @@ async function newsReadAgain() {
   if (!newsTimer && newsItems.some(newsLive)) newsTimer = setInterval(newsTick, NEWS_TICK_MS);
 }
 
-// The countdown follows the clock, a minute at a time, by its text alone: no node is replaced and the focus
-// is not touched. The panel is drawn again only when a date has passed since it was drawn, and then what
-// had the focus gets it back. A hidden tab skips its minute and is brought up to date when seen again; the
-// timer stops after a drawing that found no date ahead.
+// Each minute only the countdown's text changes: no node is replaced. The panel is drawn again when a date has
+// passed since it was drawn. The timer stops once no date is ahead.
 function newsTick() {
   if (document.hidden) return;
   const live = newsItems.filter(newsLive).length;
