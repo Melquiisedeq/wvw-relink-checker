@@ -415,7 +415,8 @@ function stoppedFight(perMin, stopped) {
   }
   sheetOf(p, base.id, rows);
   const m = liveWith(base, { Center: top });
-  const start = now - 30 * MIN;
+  // Offered from the last kill on: the final total before it would date that kill earlier.
+  const start = now - stopped;
   for (let t = start, i = 0; t <= now; t += 30000, i++) {
     p.clock.now = t;
     const step = clone(m);

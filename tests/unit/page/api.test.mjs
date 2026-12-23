@@ -937,7 +937,7 @@ test('steadyClockLead: a body first seen before the lead is known is moved to th
 });
 
 // Places that compare a game or server instant with the clock (js/standings.js, js/api.js, js/maps-early.js,
-// js/maps.js, js/stat-popovers.js), with the visitor's clock off by minutes: each reads the server's time. A threshold `limit`
+// js/maps.js, js/stat-popovers.js, js/relink.js, js/highlights.js), with the visitor's clock off by minutes: each reads the server's time. A threshold `limit`
 // is probed 30 s to the young side on a clock ahead and 30 s to the old side on one behind, so either wrong clock lands across it.
 for (const lead of [5 * MIN, -5 * MIN]) {
   const ahead = lead > 0;
@@ -1273,6 +1273,66 @@ for (const lead of [5 * MIN, -5 * MIN]) {
     p.ctx.__m = m;
     const ids = clone(p.run('recentCaptures(__m)')).map((c) => c.id);
     assert.deepEqual(ids, ahead ? ['1-1-a'] : ['1-1-b', '1-1-a']);
+  });
+
+  test(`clock ${side} by 5 min: our copy turns a region's week by the server's time (js/standings.js)`, () => {
+    const { p, server } = skewed();
+    keep(p, body(server), server);
+    const nows = resettingNows(p);
+    p.call('copyWeekHeldBack', body(server), []);
+    p.call('summaryTurned', 'NA');
+    assert.deepEqual(nows, [server, server]);
+    const resets = [];
+    p.set('lastResetOf', (region, now) => { resets.push(now); return 0; });
+    p.call('copyTurnsWeek', 'NA', []);
+    assert.equal(resets[0], server);
+  });
+
+  test(`clock ${side} by 5 min: a body of the week that ended is told by the server's time (js/api.js latestNeeds)`, () => {
+    const { p, server } = skewed();
+    const reset = p.call('lastResetOf', 'NA', server);
+    // 2 min from the reset, the visitor's clock on its other side.
+    p.clock.now = reset + (ahead ? -2 : 2) * MIN + lead;
+    const m = body(server, { start_time: iso(reset - 7 * 24 * 60 * MIN), skirmishes: [{ id: 5 }] });
+    assert.equal(p.call('latestNeeds', m).old, !ahead);
+  });
+
+  test(`clock ${side} by 5 min: a timer's answer is dated by the server's time (js/relink.js)`, async () => {
+    const { p, server } = skewed();
+    const nows = [];
+    p.set('timerAnswerAgeMs', (headers, now) => { nows.push(now); return null; });
+    p.set('fetchJson', async (url, tries, cache, ms, onHeaders) => { onHeaders({}); return {}; });
+    await p.call('readTimer', 'x');
+    assert.deepEqual(nows, [server]);
+  });
+
+  test(`clock ${side} by 5 min: a map zeroed mid-week is told by the server's time (js/maps-early.js)`, () => {
+    const { p, server } = skewed();
+    const high = server - probe(p.run('RESTART_MS'));
+    const readings = [{ at: high, n: { Center: 100 } }];
+    for (let i = 1; i <= p.run('RESTART_READINGS'); i++) readings.push({ at: high + i * MIN, n: { Center: 1 } });
+    assert.deepEqual(Object.keys(p.call('killRestarts', readings, { Center: 1 })), ahead ? [] : ['Center']);
+  });
+
+  test(`clock ${side} by 5 min: the highlights' ages, 30 min and reset are the server's (js/highlights.js)`, () => {
+    const { p, server } = skewed();
+    const stale = server - probe(p.run('HUD_STALE_MS'));
+    const m = body(server, { maps: [{ id: 38, type: 'Center',
+      objectives: [{ id: '38-1', type: 'Camp', owner: 'Red', last_flipped: iso(server - probe(p.run('HL_FLIPS_MS'))) }] }] });
+    p.set('hlPick', 'NA');
+    keep(p, m, server);
+    assert.equal(p.call('hlFlips').length, ahead ? 1 : 0, 'takes of the last 30 min');
+    assert.equal(p.call('hlDataFrom', m, stale) === '', ahead, "the count's own age");
+    keep(p, m, stale);
+    assert.equal(p.call('hlOldAt', m), ahead ? 0 : stale, "the body's age");
+    p.set('killSheet', {});
+    const counting = { since: server - 9 * MIN, ready: server + (ahead ? MIN : -MIN) };
+    assert.equal(p.call('hlWaitText', { counting }).startsWith('Counting since'), ahead);
+    p.run('newestMatches.clear(); standingsRegions.clear()');
+    const nows = resettingNows(p);
+    p.call('hlClosest');
+    p.call('hlPanel');
+    assert.deepEqual(nows, [server, server]);
   });
 }
 

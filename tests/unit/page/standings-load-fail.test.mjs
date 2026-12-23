@@ -135,6 +135,9 @@ test('showRegion: right after the region\'s reset, an empty answer leaves the ta
   p.set('resetEU', null);
   assert.equal(p.call('regionResetting', 'EU', p.clock.now), true, 'the region resetting');
   assert.deepEqual(region(p, []), { drawn: null, said: null, again: ['EU standings'] });
+  // The week come: the status is written over the "Trying again…" of the reads before.
+  const one = matches.filter((m) => m.id.startsWith('2-'));
+  assert.deepEqual(region(p, one), { drawn: ids(one), said: 'synced', again: [] });
 });
 
 // The extra tries after a failed load (js/standings.js planStandingsRetry), read off what each failed board says.
