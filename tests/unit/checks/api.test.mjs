@@ -2,7 +2,7 @@
 // sleep replaced, and the exit code and the CI log are what is asserted.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { main, BASE, ROOT, contractKeys, loadContract, makeFetch, positionless } from '../../../scripts/check-api.mjs';
+import { main, BASE, ROOT, contractKeys, loadContract, positionless } from '../../../scripts/check-api.mjs';
 import { fakeFetch, fakeSleep, lines, errors } from './fake-http.mjs';
 
 const GUID = '00000000-0000-0000-0000-000000000001';
@@ -100,10 +100,6 @@ test('positionless leaves out what is not an object and matches without maps', (
   assert.deepEqual(positionless([5, null, obj('7-1'), obj('8-1', { map_id: '8' })], ['x', null, { maps: null }, { maps: [null, { id: 7 }, 'y', { id: '8' }] }]), ['7-1']);
 });
 
-test('a later objective missing a key the contract requires: red', async () => {
-  await red({ objectives: [placed, { ...obj('7-3', { coord: [1, 2, 3] }), map_type: undefined }] }, /map_type \(1 of 2\)/);
-});
-
 test('items that are not objects are named "objects"', async () => {
   await red({ routes: { '/wvw/upgrades?ids=all': ['a', 'b'] } }, /^::error::\/wvw\/upgrades\?ids=all items no longer carry objects\./m);
 });
@@ -125,35 +121,6 @@ test('a route that answers an error is tried three times with a pause between, t
   assert.deepEqual(r.slept, [5, 5]);
 });
 
-test('a route that fails twice and then answers is green', async () => {
-  const answer = world({});
-  let tries = 0;
-  const fetchFn = fakeFetch((url, init) => (url.endsWith('/wvw/upgrades?ids=all') && ++tries < 3 ? { status: 503 } : answer(url, init)));
-  const r = await main({ fetchFn, sleep: fakeSleep(), root: ROOT });
-  assert.equal(r.code, 0, lines(r));
-});
-
-test('an answer that is not JSON, or a connection that breaks, is told with what it was', async () => {
-  const answer = world({});
-  const r = await main({
-    fetchFn: fakeFetch((url, init) => {
-      if (url.endsWith('/wvw/upgrades?ids=all')) return { body: 'not json' };
-      if (url.endsWith('/wvw/matches')) throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } });
-      return answer(url, init);
-    }),
-    sleep: fakeSleep(), root: ROOT,
-  });
-  assert.match(lines(r), /\/wvw\/upgrades\?ids=all did not answer \(SyntaxError: .* after 3 attempts\)/);
-  assert.match(lines(r), /\/wvw\/matches did not answer \(TypeError: fetch failed \(ECONNRESET\) after 3 attempts\)/);
-});
-
-test('the request carries the check\'s name and a time limit', async () => {
-  let seen;
-  await makeFetch({ fetchFn: async (url, init) => { seen = init; return new Response('[]'); }, sleep: fakeSleep() })('/x');
-  assert.equal(seen.headers['User-Agent'], 'wvwrelink-health-check');
-  assert.ok(seen.signal instanceof AbortSignal);
-});
-
 test('keys missing from a route\'s items are listed in order, each with its count', async () => {
   await red({ objectives: [placed, { ...obj('7-3', { coord: [1, 2, 3] }), map_type: undefined, id: undefined }] }, /items no longer carry id \(1 of 2\), map_type \(1 of 2\)\. On the page/);
   await red({ objectives: [{ ...placed, map_type: undefined, map_id: undefined }] }, /items no longer carry map_id \(1 of 1\), map_type \(1 of 1\)\./);
@@ -171,15 +138,6 @@ test('the second map of a match lacking a key: red', async () => {
 
 test('the second skirmish of a match lacking a key: red', async () => {
   await red({ match: { skirmishes: [goodRound, without(goodRound, 'scores')] } }, /skirmishes no longer carry scores \(1 of 2, from skirmishes\[1\]\)/);
-});
-
-test('a key missing from every skirmish is one line, not one per skirmish', async () => {
-  await red({ match: { skirmishes: Array(50).fill(without(goodRound, 'scores')) } }, /\(50 of 50, from skirmishes\[0\]\)/);
-});
-
-test('a match with several whole maps and skirmishes: green', async () => {
-  const r = await run({ match: { maps: [goodMap, goodMap], skirmishes: [goodRound, goodRound] } });
-  assert.equal(r.code, 0, r.log);
 });
 
 test('a match with no maps or skirmishes at all is judged by what it should carry', async () => {

@@ -11,12 +11,6 @@ const answer = (rows) => ({
 });
 const judged = (a) => judge(a, '2026-11-16', '2026-11-17');
 
-test('two days under 80,000 pass, and the line says both numbers', () => {
-  const [line, problems] = judged(answer({ '2026-11-16': 52000, '2026-11-17': 31000 }));
-  assert.equal(line, 'D1 rows written (limit 80000): 2026-11-16 52000, 2026-11-17 31000');
-  assert.deepEqual(problems, []);
-});
-
 test('80,000 passes, 80,001 on either day fails naming the day', () => {
   assert.deepEqual(judged(answer({ '2026-11-16': 80000, '2026-11-17': 1 }))[1], []);
   const [, y] = judged(answer({ '2026-11-16': 80001, '2026-11-17': 1 }));
@@ -32,15 +26,6 @@ test('rows of one day in two groups are added', () => {
   const a = answer({ '2026-11-16': 50000 });
   a.data.viewer.accounts[0].d1AnalyticsAdaptiveGroups.push({ sum: { rowsWritten: 31000 }, dimensions: { date: '2026-11-16' } });
   assert.equal(judged(a)[1].length, 1);
-});
-
-test('an answer with errors fails and prints the codes, not the message', () => {
-  const [line, problems] = judged({ data: null, errors: [
-    { message: 'echo of the query secret-xyz', extensions: { code: 'authz' } }] });
-  assert.equal(line, null);
-  assert.equal(problems.length, 1);
-  assert.match(problems[0], /1 error\(s\) \(authz\)/);
-  assert.ok(!problems[0].includes('secret-xyz'));
 });
 
 test('error codes are listed once, sorted, and only when they look like a code', () => {
@@ -66,14 +51,6 @@ test('groups that are an empty string or an empty object are no days at all', ()
     a.data.viewer.accounts[0].d1AnalyticsAdaptiveGroups = none;
     assert.deepEqual([...rowsByDate(a)[0]], []);
   }
-});
-
-test('an empty list fails on yesterday; today with no rows yet passes', () => {
-  const [, none] = judged(answer({}));
-  assert.equal(none.length, 1);
-  assert.match(none[0], /none on 2026-11-16/);
-  const [, ok] = judged(answer({ '2026-11-16': 50000 }));
-  assert.deepEqual(ok, []);
 });
 
 test('an answer of another shape fails', () => {

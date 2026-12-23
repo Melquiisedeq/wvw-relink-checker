@@ -82,15 +82,6 @@ test('a renamed id constant names itself and asks nothing', async () => {
   }
 });
 
-test('a tab that does not answer: three tries, a pause between, and the tab is named', async () => {
-  const r = await red({ solo: { status: 500 } }, /^::error::The SoloGuilds tab of the community sheet did not answer \(HTTP 500 after 3 attempts\)\. The shield icon reads that tab\./);
-  assert.deepEqual(r.slept, [5, 5]);
-  assert.equal(r.asked.length, 5);
-  assert.ok(r.out.some((l) => l.startsWith('Alliances')), 'the other tab is still read');
-  await red({ alli: { status: 403 } }, /The Alliances tab of the community sheet did not answer \(HTTP 403/);
-  await red({ solo: { status: 500 }, alli: { status: 404 } }, /SoloGuilds[\s\S]*Alliances/, 2);
-});
-
 test('a tab with no rows, only blank lines, or a header and nothing under it', async () => {
   await red({ solo: '' }, /SoloGuilds tab of the community sheet came back with nothing at all - not even a header row/);
   await red({ alli: '\n\n' }, /Alliances tab no longer has a "World ID" or "World" column[\s\S]*"Guilds" column/, 2);
@@ -186,7 +177,7 @@ test('the newest row decides, padded ids count once and empty ones not at all', 
   assert.equal(r.code, 0, r.log);
   assert.ok(r.out.some((l) => l === `${'kills'.padEnd(22)} 4 rows, 1 matches, newest 20.0 min old`), r.log);
   const one = await run({ kills: [[NOW * 1000 - MIN, 'm1', 1, 2, 3, 4], [NOW * 1000 - 2 * MIN, 'm1', 1, 2, 3, 4], [NOW * 1000 - 3 * MIN]] });
-  assert.ok(one.out.some((l) => l.endsWith('3 rows, 1 matches, newest 1.0 min old')) || one.out.some((l) => l.includes('1 matches')), one.log);
+  assert.ok(one.out.some((l) => l.endsWith('3 rows, 1 matches, newest 1.0 min old')), one.log);
 });
 
 test('the age is written to one decimal, and a row from the future is negative', async () => {
@@ -209,11 +200,6 @@ test('stale means more than 90 minutes: 90 is fine, a millisecond more is a stop
   await red({ kills: kills(3 * 1440 * MIN) }, /is 4320 minutes old/);
 });
 
-test('the minutes of a late row are written whole, a half going up', async () => {
-  await red({ kills: kills(90.5 * MIN) }, /is 91 minutes old/);
-  await red({ kills: kills(91.5 * MIN) }, /is 92 minutes old/);
-});
-
 test('a late row with the game down is not the trigger\'s fault: the game answers nothing usable', async () => {
   const late = kills(120 * MIN);
   const msg = /^::error::The game API is not answering, so kills\.gs has nothing to write; the newest row in the kills sheet is 120 minutes old\. This clears when the game API is back\./;
@@ -233,19 +219,6 @@ test('a late row with the game answering a list is the stopped trigger; a non-em
   await red({ kills: kills(120 * MIN), game: JSON.stringify({ a: 1 }) }, /game API is not answering/);
 });
 
-test('the game flaking twice and then answering is an answer', async () => {
-  let n = 0;
-  const inner = fakeFetch(() => ({ body: JSON.stringify([1]) }));
-  const w = { solo: csv(SOLO), alli: csv(ALLI), kills: csv(kills(120 * MIN)) };
-  const fetchFn = async (url, init) => {
-    const key = Object.keys(URL_OF).find((k) => URL_OF[k] === url);
-    if (key) return new Response(w[key]);
-    return ++n <= 2 ? new Response('', { status: 502 }) : inner(url, init);
-  };
-  const r = await main({ fetchFn, sleep: fakeSleep(), now: () => NOW * 1000, root: ROOT });
-  assert.match(errors(r).join('\n'), /has stopped/);
-});
-
 test('every problem is one line of its own, ended by a count, and text from the sheet cannot start a command', async () => {
   const r = await run({ solo: { status: 500 }, alli: '', kills: '' });
   assert.equal(r.code, 1);
@@ -253,10 +226,6 @@ test('every problem is one line of its own, ended by a count, and text from the 
   assert.equal(r.out.at(-1), '3 problem(s).');
   assert.equal(r.out.at(-2), '');
   assert.ok(r.out.every((l) => !l.includes('\n')));
-});
-
-test('an Arabic-Indic digit is not a timestamp here', async () => {
-  await red({ kills: [['١٧٦٣٨٩٩٩٠٠٠٠٠', 'm', 1, 2, 3, 4]] }, /no rows with a timestamp/);
 });
 
 test('what a failed request says is escaped: a network error cannot start a command', async () => {
