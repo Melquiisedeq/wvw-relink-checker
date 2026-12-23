@@ -172,7 +172,6 @@
   text-transform:uppercase;color:#9aa4b2;padding-bottom:4px;
 }
 .wvw-board-head .wvw-board-counts{text-align:center;}
-.wvw-board-head .wvw-board-team{font-weight:700;}
 
 /* The column count comes from paintMapBoard; only the width is set here. */
 .wvw-board-counts{display:grid;flex:0 0 auto;}
@@ -249,7 +248,7 @@
   /* 18 + 3 + the box (1.4em of the number); the cell repeats it as 1.4 x .84rem, since
      an em on the grid is not the number's em. */
   .wvw-board{--board-cell:calc(21px + 1.176rem);}
-  .wvw-board-team{flex:1 1 0;max-width:none;}
+  .wvw-board-team{flex:1 1 0;}
   .wvw-board-counts{column-gap:4px;}
   .wvw-board-cell{justify-content:flex-start;gap:3px;}
   .wvw-board-cell img{width:18px;height:18px;}
@@ -499,7 +498,6 @@
    alpha and leaves the tier shields whole; the black shadow stays first. Focus lights the
    same way, since the UA ring would trace the image's square edge. */
 .wvw-marker:focus{outline:none;}
-.wvw-marker:focus-visible{outline:none;}
 .wvw-marker.is-selected .pip,
 .wvw-marker:focus-visible .pip{
   filter:drop-shadow(0 2px 3px rgba(0,0,0,.85))

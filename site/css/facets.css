@@ -60,7 +60,6 @@
 }
 @keyframes side-pulse{0%{opacity:0;}16%{opacity:1;}100%{opacity:0;}}
 .standing-match{
-  border-radius:0;
   clip-path:polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
 }
 
@@ -269,7 +268,6 @@
   text-shadow:0 1px 0 rgba(0,0,0,.6);
   display:inline-flex;align-items:center;gap:6px;
 }
-.relink-banner .relink-week .relink-stat-title .swords-icon{color:var(--accent-bright);}
 .relink-banner .relink-week .relink-stat-value .time{color:#eef4fa;}
 .relink-banner.is-lockout .relink-week .relink-stat-value .time{color:#eaf0f6;}
 
@@ -366,7 +364,6 @@
 .relink-rule.is-right .relink-rule-lit{background:linear-gradient(90deg,#fff,transparent);}
 .relink-banner.is-rebuild .relink-stat-value{font-size:1.1rem;font-weight:700;letter-spacing:.3px;}
 .relink-banner.is-rebuild .relink-stat-value .time{color:#e9f0f7;text-shadow:0 1px 2px rgba(0,0,0,.75);}
-.relink-banner.is-rebuild .relink-stat-value .region{color:#8d97a6;}
 /* Cyan is the one colour not in the cycle, so the region inside two hours stands out by
    not belonging. */
 .relink-banner.is-rebuild .time.is-now{
@@ -400,7 +397,6 @@
   50%{opacity:1;}
 }
 .relink-banner.is-rebuild .relink-alert{
-  margin-top:7px;padding-top:7px;
   border-top-color:rgba(200,220,245,.16);color:#dfe7f0;
 }
 @media (max-width:560px){
@@ -414,17 +410,11 @@
   color:#cfe8f4;
   gap:5px;
 }
-/* Bigger than the lockout's triangle: a silhouette needs room to read as two blades,
-   not a cross. */
-.relink-alert--relink svg{
-  width:1.35em;height:1.35em;color:var(--accent-bright);
-  filter:drop-shadow(0 0 6px rgba(102,245,255,.55));
-}
 
 /* ---- Typography ---- */
 /* Fixed-width digits: the countdown reflows every minute and the VP numbers change
    under it. */
-.stat-value,.relink-stat-value,.skirmish-bar-pct{
+.stat-value,.skirmish-bar-pct{
   font-variant-numeric:tabular-nums;
 }
 /* drop-shadow, not text-shadow: the title is gradient-clipped text, and text-shadow

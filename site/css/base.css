@@ -7,14 +7,9 @@
   --accent:#7fd6f2;
   --accent-bright:#66f5ff;
   --accent-soft:rgba(127,214,242,.14);
-  --ok:#4caf7d;
   /* Not cyan: cyan means "you can touch it". The ember orange drifting behind the
      header. */
   --warn:#ffb765;
-  /* Not the same value as --red, and the difference is load-bearing: this carries the
-     "Guild not found" line over the photo's brightest point, where #e15c5c is 4.27:1,
-     under the 4.5 AA floor. Two steps lighter, same hue and saturation, is 4.58. */
-  --err:#e36565;
   --blue:#5b8ff0;
   --green:#4caf7d;
   --red:#e15c5c;
@@ -140,8 +135,7 @@ body{
    standings.css). */
 ::selection{background-color:rgba(127,214,242,.22);}
 
-/* The UA grey read as content; this is dimmer and still 4.99:1. */
-::placeholder{color:#79838f;opacity:1;}
+::placeholder{opacity:1;}
 
 /* Keyboard focus, on the element types, not the classes: a list misses the next kind.
    Outline, never box-shadow: the buttons carry their relief in stacked box-shadows. The

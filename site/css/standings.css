@@ -55,7 +55,7 @@
 }
 .leaderboard-link svg{display:block;}
 .standings-grid{display:flex;flex-direction:column;gap:10px;}
-.standing-match{border:1px solid rgba(255,255,255,.05);border-radius:10px;padding:9px 10px;container:tier / inline-size;}
+.standing-match{border:1px solid rgba(255,255,255,.05);padding:9px 10px;container:tier / inline-size;}
 /* The name on the left, the buttons (.tier-action) on the right; the ones that do not fit wrap to a line of their own. */
 .standing-match-title{
   display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:5px;
@@ -151,13 +151,12 @@
   display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;
   align-self:flex-end;align-self:safe flex-end;font-size:.8rem;
 }
-.stat-label{color:#8d97a6;opacity:1;font-weight:400;}
 .stat-value{color:#f2f6fa;font-weight:700;}
 .rank-badge{
-  width:26px;height:26px;flex-shrink:0;
+  flex-shrink:0;
   clip-path:polygon(50% 0%, 100% 22%, 100% 68%, 50% 100%, 0% 68%, 0% 22%);
   display:flex;align-items:center;justify-content:center;
-  font-size:.78rem;font-weight:800;font-family:Cambria,Georgia,serif;
+  font-weight:800;font-family:Cambria,Georgia,serif;
   background:#0c0f13;border:1px solid var(--border);color:var(--muted);
   /* Anchors the first-place sheen to the badge, not the card. */
   position:relative;
@@ -238,9 +237,6 @@
 .tier-map-badge img{display:block;width:13px;height:13px;}
 .tier-map-btn.has-badge svg circle{display:none;}
 .tier-map-label{font-size:inherit;font-weight:inherit;color:#e4e9ef;line-height:1;}
-/* In the standings the dim labels sit on the tinted fill over the photo; #8d97a6 is under 4.5:1 at its lightest. */
-.standings-grid .stat-label,
-.standings-grid .skirmish-bar-pct{color:#b1b8c2;}
 /* The .icon-btn lift is sized for a bare glyph; a key stays put (.tier-action) and lights up. */
 .tier-map-btn:hover,.tier-map-btn.active{color:var(--accent-bright);}
 
@@ -352,8 +348,6 @@
   padding-top:8px;border-top:1px solid var(--border);line-height:1.5;
 }
 
-/* Per-map K/D breakdown: small crossed-swords icon next to the K/D value */
-.map-kd-btn{width:15px;height:16px;color:var(--accent);vertical-align:middle;}
 .map-kd-label--gbl,.pop-bar-label.map-kd-label--gbl{color:var(--green-ink);}
 .map-kd-label--bbl,.pop-bar-label.map-kd-label--bbl{color:var(--blue);}
 .map-kd-label--rbl,.pop-bar-label.map-kd-label--rbl{color:var(--red-ink);}
@@ -361,8 +355,6 @@
    not team colours. */
 .map-kd-label--ebg,.pop-bar-label.map-kd-label--ebg{color:var(--warn);}
 
-/* The chart's height is set once here; a second rule further down would override it. */
-.activity-btn,.activity-info-btn{width:14px;height:15px;color:var(--accent);vertical-align:middle;}
 .activity-chart{width:100%;height:132px;display:block;margin-top:2px;}
 /* A colour means a team: the chosen side is in its own colour, told apart by weight. */
 .activity-line{fill:none;stroke-width:2.4;}
@@ -397,8 +389,7 @@
   text-transform:uppercase;letter-spacing:.08em;margin-bottom:1px;
 }
 .pop-figure-value{font-size:1.2rem;color:var(--text);font-variant-numeric:tabular-nums;}
-/* K/D is the only toned figure, in the same green and red as the cards outside (--ok
-   and --err would add a third red). */
+/* K/D is the only toned figure, in the same green and red as the cards outside. */
 .pop-figure--good .pop-figure-value{color:var(--green-ink);}
 .pop-figure--bad .pop-figure-value{color:var(--red-ink);}
 
@@ -538,8 +529,7 @@
   height:100%;transition:width .3s ease;
   background-image:repeating-linear-gradient(120deg,rgba(0,0,0,.18) 0 2px,transparent 2px 6px),linear-gradient(180deg,rgba(255,255,255,.4),rgba(255,255,255,0) 60%);
 }
-.skirmish-bar-pct{font-size:.66rem;color:#8d97a6;min-width:3.9em;flex-shrink:0;}
-.standings-grid .skirmish-bar-pct{color:#cfd5dc;}
+.skirmish-bar-pct{font-size:.66rem;color:#cfd5dc;min-width:3.9em;flex-shrink:0;}
 .skirmish-bar-red{background-color:var(--red);}
 .skirmish-bar-blue{background-color:var(--blue);}
 .skirmish-bar-green{background-color:var(--green);}
