@@ -24,6 +24,15 @@ const MARKER_FOLLOW = 0.2;
 // Markers that nearly follow the ground need a low ceiling or they grow huge.
 const MAX_ZOOM = 4.5;
 
+// How much a turn of the wheel widens the view: 1.18 a notch, and less for the small steps a touchpad sends by the
+// dozen. A pinch on a touchpad comes as a wheel with ctrlKey and smaller steps still. deltaMode is read before
+// deltaY: read after it, Firefox answers in pixels and a notch is no longer 3 lines.
+function wheelZoom(e) {
+  const notch = [100, 3, 1][e.deltaMode];   // pixels, lines, pages
+  const turn = e.deltaY / notch * (e.ctrlKey ? 6 : 1);
+  return Math.pow(1.18, Math.max(-1, Math.min(1, turn)));
+}
+
 // Where each picture sits in continent coordinates (x, y, w, h).
 // `edge` is our border width in map units; it has to cover the 5-unit white line printed into every render.
 // EBG's render also has a 23-unit line in the home colour that 14 does not cover; it is removed from the
@@ -931,28 +940,29 @@ function buildMapCorners(wrap, matchId) {
       const wait = view && view.counting;
       text = view && view.noWindow === 'reset' ? HUD_RESET_TIP
         : wait && wait.ready > steadyNow()
-          ? `Counting since ${missedHhmm(wait.since)}, ready about ${missedHhmm(wait.ready)}: the kill history does not reach 10 minutes back yet.`
+          ? `Counting since ${missedHhmm(wait.since)}, ready about ${missedHhmm(wait.ready)}.`
           : HUD_NO_WINDOW_TIP;
     } else {
       const t = missedHhmm(view.clock);
       const behind = (fallback) => missedHhmm(isStale && at ? at : fallback);
       // The tail names the stall only when it, not the pace, kept the swords off.
       const tail = view.jumpHeld
-        ? ` No swords: the last jump came after ${Math.round(view.stall / 60000)} min without new kill data.` : '';
+        ? ` No swords: the kills came all at once after ${Math.round(view.stall / 60000)} min with no updates.` : '';
       if (view.long) {
-        text = `${line.kills} kills in the ${line.mins} min up to ${t}. No kill data reached us between ${missedHhmm(view.gap.from)} and ${missedHhmm(view.gap.to)}.`
+        // The count is a running total: the kills made in the gap are in it. Same start as the minutes in the corner.
+        text = `${line.kills} kills from ${missedHhmm(view.clock - view.rates.span)} to ${t}, with no updates until ${missedHhmm(view.gap.to)}.`
           + (hole ? ' The swords count the pace per 10 minutes.' : '')
           + (odd ? ` The game's API has been behind since ${behind(view.clock)}, so this is not now.` : unproven ? ` No newer data from the game's API since ${t} yet.` : old ? ` No new kills since ${t}, as on a quiet map.` : '') + tail;
       } else if (odd && view.still) {
-        text = `The kill count has not moved from ${t}, the oldest reading, to ${missedHhmm(view.upTo)}. The game's API has been behind since ${behind(view.upTo)}, so this is not now.`;
+        text = `The kill count has not moved from ${t} to ${missedHhmm(view.upTo)}. The game's API has been behind since ${behind(view.upTo)}, so this is not now.`;
       } else if (unproven && view.still) {
-        text = `The kill count has not moved from ${t}, the oldest reading, to ${missedHhmm(view.upTo)}. No newer data from the game's API yet: an empty map or the API behind, too soon to tell.`;
+        text = `The kill count has not moved from ${t} to ${missedHhmm(view.upTo)}. No newer data from the game's API yet: an empty map or the API behind, too soon to tell.`;
       } else if (unproven) {
         text = `${line.kills} kills in the ${line.mins} min up to ${t}. No newer data from the game's API yet: a quiet map or the API behind, too soon to tell.${tail}`;
       } else if (odd) {
         text = `${line.kills} kills in the ${line.mins} min up to ${t}. The game's API has been behind since ${behind(view.clock)}, so this is not now.${tail}`;
       } else if (old && view.still) {
-        text = `No new kills since before ${t}, as on an empty map: the kill history goes back to ${t} and the count has not moved in it. ${line.kills} kills in the last ${line.mins} min.`;
+        text = `No new kills since before ${t}, as on an empty map. ${line.kills} kills in the last ${line.mins} min.`;
       } else if (old) {
         text = `No new kills since ${t}, as on a quiet map. ${line.kills} kills in the ${line.mins} min up to then.${tail}`;
       } else {
@@ -1489,10 +1499,11 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
 
   wrap.addEventListener('wheel', (e) => {
     e.preventDefault();
-    if (!e.deltaY) return;
+    const factor = wheelZoom(e);
+    if (factor === 1) return;
     settle();   // atEvent reads the screen matrix: with no slide on
     const at = atEvent(e);
-    zoomBy(e.deltaY > 0 ? 1.18 : 1 / 1.18, at.x, at.y);
+    zoomBy(factor, at.x, at.y);
   }, { passive: false });
 
   // Pointers down on the map by id. One drags; two pinch, and one left of a pinch drags on without a jump.

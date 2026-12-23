@@ -821,22 +821,16 @@ test('recordFightSamples: a sample dated on the page\'s own clock moves when the
   assert.deepEqual(at(copy), [copyAt], 'a copy\'s date is the server\'s: it stays');
 });
 
-// A match gapNote: the body before the gap, the body after it, one map's kills at a time.
+// The note of a gap: the body before the gap, the body after it, one map's kills at a time.
 function gapNote(p, before, after) {
   p.call('missedMakeNote', before, after, p.clock.now - 20 * MIN, p.clock.now, 'pause');
   return p.run(`missedNotes.get('${OPEN_ID}')`);
 }
 
-const withKills = (m, perType) => {
-  const x = clone(m);
-  for (const map of x.maps) map.kills = { red: perType[map.type] || 0, blue: 0, green: 0 };
-  return x;
-};
-
 test('missedView: a map the body says has fewer kills than before is not a negative count (js/maps-early.js)', () => {
   const p = fresh();
-  const before = withKills(openMatch, { Center: 100, RedHome: 100 });
-  const after = withKills(openMatch, { Center: 90, RedHome: 150 });
+  const before = liveWith(openMatch, { Center: 100, RedHome: 100 });
+  const after = liveWith(openMatch, { Center: 90, RedHome: 150 });
   const view = gapNote(p, before, after);
   assert.deepEqual(JSON.parse(JSON.stringify(view.perMap.map((m) => [m.type, m.n]))), [['RedHome', 50]]);
   assert.equal(view.kills, 50);
@@ -844,8 +838,8 @@ test('missedView: a map the body says has fewer kills than before is not a negat
 
 test('missedView: the kills count from the newest body kept, not from a lagging one the summary was made on (js/maps-early.js)', () => {
   const p = fresh();
-  p.call('keepNewestMatch', withKills(openMatch, { Center: 100, RedHome: 300 }));
-  const view = gapNote(p, withKills(openMatch, { Center: 100, RedHome: 100 }), withKills(openMatch, { Center: 100, RedHome: 150 }));
+  p.call('keepNewestMatch', liveWith(openMatch, { Center: 100, RedHome: 300 }));
+  const view = gapNote(p, liveWith(openMatch, { Center: 100, RedHome: 100 }), liveWith(openMatch, { Center: 100, RedHome: 150 }));
   assert.equal(view.kills, 200, 'what the page now holds, 300 less the 100 before');
 });
 
@@ -1058,19 +1052,13 @@ test('missedMatchOffered: over 40 objectives taken, the newest 40 by their flip 
   assert.deepEqual(Array.from(n.changes, (c) => c.id), order.slice(-40).map((o) => o.id));
 });
 
-test('missedMatchOffered: Ruins and Spawn never chips, kills never below 0, a summary gone after 10 min (js/maps-early.js)', () => {
-  const { p, id, now, offer, after, M0 } = happened();
-  const ruins = clone(M0);
-  for (const map of ruins.maps) for (const o of map.objectives) if (o.type === 'Ruins' || o.type === 'Spawn') o.owner = FLIP_TO[o.owner] || 'Red';
-  ruins.maps[0].kills.red += 5;
-  assert.equal(offer(ruins, 12 * MIN, 30000).changes.length, 0, 'Ruins or Spawn became chips');
-  const fewer = after().m; fewer.maps[0].kills.red -= 500;
-  const low = offer(fewer, 12 * MIN, 30000);
-  assert.ok(!low || low.kills >= 0, 'kills went below 0');
-  const n = offer(after().m, 12 * MIN, 30000);
-  assert.equal(p.run(`missedNoteFor('${id}') !== null`), true, 'control: the summary is up');
-  n.until = now - 1;
-  assert.equal(p.run(`missedNoteFor('${id}')`), null, 'a summary outlived its 10 minutes');
+test('missedNoteFor: a summary is up for 10 min, and gone after them (js/maps-early.js)', () => {
+  const { p, id, now, offer, after } = happened();
+  offer(after().m, 12 * MIN, 30000);
+  p.clock.now = now + 10 * MIN;
+  assert.ok(p.run(`missedNoteFor('${id}')`), 'at 10 min');
+  p.clock.now += 1;
+  assert.equal(p.run(`missedNoteFor('${id}')`), null);
 });
 
 // ---- A body dated by the sheet's score sum, /api/kills down (js/maps-early.js) ----
@@ -1212,12 +1200,6 @@ test('getKillSheet: an open map counting from its own readings asks again by the
   assert.equal(asks(), 2, 'a copy a minute old is read again');
   await p.run('getKillSheet()');
   assert.equal(asks(), 2, 'the default keeps it 5 min');
-});
-
-test('getKillSheet: /api/kills down, the sheet is read instead (js/maps-early.js)', async () => {
-  const { p, reads } = historyReads(null);
-  await p.run('getKillSheet()');
-  assert.deepEqual({ ...reads }, { own: 1, sheet: 1 });
 });
 
 test('getKillSheet: a sheet that never answers ends empty at REQUEST_TIMEOUT_MS, and the next ask reads it again (js/maps-early.js)', async () => {

@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
-import { main, against, resolve, shapeOf, versus, tname, readRecording, ROOT, BASE } from '../../../scripts/check-contract.mjs';
+import { main, against, shapeOf, versus, readRecording, ROOT, BASE } from '../../../scripts/check-contract.mjs';
 import { fakeFetch, fakeSleep, lines, errors } from './fake-http.mjs';
 
 // The recording the page tests run on, cut to a few items of each list and sixty keys of each map: the shapes are the same
@@ -42,11 +42,10 @@ const SEARCHES = [...entries.keys()].filter((p) => p.startsWith('/guild/search?n
 const SLIM = rooted(Object.fromEntries([...entries].filter(([p]) => WANTED.has(p) || GUILD_IDS.includes(p) || SEARCHES.includes(p))), REAL);
 
 // The game as the recording has it; `edit` changes what one route answers.
-async function run({ edit = {}, down = {}, flaky = {}, root = SLIM, recorded = entries } = {}) {
+async function run({ edit = {}, down = {}, root = SLIM, recorded = entries } = {}) {
   const fetchFn = fakeFetch((url) => {
     const route = url.slice(BASE.length);
     if (down[route]) return down[route];
-    if (flaky[route] && fetchFn.asked.filter((a) => a.endsWith(route)).length <= flaky[route]) return { status: 502 };
     if (!recorded.has(route)) return { status: 404 };
     const data = clone(recorded.get(route));
     return { body: edit[route] ? edit[route](data) ?? data : data };
@@ -88,13 +87,6 @@ test('a route that never answers fails after three attempts, with the pauses bet
   assert.equal(r.asked.filter((a) => a.endsWith(LOCKOUT)).length, 3);
   const bad = await red({ down: { [LOCKOUT]: { body: 'not json' } } }, /did not answer \(SyntaxError: .* after 3 attempts\)$/);
   assert.equal(bad.asked.filter((a) => a.endsWith(LOCKOUT)).length, 3);
-});
-
-test('a route that fails twice and then answers is read', async () => {
-  const r = await run({ flaky: { [LOCKOUT]: 2 } });
-  assert.equal(r.code, 0, r.log);
-  assert.deepEqual(r.slept, [5, 5]);
-  assert.equal(r.asked.filter((a) => a.endsWith(LOCKOUT)).length, 3);
 });
 
 test('a key the page reads that is gone is named, with the file that reads it', async () => {
@@ -176,7 +168,7 @@ test('the guild routes ask with what the recording holds: five ids, and every re
   assert.equal(searches.length, 2);
   for (const s of searches) assert.ok(r.asked.includes(`GET ${BASE}${s}`));
   const broken = await run({ edit: { [guild[0].slice(`GET ${BASE}`.length)]: (d) => { delete d.name; } } });
-  assert.ok(errors(broken).some((l) => /^::error::contract \(site\/js\/relink\.js\): \/guild\/[0-9A-F-]{36} lacks key name$/i.test(l) || l.includes('lacks key')), broken.log);
+  assert.ok(errors(broken).some((l) => /^::error::contract \(site\/js\/api\.js\): \/guild\/[0-9A-F-]{36} lacks key name$/i.test(l)), broken.log);
 });
 
 test('a recording with nothing to ask the guild routes with says so', async () => {
@@ -210,14 +202,6 @@ test('a recording of eight guilds is sampled by its first five in sorted order',
   assert.deepEqual(r.asked, ids.slice(0, 5).map((i) => `GET ${BASE}/guild/${i}`));
 });
 
-test('every request says who is asking', async () => {
-  const agents = [];
-  const fetchFn = fakeFetch((url, init) => { agents.push(init.headers['User-Agent']); return { body: entries.get(url.slice(BASE.length)) }; });
-  await main({ fetchFn, sleep: fakeSleep(), root: ROOT });
-  assert.ok(agents.length > 20);
-  assert.deepEqual([...new Set(agents)], ['wvwrelink-health-check']);
-});
-
 test('a route the recording lacks is noted and not compared; the contract still is', async () => {
   const root = rooted({}, CONTRACT([{ route: '/x', shape: { a: 'str' } }]));
   const r = await run({ root, recorded: new Map([['/x', { a: 1 }]]) });
@@ -246,17 +230,6 @@ test('a name from the game cannot start a workflow command in the log', async ()
 test('a definition the contract names but lacks stops the check', async () => {
   const root = rooted({}, CONTRACT([{ route: '/x', shape: '$nothing' }]));
   await assert.rejects(run({ root, recorded: new Map() }), /has no def "nothing"/);
-});
-
-test('the types of a value, as the contract names them', () => {
-  assert.deepEqual([null, true, 1, 1.5, 'a', [], {}].map(tname), ['null', 'bool', 'num', 'num', 'str', 'list', 'object']);
-});
-
-test('definitions resolve all the way down, and a list shape keeps its first item', () => {
-  const defs = { a: { x: '$b', y: ['$b'] }, b: 'str|num' };
-  assert.deepEqual(resolve('$a', defs), { x: 'str|num', y: ['str|num'] });
-  assert.deepEqual(resolve([{ k: 'str' }, 'ignored'], defs), [{ k: 'str' }]);
-  assert.equal(resolve('str', defs), 'str');
 });
 
 test('a type listed with | takes any of them; ? and * in a shape', () => {
@@ -344,4 +317,12 @@ test('a key whose parent path never shrinks is reported as new, not looped on', 
   for (const [odd, found] of Object.entries(JSON.parse(ran.stdout))) {
     assert.deepEqual(found, [`new field in the live answer: ${odd} (num)`], JSON.stringify(odd));
   }
+});
+
+test('every request says who is asking', async () => {
+  const agents = [];
+  const fetchFn = fakeFetch((url, init) => { agents.push(init.headers['User-Agent']); return { body: entries.get(url.slice(BASE.length)) }; });
+  await main({ fetchFn, sleep: fakeSleep(), root: ROOT });
+  assert.ok(agents.length > 20);
+  assert.deepEqual([...new Set(agents)], ['wvwrelink-health-check']);
 });

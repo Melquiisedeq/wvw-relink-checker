@@ -1,5 +1,4 @@
-// The page's rules in js/panels.js, run in Node without a browser: the scripts load into a node:vm and the rules are fed
-// bodies from the e2e recording, mutated by a fixed-seed PRNG where a test says so (page/harness.mjs).
+// The page's rules in js/panels.js, fed bodies from the e2e recording.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { matches, MIN, clone, fresh, naTiers, teamsOf, bodyAt } from './harness.mjs';
@@ -16,7 +15,7 @@ test('standingsBoard: a tier remembered and left out of the list comes back as i
 });
 
 // What the standings cards print as a tie or a lead (js/panels.js).
-const withFigures = (field, figures) => ({ ...JSON.parse(JSON.stringify(matches[0])), [field]: figures });
+const withFigures = (field, figures) => ({ ...clone(matches[0]), [field]: figures });
 
 test('getStatLeaders: a side with no deaths has no K/D and cannot lead it (js/panels.js)', () => {
   const p = fresh();

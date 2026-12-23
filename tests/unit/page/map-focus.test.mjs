@@ -4,23 +4,16 @@
 // tests/e2e/map-focus.spec.mjs and map-keys.spec.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import zlib from 'node:zlib';
-import { fileURLToPath } from 'node:url';
 import { fresh, clone, openMatch } from './harness.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const recording = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(root, 'tests/e2e/data/recordings.json.gz'))));
-const objectives = JSON.parse(recording.entries['https://api.guildwars2.com/v2/wvw/objectives?ids=all'][2]);
+const objectives = clone(fresh().run('WVW_STATIC.objectives'));
 
 // The four maps in the order of the popover's tabs.
 const AVAILABLE = ['Center', 'RedHome', 'BlueHome', 'GreenHome'];
-const plain = (x) => JSON.parse(JSON.stringify(x));
 
-// countFocusByMap as the popover calls it: the open match, its maps by type, the objectives' catalogue by id.
+// countFocusByMap as the popover calls it: the newest body, the maps it opened with by type, the catalogue by id.
 function counts(p, spec, match = openMatch, available = AVAILABLE) {
-  const byType = new Map(match.maps.map((m) => [m.type, m]));
+  const byType = new Map(openMatch.maps.map((m) => [m.type, m]));
   const catalogue = new Map(objectives.map((o) => [o.id, o]));
   return Object.fromEntries(p.call('countFocusByMap', spec, available, match, byType, catalogue));
 }
@@ -64,17 +57,15 @@ test('countFocusByMap: a map missing from the newest body is read from the one t
   const p = fresh();
   const newest = clone(openMatch);
   const gone = newest.maps.splice(2, 1)[0];
-  const byType = new Map(openMatch.maps.map((m) => [m.type, m]));
   const catalogue = new Map(objectives.map((o) => [o.id, o]));
-  const n = Object.fromEntries(p.call('countFocusByMap', { color: 'red' }, AVAILABLE, newest, byType, catalogue));
-  assert.equal(n[gone.type], tally(openMatch, { color: 'red' })[gone.type]);
+  assert.equal(counts(p, { color: 'red' }, newest)[gone.type], tally(openMatch, { color: 'red' })[gone.type]);
   const bare = Object.fromEntries(p.call('countFocusByMap', { color: 'red' }, AVAILABLE, newest, new Map(), catalogue));
   assert.equal(bare[gone.type], 0, 'nowhere to read it: none');
 });
 
 // The four rules, each over counts of [Center, RedHome, BlueHome, GreenHome] with the view on `current`.
-const move = (p, n, current) => plain(p.call('focusMoveTarget', new Map(AVAILABLE.map((t, i) => [t, n[i]])), current, AVAILABLE));
-const note = (p, n, also, current) => plain(p.call('focusNoteParts', new Map(AVAILABLE.map((t, i) => [t, n[i]])), also, current, AVAILABLE));
+const move = (p, n, current) => clone(p.call('focusMoveTarget', new Map(AVAILABLE.map((t, i) => [t, n[i]])), current, AVAILABLE));
+const note = (p, n, also, current) => clone(p.call('focusNoteParts', new Map(AVAILABLE.map((t, i) => [t, n[i]])), also, current, AVAILABLE));
 
 test('rule 1: the map in view holds some, the view stays and no note', () => {
   const p = fresh();
@@ -116,7 +107,7 @@ test('focusViewTarget: a marker whole inside the edge zone keeps the view; cut b
   const view = { x: 1000, y: 1000, w: 400, h: 200 };
   const k = Math.pow(400 / 4000, p.run('MARKER_FOLLOW'));
   const box = { x: -10, y: -10, width: 20, height: 20 };
-  const to = (x, y) => plain(p.call('focusViewTarget', { x, y }, box, view, 4000));
+  const to = (x, y) => clone(p.call('focusViewTarget', { x, y }, box, view, 4000));
   const r = 10 * k;   // half the drawn box
   assert.equal(to(1200, 1100), null, 'in the middle');
   assert.equal(to(1040 + r, 1100), null, 'its left side on the zone\'s edge');
@@ -132,7 +123,7 @@ test('focusViewTarget: a marker whole inside the edge zone keeps the view; cut b
   assert.ok(to(900, 1100), 'out of sight');
   // Unzoomed the box is drawn whole size: the same point near the edge is cut.
   const full = { x: 0, y: 0, w: 4000, h: 2000 };
-  assert.equal(plain(p.call('focusViewTarget', { x: 2000, y: 1000 }, box, full, 4000)), null);
+  assert.equal(clone(p.call('focusViewTarget', { x: 2000, y: 1000 }, box, full, 4000)), null);
   assert.ok(p.call('focusViewTarget', { x: 405, y: 1000 }, box, full, 4000), 'within 400 + 10 of the left');
-  assert.equal(plain(p.call('focusViewTarget', { x: 410, y: 1000 }, box, full, 4000)), null);
+  assert.equal(clone(p.call('focusViewTarget', { x: 410, y: 1000 }, box, full, 4000)), null);
 });

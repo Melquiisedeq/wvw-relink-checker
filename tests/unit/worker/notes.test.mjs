@@ -1,7 +1,6 @@
 // The notes (worker/notes.mjs): the wiki's lines as apps-script/notes sends them, and what
 // GET /api/notes publishes. The wiki pages are recorded (fixtures/notes/, read with the script's
 // User-Agent); the lines come from the script's own parser.
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,7 +12,7 @@ import { checkNotes, cut, kindOf, labelOf, plainText, KEEP_NOTE_DAYS, MAX_SERVED
 
 const KEY = 'n'.repeat(128);
 const fixture = (name) => zlib.gunzipSync(fs.readFileSync(new URL('fixtures/notes/' + name + '.gz', import.meta.url))).toString('utf8');
-export const PAGES = ['2026-04-14', '2026-07-15', '2026-08-11', '2026-08-17', '2026-09-29', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-16'];
+const PAGES = ['2026-04-14', '2026-07-15', '2026-08-11', '2026-08-17', '2026-09-29', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-16'];
 const script = loadScript(readScript('notes/notes.gs'), {}, 'Notes_').out;
 // The script's notes of every recorded page, each page read alone.
 const wikiNotes = (edit = (h) => h) => PAGES.flatMap((p) => script.notes(edit(fixture(p + '.html'), p), [p]));
@@ -449,7 +448,7 @@ test('a hotfix\'s line is published by the reading that brings it, as a release\
     w.sql.prepare("UPDATE note_served SET body = '[]'").run();
     w.advance(6 * HOUR); await w.push(indexNotes());
     assert.equal((await published(w)).length, 0, 'the same reading only moves the time');
-    const reset = readFileSync(new URL('../../../worker/schema-009-notes-no-wait.sql', import.meta.url), 'utf8').match(/^UPDATE note_served SET push = '';$/m);
+    const reset = fs.readFileSync(new URL('../../../worker/schema-009-notes-no-wait.sql', import.meta.url), 'utf8').match(/^UPDATE note_served SET push = '';$/m);
     assert.ok(reset, 'the migration has the statement');
     w.sql.exec(reset[0]);
     w.advance(6 * HOUR); await w.push(indexNotes());

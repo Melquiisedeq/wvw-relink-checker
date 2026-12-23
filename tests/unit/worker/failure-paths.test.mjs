@@ -1,7 +1,6 @@
 // What the Worker does when its stored or served data is not what it wrote: the objective counts
 // (worker/index.mjs, takenNext, objectivesOf), the notes read, the kills rebuild after a reader's
 // message, and the cached answers.
-// Run: node --test "tests/unit/**/*.test.mjs"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { NA_WEEK, setup, workerHarness, SUPA_ENV, SUPA, v2Body, pushV2, quiet, withCache, liveOf, fakeLive } from './harness.mjs';

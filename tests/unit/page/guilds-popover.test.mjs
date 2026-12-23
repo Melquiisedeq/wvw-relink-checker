@@ -52,7 +52,6 @@ function result(text) {
   const p = fresh();
   const doc = stubDom(p);
   doc.createElement = (tag) => Object.assign(stubEl(tag), { animate: () => ({ finished: new Promise(() => {}) }) });
-  p.ctx.setTimeout = () => 0;
   const btn = Object.assign(stubEl('button'), { isConnected: true, getBoundingClientRect: () => ({ left: 0, width: 24, bottom: 24 }) });
   const status = stubEl('span');
   p.call('showShotResult', btn, { querySelector: () => status }, text);

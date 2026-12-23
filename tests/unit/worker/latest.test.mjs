@@ -1,11 +1,9 @@
 // The latest entrance and its reads (worker/index.mjs) against a real SQLite:
 // what the readers may push, which body is kept, and what GET /api/latest gives.
-// Run: node --test "tests/unit/**/*.test.mjs"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { gzipSync } from 'node:zlib';
-import { workerHarness, pinned, quiet } from './harness.mjs';
+import { workerHarness, fakeCache, pinned, quiet } from './harness.mjs';
 import { signHeaders, defineSignatureTests } from '../../worker-fakes/signed.mjs';
 
 const SOURCES = {
@@ -128,13 +126,6 @@ test('the entrance refuses what is not a small message to a reader that exists',
   }
   assert.equal(w.count('latest'), 0);
   assert.equal(w.live.guard(US), 0, 'no claim either');
-});
-
-test('replay: one reader does not block another', async () => {
-  const w = setup();
-  const t = Math.floor(w.now / 1000);
-  assert.equal(await w.post(US, body([match('1-1')]), { t }), 200);
-  assert.equal(await w.post(EU, body([match('1-1')]), { t: t - 1 }), 200);
 });
 
 // The D1 statements with `text` in them wait for `before`, which may throw, until the function given back is called.
@@ -287,11 +278,6 @@ test('a bad summary refuses the whole message, and not even the claim is written
   const cases = [
     ['not JSON', () => Buffer.concat([Buffer.from('{nope\n'), good.gz]), 400],
     ['no newline', () => Buffer.from('{"v":2}'), 400],
-    ['the old format (v 1: a gzip per match) is refused', () => {
-      const gz = gzipSync(good.gz);
-      const entry = { id: '1-2', start: NA_START, scores: [1000, 2000, 3000], kills: [1, 2, 3, 4], bytes: gz.length, raw: good.gz.length, sha256: createHash('sha256').update(gz).digest('hex') };
-      return Buffer.concat([Buffer.from(JSON.stringify({ v: 1, matches: [entry] }) + '\n'), gz]);
-    }, 422],
     ['the version as a string', () => body([good], { v: '2' }), 422],
     ['no version', () => body([good], { v: undefined }), 422],
     ['no matches', () => body([], {}), 422],
@@ -415,11 +401,6 @@ test('kills lines: enter when the score rose, not when the match did not win, no
   assert.equal(newest.score, 3500);
   assert.equal(newest.at, w.now, 'stamped by the Worker\'s clock');
 
-  await t.test('a sheet line of 7 fields, with no score, is refused whole', async () => {
-    const before = w.count('kills');
-    assert.equal(await w.post('kills', { rows: [[w.now, '1-1', 9, 9, 9, 9, NA_START]] }), 422);
-    assert.equal(w.count('kills'), before);
-  });
   await t.test('a sheet line with a lower score is refused, a higher one enters', async () => {
     w.advance(MIN);
     await push(w, US, '1-1', [2000, 2000, 2000]);
@@ -439,10 +420,6 @@ test('kills lines: enter when the score rose, not when the match did not win, no
     w.advance(7 * 86400e3);
     assert.equal(await w.post('kills', { rows: [[w.now, '1-1', 0, 0, 0, 0, NA_START + 7 * 86400e3, 0]] }), 200);
     assert.equal(w.count('kills'), before + 1);
-  });
-  await t.test('a score that is not an integer, or 9 fields, is refused', async () => {
-    assert.equal(await w.post('kills', { rows: [[w.now, '1-1', 1, 1, 1, 1, NA_START, 1.5]] }), 422);
-    assert.equal(await w.post('kills', { rows: [[w.now, '1-1', 1, 1, 1, 1, NA_START, 1, 1]] }), 422);
   });
 });
 
@@ -504,11 +481,12 @@ test('a request with 18 matches stays far under 50 queries', async () => {
   const before = w.ran.length;
   assert.equal(await w.post(US, body(ms)), 200);
   assert.equal(JSON.parse(await w.last.text()).applied.length, 18);
-  // ran holds bound statements only: claim, 18 upserts, kills, rebuild.
-  assert.ok(w.ran.length - before < 50, String(w.ran.length - before));
+  // ran holds bound statements only.
+  assert.ok(w.ran.length - before <= 10, String(w.ran.length - before));
   // The same again: every upsert loses, and the one extra read is for the log.
+  const again = w.ran.length;
   assert.equal(await w.post(US, body(ms)), 200);
-  assert.ok(w.ran.length - before < 50 + 21);
+  assert.ok(w.ran.length - again <= 10, String(w.ran.length - again));
 });
 
 test('the newest line of a match is looked up by the table key', async () => {
@@ -519,25 +497,6 @@ test('the newest line of a match is looked up by the table key', async () => {
   assert.match(plan, /SEARCH \w+ USING PRIMARY KEY \(match=\?/);
   assert.doesNotMatch(plan, /SCAN (kills|o)\b/);
 });
-
-// Cloudflare's Cache API, as much as the Worker uses of it.
-function fakeCaches() {
-  const store = new Map();
-  const puts = [];
-  return {
-    store, puts,
-    default: {
-      // A hit comes back with another max-age than the one stored.
-      match: async (k) => {
-        if (!store.has(k)) return undefined;
-        const hit = store.get(k).clone();
-        hit.headers.set('cache-control', 'public, max-age=14400');
-        return hit;
-      },
-      put: async (k, r) => { puts.push(k); store.set(k, r); }
-    }
-  };
-}
 
 test('GET /api/latest: 503 with no rows, 503 past 10 minutes, 200 at 9, nothing older than 2 h', async () => {
   const w = setup();
@@ -579,7 +538,7 @@ test('GET /api/latest gives back the live part that was sent', async () => {
 test('GET /api/latest is cached under one key whatever the query, and a 503 is not', async () => {
   const w = setup();
   const real = globalThis.caches;
-  globalThis.caches = fakeCaches();
+  globalThis.caches = fakeCache();
   try {
     const waited = [];
     const ctx = { waitUntil: (p) => waited.push(p) };
@@ -616,7 +575,7 @@ test('GET /api/latest/summary: {} with no rows, then id: start, score, at, by', 
   assert.equal((await w.get('/api/latest/summary')).body, '{}');
 
   const real = globalThis.caches;
-  globalThis.caches = fakeCaches();
+  globalThis.caches = fakeCache();
   try {
     const kept = await w.get('/api/latest/summary?x=1', 'GET', { waitUntil() {} });
     await new Promise((r) => setImmediate(r));

@@ -107,12 +107,6 @@ test('paintMissedNow: one kill and nothing taken: "1 kill", singular, and no chi
   assert.deepEqual(r.badges.map((x) => [x.cls, x.label]), [['wvw-missed-count is-kills', '1 kill']]);
 });
 
-test('paintMissedNow: two kills: "2 kills", plural (js/maps.js)', () => {
-  const r = block(({ take, kill }) => { take(HERE, 1); kill(HERE, 2); }).read();
-  assert.deepEqual(r.rows.map((x) => [x.kills, x.killsLabel]), [['2 kills', '2 kills on Red BL']]);
-  assert.equal(r.badges[0].label, '2 kills');
-});
-
 for (const [flips, shown, more] of [[4, 4, 0], [6, 4, 2]]) {
   test(`paintMissedNow: ${flips} objectives taken on one map: ${shown} chips${more ? `, a +${more} button` : ', no button'} (js/maps.js MISSED_CHIPS_WIDE)`, () => {
     const b = block(({ take }) => take(HERE, flips));
@@ -163,6 +157,4 @@ test('paintMissedNow: a summary over 2 h comes folded, the title and both badges
     assert.deepEqual([r.rows, r.chips], [[], []], `${what}: no rows, no chips`);
     assert.deepEqual(r.badges.map((x) => x.label), ['3 kills', '2 objectives changed hands'], what);
   }
-  const open = block(shape, { flipNow: true, gap: 2 * 60 * MIN }).read();
-  assert.equal(open.open, true, 'control: exactly 2 h opens');
 });

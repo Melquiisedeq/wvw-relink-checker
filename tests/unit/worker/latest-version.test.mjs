@@ -1,6 +1,5 @@
 // /api/latest?v= and the latest ingest's versions (worker/index.mjs): the copy kept
 // under its version's key, the refusals that read no D1, and the clock guard.
-// Run: node --test "tests/unit/**/*.test.mjs"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EU_WEEK, setup, SUPA, SUPA_ENV, sha, v2Body, pushV2, countQueries, quiet, withCache, fakeLive, VERSION_KEY, vname } from './harness.mjs';

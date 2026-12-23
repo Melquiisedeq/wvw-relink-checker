@@ -37,6 +37,10 @@ test('fetchText tries three times with a pause of five seconds between, and word
   const up = makeFetchText({ fetchFn: (u, i) => { seen.push(i.headers['User-Agent']); return fetchFn(u, i); }, sleep: fakeSleep(), userAgent: 'wvwrelink-test' });
   assert.deepEqual(await up('https://x/'), ['ok', null]);
   assert.deepEqual(seen, ['wvwrelink-test']);
+  let init;
+  await makeFetchText({ fetchFn: async (u, i) => { init = i; return new Response('ok'); }, sleep: fakeSleep() })('https://x/');
+  assert.equal(init.headers['User-Agent'], 'wvwrelink-health-check');
+  assert.ok(init.signal instanceof AbortSignal);
   const dead = makeFetchText({ fetchFn: async () => { throw new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } }); }, sleep: fakeSleep(), userAgent: 'ua' });
   assert.deepEqual(await dead('https://x/'), [null, 'TypeError: fetch failed (ENOTFOUND) after 3 attempts']);
 });

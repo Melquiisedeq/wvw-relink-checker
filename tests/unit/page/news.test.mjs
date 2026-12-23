@@ -1,12 +1,11 @@
 // The rules of js/news.js, run in Node without a browser: what a line of /api/notes becomes, and which links are kept.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fresh, clone, loadPage, recordedAt } from './harness.mjs';
+import { MIN, fresh, clone, loadPage, recordedAt, stubDom } from './harness.mjs';
 
 const WIKI = 'https://wiki.guildwars2.com/wiki/';
 const DAY = 864e5;
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const MIN = 60000;
 const row = (text, type, extra = {}) => ({ day: '2026-11-16', update: 'Update - November 16, 2026', section: 'World vs. World', sub: '', text, type, page: WIKI + 'Game_updates/2026-11-16', link: null, ...extra });
 
 test('newsWikiHref: only a page of the wiki on its own host, rebuilt from its parts (js/news.js)', () => {
@@ -78,6 +77,8 @@ test('newsGroup: three rows of one update\'s value table are one line, two stay 
   assert.equal(p.call('newsRead', { notes: rows(3) })[0].name, 'Point values');
   assert.equal(p.call('newsRead', { notes: rows(2) }).length, 2, 'two rows are two lines, none lost');
   assert.equal(p.call('newsRead', { notes: [...rows(3), row('Fixed it.', 'bug'), ...rows(3)] }).length, 3);
+  const other = rows(3).map((r) => ({ ...r, update: 'Update - November 3, 2026' }));
+  assert.equal(p.call('newsRead', { notes: [...other, ...rows(3)] }).length, 2, 'another update\'s table is another line');
 });
 
 test('newsItem: an "until" date before the note is the next year\'s (js/news.js)', () => {
@@ -113,27 +114,7 @@ test('newsRead: the map\'s title takes the beta end from the line of its update 
   assert.deepEqual(two.map((i) => [i.text, i.until]), [[title.text, Date.UTC(2026, 11, 8, 12)], ['Another new WvW Borderlands map note.', 0]]);
 });
 
-// An element that keeps its text, children, class and attributes: what the panel's parts say is read back.
-function el(tag) {
-  const n = {
-    tagName: tag, kids: [], className: '', attrs: {},
-    append(...xs) { for (const x of xs) n.kids.push(typeof x === 'string' ? { textContent: x, kids: [], className: '' } : x); },
-    appendChild(x) { n.append(x); return x; },
-    setAttribute(k, v) { n.attrs[k] = String(v); }, getAttribute(k) { return n.attrs[k] ?? null; },
-    addEventListener() {},
-    // Only `.class`, the one selector the tests ask.
-    querySelectorAll: (sel) => n.kids.flatMap((k) => [...(k.className.split(' ').includes(sel.slice(1)) ? [k] : []),
-      ...(k.querySelectorAll ? k.querySelectorAll(sel) : [])]),
-    querySelector: (sel) => n.querySelectorAll(sel)[0] || null,
-  };
-  Object.defineProperty(n, 'textContent', {
-    get: () => n.kids.map((k) => k.textContent).join(''),
-    set: (v) => { n.kids = [{ textContent: String(v), kids: [], className: '' }]; },
-  });
-  return n;
-}
-const drawn = () => { const p = fresh(); p.ctx.document = { createElement: el, createElementNS: (ns, tag) => el(tag) }; return p; };
-const plain = (x) => JSON.parse(JSON.stringify(x));
+const drawn = () => { const p = fresh(); stubDom(p); return p; };
 // A line `ago` days before the page's now, as the Worker serves it.
 const dated = (p, ago, text, type, extra = {}) => {
   const day = new Date(p.clock.now - ago * DAY).toISOString().slice(0, 10);
@@ -146,7 +127,7 @@ test('newsItem: each type\'s kind and tag, the hotfix only when it is true, and 
     row('Hot gates.', 'wvw_rule', { hotfix: 'yes' }), row('Odd camps.', 'wvw_rule', { hotfix: 1 }), row('Up: Increased the damage from 1 to 2.', 'buff'),
     row('Down: Reduced the damage from 2 to 1.', 'nerf')] });
   const lines = [...items].map((i) => [i.kind, i.hotfix, p.call('newsLine', i).textContent]);
-  assert.deepEqual(plain(lines), [['reward', false, 'Reward'], ['event', false, 'Event'],
+  assert.deepEqual(clone(lines), [['reward', false, 'Reward'], ['event', false, 'Event'],
     ['fix', true, 'FixHotfix · wiki'], ['rule', false, 'Rule'], ['rule', false, 'Rule'], ['buff', false, '▲ BuffUp1→2'], ['nerf', false, '▼ NerfDown2→1']]);
   const read = (text) => p.call('newsRead', { notes: [row(text, 'wvw_rule')] }).length;
   assert.equal(read('x'.repeat(400)), 1);
@@ -157,7 +138,7 @@ test('newsShown: WvW keeps the map, event, rule and reward and what is for WvW o
   const p = fresh();
   const items = [['map'], ['event'], ['rule'], ['reward'], ['buff', true], ['buff'], ['nerf', true], ['fix'], ['fix', true], [''], ['', true]]
     .map(([kind, only = false]) => ({ kind, only, text: `${kind || 'none'}${only ? ' only' : ''}` }));
-  const shown = (filter) => { p.set('newsFilter', filter); return plain(p.call('newsShown', items).map((i) => i.text)); };
+  const shown = (filter) => { p.set('newsFilter', filter); return clone(p.call('newsShown', items).map((i) => i.text)); };
   assert.deepEqual(shown('wvw'), ['map', 'event', 'rule', 'reward', 'buff only', 'nerf only', 'none only']);
   assert.deepEqual(shown('fix'), ['fix', 'fix only']);
   assert.deepEqual(shown('all'), items.map((i) => i.text));
@@ -205,13 +186,13 @@ test('newsLead: a lone value row is titled with its before and after; a map, its
   const p = drawn();
   const lead = (r) => {
     const box = p.call('newsLead', p.call('newsRead', { notes: [r] })[0]);
-    return plain(['.news-dt', '.news-lead-title', '.news-lead-line', '.news-pill'].map((c) => box.querySelector(c)?.textContent ?? null));
+    return clone(['.news-dt', '.news-lead-title', '.news-lead-line', '.news-pill'].map((c) => box.querySelector(c)?.textContent ?? null));
   };
   const day = new Date(p.clock.now - 3 * DAY).toISOString().slice(0, 10);
   const dt = p.call('newsDay', Date.parse(`${day}T12:00:00Z`));
   assert.deepEqual(lead(dated(p, 3, 'Keep captures: 250 → 100 (T0)', 'wvw_rule')), [`${dt} · Rule change`, 'Keep captures: 250 → 100 (T0)', null, null]);
   const end = new Date(p.clock.now + 3 * DAY);
-  const until = `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][end.getUTCMonth()]} ${end.getUTCDate()}`;
+  const until = `${MONTH_NAMES[end.getUTCMonth()]} ${end.getUTCDate()}`;
   const [, title, line, pill] = lead(dated(p, 3, `The new Example Borderlands map has replaced the Seared Borderlands map in WvW! The beta will run until ${until}.`, 'wvw_rule'));
   assert.deepEqual([title, line], ['The new Example Borderlands map has replaced the Seared Borderlands map in WvW', `The beta will run until ${until}.`]);
   assert.match(pill, /^Beta ends in \dd \d+h$/);
@@ -221,18 +202,19 @@ test('newsRead: the beta event of a map\'s own update is left out beside the map
   const p = fresh();
   const map = row('The new Example Borderlands map has replaced the Seared Borderlands map in WvW!', 'event');
   const out = p.call('newsRead', { notes: [map, row('The Example Borderlands beta event begins.', 'event'), row('A new map for the Mists.', 'event'),
+    row('The beta starts on Tuesday.', 'event'),
     row('The Mists Festival gives every guild a banner.', 'event'), row('The Other Festival returns to the Mists.', 'event', { update: 'Update - November 3, 2026' }),
     row('The Borderlands beta event begins.', 'event', { update: 'Update - November 3, 2026' })] });
-  assert.deepEqual(plain(out.map((i) => [i.kind, i.text])), [['map', map.text], ['event', 'The Mists Festival gives every guild a banner.'],
+  assert.deepEqual(clone(out.map((i) => [i.kind, i.text])), [['map', map.text], ['event', 'The Mists Festival gives every guild a banner.'],
     ['event', 'The Other Festival returns to the Mists.'], ['event', 'The Borderlands beta event begins.']]);
 });
 
 test('newsRead: notes that are not a list are no lines (js/news.js)', () => {
   const p = fresh();
   for (const notes of ['abc', {}, { length: 2, 0: row('A rule.', 'wvw_rule') }, 7, null]) {
-    assert.deepEqual(plain(p.call('newsRead', { notes })), [], JSON.stringify(notes));
+    assert.deepEqual(clone(p.call('newsRead', { notes })), [], JSON.stringify(notes));
   }
-  for (const body of [null, 'x', [], 5]) assert.deepEqual(plain(p.call('newsRead', body)), [], JSON.stringify(body));
+  for (const body of [null, 'x', [], 5]) assert.deepEqual(clone(p.call('newsRead', body)), [], JSON.stringify(body));
 });
 
 test('startNews: a failed, unreadable, empty or misshapen answer makes no panel; a good one makes it once (js/news.js)', async () => {
@@ -266,7 +248,7 @@ test('newsTick: the pill follows the minute; a date past redraws the panel and s
     newsPaint = () => { __paints += 1; }; clearInterval = (t) => { __cleared.push(t); };
     newsPanel = { querySelector: (s) => (s === '.news-pill' ? __pill : null), querySelectorAll: () => [] };
     document = { hidden: false, activeElement: null }`);
-  const state = () => plain(p.run('[__paints, __cleared, newsTimer]'));
+  const state = () => clone(p.run('[__paints, __cleared, newsTimer]'));
   p.clock.now += MIN;
   p.call('newsTick');
   assert.equal(pill.textContent, 'Beta ends in 1h 59m');
@@ -324,7 +306,7 @@ test('newsTimeline: a day carries its year only when it is not this year, at the
   const at = (y, m, d, h) => Date.UTC(y, m, d, h);
   const labels = (now) => {
     p.clock.now = now;
-    const box = p.call('newsTimeline', [{ at: at(2026, 11, 31, 12), kind: 'bug', text: 'Fixed it.' }, { at: at(2027, 0, 1, 0), kind: 'bug', text: 'Fixed that.' }], 3);
+    const box = p.call('newsTimeline', [{ at: at(2026, 11, 31, 12), kind: 'fix', text: 'Fixed it.' }, { at: at(2027, 0, 1, 0), kind: 'fix', text: 'Fixed that.' }], 3);
     return box.querySelectorAll('.news-dt').map((e) => e.textContent);
   };
   assert.deepEqual(labels(at(2027, 0, 1, 1)), ['1 Jan', '31 Dec 2026']);
@@ -337,22 +319,6 @@ test('the news panel shows 3 days, or 2 when a lead takes the top', () => {
   assert.equal(days(flat.call('newsBuild')), 3);
   const led = timelinePage((q) => [...rewards(q), dated(q, 1, 'Keep waypoints now stay open.', 'wvw_rule')]);
   assert.equal(days(led.call('newsBuild')), 2);
-});
-
-test('newsRead: the rows of two updates\' value tables are two lines, not one', () => {
-  const p = fresh();
-  const rows = (update) => Array.from({ length: 3 }, (_, i) => row(`Keep ${i}: 250 → 100 (T0)`, 'wvw_rule', { update }));
-  const out = p.call('newsRead', { notes: [...rows('Update - November 3, 2026'), ...rows('Update - November 16, 2026')] });
-  assert.equal(out.length, 2);
-  assert.match(out[0].desc, /^3 values changed/);
-  assert.match(out[1].desc, /^3 values changed/);
-});
-
-test('newsRead: the beta event of a map\'s update is left out when it says "beta" alone', () => {
-  const p = fresh();
-  const map = row('The new Example Borderlands map has replaced the Seared Borderlands map in WvW!', 'event');
-  const out = p.call('newsRead', { notes: [map, row('The beta starts on Tuesday.', 'event'), row('A guild banner is given.', 'event')] });
-  assert.deepEqual([...out].map((i) => i.text), [map.text, 'A guild banner is given.']);
 });
 
 test('newsItem: the notes\' page is kept only when it is a page of the wiki, rebuilt from its parts; any other host, scheme or none is no page (js/news.js)', () => {

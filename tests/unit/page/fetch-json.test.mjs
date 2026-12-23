@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fresh } from './harness.mjs';
 
-// `script`: one answer per read, a status or 'net' (the connection dropping); the last repeats.
+// `script`: one answer per read, a status, [429, its Retry-After] or 'net' (the connection dropping); the last repeats.
 function served(script) {
   const p = fresh();
   const s = { reads: 0, waits: [] };
@@ -14,7 +14,8 @@ function served(script) {
   p.ctx.fetch = async () => {
     const a = script[Math.min(s.reads++, script.length - 1)];
     if (a === 'net') throw new (p.run('TypeError'))('Failed to fetch');
-    return { status: a, ok: a === 200, headers: { get: () => null }, json: async () => ({ answered: true }) };
+    const [status, after = null] = [a].flat();
+    return { status, ok: status === 200, headers: { get: () => after }, json: async () => ({ answered: true }) };
   };
   s.get = () => p.run("fetchJson('/x').then((b) => ({ body: b }), (e) => ({ status: e.status, network: !!e.network, message: e.message }))")
     .then((r) => JSON.parse(JSON.stringify(r)));
@@ -56,4 +57,13 @@ test('fetchJson: the connection down on every try: three reads, and the error sa
   const got = await s.get();
   assert.equal(got.network, true);
   assert.equal(s.reads, 3);
+});
+
+test('fetchJson: a retry that fails on the network is not retried again by the attempt before it (js/api.js)', async () => {
+  for (const [first, waits] of [[503, [500, 1000]], [[429, '2'], [2000, 1000]]]) {
+    const s = served([first, 'net']);
+    assert.equal((await s.get()).network, true, `${first}: the last error is the network's`);
+    assert.equal(s.reads, 3, `${first}: reads`);
+    assert.deepEqual(s.waits, waits, `${first}: waits`);
+  }
 });

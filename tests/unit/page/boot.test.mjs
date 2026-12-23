@@ -1,23 +1,15 @@
-// The page's rules in js/boot.js, run in Node without a browser: the scripts load into a node:vm and the rules are fed
-// bodies from the e2e recording, mutated by a fixed-seed PRNG where a test says so (page/harness.mjs).
+// The embers' loop of js/boot.js, cut out of the file: loadPage leaves boot.js out.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { dummy } from './harness.mjs';
 
 test('emberField: stop then start in the same frame leaves one frame chain (js/boot.js)', () => {
   const src = fs.readFileSync(new URL('../../../site/js/boot.js', import.meta.url), 'utf8');
   const a = src.indexOf('const emberField = (function () {');
   const b = src.indexOf('\n})();', a);
   assert.ok(a >= 0 && b > a);
-  const dummy = () => {
-    const f = function () { return p; };
-    const p = new Proxy(f, {
-      get: (t, k) => (k === Symbol.toPrimitive ? () => '' : k === 'length' ? 0 : p),
-      apply: () => p, construct: () => p, set: () => true,
-    });
-    return p;
-  };
   const queue = new Map();
   let nextId = 1;
   const g = {

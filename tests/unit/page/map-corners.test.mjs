@@ -49,16 +49,21 @@ test('corners: no reading 8 to 15 min back takes the newest one 10 min back or m
     const c = paint(s);
     const base = name === 'stall25' ? sc.top + 25 * MIN : sc.top + sc.base;
     assert.equal(c.read.small, `kills in ${mins} min`, name);
-    assert.match(c.read.big, /^\d+$/, name);
+    assert.equal(c.read.big, String(sc.rows ? 750 : sc.add), name);
     assert.equal(c.read.line2, `${lead} ${s.hh(sc.top)}`, name);
     assert.equal(c.read.dim, dim, name);
     assert.equal(c.read.swords, false, `${name}: a window over 20 min lights no swords`);
-    assert.ok(c.tip.includes(` No kill data reached us between ${s.hh(base)} and ${s.hh(name === 'stall25' ? sc.top + 7 * MIN : sc.top)}.`), `${name}: ${c.tip}`);
+    assert.ok(c.tip.startsWith(`${c.read.big} kills from ${s.hh(base)} to ${s.hh(sc.top)}, with no updates until ${s.hh(name === 'stall25' ? sc.top + 7 * MIN : sc.top)}.`), `${name}: ${c.tip}`);
   }
   // The texts of the long window's balloon, by what kept the data old.
   const late = paint(at(cases.gapLate[0]));
   assert.match(late.tip, /\. The game's API has been behind since \S+ \S+, so this is not now\.$/);
   assert.match(paint(at(cases.gapQuiet[0])).tip, /\. No new kills since \S+ \S+, as on a quiet map\.$/);
+  // The count read twice unmoved, then a jump: the balloon starts where the corner's minutes do.
+  const stood = at({ top: 20e3, rows: [[45, 0], [25, 0], [0, 60]] });
+  const sd = paint(stood);
+  assert.equal(sd.read.small, 'kills in 45 min');
+  assert.ok(sd.tip.startsWith(`60 kills from ${stood.hh(45 * MIN + 20e3)} to ${stood.hh(20e3)}, with no updates until ${stood.hh(20e3)}.`), sd.tip);
   const stopped = at({ top: 8 * MIN, base: 65 * MIN, add: 30, rose: 5 * MIN });
   const gs = paint(stopped);
   assert.deepEqual([gs.read.small, gs.read.line2, gs.read.dim], ['kills in 65 min', `data up to ${stopped.hh(8 * MIN)}`, false], 'gapStopped');
@@ -70,9 +75,9 @@ test('corners: up to 20 min a gap in the data keeps the swords by the pace per 1
     const s = at(sc);
     const c = paint(s);
     const to = sc.rows ? 7 * MIN + sc.top : sc.top;
-    assert.deepEqual(c.read, { big: c.read.big, small: `kills in ${mins} min`, line2: `data gap ${s.hh(sc.top + mins * MIN)}–${s.hh(to)}`, dim: false, swords: true }, `${mins} min`);
-    assert.match(c.read.big, /^\d+$/);
-    assert.equal(c.tip, `${c.read.big} kills in the ${mins} min up to ${s.hh(sc.top)}. No kill data reached us between ${s.hh(sc.top + mins * MIN)} and ${s.hh(to)}. The swords count the pace per 10 minutes.`);
+    const kills = sc.rows ? 570 : sc.add;
+    assert.deepEqual(c.read, { big: String(kills), small: `kills in ${mins} min`, line2: `data gap ${s.hh(sc.top + mins * MIN)}–${s.hh(to)}`, dim: false, swords: true }, `${mins} min`);
+    assert.equal(c.tip, `${kills} kills from ${s.hh(sc.top + mins * MIN)} to ${s.hh(sc.top)}, with no updates until ${s.hh(to)}. The swords count the pace per 10 minutes.`);
   }
 });
 
@@ -111,20 +116,19 @@ test('corners: old kills take two lines, "data up to" when the API is behind or 
 });
 
 test('corners: a jump after a stall lights the swords only spread over a stall of 20 min or less, and the tail names the stall only when it alone kept them off (js/maps.js)', () => {
-  const plain = (c) => `Player kills on this map in the last ${c.read.small.match(/\d+/)[0]} minutes. Orange swords mark each map past 50; with several, the busiest one strikes.`;
+  const plain = (mins) => `Player kills on this map in the last ${mins} minutes. Orange swords mark each map past 50; with several, the busiest one strikes.`;
   const on = paint(at({ top: 20e3, base: 15 * MIN, add: 155, still: 5 * MIN }));
-  assert.equal(on.read.swords, true, '155 after a 15 min stall');
-  assert.match(on.read.big, /^\d+$/);
+  assert.deepEqual([on.read.big, on.read.swords], ['155', true], '155 after a 15 min stall');
   const held = paint(at({ top: 20e3, base: 25 * MIN, add: 155, still: 10 * MIN }));
   assert.equal(held.read.swords, false);
-  assert.equal(held.tip, `${plain(held)} No swords: the last jump came after 25 min without new kill data.`);
+  assert.equal(held.tip, `${plain(25)} No swords: the kills came all at once after 25 min with no updates.`);
   const small = paint(at({ top: 20e3, base: 12 * MIN, add: 30, still: 5 * MIN }));
   assert.equal(small.read.swords, false, '30 kills after 12 min');
-  assert.equal(small.tip, plain(small), 'no stall to blame: no tail');
+  assert.equal(small.tip, plain(12), 'no stall to blame: no tail');
   const long = at({ top: 20e3, base: 25 * MIN, add: 155, still: 5 * MIN });
   const lg = paint(long);
   assert.equal(lg.read.swords, false);
-  assert.equal(lg.tip, `${lg.read.big} kills in the 25 min up to ${long.hh(20e3)}. No kill data reached us between ${long.hh(25 * MIN + 20e3)} and ${long.hh(5 * MIN + 20e3)}.`);
+  assert.equal(lg.tip, `155 kills from ${long.hh(25 * MIN + 20e3)} to ${long.hh(20e3)}, with no updates until ${long.hh(5 * MIN + 20e3)}.`);
 });
 
 test('corners: the step after the jump keeps the stall\'s count, its swords held and its balloon naming the stall (js/maps.js)', () => {
@@ -133,7 +137,7 @@ test('corners: the step after the jump keeps the stall\'s count, its swords held
   const c = paint(s);
   assert.equal(c.read.swords, false);
   assert.equal(c.read.small, 'kills · 25 min');
-  assert.match(c.tip, / No swords: the last jump came after 22 min without new kill data\.$/);
+  assert.match(c.tip, / No swords: the kills came all at once after 22 min with no updates\.$/);
 });
 
 test('corners: no reading gives a dash and "kills", never 0; the balloon says why (js/maps.js)', () => {
@@ -143,7 +147,7 @@ test('corners: no reading gives a dash and "kills", never 0; the balloon says wh
   const mid = at({ none: true });
   const nd = paint(mid);
   assert.deepEqual(nd.read, { big: '–', small: 'kills', line2: '', dim: false, swords: false });
-  assert.equal(nd.tip, `Counting since ${mid.hh(0)}, ready about ${mid.hh(-10 * MIN)}: the kill history does not reach 10 minutes back yet.`);
+  assert.equal(nd.tip, `Counting since ${mid.hh(0)}, ready about ${mid.hh(-10 * MIN)}.`);
   // Ready passed and still nothing to count: the plain reason.
   mid.p.clock.now += 11 * MIN;
   assert.equal(paint(mid).tip, 'Not enough kill data to count 10 minutes.');
@@ -154,17 +158,13 @@ test('corners: the same body past 6 min turns the right corner amber and says so
   const first = paint(s);
   assert.equal(first.live, '', 'the opening says nothing');
   assert.equal(first.stale, false);
-  s.p.clock.now += 400e3;
+  s.p.clock.now += 460e3;
   const frozen = paint(s, first.wrap, first.corners);
   assert.equal(frozen.right, `⚠ data from ${s.hh(0)}`);
   assert.equal(frozen.stale, true);
-  assert.equal(frozen.live, 'No new map data for 6 min');
-  // Stale data claims no fight: a dash with only "kills", or the last count dimmed over "⚠ data up to HH:MM".
-  assert.equal(frozen.read.swords, false, 'swords on stale data');
-  const dash = frozen.read.big === '–' && frozen.read.small === 'kills' && !frozen.read.dim;
-  const dimmed = /^\d+$/.test(frozen.read.big) && frozen.read.small === 'kills in 10 min'
-    && /^⚠ data up to \S+ \S+$/.test(frozen.read.line2) && frozen.read.dim;
-  assert.ok(dash || dimmed, JSON.stringify(frozen.read));
+  assert.equal(frozen.live, 'No new map data for 7 min');
+  assert.deepEqual(frozen.read, { big: '70', small: 'kills in 10 min', line2: `\u26a0\u00a0data up to ${s.hh(20e3)}`, dim: true, swords: false },
+    'stale data claims no fight: the last count, dimmed');
   // The score one point up now: plain "data from" again, spoken.
   const up = clone(s.m);
   up.scores.red += 1;
@@ -242,7 +242,7 @@ test('corners, from the Worker: still for over 3 h: none in 10 min, "since befor
   const c = paint(s);
   const oldest = s.hh(147 * MIN);
   assert.deepEqual(c.read, { big: '0', small: 'kills in 10 min', line2: `no new kills since before ${oldest}`, dim: false, swords: false });
-  assert.equal(c.tip, `No new kills since before ${oldest}, as on an empty map: the kill history goes back to ${oldest} and the count has not moved in it. 0 kills in the last 10 min.`);
+  assert.equal(c.tip, `No new kills since before ${oldest}, as on an empty map. 0 kills in the last 10 min.`);
 });
 
 test('corners, from the Worker: still for over 3 h with the score stuck 5 or 10 min: "data up to" the newest reading, amber only past 6 min (js/maps.js)', async () => {
@@ -251,7 +251,7 @@ test('corners, from the Worker: still for over 3 h with the score stuck 5 or 10 
     const c = paint(s);
     const upTo = s.hh(stuck * MIN);
     assert.deepEqual(c.read, { big: '0', small: 'kills in 10 min', line2: `${dim ? '⚠ ' : ''}data up to ${upTo}`, dim, swords: false }, `${stuck} min`);
-    assert.equal(c.tip, `The kill count has not moved from ${s.hh(147 * MIN)}, the oldest reading, to ${upTo}. `
+    assert.equal(c.tip, `The kill count has not moved from ${s.hh(147 * MIN)} to ${upTo}. `
       + (dim ? `The game's API has been behind since ${upTo}, so this is not now.` : "No newer data from the game's API yet: an empty map or the API behind, too soon to tell."), `${stuck} min`);
   }
 });

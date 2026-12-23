@@ -1,5 +1,4 @@
 // /api/relink, /api/health and the daily cleanup (worker/index.mjs).
-// Run: node --test "tests/unit/**/*.test.mjs"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../../../worker/index.mjs';

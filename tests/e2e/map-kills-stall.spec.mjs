@@ -76,7 +76,7 @@ test.describe('a step after 24 min of still kills', () => {
     same(seen, false);
     const [m] = seen.maps;
     expect([m.kills, m.mins], `the corner's "${m.said}"`).toEqual([72, 24]);
-    expect(m.tip, 'the corner\'s title').toMatch(/ No swords: the last jump came after 24 min without new kill data\.$/);
+    expect(m.tip, 'the corner\'s title').toMatch(/ No swords: the kills came all at once after 24 min with no updates\.$/);
     // The count spans the stall: the Hottest fight says the data paused.
     expect(m.tile.name, 'the Hottest fight').toMatch(/, game data paused · \d{1,2}:\d{2} [AP]M\. Open the live map on it$/);
   });
@@ -114,7 +114,7 @@ test.describe('the corner while the window holds the jump', () => {
     const [lo, hi] = paceRange(m.kills, m.mins);
     expect(lo, 'the corner\'s pace per 10 min').toBeLessThanOrEqual(125);
     expect(hi, 'the corner\'s pace per 10 min').toBeGreaterThanOrEqual(115);
-    expect(m.tip, 'its balloon').toMatch(/No swords: the last jump came after 24 min without new kill data\.$/);
+    expect(m.tip, 'its balloon').toMatch(/No swords: the kills came all at once after 24 min with no updates\.$/);
     // The jump is in the window until 34 min; after it the steps' own spread (4 steps of 36 in 10 min) is another matter.
     for (const t of tiles.filter(t => t.at <= 33.5)) {
       expect(t.n, `${t.at} min after opening: "${t.name}"`).toBeLessThanOrEqual(125);

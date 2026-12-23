@@ -3,10 +3,9 @@
 // map's bar follows. What the popover shows of it is tests/e2e/map-board-preview.spec.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fresh } from './harness.mjs';
+import { fresh, clone } from './harness.mjs';
 
-const plain = (x) => JSON.parse(JSON.stringify(x));
-const step = (p, state, k) => plain(p.call('boardPreviewStep', state, k));
+const step = (p, state, k) => clone(p.call('boardPreviewStep', state, k));
 const bar = (p, pick, spot) => p.call('focusBarTeam', pick, spot);
 
 test('the preview starts on an element, moves to the next, ends off the board, and stays when nothing moved', () => {

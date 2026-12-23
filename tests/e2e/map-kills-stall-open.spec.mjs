@@ -79,6 +79,6 @@ test.describe('a step after 24 min of still kills, the map open throughout', () 
       expect(s.tab, `${s.at}: the tab's title, no swords`).toBe('Eternal Battlegrounds');
     }
     // Right after the step, while the step counted whole would light them.
-    expect(seen[0].tip, `${seen[0].at}: the corner's title names the stall that held the swords`).toMatch(/ No swords: the last jump came after (?:24|25) min without new kill data\.$/);
+    expect(seen[0].tip, `${seen[0].at}: the corner's title names the stall that held the swords`).toMatch(/ No swords: the kills came all at once after (?:24|25) min with no updates\.$/);
   });
 });

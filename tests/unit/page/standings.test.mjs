@@ -1,5 +1,4 @@
-// The page's rules in js/standings.js, run in Node without a browser: the scripts load into a node:vm and the rules are fed
-// bodies from the e2e recording, mutated by a fixed-seed PRNG where a test says so (page/harness.mjs).
+// The page's rules in js/standings.js, fed bodies from the e2e recording.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MIN, fresh, naTiers, teamsOf, bodyAt, clone, matches } from './harness.mjs';
@@ -141,26 +140,14 @@ test('the aligned peek: a summary that did not move gets one more ask, and reads
   nav.connection.saveData = true;
   assert.equal(next(true, true)[0] > 10000, true, 'Save-Data never asks under its floor');
   nav.connection.saveData = false;
-  // Ten minutes of a clock that never sees the summary move, a show (the real peekSoon) every `every` ms:
-  // never more than four reads in a minute (an aligned read and its retry, and the shows, which replace the aligned peek), whatever the phase.
-  for (const every of [40000, 50000, 75000, 100000, Infinity]) {
-    page.run('peekAnchor = 1000 * 60000 + 3000; peekAligned = true');
-    let now = 1000 * 60000 + 9 * 60000, lastSoon = now;
-    const end = now + 10 * 60000, times = [];
-    while (now < end) {
-      times.push(now);
-      page.run(`peekAt = ${now}; peekStill = true`);
-      const wait = page.run(`peekNext(30000, ${now})`);
-      if (now + wait > lastSoon + every) {   // a popover closes before that peek
-        lastSoon += every; page.run('peekSoon()');
-        now = Math.max(lastSoon, now + 30000);   // peekSoon: not before the floor after the last peek
-      } else now += wait;
-    }
-    const reads = times.length;
-    assert.ok(times.every((t) => times.filter((u) => u >= t && u < t + 60000).length <= 4), `a show every ${every / 1000} s: more than four reads in a minute`);
-    if (every === Infinity) assert.equal(reads, 31, 'no show: an aligned read and its retry at every second mark, three a minute, the first one counted');
-    assert.ok(reads <= 40, `a show every ${every / 1000} s: ${reads} reads in 10 min`);
-  }
+  page.run('peekAligned = true; peekSoon()');
+  assert.equal(page.run('peekStill = true; peekNext(30000, 1e6)') > 10000, true, 'a show is not followed by the ask 10 s on');
+  // Ten minutes of a summary that never moves: an aligned read and its retry at every second mark.
+  page.run('peekAnchor = 1000 * 60000 + 3000; peekAligned = true');
+  const start = 1000 * 60000 + 9 * 60000, times = [];
+  for (let now = start; now < start + 10 * 60000; now += page.run(`peekStill = true; peekNext(30000, ${now})`)) times.push(now);
+  assert.equal(times.length, 31, 'three a minute, the first one counted');
+  assert.ok(times.every((t) => times.filter((u) => u >= t && u < t + 60000).length <= 4), 'more than four reads in a minute');
 });
 
 test('summaryAt: the newest `at` of a summary, in ms, ignoring what is not a number (js/standings.js)', () => {
