@@ -22,6 +22,9 @@
   box-shadow:inset 0 2px 0 var(--tab-map), inset 0 -1px 0 rgba(0,0,0,.45);
   text-shadow:none;
 }
+/* Inside the box: the clip-path cuts a ring drawn around the tabs. On the open tab's cyan the ring is dark. */
+.wvw-tab:focus-visible,.wvw-subtab:focus-visible{outline-offset:-2px;}
+.wvw-tab.is-active:focus-visible,.wvw-subtab.is-active:focus-visible{outline-color:#06222c;}
 /* The map's colour as a 2px line along the tab's top, an inset shadow: ::before and ::after are taken (the strike line, the press strip).
    The open tab's cyan swallows the map colours, so there each map has a dark tone (3:1 or more against #a3e2f6). */
 .wvw-tab{--tab-map:#c3ccd7;--tab-map-open:#4a5563;}
