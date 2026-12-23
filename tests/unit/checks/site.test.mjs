@@ -26,8 +26,9 @@ function world(plan = {}) {
 }
 async function run(plan) {
   const fetchFn = fakeFetch(world(plan));
-  const result = await main({ fetchFn, sleep: fakeSleep(), now: () => NOW, root: ROOT });
-  return { ...result, log: lines(result), asked: fetchFn.asked };
+  const sleep = fakeSleep();
+  const result = await main({ fetchFn, sleep, now: () => NOW, root: ROOT });
+  return { ...result, log: lines(result), asked: fetchFn.asked, slept: sleep.slept };
 }
 const red = async (plan, pattern, count = 1) => {
   const r = await run(plan);
@@ -169,7 +170,8 @@ test('the old Pages address is looked at once, with no retry', async () => {
 });
 
 test('the registry: unreadable in each way gives one problem naming why', async () => {
-  await red({ down: { [RDAP]: { status: 500 } } }, /Could not read when wvwrelink\.com expires from .* \(HTTP 500 after 3 attempts\)\./);
+  const down = await red({ down: { [RDAP]: { status: 500 } } }, /Could not read when wvwrelink\.com expires from .* \(HTTP 500 after 3 attempts\)\./);
+  assert.deepEqual(down.slept, [5, 5]);
   await red({ rdap: 'nope' }, /\(no expiration event\)\./);
   await red({ rdap: {} }, /\(no expiration event\)\./);
   await red({ rdap: { events: [{ eventAction: 'expiration' }] } }, /\(no expiration event\)\./);

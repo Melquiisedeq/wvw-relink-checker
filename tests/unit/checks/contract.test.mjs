@@ -42,11 +42,10 @@ const SEARCHES = [...entries.keys()].filter((p) => p.startsWith('/guild/search?n
 const SLIM = rooted(Object.fromEntries([...entries].filter(([p]) => WANTED.has(p) || GUILD_IDS.includes(p) || SEARCHES.includes(p))), REAL);
 
 // The game as the recording has it; `edit` changes what one route answers.
-async function run({ edit = {}, down = {}, flaky = {}, root = SLIM, recorded = entries } = {}) {
+async function run({ edit = {}, down = {}, root = SLIM, recorded = entries } = {}) {
   const fetchFn = fakeFetch((url) => {
     const route = url.slice(BASE.length);
     if (down[route]) return down[route];
-    if (flaky[route] && fetchFn.asked.filter((a) => a.endsWith(route)).length <= flaky[route]) return { status: 502 };
     if (!recorded.has(route)) return { status: 404 };
     const data = clone(recorded.get(route));
     return { body: edit[route] ? edit[route](data) ?? data : data };

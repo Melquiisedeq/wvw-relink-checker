@@ -71,7 +71,10 @@ test('config.js unreadable: a placeholder id, a renamed url constant, a renamed 
   }
 });
 
-test('the timer: no na field, and a na that is not a date', async () => {
+test('the timer: down, no na field, and a na that is not a date', async () => {
+  const down = await red({ na: { status: 500 } }, /timer did not answer \(HTTP 500 after 3 attempts\)/);
+  assert.deepEqual(down.slept, [5, 5]);
+  assert.equal(down.asked.length, 3);
   await red({ na: '{"eu":"2025-12-01T00:00:00Z"}' }, /no readable na field/);
   await red({ na: '{"na":"2025-13-01T00:00:00Z"}' }, /is not a date like/);
   await red({ na: '{"na":"2027-02-29T00:00:00Z"}' }, /is not a date like/);

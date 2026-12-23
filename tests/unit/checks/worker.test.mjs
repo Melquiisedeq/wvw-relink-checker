@@ -166,7 +166,13 @@ test('the kills source: never, 89 minutes (green), 91 minutes (red), the game AP
 });
 
 test('a late source is told as the Apps Script\'s fault, whatever the game API does, except kills', async () => {
-  await red({ health: { relink: ago(50) }, status: { [GAME_MATCHES]: 503 } }, /relink last reported 50 minutes ago \(limit 45\)\. Its Apps Script stopped pushing/);
+  await red({ health: { relink: ago(50) }, status: { [GAME_MATCHES]: 503 } }, /relink last reported 50 minutes ago \(limit 45\)\. Its Apps Script stopped pushing.*INGEST_RELINK/);
+});
+
+test('two late sources are two problems, kills first', async () => {
+  const r = await red({ health: { kills: ago(100), relink: ago(50) } }, /kills last reported 100 minutes ago/, 2);
+  assert.ok(errors(r)[0].startsWith('::error::kills last reported'));
+  assert.ok(errors(r)[1].startsWith('::error::relink last reported'));
 });
 
 test('a float or a string is not a time: never heard; a kills time in the future is green', async () => {

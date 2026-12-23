@@ -82,6 +82,10 @@ test('a renamed id constant names itself and asks nothing', async () => {
   }
 });
 
+test('a tab that does not answer is named', async () => {
+  await red({ alli: { status: 403 } }, /The Alliances tab of the community sheet did not answer \(HTTP 403/);
+});
+
 test('a tab with no rows, only blank lines, or a header and nothing under it', async () => {
   await red({ solo: '' }, /SoloGuilds tab of the community sheet came back with nothing at all - not even a header row/);
   await red({ alli: '\n\n' }, /Alliances tab no longer has a "World ID" or "World" column[\s\S]*"Guilds" column/, 2);
@@ -160,6 +164,7 @@ test('the kills sheet: down, empty, no stamped row, and a stamped row in another
   await red({ kills: '' }, /kills sheet has no rows with a timestamp in them/);
   await red({ kills: 'abc,def\nx,y\n' }, /kills sheet has no rows with a timestamp in them/);
   await red({ kills: [['ts', 'id', 1, 2, 3, 4], ['-5', 'm', 1, 2, 3, 4], ['12.5', 'm', 1, 2, 3, 4], ['', 'm', 1, 2, 3, 4]] }, /no rows with a timestamp/);
+  await red({ kills: [['١٧٦٣٨٩٩٩٠٠٠٠٠', 'm', 1, 2, 3, 4]] }, /no rows with a timestamp/);
 });
 
 test('narrow rows are counted among the stamped ones; a short row without a stamp is nobody\'s business', async () => {
@@ -198,6 +203,7 @@ test('stale means more than 90 minutes: 90 is fine, a millisecond more is a stop
   assert.ok(late.asked.includes(`GET ${GAME_MATCHES}`));
   await red({ kills: kills(91 * MIN) }, /is 91 minutes old/);
   await red({ kills: kills(3 * 1440 * MIN) }, /is 4320 minutes old/);
+  await red({ kills: kills(90.5 * MIN) }, /is 91 minutes old/);
 });
 
 test('a late row with the game down is not the trigger\'s fault: the game answers nothing usable', async () => {

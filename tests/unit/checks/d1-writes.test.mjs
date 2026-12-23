@@ -53,6 +53,14 @@ test('groups that are an empty string or an empty object are no days at all', ()
   }
 });
 
+test('an empty list fails on yesterday; today with no rows yet passes', () => {
+  const [, none] = judged(answer({}));
+  assert.equal(none.length, 1);
+  assert.match(none[0], /none on 2026-11-16/);
+  const [, ok] = judged(answer({ '2026-11-16': 50000 }));
+  assert.deepEqual(ok, []);
+});
+
 test('an answer of another shape fails', () => {
   const shape = 'D1 rows written: the answer is not data.viewer.accounts[0].d1AnalyticsAdaptiveGroups of {sum.rowsWritten, dimensions.date}';
   const group = (g) => ({ data: { viewer: { accounts: [{ d1AnalyticsAdaptiveGroups: [g] }] } } });

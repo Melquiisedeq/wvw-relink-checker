@@ -137,7 +137,8 @@ test('the second map of a match lacking a key: red', async () => {
 });
 
 test('the second skirmish of a match lacking a key: red', async () => {
-  await red({ match: { skirmishes: [goodRound, without(goodRound, 'scores')] } }, /skirmishes no longer carry scores \(1 of 2, from skirmishes\[1\]\)/);
+  const bad = without(goodRound, 'scores');
+  await red({ match: { skirmishes: [goodRound, bad, bad] } }, /skirmishes no longer carry scores \(2 of 3, from skirmishes\[1\]\)/);
 });
 
 test('a match with no maps or skirmishes at all is judged by what it should carry', async () => {
