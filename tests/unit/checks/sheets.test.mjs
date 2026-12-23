@@ -128,7 +128,7 @@ test('a column moved is not a failure: the note says the fallback is stale; a fa
   assert.match(errors(lostAndGone).join('\n'), /falls back to index \?, so nothing will error/);
 });
 
-test('the header is read the way the csv module and str.strip read it', async () => {
+test('the header is read as CSV, the names trimmed', async () => {
   const padded = await run({ solo: [head(26, { 21: '  World ', 19: '\x85API Mismatch\x1f' }), ['x']] });
   assert.equal(padded.code, 0, padded.log);
   const nbsp = await run({ solo: [head(26, { 21: '\xa0World', 19: 'API Mismatch' }), ['x']] });
@@ -141,10 +141,10 @@ test('the header is read the way the csv module and str.strip read it', async ()
   assert.match(errors(blank).join('\n'), /no longer has a "World" column/);
   const stray = await run({ solo: `${head(26, { 21: 'World', 19: 'API Mismatch' }).join(',')}\na\rb\n` });
   assert.equal(stray.code, 1);
-  assert.match(errors(stray).join('\n'), /SoloGuilds tab of the community sheet did not answer \(Error: new-line character seen in unquoted field/);
+  assert.match(errors(stray).join('\n'), /SoloGuilds tab of the community sheet did not answer \(Error: the CSV has a bare carriage return inside a line/);
 });
 
-test('parseCsv reads what the csv module read', () => {
+test('parseCsv reads quoted fields and blank lines, and refuses a bare carriage return', () => {
   const p = parseCsv;
   assert.deepEqual(p(''), []);
   assert.deepEqual(p('a,b\r\nc\n'), [['a', 'b'], ['c']]);
@@ -158,9 +158,9 @@ test('parseCsv reads what the csv module read', () => {
   assert.deepEqual(p('\r\n'), [[]]);
   assert.deepEqual(p('"a"'), [['a']]);
   assert.deepEqual(p('x\n"a"'), [['x'], ['a']]);
-  assert.throws(() => p('\rx\n'), /new-line character seen/);
-  assert.throws(() => p('a\rb\n'), /new-line character seen in unquoted field/);
-  assert.throws(() => p('"a"\rb\n'), /new-line character seen/);
+  assert.throws(() => p('\rx\n'), /bare carriage return/);
+  assert.throws(() => p('a\rb\n'), /bare carriage return/);
+  assert.throws(() => p('"a"\rb\n'), /bare carriage return/);
 });
 
 test('the kills sheet: down, empty, no stamped row, and a stamped row in another column', async () => {
@@ -189,9 +189,9 @@ test('the newest row decides, padded ids count once and empty ones not at all', 
   assert.ok(one.out.some((l) => l.endsWith('3 rows, 1 matches, newest 1.0 min old')) || one.out.some((l) => l.includes('1 matches')), one.log);
 });
 
-test('the age is written to one decimal, a half going to the even digit like %.1f, and a row from the future is negative', async () => {
+test('the age is written to one decimal, and a row from the future is negative', async () => {
   const at = async (ms) => (await run({ kills: kills(ms) })).out.find((l) => l.startsWith('kills'));
-  assert.ok((await at(10.25 * MIN)).endsWith('newest 10.2 min old'));
+  assert.ok((await at(10.25 * MIN)).endsWith('newest 10.3 min old'));
   assert.ok((await at(10.75 * MIN)).endsWith('newest 10.8 min old'));
   assert.ok((await at(10.05 * MIN)).endsWith('newest 10.1 min old'));
   assert.ok((await at(0)).endsWith('newest 0.0 min old'));
@@ -209,8 +209,8 @@ test('stale means more than 90 minutes: 90 is fine, a millisecond more is a stop
   await red({ kills: kills(3 * 1440 * MIN) }, /is 4320 minutes old/);
 });
 
-test('the minutes of a late row are written like %.0f: a half goes to the even number', async () => {
-  await red({ kills: kills(90.5 * MIN) }, /is 90 minutes old/);
+test('the minutes of a late row are written whole, a half going up', async () => {
+  await red({ kills: kills(90.5 * MIN) }, /is 91 minutes old/);
   await red({ kills: kills(91.5 * MIN) }, /is 92 minutes old/);
 });
 
@@ -221,7 +221,7 @@ test('a late row with the game down is not the trigger\'s fault: the game answer
     const r = await red({ kills: late, game: typeof game === 'object' && game !== null && !Array.isArray(game) && !('status' in game) ? JSON.stringify(game) : game }, msg);
     assert.ok(r.asked.includes(`GET ${GAME_MATCHES}`));
   }
-  await red({ kills: kills(90.5 * MIN), game: { status: 500 } }, /sheet is 90 minutes old\. This clears/);
+  await red({ kills: kills(90.5 * MIN), game: { status: 500 } }, /sheet is 91 minutes old\. This clears/);
   const slept = await red({ kills: late, game: { status: 500 } }, msg);
   assert.deepEqual(slept.slept, [5, 5]);
 });

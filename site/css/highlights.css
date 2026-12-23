@@ -1,7 +1,6 @@
 /* The highlights panel (js/highlights.js), above the search; asked for with its script, after the first standings.
    Drawn for 390 and 320 px first. Every motion is transform or opacity, on the swords' 2.8 s beat; js/boot.js
    moves them with the embers' clock, so a hidden tab or reduced motion holds them still. */
-.hl-box{margin-bottom:14px;min-width:0;}
 .hl-panel{padding:10px 12px 12px;min-width:0;}
 .hl-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px;font-size:.66rem;font-weight:800;color:#a3adbb;text-transform:uppercase;letter-spacing:.1em;}
 /* The region switch: 44 px tall to press, the live map's tab drawn inside; the row keeps its height. */

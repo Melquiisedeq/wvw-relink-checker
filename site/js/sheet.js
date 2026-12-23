@@ -58,9 +58,7 @@ const SOLO_MISMATCH_FALLBACK = 19;
 const ALLIANCE_MEMBERS_FALLBACK = 2;
 const ALLIANCE_WORLD_FALLBACK = 22;
 
-// Exact header match first, substring second - that ordering is what lets
-// 'World' find the alliance tab's "World ID" without a loose match
-// hijacking a tab that has a real "World" column somewhere later.
+// Exact header match first, substring second: an earlier column that only contains the name cannot win over the real one.
 function findColumn(header, names, fallbackIndex) {
   const norm = (s) => String(s ?? '').trim().toLowerCase();
   const cells = (Array.isArray(header) ? header : []).map(norm);

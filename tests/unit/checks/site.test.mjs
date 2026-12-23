@@ -174,7 +174,7 @@ test('the old Pages address: 200 is red, anything else a note, a silent one too'
   assert.match(r.log, /old GitHub Pages address +HTTP 500/);
   const r2 = await run({ oldThrows: true });
   assert.equal(r2.code, 0, r2.log);
-  assert.match(r2.log, /old GitHub Pages address +HTTP None$/m);
+  assert.match(r2.log, /old GitHub Pages address +no answer$/m);
 });
 
 test('the old Pages address is looked at once, with no retry', async () => {

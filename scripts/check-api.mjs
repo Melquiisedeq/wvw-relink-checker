@@ -1,35 +1,23 @@
 #!/usr/bin/env node
 // Does the Guild Wars 2 API still answer, in the shape this site reads?
 //
-// Every number on the site comes from somebody else's API, which can change
-// shape without telling anyone - and when it does, the failure is not an error
-// message, it is a panel that renders empty or a countdown that never appears.
+// A change of shape is no error on the page: a panel renders empty or a countdown
+// never appears. This owns what check-contract.mjs does not: that each route
+// answers at all, the match lookups the page makes, and the guild search end to
+// end. The keys each item must carry are the required keys of gw2-contract.json,
+// not listed here, and every item is judged. check-catalogue.mjs compares the
+// objectives and sectors in depth.
 //
-// This check owns what check-contract.mjs does not: that each route answers at
-// all, the match lookups the page makes, and the guild search end to end. The
-// keys each item must carry are not listed here: they are the required keys of
-// gw2-contract.json (one list, what site/js/ reads), and every item is judged.
-// The objectives and sectors are a fallback on the page (it draws from the
-// catalogue in js/wvw-static.js and asks the game only if it is missing);
-// check-catalogue.mjs compares them in depth.
-//
-// Every request gets three attempts, spaced out. The API genuinely flaps around
-// reset, and an alarm that fires on a blip is an alarm that gets ignored.
-//
-// Run it by hand any time:  node scripts/check-api.mjs
+// Run it by hand:  node scripts/check-api.mjs
 // main() takes the fetch and the sleep, so the unit test answers without a network.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { setTimeout as pause } from 'node:timers/promises';
-import { escape, show, repr, typeName, truthy, has, isObject, describe } from './workflow-text.mjs';
+import { escape, filled, has, isObject, makeGet } from './workflow-text.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const BASE = 'https://api.guildwars2.com/v2';
-const ATTEMPTS = 3;
-const PAUSE_SECONDS = 5;
-const TIMEOUT_SECONDS = 30;
 
 // path, and what breaks on the page if it goes. The path is also the route's
 // name in gw2-contract.json, which says the keys each item must carry.
@@ -55,7 +43,8 @@ const POINTLESS_TYPES = ['Spawn', 'Mercenary'];
 const label = (name) => name.padEnd(58);
 // A 5-digit team id however it is typed: all_worlds gives numbers, the guild table strings.
 const isTeamId = (w) => /^[0-9]+$/.test(String(w)) && Number(w) >= 10000;
-// Percent-encodes all but letters, digits, '/' and -_.~ (urllib.parse.quote's set).
+
+// A guild name or id as a URL part: all but letters, digits, '/' and -_.~ percent-encoded.
 const quote = (s) => encodeURIComponent(s)
   .replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
   .replace(/%2F/g, '/');
@@ -67,7 +56,7 @@ export function loadContract(root = ROOT) {
 // The keys every item of this route must carry, from the contract.
 export function contractKeys(contract, route) {
   const found = contract.routes.find((r) => r.route === route);
-  if (!found) throw new Error(`KeyError: ${repr(route)}`);
+  if (!found) throw new Error(`gw2-contract.json names no route ${JSON.stringify(route)}`);
   let shape = found.shape;
   while (typeof shape === 'string' && shape.startsWith('$')) shape = contract.defs[shape.slice(1)];
   let item = Array.isArray(shape) ? shape[0] : shape;
@@ -75,29 +64,10 @@ export function contractKeys(contract, route) {
   return Object.keys(item).filter((k) => !k.endsWith('?'));
 }
 
-// GET and parse, retrying before giving up. Returns [data, error].
-export function makeFetch({ fetchFn = fetch, sleep = (s) => pause(s * 1000) } = {}) {
-  return async function get(route) {
-    let last = null;
-    for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-      if (attempt) await sleep(PAUSE_SECONDS);
-      try {
-        const res = await fetchFn(BASE + route, {
-          headers: { 'User-Agent': 'wvwrelink-health-check' },
-          signal: AbortSignal.timeout(TIMEOUT_SECONDS * 1000),
-        });
-        if (!res.ok) {
-          last = `HTTP ${res.status}`;
-          await res.body?.cancel();
-          continue;
-        }
-        return [await res.json(), null];
-      } catch (error) { // timeout, DNS, truncated body, bad JSON
-        last = describe(error);
-      }
-    }
-    return [null, `${last} after ${ATTEMPTS} attempts`];
-  };
+// get(route) on the game's API: [data, error].
+export function makeFetch(deps) {
+  const get = makeGet(deps);
+  return (route) => get(BASE + route);
 }
 
 export async function checkRoutes(get, contract, problems, notes) {
@@ -113,13 +83,13 @@ export async function checkRoutes(get, contract, problems, notes) {
       if (missing.length) {
         problems.push(`${route} no longer carries ${missing.join(' and ')}. On the page this is ${purpose}.`);
       } else {
-        notes.push(`${label(route)} na=${show(data.na)}`);
+        notes.push(`${label(route)} na=${typeof data.na === 'string' ? data.na : JSON.stringify(data.na)}`);
       }
       continue;
     }
 
     if (!Array.isArray(data) || !data.length) {
-      problems.push(`${route} came back ${Array.isArray(data) ? 'empty' : typeName(data)} rather than a list with items in it. On the page this is ${purpose}.`);
+      problems.push(`${route} came back ${Array.isArray(data) ? 'empty' : JSON.stringify(data).slice(0, 80)} rather than a list with items in it. On the page this is ${purpose}.`);
       continue;
     }
 
@@ -146,14 +116,14 @@ export function positionless(objectives, matches) {
   const inPlay = new Set();
   for (const match of matches) {
     if (!isObject(match)) continue;
-    for (const m of (truthy(match.maps) ? match.maps : [])) {
+    for (const m of (filled(match.maps) ? match.maps : [])) {
       if (isObject(m) && Number.isInteger(m.id)) inPlay.add(m.id);
     }
   }
   return objectives
     .filter((o) => isObject(o) && inPlay.has(o.map_id) && !POINTLESS_TYPES.includes(o.type)
-      && !(truthy(o.coord) || truthy(o.label_coord)))
-    .map((o) => show(o.id)).sort();
+      && !(filled(o.coord) || filled(o.label_coord)))
+    .map((o) => String(o.id)).sort();
 }
 
 // Every objective on the maps in play can be placed.
@@ -195,9 +165,9 @@ export async function checkMatchDetail(get, problems, notes) {
     .flat().filter(isTeamId);
   let totalTeamIds = 0;
   for (const match of data) {
-    const where = `match ${has(match, 'id') ? show(match.id) : '?'}`;
-    const maps = truthy(match.maps) ? match.maps : [{}];
-    const skirmishes = truthy(match.skirmishes) ? match.skirmishes : [{}];
+    const where = `match ${has(match, 'id') ? match.id : '?'}`;
+    const maps = filled(match.maps) ? match.maps : [{}];
+    const skirmishes = filled(match.skirmishes) ? match.skirmishes : [{}];
     const lists = [
       ['maps', maps, ['id', 'kills', 'deaths', 'objectives', 'scores', 'type']],
       ['skirmishes', skirmishes, ['id', 'map_scores', 'scores']],
@@ -211,8 +181,8 @@ export async function checkMatchDetail(get, problems, notes) {
         }
       }
     }
-    for (const [part, value] of [['scores', truthy(match.scores) ? match.scores : {}],
-      ['all_worlds', truthy(match.all_worlds) ? match.all_worlds : {}]]) {
+    for (const [part, value] of [['scores', filled(match.scores) ? match.scores : {}],
+      ['all_worlds', filled(match.all_worlds) ? match.all_worlds : {}]]) {
       const missing = ['blue', 'green', 'red'].filter((k) => !has(value, k));
       if (missing.length) problems.push(`/wvw/matches ${where} ${part} no longer carries ${missing.join(', ')}.`);
     }
@@ -230,11 +200,11 @@ export async function checkMatchDetail(get, problems, notes) {
 
   const teams = data.flatMap(teamIds);
   if (teams.length) {
-    const [one, error1] = await get(`/wvw/matches?world=${show(teams[0])}`);
+    const [one, error1] = await get(`/wvw/matches?world=${teams[0]}`);
     if (error1) {
-      problems.push(`/wvw/matches?world=${show(teams[0])} did not answer (${error1}). This is how a team finds its own match.`);
+      problems.push(`/wvw/matches?world=${teams[0]} did not answer (${error1}). This is how a team finds its own match.`);
     } else if (!has(one, 'id')) {
-      problems.push(`/wvw/matches?world=${show(teams[0])} no longer returns a match with an id.`);
+      problems.push(`/wvw/matches?world=${teams[0]} no longer returns a match with an id.`);
     }
   }
 }
@@ -252,7 +222,7 @@ export async function checkGuildPipeline(get, problems, notes) {
   }
 
   if (!isObject(table) || !Object.keys(table).length) {
-    problems.push(`/wvw/guilds/na came back ${typeName(table)} rather than an object of guilds. This is the table the whole site turns on.`);
+    problems.push(`/wvw/guilds/na came back ${JSON.stringify(table).slice(0, 80)} rather than an object of guilds. This is the table the whole site turns on.`);
     return;
   }
 
@@ -262,7 +232,7 @@ export async function checkGuildPipeline(get, problems, notes) {
   const guid = Object.keys(table).sort()[0];
   const team = table[guid];
   if (!isTeamId(team)) {
-    problems.push(`/wvw/guilds/na maps ${guid} to ${repr(team)}, which is not a 5-digit team id. Every guild on the page is placed by that number.`);
+    problems.push(`/wvw/guilds/na maps ${guid} to ${JSON.stringify(team)}, which is not a 5-digit team id. Every guild on the page is placed by that number.`);
     return;
   }
   notes.push(`${label('/wvw/guilds/na')} ${Object.keys(table).length} guilds`);
@@ -278,16 +248,16 @@ export async function checkGuildPipeline(get, problems, notes) {
     return;
   }
 
-  const [found, error2] = await get(`/guild/search?name=${quote(show(guild.name))}`);
+  const [found, error2] = await get(`/guild/search?name=${quote(guild.name)}`);
   if (error2) {
     problems.push(`/guild/search did not answer (${error2}). This is the lookup the site is for: it is how a guild name becomes a team.`);
     return;
   }
   if (!Array.isArray(found) || !found.includes(guid)) {
-    problems.push(`/guild/search for "${show(guild.name)}" did not return ${guid} - it returned ${repr(found)}. The exact-name search is how every lookup on the site starts.`);
+    problems.push(`/guild/search for "${guild.name}" did not return ${guid} - it returned ${JSON.stringify(found)}. The exact-name search is how every lookup on the site starts.`);
     return;
   }
-  notes.push(`${label('guild pipeline')} ${show(guild.tag)} -> "${show(guild.name)}" -> found again`);
+  notes.push(`${label('guild pipeline')} ${guild.tag} -> "${guild.name}" -> found again`);
 
   const [eu, error3] = await get('/wvw/guilds/eu');
   if (error3) {

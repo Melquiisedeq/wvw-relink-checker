@@ -130,7 +130,7 @@ test('the doors: each refusal that is not the expected status is red, with what 
   await red({ doors: { 'GET ingest/kills': { status: 200 } } }, /GET on \/api\/ingest\/kills answered 200, expected 405: GET https:\/\/wvwrelink\.com\/api\/ingest\/kills/);
   await red({ doors: { 'POST ingest/relink': { status: 400 } } }, /unsigned POST relink answered 400, expected 401: POST /);
   await red({ dev: 200 }, /workers\.dev address answered 200, expected 404: GET https:\/\/wvwrelink-api\.wvwgw2\.workers\.dev/);
-  await red({ throws: { [`${API}ingest/kills`]: new TypeError('fetch failed') } }, /answered None, expected/, 2);
+  await red({ throws: { [`${API}ingest/kills`]: new TypeError('fetch failed') } }, /answered nothing, expected/, 2);
 });
 
 test('the unsigned POST carries a body, as a form', async () => {
@@ -264,19 +264,19 @@ test('/api/kills: no rows, rows that are not the shape, each is red', async () =
   await bad('x');
 });
 
-test('the example of a bad row is json.dumps\'d and cut at 120 characters', async () => {
-  const r = await red({ rows: [[1, '1-1', 'é', 'x'.repeat(200), 3, 4]] }, /e\.g\. \[1, "1-1", "\\u00e9", "x+$/m);
+test('the example of a bad row is JSON and cut at 120 characters', async () => {
+  const r = await red({ rows: [[1, '1-1', 'é', 'x'.repeat(200), 3, 4]] }, /e\.g\. \[1,"1-1","é","x+$/m);
   const line = errors(r)[0];
   assert.equal(line.slice(line.indexOf('e.g. ') + 5).length, 120);
 });
 
 test('/api/relink: an error, or anything but integers window and published', async () => {
   await red({ status: { [`${API}relink`]: 500 } }, /\/api\/relink: HTTP 500 after 3 attempts\. The page is reading the relink sheet\./);
-  await red({ relink: { window: 1 } }, /\/api\/relink is not \{window, published\} as integers: \{"window": 1\}/);
+  await red({ relink: { window: 1 } }, /\/api\/relink is not \{window, published\} as integers: \{"window":1\}/);
   await red({ relink: { window: '1', published: 2 } }, /is not \{window, published\} as integers/);
   await red({ relink: [1] }, /is not \{window, published\} as integers: \[1\]/);
   await red({ relink: null }, /is not \{window, published\} as integers: null/);
-  const long = await red({ relink: { x: 'y'.repeat(200) } }, /is not \{window, published\} as integers: \{"x": "y+$/m);
+  const long = await red({ relink: { x: 'y'.repeat(200) } }, /is not \{window, published\} as integers: \{"x":"y+$/m);
   assert.equal(errors(long)[0].split('integers: ')[1].length, 120);
 });
 
@@ -298,8 +298,8 @@ test('the summary: an error, nothing, a list, and a match that is not the shape'
   assert.equal(errors(long)[0].split('e.g. ')[1].length, 120);
 });
 
-test('the summary\'s bad match is quoted as json.dumps wrote it', async () => {
-  const r = await red({ summary: { '1-1': sum(), 'é"\n': sum() } }, /e\.g\. \{"\\u00e9\\"\\n": \{"start": \d+, "score": 100, "at": \d+, "by": "latest-supa-us"\}\}/);
+test('the summary\'s bad match is quoted as JSON', async () => {
+  const r = await red({ summary: { '1-1': sum(), 'é"\n': sum() } }, /e\.g\. \{"é\\"\\n":\{"start":\d+,"score":100,"at":\d+,"by":"latest-supa-us"\}\}/);
   assert.ok(!errors(r)[0].includes('\n'));
 });
 

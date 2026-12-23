@@ -75,6 +75,27 @@ test('getGuildInfo: a 404 is kept against the id, the second Check reads nothing
   assert.equal(g.reads(GUILD), 1, 'the second Check, from the cache');
 });
 
+// The game's 404 for a guild carries no CORS header, and neither does its 500: the browser reports both as a dropped connection.
+test('lookUp: a pasted ID whose read drops is not found only when the address answers for a guild the tables have (js/search.js)', async () => {
+  const KNOWN = 'ABCDEFAB-2222-3333-4444-555555555555';
+  const known = [200, { id: KNOWN, name: 'Known Guild', tag: 'KG' }];
+  const over = { ...tables({ [KNOWN]: team }), [GUILD]: 'net', [`${GAME}guild/${KNOWN}`]: known };
+  assert.deepEqual(await game(found(over)).lookUp(ID), { error: NOT_FOUND });
+  const onlyEu = { ...over, ...tables({}), [`${GAME}wvw/guilds/eu`]: [200, { [KNOWN]: team }] };
+  assert.deepEqual(await game(found(onlyEu)).lookUp(ID), { error: NOT_FOUND }, 'the known guild taken from the EU table');
+
+  const silent = { error: SILENT, retry: true };
+  const cases = {
+    'the connection gone after the tables, or the address answering 500': [{ ...over, [`${GAME}guild/${KNOWN}`]: 'net' }, ID],
+    'no guild in the tables to ask about': [{ ...over, ...tables({}) }, ID],
+    'an ID the tables have': [{ ...over, ...tables({ [KNOWN]: team, [ID]: team }) }, ID],
+    'one they have, typed in small letters': [{ ...over, [`${GAME}guild/${KNOWN}`]: 'net' }, KNOWN.toLowerCase()],
+    'a name the search knew': [over, NAME],
+    'a 429': [{ ...over, [GUILD]: [429, null] }, ID],
+  };
+  for (const [name, [routes, asked]] of Object.entries(cases)) assert.deepEqual(await game(found(routes)).lookUp(asked), silent, name);
+});
+
 test('getGuildInfo: a 429 is not kept against the id, the next Check asks again (js/api.js)', async () => {
   const g = game(found({ [GUILD]: (n) => (n <= 3 ? [429, null] : [200, { id: ID, name: 'Check Page Guild', tag: 'CPG' }]) }));
   assert.equal((await g.lookUp(ID)).error, SILENT);

@@ -126,6 +126,22 @@ test.describe('on a sharp screen', () => {
   });
 });
 
+test('reduced motion: the still embers stay on the canvas when the window changes size', async ({ page, wvw }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await load(page, wvw);
+  const canvas = () => page.evaluate(() => {
+    const k = document.getElementById('fxEmbers');
+    return { width: k.width, lit: k.getContext('2d').getImageData(0, 0, k.width, k.height).data.some((v, i) => i % 4 === 3 && v) };
+  });
+  const before = await canvas();
+  expect(before.lit, 'embers drawn at the opening').toBe(true);
+  const { width, height } = page.viewportSize();
+  await page.setViewportSize({ width: width - 80, height });
+  await expect.poll(async () => (await canvas()).width, { message: 'the canvas sized again' }).not.toBe(before.width);
+  await frames(page, 2);
+  expect((await canvas()).lit, 'embers after the resize').toBe(true);
+});
+
 test('reduced motion stops the looping animations and the canvas, and follows the setting live', async ({ page, wvw }) => {
   await countEmberDraws(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });

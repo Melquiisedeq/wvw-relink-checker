@@ -116,8 +116,8 @@ test('the query is built from checked values only', () => {
     built('a'.repeat(31), '2026-11-16'),
     built('a'.repeat(32), '2026-11-16\n'),
   ], ['built', 'refused', 'refused', 'refused', 'refused', 'refused']);
-  assert.throws(() => buildQuery('a'.repeat(32), database, '2026-11-16"', '2026-11-17'), /Not a date: '2026-11-16"'/);
-  assert.throws(() => buildQuery('a'.repeat(32), database, '2026-11-16', '2026-11-17\n'), /Not a date: '2026-11-17\\n'/);
+  assert.throws(() => buildQuery('a'.repeat(32), database, '2026-11-16"', '2026-11-17'), /Not a date: "2026-11-16\\""/);
+  assert.throws(() => buildQuery('a'.repeat(32), database, '2026-11-16', '2026-11-17\n'), /Not a date: "2026-11-17\\n"/);
   assert.throws(() => buildQuery('z'.repeat(1) + 'a'.repeat(32), database, '2026-11-16', '2026-11-17'), /not 32 hex/);
   assert.throws(() => buildQuery('a'.repeat(32), database, 'x2026-11-16', '2026-11-17'), /Not a date/);
   assert.throws(() => buildQuery('a'.repeat(32), database, '2026-11-16', '2026-11-17x'), /Not a date/);

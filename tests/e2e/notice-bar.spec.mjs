@@ -5,7 +5,7 @@
 // that the states stay where they are as the recording ages. Which state each set
 // of timers is, and the bar each draws, is tests/unit/page/relink.test.mjs.
 import { test, expect } from './support/fixtures.mjs';
-import { answer, fail } from './support/faults.mjs';
+import { answer, fail, hold } from './support/faults.mjs';
 import { jump, recordedJson, relinkWorld, serveList, iso } from './support/steps.mjs';
 import { HOUR, MIN } from './support/scenarios.mjs';
 
@@ -45,6 +45,25 @@ test('a normal month: Next Reset and the lockout counting, nothing shouting', as
   await expect(lockoutValue).toHaveCSS('color', 'rgb(242, 246, 250)');
   await expect(lockoutValue).toHaveCSS('font-weight', '700');
   await expect(lockoutValue).toHaveCSS('font-size', await banner(page).locator('.time').first().evaluate(n => getComputedStyle(n).fontSize));
+});
+
+test('390 px: the bar has its height before the game answers, and with one block of the two', async ({ page, wvw }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await relinkWorld(page, wvw, { lockout: 6 * DAY + 6 * HOUR + S, assign: { na: 10 * DAY + S, eu: 10 * DAY - 8 * HOUR + S },
+    na: { start: -2 * DAY, end: 3 * DAY + 3 * HOUR + S }, eu: { start: -2 * DAY, end: 3 * DAY + 3 * HOUR + S } });
+  const timers = await hold(page, /\/v2\/wvw\/timers\//);
+  const matches = await hold(page, /\/v2\/wvw\/matches/);
+  await page.goto(wvw.url, { waitUntil: 'commit' });
+  const top = () => page.locator('.title-row').evaluate(e => e.getBoundingClientRect().top + scrollY);
+  await expect.poll(() => timers.reads).toBeGreaterThan(0);
+  const tops = [await top()];
+  timers();
+  await expect(titles(page)).toHaveText(['Season Lockout']);
+  tops.push(await top());
+  matches();
+  await expect(titles(page)).toHaveText(['Next Reset', 'Season Lockout']);
+  tops.push(await top());
+  expect(Math.max(...tops) - Math.min(...tops), `the title at ${tops}`).toBeLessThanOrEqual(2);
 });
 
 test('the lockout inside 3 days: the alert line, and the relink stands down', async ({ page, wvw }) => {

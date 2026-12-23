@@ -490,6 +490,12 @@ test('the Leaders: a tie for first place leaves the metric out; on VP the skirmi
   assert.equal(vp.r.color, 'red');
   assert.equal(vp.r.ahead, 7, 'Red would take 31 VP, Blue 24');
   assert.match(p.call('hlLeadersSaid', list), /Tied on VP · 7 VP ahead this skirmish\./);
+  // Red leads the kills too: the tie on VP is said beside its VP only.
+  const led = clone(m);
+  led.kills = { red: 9, blue: 7, green: 1 };
+  const said = p.call('hlLeadersSaid', read(led));
+  assert.match(said, /^Most kills/);
+  assert.equal(said.split('Tied on VP').length - 1, 1, 'the note once, whatever else Red leads');
   // The same VP in a match with no table that holds: the tie cannot be broken across the two.
   const other = clone(m);
   other.id = '1-2';
