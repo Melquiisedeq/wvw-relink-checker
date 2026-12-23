@@ -335,7 +335,7 @@ function takenNext(prev, m, now) {
     if (!was || was.team === o.team || o.team < 0) continue;
     counts[o.team] += was.points;
     counts[3 + o.team] += 1;
-    if (!times.has(o.map)) times.set(o.map, [[], [], [], []]);
+    if (!times.has(o.map)) times.set(o.map, [[], [], []]);
     times.get(o.map)[o.team].push(now);
   }
   const kept = [];
@@ -344,18 +344,16 @@ function takenNext(prev, m, now) {
     const recent = lists.flatMap((list, team) => list.filter((t) => t > now - FLIPS_WINDOW_S).map((t) => [t, team]))
       .sort((a, b) => a[0] - b[0]).slice(-MAX_MAP_FLIPS);
     if (!recent.length) continue;
-    const out = [[], [], [], []];
+    const out = [[], [], []];
     for (const [t, team] of recent) out[team].push(t);
-    if (!out[3].length) out.pop();
     kept.push(JSON.stringify(map) + ':' + JSON.stringify(out));
   }
   return [...counts, '{' + kept.join(',') + '}', own];
 }
 
-// The stored flip times as a Map of map id -> [red, blue, green, unknown] lists of times, or an
-// empty one when they are too long or not the shape written: a bad row must not stop the writes
-// that would replace it. A map stored as one list of times, the shape before the teams, is
-// flips of no known team; a fourth list holds those until they leave the window.
+// The stored flip times as a Map of map id -> [red, blue, green] lists of times, or an empty one
+// when they are too long or not the shape written: a bad row must not stop the writes that would
+// replace it.
 function storedTimes(text) {
   const out = new Map();
   if (typeof text !== 'string' || text.length > MAX_FLIP_TIMES_BYTES) return out;
@@ -367,11 +365,7 @@ function storedTimes(text) {
   }
   if (!x || typeof x !== 'object' || Array.isArray(x)) return out;
   for (const [map, list] of Object.entries(x).slice(0, MAX_MAPS)) {
-    if (!Array.isArray(list)) continue;
-    if (list.every(isInt)) out.set(map, [[], [], [], list]);
-    else if ((list.length === 3 || list.length === 4) && list.every((l) => Array.isArray(l) && l.every(isInt))) {
-      out.set(map, [list[0], list[1], list[2], list[3] || []]);
-    }
+    if (Array.isArray(list) && list.length === 3 && list.every((l) => Array.isArray(l) && l.every(isInt))) out.set(map, list);
   }
   return out;
 }
@@ -1134,11 +1128,9 @@ function latestEntry(r) {
   return head + ',"body":' + r.gz + '}';
 }
 
-// What the teams took this week, once one of them took something: {points, flips} by team,
-// {map id: flips} in the 30 minutes up to the row's `at`, not up to now: a version's copy never
-// changes, and `by`, {map id: {red, blue, green}}, those of them whose team is stored: short of
-// the map's flips while flips stored before the teams are in the window. Counted here, since the
-// stored flips keep older ones until a flip prunes them.
+// What the teams took this week, once one of them took something: {points, flips} by team, and in the
+// 30 minutes up to the row's `at` {map id: flips} and `by`, {map id: {red, blue, green}}. Not up to now: a
+// version's copy never changes. Counted here, since the stored flips keep older ones until a flip prunes them.
 function takenOf(r) {
   const flips = [r.flips_red, r.flips_blue, r.flips_green];
   if (!flips.some((n) => n > 0)) return undefined;
@@ -1147,7 +1139,7 @@ function takenOf(r) {
   const by = Object.create(null);
   for (const [map, lists] of storedTimes(r.flip_times)) {
     const n = lists.map((list) => list.filter((t) => t > r.at - FLIPS_WINDOW_S).length);
-    const all = n[0] + n[1] + n[2] + n[3];
+    const all = n[0] + n[1] + n[2];
     if (!all) continue;
     maps[map] = all;
     by[map] = team(n);
@@ -1449,8 +1441,6 @@ export class Live {
   constructor(state, env) {
     this.state = state;
     this.env = env;
-    // Whether this waking has logged what the runtime tells of a socket's queue.
-    this.queueLogged = false;
     // {ws, tag, until} of the sockets that left with a queue (LEFT_KEEP_MS). Such a socket keeps the object from hibernating.
     this.left = [];
     // Answered by the runtime without waking the object; it never reaches webSocketMessage.
@@ -1522,11 +1512,6 @@ export class Live {
   // before could leave out a version written between, and no tab would ask for it. A row a newer version wrote
   // meanwhile is that version's to bring. Any failure sends nothing: the notice's read is due in each tab.
   async sendMatches(version, entries) {
-    if (!this.queueLogged) {
-      this.queueLogged = true;
-      const [ws] = openOnes(this.state.getWebSockets(PACKED));
-      console.log(JSON.stringify({ queue: ws ? typeof ws.bufferedAmount : 'closed' }));
-    }
     try {
       const { prev } = await this.env.DB.prepare('SELECT COALESCE(MAX(at), 0) AS prev FROM latest WHERE at < ?1').bind(parseInt(version, 10)).first();
       const open = new TextEncoder().encode('{"version":"' + version + '","prev":' + prev + ',"matches":[' + entries().join(',') + ']}');

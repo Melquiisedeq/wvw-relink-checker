@@ -32,9 +32,10 @@ test('a body with maps and objectives out of shape, counts what is in shape and 
   assert.deepEqual([r.r, r.b, r.fb], [0, 0, 1], 'the flip is counted, worth nothing');
 });
 
+// The times are recent at setup()'s clock: an old one would leave the window whether the shape were refused or not.
 test('stored owners that are JSON but not a list, flips that are not lists of integers, and a missing flip text, count nothing and never stop the write', async () => {
-  for (const [col, value, why] of [['owners', '{"38-20":1}', 'owners an object'], ['owners', 'null', 'owners null'], ['flip_times', '{"38":"x"}', 'flips not a list'], ['flip_times', '{"38":[1.5]}', 'flips not integers'],
-    ['flip_times', '{"38":[[1],[2]]}', 'two teams'], ['flip_times', '{"38":[[1],[],[1.5]]}', 'a team\'s flips not integers'], ['flip_times', '{"38":[[1],[],[],[],[]]}', 'five lists'],
+  for (const [col, value, why] of [['owners', '{"38-20":1}', 'owners an object'], ['owners', 'null', 'owners null'], ['flip_times', '{"38":"x"}', 'flips not a list'], ['flip_times', '{"38":[1,2,3]}', 'flips not split by team'],
+    ['flip_times', '{"38":[[1],[2]]}', 'two teams'], ['flip_times', '{"38":[[],[],[1790769600.5]]}', 'a team\'s flips not integers'], ['flip_times', '{"38":[[],[],[],[1790769600]]}', 'four lists'],
     ['flip_times', null, 'no flip text']]) {
     const w = setup({ env: SUPA_ENV });
     const maps = (owner) => [{ id: 38, objectives: [camp('38-1', owner)] }];

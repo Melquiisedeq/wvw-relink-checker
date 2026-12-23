@@ -653,18 +653,3 @@ test('the object: a socket that left with its queue still held counts for its ad
     }
   }
 });
-
-test('the object: whether the runtime tells a socket\'s queue is logged once per waking, with a ?v=2 socket open', async () => {
-  for (const [amount, said] of [[0, 'number'], [undefined, 'undefined']]) {
-    await pushing(async ({ w, tab }) => {
-      const queue = async (rise) => (await quiet(() => pushV2(w, US, [risen('1-1', rise)]))).lines.filter((l) => l.queue).map((l) => l.queue);
-      await tab('');
-      assert.deepEqual(await queue(0), []);
-      (await tab()).bufferedAmount = amount;
-      w.advance(10e3);
-      assert.deepEqual(await queue(10), [said]);
-      w.advance(10e3);
-      assert.deepEqual(await queue(20), []);
-    });
-  }
-});

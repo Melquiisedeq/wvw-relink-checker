@@ -260,36 +260,7 @@ test('a map keeps its newest 300 flips, whatever their team', async () => {
   assert.deepEqual((await served(w)).taken.maps, { 38: 300 });
 });
 
-// The stored flips from before the teams (one list of times per map) are flips of no known team:
-// counted in the map's flips, kept until they leave the window, never in `by`.
-test('flips stored before the teams count in the map, not in a team, until they leave the window', async () => {
-  const w = setup({ env: SUPA_ENV });
-  await push(w, reading(0));
-  w.advance(10e3);
-  await push(w, reading(10, { '38-20': { owner: 'Blue', points_capture: 4 } }));
-  const t0 = Math.floor(w.now / 1000);
-  w.sql.exec("UPDATE latest SET flip_times = '" + JSON.stringify({ 38: [t0 - 60, t0], 1099: [t0 - 30] }) + "' WHERE id = '1-1'");
-  w.advance(10e3);
-  // No flip: the stored text is served as it is.
-  await push(w, reading(20, { '38-20': { owner: 'Blue', points_capture: 4 } }));
-  let m = (await served(w)).taken;
-  assert.deepEqual([m.maps, m.by], [{ 38: 2, 1099: 1 }, { 38: { red: 0, blue: 0, green: 0 }, 1099: { red: 0, blue: 0, green: 0 } }]);
-  w.advance(10e3);
-  await push(w, reading(30, { '38-20': { owner: 'Blue', points_capture: 4 }, '38-10': { owner: 'Red' } }));
-  const t1 = Math.floor(w.now / 1000);
-  assert.deepEqual(JSON.parse(row(w).t), { 38: [[t1], [], [], [t0 - 60, t0]], 1099: [[], [], [], [t0 - 30]] });
-  m = (await served(w)).taken;
-  assert.deepEqual([m.maps, m.by], [{ 38: 3, 1099: 1 }, { 38: { red: 1, blue: 0, green: 0 }, 1099: { red: 0, blue: 0, green: 0 } }]);
-  // Past the window, the next flip prunes them: the fourth list goes, and `by` sums to the map's flips again.
-  w.advance(7200e3);
-  await push(w, reading(40, { '38-20': { owner: 'Green', points_capture: 4 }, '38-10': { owner: 'Red' } }));
-  const t2 = Math.floor(w.now / 1000);
-  assert.equal(row(w).t, '{"38":[[],[],[' + t2 + ']]}');
-  m = (await served(w)).taken;
-  assert.deepEqual([m.maps, m.by], [{ 38: 1 }, { 38: { red: 0, blue: 0, green: 1 } }]);
-});
-
-// Every map a body can hold (MAX_MAPS) at its newest 300 flips, with the fourth list and the longest map id the
+// Every map a body can hold (MAX_MAPS) at its newest 300 flips, with the longest map id the
 // body can bring, read back whole: under the 32 KiB past which the stored flips start over.
 test('the longest flips the Worker writes are read back, not started over', async () => {
   const w = setup({ env: SUPA_ENV });
@@ -297,7 +268,7 @@ test('the longest flips the Worker writes are read back, not started over', asyn
   w.advance(10e3);
   await push(w, reading(10, { '38-20': { owner: 'Blue', points_capture: 4 } }));
   const t = Math.floor(w.now / 1000);
-  const lists = [Array(75).fill(t), Array(75).fill(t), Array(75).fill(t), Array(75).fill(t)];
+  const lists = [Array(100).fill(t), Array(100).fill(t), Array(100).fill(t)];
   const text = JSON.stringify(Object.fromEntries(Array.from({ length: 8 }, (_, i) => [String(-9007199254740991 + i), lists])));
   assert.ok(text.length < 32 * 1024, String(text.length));
   w.sql.prepare("UPDATE latest SET flip_times = ?1 WHERE id = '1-1'").run(text);
@@ -308,7 +279,7 @@ test('the longest flips the Worker writes are read back, not started over', asyn
 
 test('stored flips or owners not as written, or too long, start over and never stop the write', async () => {
   // Recent flips, past the bytes the Worker reads: dropped whole, not cut to the newest.
-  const big = JSON.stringify({ 38: Array.from({ length: 3300 }, () => Date.parse('2026-09-30T12:00:00Z') / 1000 - 100) });
+  const big = JSON.stringify({ 38: [Array(3300).fill(Date.parse('2026-09-30T12:00:00Z') / 1000 - 100), [], []] });
   assert.ok(big.length > 32 * 1024);
   for (const [times, owners] of [['{"38":[1,', null], [big, null], ['null', null], [null, '{"x":'], [null, '[["38-20","x",5]]']]) {
     const w = setup({ env: SUPA_ENV });

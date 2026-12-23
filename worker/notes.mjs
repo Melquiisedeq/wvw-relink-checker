@@ -5,9 +5,9 @@
 // line is plain text cut to a size, and its link is built here from a checked page name. A line is
 // published as the wiki has it: what the wiki shows, the next reading shows, and so does its undoing.
 
-export const WIKI = 'https://wiki.guildwars2.com/wiki/';
-export const MAX_LINE = 300;
-export const MAX_PER_NOTE = 60;
+const WIKI = 'https://wiki.guildwars2.com/wiki/';
+const MAX_LINE = 300;
+const MAX_PER_NOTE = 60;
 const MAX_NOTES = 20;
 // A raw line longer than this is not a note line.
 const MAX_RAW = 2000;
@@ -56,7 +56,7 @@ export function cut(t) {
 }
 
 // The day of "Update - November 10, 2026", "2026-11-10", or null.
-export function dayOf(update) {
+function dayOf(update) {
   const m = UPDATE_RE.exec(update);
   return m ? isoDay(m) : null;
 }
@@ -71,7 +71,7 @@ function isoDay(m) {
 const dayMs = (day) => Date.parse(day + 'T00:00:00Z');
 
 // The wiki address of a page name the script sent; null for anything out of shape.
-export function wikiLink(name) {
+function wikiLink(name) {
   if (typeof name !== 'string' || !LINK_RE.test(name)) return null;
   return WIKI + encodeURIComponent(name.replace(/ /g, '_'));
 }
@@ -88,13 +88,12 @@ const DOWN = 'reduced|lowered|decreased|shortened|halved|cut';
 const EVENT_SURE = /\bbeta event (?:begins|ends)\b|\bbeta\b[^.]{0,40}\bwill run (?:until|through) (?:January|February|March|April|May|June|July|August|September|October|November|December) \d/;
 const REWARD_SURE = /^Added\b[^.]{0,120}\b(?:rewards?|armor set|weapon set)\b|\b(?:skirmish|match) rewards?\b[^.]{0,80}\b(?:released|enabled)\b|^A new legendary [a-z]+\b[^.]{0,80}\bis now available\b/;
 const WVW_WORDS = /WvW|World vs|War Score|Borderlands|Eternal Battlegrounds|skirmish|dolyak|\bsiege\b|Stonemist|\bkeeps?\b|\bsentry\b|Obsidian Sanctum|Edge of the Mists|\brelink/;
-// The types a reader can trust; any other is shown with no label (a map, an event or a reward the
-// rules are unsure of: the section's own title says it).
+// The types a reader can trust; any other is shown with no label.
 const SURE = new Set(['bug', 'neutral', 'buff', 'nerf', 'mixed', 'wvw_rule', 'event', 'reward']);
 
 // Whether the line is about World vs. World: its words, or its section.
-export function aboutWvw(text, section) {
-  return /\b(?:WvW)\b|World vs\. World/.test(text) || WVW_WORDS.test(text) || section.startsWith('World vs');
+function aboutWvw(text, section) {
+  return WVW_WORDS.test(text) || section.startsWith('World vs');
 }
 
 function clauses(t) {
@@ -140,13 +139,6 @@ export function kindOf(text, section, sub, icon) {
   if (EVENT_SURE.test(body)) return 'event';
   if (REWARD_SURE.test(body)) return 'reward';
   if (/^World vs\. World/.test(section) || /\b(War Score)\b/.test(text)) return 'wvw_rule';
-  if (/(?<!\w)(Festival|Halloween|Lunar New Year|Dragon Bash|Wintersday|Extra Life|Summer Game Fest|Convergence|Incursion|Bonus Event|Release Highlights|Super Adventure)/.test(section) ||
-    /\b(until|through|from) (?:January|February|March|April|May|June|July|August|September|October|November|December) \d|\bbeta\b|\bwill (?:run|be available|begin|end|turn on)\b/.test(text)) return 'event_unsure';
-  if (/\b(new map|maps?)\b|Borderlands|Battlegrounds|Mists/.test(text)) return 'map';
-  if (/^(Rewards|Wizard's Vault)/.test(section) || /\breward/i.test(text)) return 'reward_unsure';
-  if (/^(Items|Gem Store|Trading Post|Launcher|Fashion Templates)/.test(section)) return 'item';
-  if (/^(Raids|Fractals|Open World|Personal Story|Dungeons|Convergences?|Player vs)/.test(section)) return 'content';
-  if (/\b(UI|interface|button|tooltip|option|menu|now (?:shows|displays)|display)\b/.test(text)) return 'qol';
   return 'other';
 }
 
