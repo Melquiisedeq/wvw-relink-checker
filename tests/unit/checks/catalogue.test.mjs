@@ -149,16 +149,16 @@ test('the literal is read to where it closes, strings with quotes and brackets i
   fs.writeFileSync(file, 'const A = {"x": 1};\nconst WVW_STATIC = {"a": ["q\\"}]", {"b": "}"}], "c": 2};\nconst B = {"d": [1]};\n');
   assert.deepEqual(readStatic(file), { a: ['q"}]', { b: '}' }], c: 2 });
   fs.writeFileSync(file, 'const OTHER = {};');
-  assert.throws(() => readStatic(file), /ValueError/);
+  assert.throws(() => readStatic(file), /has no "const WVW_STATIC ="/);
   fs.writeFileSync(file, 'const WVW_STATIC = {"a": [1, 2');
-  assert.throws(() => readStatic(file), /JSONDecodeError/);
+  assert.throws(() => readStatic(file), /does not close/);
 });
 
 test('the maps in play are the integer ids of the matches, sorted', () => {
   assert.deepEqual(inPlay([{ maps: [{ id: 38 }, { id: 7 }, { id: 'x' }, { id: 38.5 }, null, 5] }, { maps: [{ id: 7 }] }, { maps: null }, 'a', { maps: 'abc' }]), [7, 38]);
   assert.deepEqual(inPlay([{ maps: { a: 1 } }, { maps: [] }, { maps: 0 }]), []);
-  assert.throws(() => inPlay([{ maps: 5 }]), /not iterable/);
-  assert.throws(() => inPlay([{ maps: true }]), /not iterable/);
+  assert.throws(() => inPlay([{ maps: 5 }]), /not a list/);
+  assert.throws(() => inPlay([{ maps: true }]), /not a list/);
   assert.deepEqual(inPlay({ maps: [{ id: 1 }] }), []);
   assert.deepEqual(inPlay(null), []);
 });
@@ -271,7 +271,7 @@ test('a copy with a sectors key that is not a map number stops the check', async
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'catalogue-'));
   fs.mkdirSync(path.join(root, 'site', 'js'), { recursive: true });
   fs.writeFileSync(path.join(root, 'site', 'js', 'wvw-static.js'), 'const WVW_STATIC = {"objectives": [], "sectors": {"abc": []}};');
-  await assert.rejects(main({ fetchFn: fakeFetch(() => ({ body: [] })), sleep: fakeSleep(), root }), /ValueError: invalid literal for int\(\): abc/);
+  await assert.rejects(main({ fetchFn: fakeFetch(() => ({ body: [] })), sleep: fakeSleep(), root }), /not a map id: abc/);
 });
 
 test('every request says who is asking', async () => {

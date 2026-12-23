@@ -7,11 +7,10 @@
 <!-- The Content Security Policy is a response header, set in _headers. -->
 <meta name="referrer" content="no-referrer">
 <!--
-  The API host is reached at load, by the preloads below; the emblem host on a
-  click. These hints move the handshake to page load (cold, DNS+TCP+TLS is most
-  of the first call to the API). crossorigin on one and not the other is not a slip: fetch() lands in the
-  anonymous connection pool while emblems are plain <image> loads that are not
-  CORS, and a hint in the wrong pool opens a socket nothing reuses.
+  The API is read at load, by the preloads below, and the emblem host on a click: the
+  handshakes are made now. crossorigin on one only: fetch() uses the anonymous connection
+  pool, emblems are plain <image> loads, and a hint in the wrong pool opens a socket
+  nothing reuses.
 -->
 <link rel="preconnect" href="https://api.guildwars2.com" crossorigin>
 <link rel="preconnect" href="https://render.guildwars2.com">
@@ -25,11 +24,6 @@
 <link rel="preload" as="fetch" crossorigin href="https://api.guildwars2.com/v2/wvw/timers/lockout">
 <link rel="preload" as="fetch" crossorigin href="https://api.guildwars2.com/v2/wvw/timers/teamAssignment">
 <title>WvW Relink Checker — Guild Wars 2 World vs World Teams and Standings (Fan Site)</title>
-<!--
-  One address for this page, named in the page itself. Cloudflare already
-  redirects plain http and www here, so this is for a crawler still holding an
-  older one.
--->
 <link rel="canonical" href="https://wvwrelink.com/">
 <meta name="description" content="Guild Wars 2 WvW relink checker. Type your guild’s name, see which team it landed on after the relink, its tier and rivals, and watch live maps that show where the fighting is.">
 <meta name="theme-color" content="#0f1216">
@@ -39,10 +33,8 @@
 <meta property="og:description" content="Guild Wars 2 WvW relink checker. Type your guild’s name, see which team it landed on after the relink, its tier and rivals, and watch live maps that show where the fighting is.">
 <meta property="og:url" content="https://wvwrelink.com/">
 <!--
-  Discord fetches og:image from its own servers, so the CSP does not
-  apply to it, and the URL has to be absolute. 1200x630, JPEG (WhatsApp
-  drops previews it judges too heavy). WhatsApp centre-crops the card, so
-  crest, title and domain stay inside the middle 630px.
+  The URL is absolute: Discord fetches it from its own servers. WhatsApp drops a heavy
+  image and crops the middle 630px, so the crest, the title and the domain stay inside it.
 -->
 <meta property="og:image" content="https://wvwrelink.com/assets/social-card.jpg">
 <meta property="og:image:width" content="1200">
@@ -50,13 +42,9 @@
 <meta property="og:image:alt" content="WvW Relink Checker — Which WvW team did your guild land on? Plus live standings, maps and game updates.">
 <meta name="twitter:card" content="summary_large_image">
 <!--
-  Renders nothing: tells a search engine what this page is and which game it
-  covers. application/ld+json is a data block, so script-src never evaluates it.
-  No FAQPage on purpose: Google requires that markup to match question-and-answer
-  text visible on the page, and claiming it earns a manual action.
-  primaryImageOfPage is the square crest for the thumbnail beside the result,
-  since Google crops the middle out of the wide image; Google picks for itself,
-  so this is a preference.
+  No FAQPage: Google requires it to match question-and-answer text on the page.
+  primaryImageOfPage is the square crest, since Google crops the middle out of the wide
+  image.
 -->
 <script type="application/ld+json">
 {
@@ -101,17 +89,9 @@
 }
 </script>
 <!--
-  Files at real addresses, not a data: URI - Google will not show an icon
-  it cannot crawl. Its formats are BMP, GIF, ICO, PNG, JPEG, PPM and
-  TIFF, not SVG, and the icon has to be square while the crest is
-  160x190.
-
-  favicon.ico (16, 32, 48) is for the tab: the whole crest on a
-  transparent ground. favicon-192.png and apple-touch-icon.png are for
-  Google's results (it may serve either) and iOS: the crest at 0.76 of
-  the height on a transparent ground, small enough to clear the circle
-  the results show it in (seen in the results; Google's documentation
-  does not describe it).
+  Real files, not a data: URI or an SVG: Google shows neither as the icon. favicon.ico is
+  the tab's; the two PNGs are for Google's results and iOS, the crest small enough to
+  clear the circle the results draw round it.
 -->
 <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon-192.png">
 <link rel="icon" sizes="16x16 32x32 48x48" href="favicon.ico">
@@ -130,19 +110,11 @@
 
 <body>
 
-<!-- The teams notice. First element in the document, and not for tidiness: it is a
-     sticky bar, and sticky measures from where an element sits, not where it is
-     painted. Moved down under the scenery it would pin only once you had scrolled
-     past where it lives; inside anything with overflow set it would not pin at
-     all. Both failures are silent, so check-structure.mjs asserts the position.
-     Empty and zero-height except between the new teams being published and the
-     relink landing.
-
-     role="status" makes a screen reader read the bar out when it appears, whole
-     (polite, aria-atomic). The relink banner below deliberately has none:
-     updateRelinkBanner rebuilds it every sixty seconds, so a live region there
-     would read the same numbers out every minute. This bar is built once per
-     window and guarded against redraw, which makes announcing it safe. -->
+<!-- The teams notice. First in the document because it is sticky, and sticky measures
+     from where the element sits (check-structure.mjs asserts it). Empty but between the
+     new teams being published and the relink. role="status" reads it out when it
+     appears; the relink banner below has none, since it is rebuilt every minute and would
+     be read out each time. -->
 <div class="teams-notice" id="teamsNotice" role="status"></div>
 
 <div class="fx" aria-hidden="true">
@@ -183,6 +155,12 @@
     <h1>WvW Relink Checker</h1>
   </div>
   <div class="header-rule"></div>
+  <div class="hl-box" id="hlBox">
+    <div class="frame-a hl-hold" aria-hidden="true">
+      <span>Highlights</span>
+      <div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>
+    </div>
+  </div>
   <section class="search-panel" aria-label="Find your guild’s team">
     <div class="search-head">
       <svg class="search-head-ic" viewBox="0 0 24 24" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><path d="M10.5 4a6.5 6.5 0 1 1 0 13a6.5 6.5 0 1 1 0-13Z"/><path d="M15.5 15.5 20 20"/></svg>
@@ -313,11 +291,10 @@
 <script src="js/search.js"></script>
 <script src="js/boot.js"></script>
 
-<!-- Cloudflare Web Analytics: visits and real visitors' page speed, no cookies.
-     Loaded from Cloudflare, which already serves every byte of this site, and
-     without integrity because Cloudflare does not version the file
-     (developers.cloudflare.com/web-analytics/faq/). It counts only wvwrelink.com
-     and its subdomains, so a preview or a local copy adds nothing. -->
+<!-- Cloudflare Web Analytics: visits and page speed, no cookies. Without integrity
+     because Cloudflare does not version the file
+     (developers.cloudflare.com/web-analytics/faq/). It counts only wvwrelink.com, never
+     a preview or a local copy. -->
 <script type="module" async src="https://static.cloudflareinsights.com/beacon.min.js"
         data-cf-beacon='{"token": "de8b6c5ab92746a2815175bdd8979b54"}'></script>
 </body>

@@ -329,9 +329,8 @@ var RelinkNotice_ = (function () {
   /**
    * Stamps the heartbeat, and never lets its own failure end the tick.
    *
-   * A failed write means the document is unreachable, which the work below reports
-   * through fail(); throwing here would replace that report, and check-notice.mjs
-   * should see a stale heartbeat anyway.
+   * The stale heartbeat is the report (check-notice.mjs); throwing here would stop
+   * the tick before its own work.
    */
   function beat(now) {
     try {
@@ -487,17 +486,15 @@ var RelinkNotice_ = (function () {
     }
 
     if (now - oldest > BASELINE_MAX_AGE_SECONDS) {
-      // Two relinks behind: this month's ordinary table would read as
-      // thousands of guilds having moved and light the notice. Retake and stay
-      // dark.
+      // Two relinks behind: this month's ordinary table would read as thousands of
+      // guilds having moved and light the notice. Retake; the next ticks compare with the new one.
       var days = Math.floor((now - oldest) / 86400);
       for (var k = 0; k < REGIONS.length; k++) {
         writeBaseline(REGIONS[k], now, tables[REGIONS[k]]);
       }
       writeState(assignNa, 0);
-      // Repaired first, then reported, so the throw cannot leave it broken.
-      // Thrown rather than logged because this costs a month of the feature
-      // and somebody has to know why.
+      // Repaired first, then reported, so the throw cannot leave it broken. Thrown, not
+      // logged: it may cost the month's notice, and somebody has to know why.
       throw new Error('teams notice: the baseline was ' + days + ' days old, '
         + 'more than one relink cycle, so a whole window was missed. A fresh '
         + 'one has been taken: there will be no notice this month and the next '

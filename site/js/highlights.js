@@ -5,7 +5,6 @@
 // the standings and each repaint of the map badges. Team names are strangers' text: textContent only.
 
 const HL_MIN = 60000;
-const HL_SHEET = 'css/highlights.css';
 const hlNum = (n) => Math.round(Number(n) || 0).toLocaleString('en-US');
 const hlRegionOf = (id) => (String(id).charAt(0) === '1' ? 'NA' : 'EU');
 const hlCap = (c) => c.charAt(0).toUpperCase() + c.slice(1);
@@ -850,7 +849,7 @@ function hlPanel() {
 // Painted only when something it says has changed, so the animations run on and nothing redraws for nothing; the
 // focus goes back to the control it was on (data-hl).
 let hlBox = null;
-let hlSaid = '';
+let hlSaid = null;
 const hlText = (n) => (n ? n.textContent + [...n.querySelectorAll('[aria-label],[aria-pressed]')]
   .map((e) => `|${e.getAttribute('aria-label')}|${e.getAttribute('aria-pressed')}|${e.className.baseVal ?? e.className}`).join('') : '');
 function paintHighlights() {
@@ -876,18 +875,12 @@ function paintHighlights() {
 }
 // Its sheet first, so the panel never shows unstyled; then painted, and painted again with the columns' swap,
 // which drops the region picked here.
-function startHighlights() {
+async function startHighlights(sheet) {
   paintSkirmishGains(); // the tier's rows were drawn before this table was here (js/panels.js)
-  const link = document.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = HL_SHEET;
-  link.onload = () => {
-    hlBox = document.createElement('div');
-    hlBox.className = 'hl-box';
-    document.querySelector('.search-panel').before(hlBox);
-    new MutationObserver(() => { hlPick = null; paintHighlights(); })
-      .observe(document.documentElement, { attributes: true, attributeFilter: ['data-rail-first'] });
-    paintHighlights();
-  };
-  document.head.appendChild(link);
+  const box = document.getElementById('hlBox');
+  if (!await sheet) { box.remove(); return; }
+  hlBox = box;
+  new MutationObserver(() => { hlPick = null; paintHighlights(); })
+    .observe(document.documentElement, { attributes: true, attributeFilter: ['data-rail-first'] });
+  paintHighlights();
 }

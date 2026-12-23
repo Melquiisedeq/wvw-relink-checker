@@ -1,36 +1,26 @@
 #!/usr/bin/env node
 // Are the spreadsheets the page reads still shaped the way it reads them?
+// (The third, a single cell, belongs to check-notice.mjs.)
 //
-// Two of the three, and the two that have a shape to be wrong about. The third is
-// a single cell that check-notice.mjs owns, and its whole shape is "two integers
-// and a colon".
+// The community sheet is maintained by other people, who may rename a column.
+// js/sheet.js finds columns by header name and falls back to a fixed index, so a
+// rename errors nowhere and puts guilds on the wrong teams: a missing header fails
+// here.
 //
-// Two very different sources, so two very different checks.
+// The kills sheet is filled by an Apps Script trigger every five minutes. An old
+// newest row means the trigger stopped and the crossed swords no longer mark the
+// busiest map.
 //
-// The community sheet is maintained by the NA WvW Discord - other people, who
-// can rename a column at any time and have every right to. js/sheet.js resolves
-// its columns by header name, and falls back to a fixed index when the name is
-// not found. That fallback is the danger: nothing errors, the page just reads
-// the wrong column and places guilds on teams the sheet never put them on. So a
-// missing header is a failure here.
+// No count of rows or columns is asserted: both sheets grow and shrink as people
+// maintain them.
 //
-// The kills sheet is filled by an Apps Script trigger every five minutes, and it
-// is the project's own. Here freshness *is* the signal: if the newest row is old,
-// the trigger stopped and the crossed swords quietly stop marking the busiest
-// map.
-//
-// Neither check asserts how many rows or columns there are. Both sheets grow and
-// shrink as people maintain them, and a check that pinned those numbers would
-// fail on somebody doing their job.
-//
-// Run it by hand any time:  node scripts/check-sheets.mjs
+// Run it by hand:  node scripts/check-sheets.mjs
 // main() takes the fetch, the sleep and the clock, so the unit test answers without a network.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { setTimeout as pause } from 'node:timers/promises';
-import { escape, strip, fixed, makeFetchText } from './workflow-text.mjs';
+import { escape, strip, makeFetchText } from './workflow-text.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -80,8 +70,8 @@ export function sheetIds(root = ROOT) {
 export const csvUrl = (sheetId, tab) =>
   `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(tab)}`;
 
-// Python's csv.reader on the text of a file: quotes, a doubled quote, commas inside quotes, a quoted
-// line break, \r\n; a blank line is an empty row. A bare \r inside a line is the error csv raises.
+// CSV rows: quotes, a doubled quote, commas inside quotes, a quoted line break, \r\n; a blank line is an
+// empty row. A bare \r inside an unquoted line is an error.
 export function parseCsv(text) {
   const rows = [];
   let row = [];
@@ -108,7 +98,7 @@ export function parseCsv(text) {
         else if (c === '\n' || c === '\r') { save(); state = 'eol'; }
         else { field += c; state = 'field'; }
       } else if (c !== '\n' && c !== '\r') {
-        throw new Error('new-line character seen in unquoted field - do you need to open the file in universal-newline mode?');
+        throw new Error('the CSV has a bare carriage return inside a line');
       }
     }
     // The end of the line: a row is done unless a quote is still open.
@@ -129,7 +119,7 @@ export function fallbacksInCode(root = ROOT) {
 
 const left = (text, width) => String(text).padEnd(width);
 
-export async function main({ fetchFn = fetch, sleep = (s) => pause(s * 1000), now = () => Date.now(), root = ROOT } = {}) {
+export async function main({ fetchFn = fetch, sleep, now = () => Date.now(), root = ROOT } = {}) {
   const fetchText = makeFetchText({ fetchFn, sleep, userAgent: 'wvwrelink-health-check' });
 
   // GET a gviz CSV export and parse it: [rows, error].
@@ -228,15 +218,15 @@ export async function main({ fetchFn = fetch, sleep = (s) => pause(s * 1000), no
     const ageMinutes = (now() - newest) / 60000;
     const matches = new Set(stamped.filter((r) => r.length > 1 && strip(r[1])).map((r) => strip(r[1]))).size;
 
-    notes.push(`${left('kills', 22)} ${stamped.length} rows, ${matches} matches, newest ${fixed(ageMinutes, 1)} min old`);
+    notes.push(`${left('kills', 22)} ${stamped.length} rows, ${matches} matches, newest ${ageMinutes.toFixed(1)} min old`);
 
     if (ageMinutes > KILLS_STALE_MINUTES) {
       if (await gameApiDown()) {
         problems.push('The game API is not answering, so kills.gs has nothing to write; the newest row in the kills '
-          + `sheet is ${fixed(ageMinutes, 0)} minutes old. This clears when the game API is back.`);
+          + `sheet is ${ageMinutes.toFixed(0)} minutes old. This clears when the game API is back.`);
         return;
       }
-      problems.push(`The newest row in the kills sheet is ${fixed(ageMinutes, 0)} minutes old. The Apps Script trigger runs every five minutes and `
+      problems.push(`The newest row in the kills sheet is ${ageMinutes.toFixed(0)} minutes old. The Apps Script trigger runs every five minutes and `
         + 'writes whenever a score rose, so it has stopped - and the crossed swords stop with it, silently.');
     }
   }
