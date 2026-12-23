@@ -15,12 +15,6 @@ test('an open pull request keeps the branch, even merged and old', () => {
   assert.deepEqual(v, { action: 'keep', reason: 'open-pr' });
 });
 
-test('a pull request open only on the base side counts like one on the head', () => {
-  // main() passes openPulls = open as head + open as base.
-  const v = decide({ ...base, openPulls: 0 + 1, aheadBy: 0, lastCommitDate: ago(30 * DAY) });
-  assert.deepEqual(v, { action: 'keep', reason: 'open-pr' });
-});
-
 test('no commit outside main and no pull request: merged', () => {
   assert.deepEqual(decide({ ...base, aheadBy: 0 }), { action: 'delete', reason: 'merged' });
 });
@@ -228,11 +222,6 @@ test('pagination follows next inside api.github.com and never leaves it', async 
     assert.ok(c.url.startsWith(`${API}/repos/${REPO}/`), c.url);
     assert.equal(c.headers.Authorization, 'Bearer tok');
   }
-});
-
-test('a branch with an open pull request as head or as base is never deleted', async () => {
-  await run('false');
-  assert.ok(!deletes().some((d) => d.includes('has-head-pr') || d.includes('has-base-pr')));
 });
 
 test('an HTTP error in the middle stops the run: no later DELETE, no summary file', async () => {

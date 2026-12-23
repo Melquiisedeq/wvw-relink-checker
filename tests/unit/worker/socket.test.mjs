@@ -1,6 +1,5 @@
 // /api/ws and the Live object (worker/index.mjs): who may upgrade, the limits per
 // socket and per address, the notices, and the ingest telling the object.
-// Run: node --test "tests/unit/**/*.test.mjs"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';

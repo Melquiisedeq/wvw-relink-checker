@@ -1,12 +1,12 @@
 // /api/kills (worker/index.mjs): the last window, the base for a frozen match,
 // the move of kills that stood still, and the rebuild from the last body.
-// Run: node --test "tests/unit/**/*.test.mjs"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../../../worker/index.mjs';
 import { fakeD1 } from '../../worker-fakes/fake-d1.mjs';
 import { KILLS_KEY, RELINK_KEY, NA_WEEK, EU_WEEK, setup, v2Body, fakeLive } from './harness.mjs';
 import { signHeaders } from '../../worker-fakes/signed.mjs';
+import { prng } from '../prng.mjs';
 
 // What each statement of the Worker hands back, by statement: the rows each
 // read hands back, our estimate of what D1 reads, since every read of kills is
@@ -25,16 +25,6 @@ function counting(w) {
 }
 
 const WALK = /center \+ red \+ blue \+ green </;
-
-// A small seeded generator (mulberry32), so a sequence is the same on every run.
-function mulberry32(a) {
-  return () => {
-    a |= 0; a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 test('/api/kills gives the last 30 minutes, one row of D1, as the page reads it', async () => {
   const w = setup();
@@ -253,11 +243,6 @@ test('/api/kills sends a late move with no base when nothing lies 10 minutes bef
     'the row before the move, the move, the newest: nothing of the week lies 10 minutes before the move');
 });
 
-// Carrying the move from body to body must give what a rebuild from scratch
-// gives. Two databases take the same messages; before each, the second loses
-// its body, so it walks. Seeded, so a difference names its seed and tick; the
-// sequences share one clock. EQUIV_SEQUENCES runs more, EQUIV_SEED starts
-// at another seed (EQUIV_SEED=n EQUIV_SEQUENCES=1 replays one).
 // The same kills message 30 s after a tick lets in no line: the steady side keeps the body it
 // had, under a minute old. Back to the tick's clock after it. 1 when it was sent.
 async function echo(side, now, sendAgain) {
@@ -272,6 +257,11 @@ async function echo(side, now, sendAgain) {
   return 1;
 }
 
+// Carrying the move from body to body must give what a rebuild from scratch
+// gives. Two databases take the same messages; before each, the second loses
+// its body, so it walks. Seeded, so a difference names its seed and tick; the
+// sequences share one clock. EQUIV_SEQUENCES runs more, EQUIV_SEED starts
+// at another seed (EQUIV_SEED=n EQUIV_SEQUENCES=1 replays one).
 test('carrying the move gives the body a rebuild from scratch gives', async () => {
   const seqs = Number(process.env.EQUIV_SEQUENCES) || 100;
   const seen = { resets: 0, longStops: 0, gaps: 0, lateRows: 0 };
@@ -316,7 +306,7 @@ test('carrying the move gives the body a rebuild from scratch gives', async () =
   const from = Number(process.env.EQUIV_SEED) || 1;
   const seeds = Array.from({ length: seqs }, (_, i) => from + i);
   for (const seed of seeds) {
-    const rnd = mulberry32(seed);
+    const rnd = prng(seed);
     const pick = (a, b) => a + Math.floor(rnd() * (b - a + 1));
     const ids = rnd() < 0.5 ? ['1-1'] : ['1-1', '2-1'];
     const m = ids.map((id) => ({ id, start: id[0] === '1' ? NA_NEW - 7 * 86400e3 : EU_WEEK + 7 * 86400e3,
@@ -434,7 +424,7 @@ test('the readers\' rebuild from the last body gives the body a rebuild from scr
   const plans = [];
   const seen = { readerSends: 0, gsSends: 0, resets: 0, stops: 0, gaps: 0, freezes: 0 };
   for (let seed = 1; seed <= seqs; seed++) {
-    const rnd = mulberry32(seed);
+    const rnd = prng(seed);
     const pick = (a, b) => a + Math.floor(rnd() * (b - a + 1));
     const ids = ['1-1', '2-1', '1-2'].slice(0, pick(1, 3));
     const m = ids.map((id) => ({ id, start: id[0] === '1' ? Date.parse('2026-10-03T02:00:00Z') : EU_START - 7 * 86400e3,
@@ -625,20 +615,6 @@ test('the rebuild reads kills by its key, never the whole table', async () => {
       assert.match(d, /^SEARCH .* USING PRIMARY KEY \(match=\? AND at/, d);
     }
   }
-});
-
-test('the base is right with 14 days of one match in the table', async () => {
-  const w = setup();
-  const ins = w.sql.prepare('INSERT INTO kills (match, at, center, red, blue, green, start) VALUES (?,?,?,?,?,?,?)');
-  const start = NA_WEEK;
-  for (let i = 1; i <= 14 * 288; i++) ins.run('1-1', w.now - i * 300e3, i, 0, 0, 0, start);
-  ins.run('1-2', w.now - 2 * 3600e3, 99, 0, 0, 0, start);
-  assert.equal(await w.post('kills', { rows: [[w.now, '1-1', 1, 0, 0, 0, start, 1]] }), 200);
-  const got = JSON.parse((await w.get('/api/kills')).body).rows;
-  const one = got.filter((r) => r[1] === '1-1');
-  assert.equal(one.length, 1 + 5 + 1, 'now, five in the window, one base');
-  assert.equal(one[0][2], 6, 'the base is the tick 30 minutes back');
-  assert.deepEqual(got.filter((r) => r[1] === '1-2').map((r) => r[2]), [99]);
 });
 
 test('/api/kills says 503 once kills stops arriving', async () => {

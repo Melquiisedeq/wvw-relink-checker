@@ -1,6 +1,5 @@
 // The scheduler's pg_net timeout must outlast the reader's serial waits, or the
 // Worker push (the last step) can be cut off. Reads both files as text.
-// Run: node --test "tests/unit/**/*.test.mjs"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

@@ -1,5 +1,4 @@
 // The board (worker/index.mjs): each match's skirmishes, from the readers' summaries.
-// Run: node --test "tests/unit/**/*.test.mjs"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, SUPA_ENV, pushV2, quiet, fakeLive, pinned } from './harness.mjs';

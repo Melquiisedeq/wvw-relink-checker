@@ -156,8 +156,9 @@ export function quiet(fn) {
 
 export function fakeCache() {
   const store = new Map();
+  const puts = [];
   return {
-    store,
+    store, puts,
     // A hit comes back with another max-age than the one stored.
     default: {
       match: async (k) => {
@@ -166,7 +167,7 @@ export function fakeCache() {
         hit.headers.set('cache-control', 'public, max-age=14400');
         return hit;
       },
-      put: async (k, r) => { store.set(k, r); }
+      put: async (k, r) => { puts.push(k); store.set(k, r); }
     }
   };
 }

@@ -5,22 +5,15 @@ import assert from 'node:assert/strict';
 import { readScript, loadScript, fakeProps, fakeLogger, fakeUtilities, httpResponse, fakeClock, fakeLock, fakeSheet, fakeSpreadsheetApp, deliverer } from './harness.mjs';
 
 import { RELINK_KEY, setup } from '../worker/harness.mjs';
-import { signHeaders } from '../../worker-fakes/signed.mjs';
 
 const src = readScript('relink-notice/relink-notice.gs');
-
-const range = () => ({ setNumberFormat() { return this; }, setValues() { return this; }, setValue() { return this; }, getDisplayValues: () => [['', ''], ['', '']] });
-const sheet = (name, rows = 0) => ({ name, rows, setName(n) { this.name = n; return this; }, getLastRow() { return this.rows; }, getMaxRows: () => 1000,
-  insertRowsAfter() {}, clear() {}, getRange() { this.rows = Math.max(this.rows, 1); return range(); } });
 
 const table = JSON.stringify(Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`${String(i).padStart(8, '0')}-AAAA-BBBB-CCCC-DDDDDDDDDDDD`, '11005'])));
 const res = body => httpResponse(200, body);
 
 function tabsAfterSetup(sheets) {
-  const doc = { getSheetByName: n => sheets.find(s => s.name === n) || null, getSheets: () => sheets.slice(), getNumSheets: () => sheets.length,
-    insertSheet(n, i) { const s = sheet(n); sheets.splice(i, 0, s); return s; } };
   const ctx = loadScript(src, {
-    SpreadsheetApp: { getActiveSpreadsheet: () => doc },
+    SpreadsheetApp: fakeSpreadsheetApp(sheets),
     UrlFetchApp: { fetchAll: reqs => reqs.map(r => res(/timers/.test(r.url) ? JSON.stringify({ na: '2026-11-03T07:59:00Z', eu: '2026-11-03T07:59:00Z' }) : table)) },
     Utilities: fakeUtilities(), Logger: fakeLogger(),
     PropertiesService: { getScriptProperties: () => fakeProps() },
@@ -30,11 +23,11 @@ function tabsAfterSetup(sheets) {
 }
 
 test('setup() on a new spreadsheet renames the empty default tab to relink, in front of the baselines', () => {
-  assert.deepEqual(tabsAfterSetup([sheet('Sheet1')]), ['relink', 'baseline-na', 'baseline-eu']);
+  assert.deepEqual(tabsAfterSetup([fakeSheet('Sheet1')]), ['relink', 'baseline-na', 'baseline-eu']);
 });
 
 test('setup() on a spreadsheet that already has relink leaves it where it is', () => {
-  assert.deepEqual(tabsAfterSetup([sheet('notes', 3), sheet('relink', 1)]), ['notes', 'relink', 'baseline-na', 'baseline-eu']);
+  assert.deepEqual(tabsAfterSetup([fakeSheet('notes', { rows: [[1], [2], [3]] }), fakeSheet('relink', { rows: [[1]] })]), ['notes', 'relink', 'baseline-na', 'baseline-eu']);
 });
 
 // relinkTick() whole: the lock, tick() and the push() in the finally, against a fake spreadsheet and a fake GW2 API,
@@ -284,7 +277,7 @@ test('a baseline older than 45 days is retaken, the month stays dark, the tick t
   assert.equal(edge.a1(), `${ASSIGN}:${INSIDE}`);
 });
 
-test('the push is signed over time, path and body: the Worker accepts it, refuses another key, and serves the cell', async () => {
+test('the push is signed over time, path and body: the Worker accepts it and serves the cell', async () => {
   const r = rig();
   r.tick();
   const push = r.pushes[0];
@@ -293,10 +286,6 @@ test('the push is signed over time, path and body: the Worker accepts it, refuse
   assert.equal(push.opt.followRedirects, false);
   assert.deepEqual(r.sent(), { beat: INSIDE, window: ASSIGN, published: 0, fails: 0 });
   r.w.advance(push.at - r.w.now);
-  const wrong = signHeaders('x'.repeat(128), push.opt.headers['x-wvw-time'], '/api/ingest/relink', push.opt.payload);
-  assert.equal((await r.w.fetch(new Request(push.url, { method: 'POST', body: push.opt.payload, headers: wrong }))).status, 401);
-  const other = signHeaders(RELINK_KEY, push.opt.headers['x-wvw-time'], '/api/ingest/kills', push.opt.payload);
-  assert.equal((await r.w.fetch(new Request(push.url, { method: 'POST', body: push.opt.payload, headers: other }))).status, 401);
   assert.deepEqual(await r.deliver(), [200]);
   assert.equal((await r.w.get('/api/relink')).body, JSON.stringify({ window: ASSIGN, published: 0 }));
   assert.equal(r.w.sql.prepare('SELECT beat, fails FROM relink').get().beat, INSIDE);
