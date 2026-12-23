@@ -47,8 +47,8 @@ How it works: the name is resolved to an ID through the API's guild search, then
 matched against live match data for its team, tier and side. Standings
 load once and keep refreshing in the background. The page reads
 this project's own `/api` for the kills history, the new-teams notice, the
-newest match bodies and the history of finished skirmishes; the first two fall back to public Google Sheets when it
-cannot answer. The NA alliance list is a public sheet kept by the NA WvW
+newest match bodies, the history of finished skirmishes and the game's update
+notes; the first two fall back to public Google Sheets when it cannot answer. The NA alliance list is a public sheet kept by the NA WvW
 Discord, read only when you click a shield icon.
 
 ## 🔒 Privacy
