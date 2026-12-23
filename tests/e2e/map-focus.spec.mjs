@@ -20,12 +20,12 @@ const WORD = { red: 'Red', blue: 'Blue', green: 'Green' };
 const POP = '.info-popover';
 const ROW = `${POP} .wvw-board-row[data-focus-color]`;
 
-// Everything the focus shows, read at once.
 // Each objective as [id, map id, type], from the recorded bodies of the game's matches
 // (each objective once: every match holds the same ones).
 const objectiveRows = () => [...new Map(recordedJson('https://api.guildwars2.com/v2/wvw/matches?ids=all')
   .flatMap(m => m.maps.flatMap(map => map.objectives.map(o => [o.id, [o.id, map.id, o.type]])))).values()];
 
+// Everything the focus shows, read at once.
 const state = async page => page.evaluate(types => {
   const pop = document.querySelector('.info-popover');
   const own = g => ([...g.classList].find(c => c.startsWith('own-')) || '').slice(4);

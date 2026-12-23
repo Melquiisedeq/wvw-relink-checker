@@ -58,9 +58,7 @@ test.describe('kills in steps of 14 min, the map open throughout', () => {
       // The Hottest fight is the corner's count per 10 min, within the rounding of its minutes.
       const [lo, hi] = paceRange(s.kills, s.mins);
       expect(s.n >= lo && s.n <= hi, `${s.at}: "${s.name}" against the corner's "${s.said}" (${lo} to ${hi})`).toBe(true);
-      if (s.tab !== 'Eternal Battlegrounds') {
-        expect(s.tab, `${s.at}: the tab's title with swords`).toBe(`Eternal Battlegrounds — ${s.kills} kills in ${s.mins} min, more than any other map`);
-      }
+      expect(s.tab, `${s.at}: the tab's title with swords`).toBe(`Eternal Battlegrounds — ${s.kills} kills in ${s.mins} min, more than any other map`);
     }
   });
 });

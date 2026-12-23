@@ -114,7 +114,7 @@ test.describe('a side overtakes in a tier', () => {
 
       const mid = await page.evaluate(() => {
         return { shadow: document.querySelectorAll('.slide-shadow').length, over: document.querySelectorAll('.slide-over').length, under: document.querySelectorAll('.slide-under').length };
-      }, FOCUS);
+      });
       expect(mid).toMatchObject({ shadow: 1, over: 1, under: 1 });
 
       const end = await ended(page);

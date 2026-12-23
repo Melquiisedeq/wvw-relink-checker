@@ -17,7 +17,7 @@ const closest = page => panel(page).getByRole('button', { name: /^Closest match/
 const texts = (loc, sel) => loc.locator(sel).evaluateAll(els => els.map(e => e.textContent));
 
 // Each check returns 1 when it found a division to add up, 0 when the tile shows none: a state that shows nothing
-// cannot pass for one that adds up (the scenarios below say what each must show).
+// cannot pass for one that adds up (the test below says what must show).
 async function busiestSums(page, region) {
   const tile = busy(page);
   const takers = await texts(tile, '.hl-taker-n');
@@ -155,10 +155,6 @@ async function captureCount(page) {
 
 // The state, read when the page opens and again at the end of its timeline. Every factory state's sums, and the
 // copy's takes by team, are in tests/unit/page/shown-sums.test.mjs and highlights.test.mjs; here the screen shows them.
-const SCENARIOS = {
-  playing: { timeline: playing(40).advance(3, { flips: 2 }), shows: { busy: 1, close: 1, skirmish: 1, bars: 1 } },
-};
-
 async function cards(page, wvw) {
   const found = await highlights(page);
   const activity = await activitySums(page, wvw);
@@ -166,26 +162,24 @@ async function cards(page, wvw) {
   return { ...found, activity, skirmish };
 }
 
-for (const [name, { timeline, shows }] of Object.entries(SCENARIOS)) {
-  test.describe(name, () => {
-    test.use({ timeline });
-    test(`every division shown adds up to its total, ${name}`, async ({ page, wvw }) => {
-      await load(page, wvw);
-      const opening = await cards(page, wvw);
-      await wvw.skew(wvw.recordedAt + wvw.timeline.end - await wvw.now());
-      await loadNow(page);
-      await loadSettled(page);
-      await wvw.settle();
-      const end = await cards(page, wvw);
-      const bars = await scoreBars(page, wvw);
-      await captureCount(page);
-      for (const [at, found] of [['opening', opening], ['end', end]]) {
-        expect(found.activity, `${at}: an Activity popover read`).toBeGreaterThan(0);
-        if (shows.busy) expect(found.busy, `${at}: a Busiest map with its takers`).toBeGreaterThan(0);
-        if (shows.close) expect(found.close, `${at}: a Closest match with its two VP`).toBeGreaterThan(0);
-        if (shows.skirmish) expect(found.skirmish, `${at}: a Skirmish popover with its maps`).toBeGreaterThan(0);
-      }
-      if (shows.bars) expect(bars.seen, 'a score bar on a tab').toBeGreaterThan(0);
-    });
+test.describe('playing', () => {
+  test.use({ timeline: playing(40).advance(3, { flips: 2 }) });
+  test('every division shown adds up to its total, playing', async ({ page, wvw }) => {
+    await load(page, wvw);
+    const opening = await cards(page, wvw);
+    await wvw.skew(wvw.recordedAt + wvw.timeline.end - await wvw.now());
+    await loadNow(page);
+    await loadSettled(page);
+    await wvw.settle();
+    const end = await cards(page, wvw);
+    const bars = await scoreBars(page, wvw);
+    await captureCount(page);
+    for (const [at, found] of [['opening', opening], ['end', end]]) {
+      expect(found.activity, `${at}: an Activity popover read`).toBeGreaterThan(0);
+      expect(found.busy, `${at}: a Busiest map with its takers`).toBeGreaterThan(0);
+      expect(found.close, `${at}: a Closest match with its two VP`).toBeGreaterThan(0);
+      expect(found.skirmish, `${at}: a Skirmish popover with its maps`).toBeGreaterThan(0);
+    }
+    expect(bars.seen, 'a score bar on a tab').toBeGreaterThan(0);
   });
-}
+});

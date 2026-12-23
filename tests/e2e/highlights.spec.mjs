@@ -301,23 +301,31 @@ async function showsItsTier(page) {
   await expect(tier.locator('.guild-found-strip'), 'no "from your search" strip without a search').toHaveCount(0);
 }
 
-test('the tap on the Closest match lights the two cards of its fight together, and they go out together', async ({ page, wvw }) => {
-  await load(page, wvw);
-  const rows = await closest(page).locator('.hl-vprow .hl-cut-nm').allTextContents();
-  const no = (await closest(page).getAttribute('aria-label')).match(/NA · T(\d)/)[1];
-  await page.evaluate(() => {
-    window.__sparks = new Set();
-    new MutationObserver(l => l.forEach(r => r.addedNodes.forEach(n => n.classList?.contains('btn-spark') && window.__sparks.add(n.style.left + n.style.top)))).observe(document.body, { childList: true });
+test.describe('the two marks of a fight', () => {
+  test.use({ clock: 'playwright' });
+
+  test('the tap on the Closest match lights the two cards of its fight together, and they go out together', async ({ page, wvw }) => {
+    await load(page, wvw);
+    const rows = await closest(page).locator('.hl-vprow .hl-cut-nm').allTextContents();
+    const no = (await closest(page).getAttribute('aria-label')).match(/NA · T(\d)/)[1];
+    await page.evaluate(() => {
+      window.__sparks = new Set();
+      new MutationObserver(l => l.forEach(r => r.addedNodes.forEach(n => n.classList?.contains('btn-spark') && window.__sparks.add(n.style.left + n.style.top)))).observe(document.body, { childList: true });
+    });
+    await closest(page).click();
+    const lit = page.locator(`.standing-match[data-match-id="1-${no}"] .standing-side:has(.found-mark)`);
+    await expect(lit).toHaveCount(2);
+    const names = await lit.locator('.standing-side-name').allTextContents();
+    expect(names.sort(), 'the two teams of the tile\'s rows').toEqual(rows.sort());
+    await expect(page.locator('.found-mark')).toHaveCount(2);
+    const sparks = () => page.evaluate(() => window.__sparks.size);
+    expect(await sparks(), 'sparks from both cards (14 each)').toBeGreaterThan(14);
+    await page.clock.runFor(6000);
+    await expect(page.locator('.found-mark'), 'both still there before their time').toHaveCount(2);
+    await page.clock.runFor(2600);
+    // Read once: a retrying assert would wait for a card that leaves late.
+    expect(await page.locator('.found-mark').count(), 'both gone at their time').toBe(0);
   });
-  await closest(page).click();
-  const lit = page.locator(`.standing-match[data-match-id="1-${no}"] .standing-side:has(.found-mark)`);
-  await expect(lit).toHaveCount(2);
-  const names = await lit.locator('.standing-side-name').allTextContents();
-  expect(names.sort(), 'the two teams of the tile\'s rows').toEqual(rows.sort());
-  await expect(page.locator('.found-mark')).toHaveCount(2);
-  const sparks = () => page.evaluate(() => window.__sparks.size);
-  expect(await sparks(), 'sparks from both cards (14 each)').toBeGreaterThan(14);
-  await expect(page.locator('.found-mark'), 'both leave at once').toHaveCount(0, { timeout: 12000 });
 });
 
 test.describe('team names the table does not hold', () => {

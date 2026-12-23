@@ -199,6 +199,17 @@ test('pushClose: a socket hidden before it opened is a try all the same', () => 
   assert.equal(s.sockets.length, 1, 'no socket while hidden');
 });
 
+test('pushOpen: a tab opened hidden, or back online while hidden, opens no socket until it is shown', () => {
+  const s = pushPage();
+  s.hide();
+  s.p.call('pushOpen');
+  s.p.call('pushShown');
+  s.t.run(10 * MIN);
+  assert.equal(s.sockets.length, 0);
+  s.show();
+  assert.equal(s.sockets.length, 1);
+});
+
 test('pushPing: a socket whose pong does not come 10 s after its ping is closed, and tried again', () => {
   const s = pushPage();
   s.lasting();
@@ -485,8 +496,12 @@ test('pushTake: the binary behind a message is on the page at once, makes the pu
   assert.ok(s.last().url.endsWith('?v=2'));
   s.p.set('steadyClockLead', 60 * 1000);
   s.p.set('pushFails', 3);
+  const server = s.p.clock.now - 60 * 1000;
+  const nows = [];
+  s.p.set('regionResetting', (region, now) => { nows.push(now); return false; });
   s.send(s.binary());
   await s.taken();
+  assert.deepEqual(nows.slice(0, 2), [server, server], 'the reset is asked by the server\'s time');
   assert.equal(s.score('1-1'), s.sum(s.base('1-1')) + 50);
   assert.equal(s.heldAt(), s.at);
   assert.equal(s.seen.landed, 1);

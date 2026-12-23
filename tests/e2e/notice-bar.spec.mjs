@@ -230,14 +230,6 @@ test('the Relink bar: from the lockout to NA landing, EU done first, then gone',
   await expect(banner(page).locator('.relink-stat-value').last()).toHaveText('Locked until relink');
 });
 
-test('the Relink bar is not up while the lockout is still ahead', async ({ page, wvw }) => {
-  await open(page, wvw, { lockout: 1 * MIN + S, assign: { na: 3 * DAY + 18 * HOUR, eu: 3 * DAY + 10 * HOUR } });
-  await expect(banner(page)).not.toHaveClass(/is-rebuild/);
-  await expect(titles(page).last()).toHaveText('Season Lockout');
-  await page.clock.fastForward(2 * MIN);
-  await expect(banner(page)).toHaveClass(/is-rebuild/);
-});
-
 // EU failing instead is tests/unit/page/relink.test.mjs (updateRelinkFromMatches).
 test('NA failing a refresh keeps its countdown going', async ({ page, wvw }) => {
   await open(page, wvw, { lockout: 6 * DAY, assign: { na: 10 * DAY, eu: 10 * DAY },

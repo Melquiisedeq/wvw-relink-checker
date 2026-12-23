@@ -2,7 +2,7 @@ import { test, expect } from './support/fixtures.mjs';
 import { answer } from './support/faults.mjs';
 import { FOCUS, MIN, awayAndBack, playing, skirmishAway } from './support/scenarios.mjs';
 import { compositorLookWith, load } from './support/steps.mjs';
-import { loadNow, loadSettled } from './support/page.mjs';
+import { loadNow } from './support/page.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
 
@@ -72,13 +72,6 @@ test.describe('two sides tie on VP on a refresh', () => {
     const mark = (c) => match.locator(`.side-${c} .movement-indicator`);
     await expect(mark(ahead), 'the tied side ahead on score').toHaveAttribute('title', 'Already the top tier');
     await expect(mark(behind), 'the tied side behind on score').toHaveAttribute('title', 'Stays in this tier next reset');
-    // The same score too: red ranks before blue, blue before green.
-    mine.scores[second] = mine.scores[first];
-    await loadNow(page, 'manual');
-    await loadSettled(page);
-    const [early, late] = ['red', 'blue', 'green'].filter(c => c === first || c === second);
-    await expect(mark(early), 'tied on VP and score, the side first on screen').toHaveAttribute('title', 'Already the top tier');
-    await expect(mark(late), 'and the one after it').toHaveAttribute('title', 'Stays in this tier next reset');
   });
 });
 

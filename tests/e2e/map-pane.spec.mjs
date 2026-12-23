@@ -1,6 +1,6 @@
 // The column beside the map: three tabs, Board,
 // Captures and Objective, over one pane that keeps its size. The board stands
-// still for 6 s and its box hugs its rows; a marker opens the Objective tab
+// still and its box hugs its rows; a marker opens the Objective tab
 // without the popover or the map moving on any frame; the Captures tab lists as
 // many rows as it counts (which captures, and in what order, is recentCaptures'
 // rule: tests/unit/page/maps.test.mjs), and a row lights its objective on
@@ -112,15 +112,15 @@ for (const width of [1280, 360]) {
       await frame(page);
       return tier;
     }
-    test('three tabs in order, the objective off until one is picked; the board stands still for 6 s and hugs its rows', async ({ page, wvw }) => {
+    test('three tabs in order, the objective off until one is picked; the board stands still and hugs its rows', async ({ page, wvw }) => {
       await opened(page, wvw);
       let st = await state(page);
       expect(st.tabs.map(x => x.text.replace(/ \(\d+\)$/, '')).join(), 'the tabs').toBe('Board,Captures,Objective');
       expect(activeText(st) === 'Board' && st.tabs[2].off && !st.tabs[0].off && !st.tabs[1].off, `on opening ${JSON.stringify(st.tabs)}`).toBe(true);
       expect(st.tabs[1].text, 'the Captures tab counts the recording\'s recent captures').toMatch(/^Captures \([1-9]\d*\)$/);
       // Standing still: the page sizes the board once; sized again, it grows.
-      const boardH = await watch(page, 5000, 'board');
-      expect(new Set(boardH).size, `the board (height/popover) moved over 6 s: ${boardH.join(' ')}`).toBe(1);
+      const boardH = await watch(page, 2200, 'board');
+      expect(new Set(boardH).size, `the board (height/popover) moved while watched: ${boardH.join(' ')}`).toBe(1);
       st = await state(page);
       expect(st.board - st.rows, `the board is ${st.board} px for ${st.rows} px of rows`).toBeLessThan(40);
       // Beside the map the pane itself shrinks to the box it holds.

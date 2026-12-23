@@ -3,13 +3,13 @@
 // caught up.
 import { test, expect } from './support/fixtures.mjs';
 import { abort } from './support/faults.mjs';
-import { load, openMap, play } from './support/steps.mjs';
+import { load, openMap, play, jump } from './support/steps.mjs';
 import { triesPerRead } from './support/page.mjs';
 import { FOCUS, HOUR, MIN, catchUpBehind, hidden, missed, missedLong, stuckAway, visible } from './support/scenarios.mjs';
 
 test.describe.configure({ timeout: 4 * 60 * 1000 });
-// Under this clock every frame played runs the decoration's loops: the describes that play long stretches and assert no
-// motion ask for reduced motion below, as map-missed.spec.mjs's do; those asserting exact read counts keep the full page.
+// Under this clock every frame played runs the decoration's loops: the describes that run long stretches and assert no
+// motion ask for reduced motion below.
 test.use({ clock: 'playwright', viewport: { width: 1280, height: 900 }, locale: 'en-US', timezoneId: 'UTC' });
 
 const BUTTON = page => page.locator(`.tier-map-btn[aria-label*="NA Tier ${FOCUS.split('-')[1]}"]`);
@@ -47,12 +47,12 @@ test.describe('the kill history out at the opening', () => {
     await expect(BIG(page), 'the state: nothing to count at the opening').toHaveText('–');
     const reads = [];
     page.on('request', r => { if (new URL(r.url()).pathname === '/api/kills') reads.push(r.url()); });
-    await play(page, 4.5 * MIN);
+    await jump(page, wvw, 4.5 * MIN, { times: 27 });   // 10-s leaps: a read every 40 s still shows
     expect(reads.length, 'never more than one read of the history a minute').toBeLessThanOrEqual(5);
-    await play(page, 2.5 * MIN);
+    await jump(page, wvw, 2.5 * MIN, { times: 5 });
     await expect(BIG(page), 'two minutes after the API came back').toHaveText(/^\d+$/);
     const counted = reads.length;
-    await play(page, 2 * MIN);
+    await jump(page, wvw, 2 * MIN, { times: 4 });
     expect(reads.length, 'no read once the corner counts').toBe(counted);
   });
   // The sheet answers with nothing of the last 3 h: the read at the opening is a copy in hand, younger
@@ -63,7 +63,7 @@ test.describe('the kill history out at the opening', () => {
     await visible(page);
     await openMap(page, wvw, BUTTON(page));
     await expect(BIG(page), 'the state: nothing to count at the opening').toHaveText('–');
-    await play(page, 4 * MIN);
+    await jump(page, wvw, 4 * MIN, { times: 8 });
     await expect(BIG(page), 'two minutes after the API came back').toHaveText(/^\d+$/);
   });
 });
@@ -179,10 +179,10 @@ test.describe('a group hours behind catching up', () => {
     await hidden(page, wvw, 458 * MIN);
     await visible(page);
     await openMap(page, wvw, BUTTON(page));
-    await play(page, 12 * MIN);
+    await jump(page, wvw, 12 * MIN, { times: 24 });
     // The rule is maps-early.test.mjs's (killView); here two looks, at 2 and 4 min.
     for (let i = 0; i < 2; i++) {
-      await play(page, 2 * MIN);
+      await jump(page, wvw, 2 * MIN, { times: 4 });
       const big = await BIG(page).textContent();
       await expect(page.locator('.info-popover .wvw-tab.is-lit'), `${(i + 1) * 2} min after the catch-up`).toHaveCount(0);
       expect(big === '–' || Number(big) < 1000, `the count ${big}, ${(i + 1) * 2} min after the catch-up`).toBe(true);

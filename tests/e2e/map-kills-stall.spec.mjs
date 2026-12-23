@@ -84,10 +84,12 @@ test.describe('a step after 24 min of still kills', () => {
 
 // The jump after 24 min of still kills, then steps of 3 min: the last step is short, but the 10 min window still holds
 // the jump, so the Hottest fight keeps saying the data paused, at the stall's start, until the jump leaves the window.
+// Until then the map's corner counts the window's kills over the stall since it began: the corner and the Hottest
+// fight say the pace of 12 a minute, never the jump as 10 min's.
 test.describe('the normal steps after a jump', () => {
   test.use({ timeline: killStepsAfterJump(24, 3, 12, 45) });
-  test('the Hottest fight says the data paused while the window holds the jump, then "now"', async ({ page, wvw }) => {
-    const { tiles } = await watch(page, wvw, { from: 26, min: 41, open: [] });
+  test('while the window holds the jump, the data paused and the corner counts over the stall, then "now"', async ({ page, wvw }) => {
+    const { tiles, maps } = await watch(page, wvw, { from: 26, min: 41, open: [32] });
     const paused = tiles.filter(t => t.at >= 26 && t.at <= 34);
     expect(paused.length).toBeGreaterThan(0);
     for (const t of paused) expect(t.name, `${t.at} min after opening`).toMatch(/, game data paused · \d{1,2}:\d{2} [AP]M\. Open the live map on it$/);
@@ -98,15 +100,7 @@ test.describe('the normal steps after a jump', () => {
     expect((now - shown + 1440) % 1440, 'minutes between the stall\'s start shown and now').toBeGreaterThanOrEqual(26);
     const last = tiles[tiles.length - 1];
     expect(last.name, `${last.at} min after opening, the jump out of the window`).toMatch(/, now\. Open the live map on it$/);
-  });
-});
 
-// The same state in the map's corner: the window's kills are counted over the stall since it began, so from the jump
-// to the window's end the corner and the Hottest fight say the pace of 12 a minute, never the jump as 10 min's.
-test.describe('the corner while the window holds the jump', () => {
-  test.use({ timeline: killStepsAfterJump(24, 3, 12, 45) });
-  test('counts over the stall: about 120 per 10 min, the balloon naming the stall', async ({ page, wvw }) => {
-    const { tiles, maps } = await watch(page, wvw, { from: 30, min: 36, open: [32] });
     const [m] = maps;
     expect(m.said, 'the corner').toMatch(/^\d+ kills · \d+ min$/);
     expect(m.mins, 'minutes the corner counts over').toBeGreaterThanOrEqual(30);
@@ -116,7 +110,7 @@ test.describe('the corner while the window holds the jump', () => {
     expect(hi, 'the corner\'s pace per 10 min').toBeGreaterThanOrEqual(115);
     expect(m.tip, 'its balloon').toMatch(/No swords: the kills came all at once after 24 min with no updates\.$/);
     // The jump is in the window until 34 min; after it the steps' own spread (4 steps of 36 in 10 min) is another matter.
-    for (const t of tiles.filter(t => t.at <= 33.5)) {
+    for (const t of tiles.filter(t => t.at >= 30 && t.at <= 33.5)) {
       expect(t.n, `${t.at} min after opening: "${t.name}"`).toBeLessThanOrEqual(125);
     }
     // The corner is read as the map opens, a moment after the tile, and its minutes are rounded.

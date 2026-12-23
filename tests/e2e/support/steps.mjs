@@ -34,12 +34,10 @@ export async function phone(page, width, { exact = true, height = 800 } = {}) {
 // back. Watches the standings meanwhile, so that the strip cannot be missed between two looks.
 export async function search(page, name) {
   await page.evaluate(() => {
-    window.__found = { strip: null, gone: false };
+    window.__found = { strip: null };
     new MutationObserver(() => {
-      const f = window.__found;
       const s = document.querySelector('.guild-found-strip');
-      if (s) { f.strip = s.textContent; f.gone = false; }
-      else if (f.strip) f.gone = true;
+      if (s) window.__found.strip = s.textContent;
     }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
   });
   await page.getByRole('combobox', { name: 'Guild name, exactly as in game' }).focus();

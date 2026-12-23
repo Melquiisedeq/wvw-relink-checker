@@ -12,9 +12,9 @@ test.describe.configure({ timeout: 2 * 60 * 1000 });
 const CONTENT = {
   'tier-map-btn': ".info-popover .wvw-plot g[role='button']",
   'server-guilds-btn': '.info-popover .info-popover-body',
-  'map-kd-btn': '.info-popover > :nth-child(2)',
-  'activity-btn': '.info-popover > :nth-child(2)',
-  'activity-info-btn': '.info-popover > :nth-child(2)',
+  'map-kd-btn': '.info-popover .pop-kd-row',
+  'activity-btn': '.info-popover .pop-figures',
+  'activity-info-btn': '.info-popover .pop-bar-row',
 };
 // A tier's map is a button on each tier of a region: a test each, which keeps
 // the longest of them short.
@@ -40,7 +40,8 @@ for (const [kind, scope] of SETS) {
       await button.click();
       pressed++;
       await expect(page.locator(CONTENT[kind]).first(), `${name}: popover content`).toBeAttached();
-      await wvw.settle();
+      // The other popovers are drawn whole on the click: nothing to wait for.
+      if (kind === 'tier-map-btn' || kind === 'server-guilds-btn') await wvw.settle();
       if (kind === 'tier-map-btn') {
         const types = await page.$$eval('.info-popover .wvw-tab', tabs => tabs.map(b => b.dataset.type));
         for (const type of types) {

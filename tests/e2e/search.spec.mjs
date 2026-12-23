@@ -3,7 +3,7 @@
 import { test, expect } from './support/fixtures.mjs';
 import { load, search } from './support/steps.mjs';
 
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use({ viewport: { width: 1280, height: 800 }, clock: 'playwright' });
 const team = page => page.locator('#searchAnswer .search-team').textContent();
 
 test("guild found: the arrow's strip names the guild and leaves by itself", async ({ page, wvw }) => {
@@ -14,7 +14,7 @@ test("guild found: the arrow's strip names the guild and leaves by itself", asyn
   await page.getByRole('button', { name: new RegExp(`^Show ${await team(page)} in the standings`) }).click();
   await expect.poll(() => page.evaluate(() => window.__found.strip), { message: 'the strip appearing' })
     .toBe(`${named} · from your search`);
-  await expect.poll(() => page.evaluate(() => window.__found.gone && !document.querySelector('.guild-found-strip')),
-    { message: 'the strip leaving by itself', timeout: 20000 }).toBe(true);
+  await page.clock.fastForward(8000);
+  await expect(page.locator('.guild-found-strip'), 'the strip leaving by itself').toHaveCount(0);
   await wvw.settle();
 });
