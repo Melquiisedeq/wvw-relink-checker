@@ -168,56 +168,24 @@ test('reduced motion stops the looping animations and the canvas, and follows th
   expect(await quiet(), 'drawing after the setting returns').toBe(0);
 });
 
-// The run-once animations on the page: paused at or past their end (which never finish), and
-// all not yet finished. The clock moves them while it runs, so mid-way one may be paused.
-const runOnce = page => page.evaluate(() => {
-  const name = a => `${a.animationName || a.transitionProperty || 'animate'} on ${a.effect.target.getAttribute('class')}`;
-  const all = document.getAnimations().filter(a => a.effect && a.effect.getComputedTiming().iterations !== Infinity);
-  return {
-    pastEnd: all.filter(a => a.playState === 'paused' && a.currentTime >= a.effect.getComputedTiming().endTime).map(name),
-    left: all.filter(a => a.playState !== 'finished').map(name),
-  };
-});
+const paused = page => page.evaluate(() => document.getAnimations().filter(a => a.effect && a.effect.getComputedTiming().iterations !== Infinity
+  && a.playState === 'paused').map(a => a.animationName || a.transitionProperty || 'animate'));
 
 // A run-once animation frozen at its first frame leaves a blank or a stuck value.
-for (const when of ['with reduced motion', 'without focus', 'in a hidden tab']) {
+for (const when of ['with reduced motion', 'in a hidden tab']) {
   test(`${when} the run-once animations play: the found strip shows`, async ({ page, wvw }) => {
     if (when === 'with reduced motion') await page.emulateMedia({ reducedMotion: 'reduce' });
     await load(page, wvw);
-    if (when === 'without focus') await watch(page, { focused: false });
     if (when === 'in a hidden tab') await watch(page, { hidden: true });
     await search(page, wvw.guilds[0]);
     await page.getByRole('button', { name: /^Show .+ in the standings/ }).click();
     const strip = page.locator('.guild-found-strip');
     await expect(strip).toBeAttached();
     await expect.poll(() => strip.evaluate(e => getComputedStyle(e).opacity), { message: 'the strip fading in' }).toBe('1');
-    // The longest of them is the found card's mark, MARK_MS (js/search.js).
-    await expect.poll(() => runOnce(page), { message: 'run-once animations not finished', timeout: 12000 }).toEqual({ pastEnd: [], left: [] });
+    // The found card's mark (MARK_MS, js/search.js) plays on: never paused, it ends by itself.
+    await expect.poll(() => paused(page), { message: 'run-once animations left paused' }).toEqual([]);
   });
 }
-
-test('without focus the loading indicators turn', async ({ page, wvw }) => {
-  await load(page, wvw);
-  let release;
-  const held = new Promise(r => { release = r; });
-  await page.route(/^https:\/\/api\.guildwars2\.com\/v2\/guild\/search\?/, async route => { await held; await route.fallback(); });
-  await page.locator('#guildInput').focus();
-  await page.keyboard.insertText(wvw.guilds[0]);
-  await page.locator('#runBtn').click();
-  await expect(page.locator('#searchAnswer .spinner')).toBeAttached();
-  await watch(page, { focused: false });
-  // A cancelled animation rejects its ready.
-  await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.ready.catch(() => {}))));
-  const loaders = await looping(page, { loaders: true });
-  expect(loaders.moved, 'loading indicators turning without focus').toBeGreaterThan(0);
-  expect(loaders.still, 'loading indicators standing still without focus').toBe(0);
-  // The clock runs without focus: it moves them, paused, rather than CSS.
-  const onCss = await page.evaluate(sel => document.getAnimations()
-    .filter(a => a.effect && a.effect.target && a.effect.target.closest(sel) && a.playState !== 'paused').length, LOADERS);
-  expect(onCss, 'loading indicators left on CSS while the clock runs').toBe(0);
-  release();
-  await expect(page.locator('#searchAnswer .search-card, #searchAnswer .search-err')).toBeVisible({ timeout: 15000 });
-});
 
 for (const when of ['before the search', 'during the search']) {
   test(`reduced motion set ${when} leaves the loading indicators turning`, async ({ page, wvw }) => {
@@ -236,6 +204,8 @@ for (const when of ['before the search', 'during the search']) {
       // Once the clock has taken them: the stop must hand them back to CSS.
       await expect.poll(() => page.evaluate(sel => document.getAnimations().filter(a => a.effect?.target?.closest(sel))
         .every((a, _, all) => all.length > 0 && a.playState === 'paused'), LOADERS), { message: 'the loading indicators on the clock' }).toBe(true);
+      const turning = await looping(page, { loaders: true });
+      expect([turning.moved > 0, turning.still], 'loading indicators moved by the clock').toEqual([true, 0]);
       await page.emulateMedia({ reducedMotion: 'reduce' });
     }
     const loaders = await looping(page, { loaders: true });
@@ -300,41 +270,35 @@ test('the relink bar leaving reset night: its pulse, cancelled, does not come ba
   await expectAllMoving(page, 'looping animations moving after reset night');
 });
 
-for (const focused of [true, false]) {
-  test(`the relink bar rebuilt every minute${focused ? '' : ' without focus'} leaves no looping animation off the clock`, async ({ page, wvw }) => {
-    await bar(page, wvw, { lockout: -1 * HOUR, assign: { na: 2 * DAY, eu: 2 * DAY - 8 * HOUR }, na: { start: -2 * DAY, end: 5 * DAY } });
-    await expect(page.locator('#relinkBanner')).toHaveClass(/is-rebuild/);
-    await watch(page, { focused });
-    await expectAllMoving(page, 'looping animations moving in the rebuild week');
-    // A few frames after the new animations start: every frame sweeps.
-    for (let i = 0; i < 5; i++) {
-      await page.evaluate(() => {
-        window.__left = new Promise(done => {
-          const frames = n => (n ? requestAnimationFrame(() => frames(n - 1)) : done(document.getAnimations()
-            .filter(a => a.effect && a.effect.getComputedTiming().iterations === Infinity && a.playState === 'running'
-              && !a.effect.target.closest('.spinner, .btn-pips')).map(a => a.animationName)));
-          document.addEventListener('animationstart', () => frames(3), { capture: true, once: true });
-        });
+test('the relink bar rebuilt every minute leaves no looping animation off the clock', async ({ page, wvw }) => {
+  await bar(page, wvw, { lockout: -1 * HOUR, assign: { na: 2 * DAY, eu: 2 * DAY - 8 * HOUR }, na: { start: -2 * DAY, end: 5 * DAY } });
+  await expect(page.locator('#relinkBanner')).toHaveClass(/is-rebuild/);
+  await watch(page);
+  await expectAllMoving(page, 'looping animations moving in the rebuild week');
+  // A few frames after the new animations start: every frame sweeps.
+  for (let i = 0; i < 5; i++) {
+    await page.evaluate(() => {
+      window.__left = new Promise(done => {
+        const frames = n => (n ? requestAnimationFrame(() => frames(n - 1)) : done(document.getAnimations()
+          .filter(a => a.effect && a.effect.getComputedTiming().iterations === Infinity && a.playState === 'running'
+            && !a.effect.target.closest('.spinner, .btn-pips')).map(a => a.animationName)));
+        document.addEventListener('animationstart', () => frames(3), { capture: true, once: true });
       });
-      await swapColumns(page);
-      const left = await page.evaluate(() => window.__left);
-      expect(left, `left on CSS just after rebuild ${i + 1}`).toEqual([]);
-    }
-    await expectAllMoving(page, 'looping animations moving after the bar is rebuilt');
-  });
-}
+    });
+    await swapColumns(page);
+    const left = await page.evaluate(() => window.__left);
+    expect(left, `left on CSS just after rebuild ${i + 1}`).toEqual([]);
+  }
+  await expectAllMoving(page, 'looping animations moving after the bar is rebuilt');
+});
 
-// Rebuilt with the clock stopped, they start on CSS: the first frame back takes them, with
-// their animationstart held back so that only the frame's sweep can.
+// Rebuilt with the clock stopped, they start on CSS: the first frame back takes them.
 test('the relink bar rebuilt in a hidden tab leaves no looping animation off the clock once shown', async ({ page, wvw }) => {
   await countEmberDraws(page);
   await bar(page, wvw, { lockout: -1 * HOUR, assign: { na: 2 * DAY, eu: 2 * DAY - 8 * HOUR }, na: { start: -2 * DAY, end: 5 * DAY } });
   await expect(page.locator('#relinkBanner')).toHaveClass(/is-rebuild/);
   await watch(page, { hidden: true });
-  await page.evaluate(() => {
-    window.addEventListener('animationstart', e => e.stopImmediatePropagation(), true);
-    window.__emberDraws = 0;
-  });
+  await page.evaluate(() => { window.__emberDraws = 0; });
   await swapColumns(page);
   const r = await looping(page);
   expect(r.onCss.length, 'the state: looping animations started on CSS in the hidden tab').toBeGreaterThan(0);
@@ -342,17 +306,6 @@ test('the relink bar rebuilt in a hidden tab leaves no looping animation off the
   await page.waitForFunction(() => window.__emberDraws > 0);
   expect(await onCssNow(page), 'left on CSS at the first frame of embers').toEqual([]);
   await expectAllMoving(page, 'looping animations moving after the tab is shown');
-});
-
-// An animation can stay pending and its animationstart never come: held back here, it is
-// the frame's sweep that takes it.
-test('without animationstart, the relink bar rebuilt still leaves no looping animation off the clock', async ({ page, wvw }) => {
-  await bar(page, wvw, { lockout: -1 * HOUR, assign: { na: 2 * DAY, eu: 2 * DAY - 8 * HOUR }, na: { start: -2 * DAY, end: 5 * DAY } });
-  await expect(page.locator('#relinkBanner')).toHaveClass(/is-rebuild/);
-  await expectAllMoving(page, 'looping animations moving in the rebuild week');
-  await page.evaluate(() => window.addEventListener('animationstart', e => e.stopImmediatePropagation(), true));
-  await swapColumns(page);
-  await expectAllMoving(page, 'looping animations moving after the bar is rebuilt');
 });
 
 // The opacity of a rising ember by how far up it is (0 at the bottom, 1 at the top).

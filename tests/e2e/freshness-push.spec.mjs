@@ -8,7 +8,7 @@
 import { test, expect } from './support/fixtures.mjs';
 import { FOCUS, MIN, connectionDrops, hidden, livePush, plainReset, playing, playingHalfMinutes, pushWeekTurn, visible } from './support/scenarios.mjs';
 import { versionName } from './support/gw2.mjs';
-import { firstTier, load, openMap, play } from './support/steps.mjs';
+import { firstTier, jump, load, openMap, play } from './support/steps.mjs';
 import { loadNow, loadSettled, newestVersionKnown, pushHeardAt, pushIsLive, scoreOf, weekOf } from './support/page.mjs';
 
 const SITE = 'https://wvwrelink.com';
@@ -351,8 +351,7 @@ test.describe('anywhere but wvwrelink.com', () => {
     const push = await livePush(page, wvw);
     const n = reads(page);
     await load(page, wvw);
-    await play(page, 2 * MIN);
-    await wvw.settle();
+    await jump(page, wvw, 2 * MIN, { times: 12 });
     expect(push.opened, 'sockets opened').toBe(0);
     expect(n.summary, 'summary reads in 2 min').toBeGreaterThanOrEqual(3);
   });
@@ -380,8 +379,11 @@ test.describe('the week turns with the push live', () => {
       grid: await page.locator('#standingsGridNA .standing-match').count() });
     let drawn = false;
     for (let i = 0; i < 12; i++) {
-      await play(page, 30 * 1000, { using: true, push });
+      await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
+      await push.sync();
+      await play(page, WAITED);
       await wvw.settle();
+      await jump(page, wvw, 30 * 1000 - WAITED);
       const seen = await weeks();
       expect(seen.map, `what the map pull kept, ${i * 30} s on`).toBe(start);
       // The list may still hold the week that ended until its five-minute read; once it holds the new one it keeps it.

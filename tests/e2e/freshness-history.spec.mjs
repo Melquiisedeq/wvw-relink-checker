@@ -1,5 +1,3 @@
-// /api/latest, the second read of the matches: bodies of the live matches as JSON with
-// only the running skirmish, the finished ones at /api/history, read once per version.
 import { test, expect } from './support/fixtures.mjs';
 import { historyOf, liveOf } from './support/gw2.mjs';
 import { load, recordedJson } from './support/steps.mjs';
@@ -14,17 +12,14 @@ const JSON_HEADERS = { 'Content-Type': 'application/json', 'Access-Control-Allow
 const sum = m => ['red', 'blue', 'green'].reduce((n, c) => n + m.scores[c], 0);
 // Answers /api/latest (and its summary, which is the same list without the bodies) with `body`.
 async function serve(page, body) {
-  const state = { reads: 0 };
   await page.route(LATEST, async route => {
     if (route.request().method() !== 'GET') return route.fallback();
     const summary = route.request().url().endsWith('/summary');
-    if (!summary) state.reads++;
     const out = summary
       ? Object.fromEntries(body.matches.filter(m => typeof m.id === 'string').map(m => [m.id, { start: m.start, score: m.score, at: m.at, by: m.by }]))
       : body;
     await route.fulfill({ status: 200, body: JSON.stringify(out), headers: JSON_HEADERS });
   });
-  return state;
 }
 
 // Answers /api/history with `answer(region, v)`: a value, a text as it is, or null for the Worker's 404.
@@ -45,8 +40,8 @@ async function serveHistory(page, wvw, answer) {
 const all = recordedJson('https://api.guildwars2.com/v2/wvw/matches?ids=all');
 const [a, b] = all.filter(m => Date.parse(m.end_time) > recording().recordedAt).slice(0, 2);
 const bump = (m, n) => ({ ...m, scores: { ...m.scores, red: m.scores.red + n } });
-// An entry of /api/latest, with the whole body (every skirmish in it, so no history is asked).
-const entry = (id, m, start = Date.parse(m.start_time)) => ({ id, start, score: sum(m), at: 0, by: 'check-page', v: 2, body: m });
+// An entry of /api/latest.
+const entry = (id, m) => ({ id, start: Date.parse(m.start_time), score: sum(m), at: 0, by: 'check-page', v: 2, body: m });
 
 // Format 2 as the readers send it: the live part, its finished skirmishes apart. What is read when, and what is
 // not joined, is api.test.mjs's (tests/unit/page): here, the joined body reaches the list.

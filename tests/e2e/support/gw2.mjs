@@ -76,8 +76,6 @@ const FLIPPABLE = new Set(['Camp', 'Tower', 'Keep']);
 const ID_RE = /^[12]-[1-9]$/;
 const API = 'https://api.guildwars2.com/v2/wvw/matches?';
 const TACTICS = 'https://api.guildwars2.com/v2/guild/upgrades?ids=';
-const SHEET_RESET_RATIO = 0.5;   // apps-script/kills/kills.gs, RESET_RATIO
-const SHEET_KILLS_URL = 'https://docs.google.com/spreadsheets/d/1Lh6dGhlYVvvKlXT_tofEUKZhYGW71Jij1IstbdPF2fg/gviz/tq?tqx=out:csv&sheet=kills';   // js/config.js, KILLS_SHEET_URL
 const DEFAULT_SCORE = Object.freeze({ red: 120, blue: 80, green: 60 });   // per minute
 const DEFAULT_KILLS = Object.freeze({ Center: 30 });                     // per minute: a fight on EBG
 
@@ -300,25 +298,10 @@ class Timeline {
     return this.#with([{ kind: 'worker-kills' }]);
   }
 
-  // For the whole timeline the game gives victory points by a table other than WAR_VP: every body has one VP
-  // more for red than its finished skirmishes add up to.
-  vpTableChanged() {
-    return this.#with([{ kind: 'vp-changed' }]);
-  }
-
   // For the whole timeline the team of each colour in `teams` is the id given with the match's tier number after it (so that no two matches share a team, and no table names it) or, with
   // null, none at all: the match lists only the old world numbers on that side. Every match of the focus region.
   teams(teams) {
     return this.#with([{ kind: 'teams', teams }]);
-  }
-
-  // For the whole timeline the kills sheet as kills.gs writes it (apps-script/kills/kills.gs):
-  // each minute in which the score its read gets rose, a row stamped with that minute, the
-  // kills, start and score of that body; each write drops the rows over 2 h older than it.
-  // `visitor`: kills.gs reads what the visitor's group answers (olderPool, a visitor's stall),
-  // not what our readers do.
-  sheetKills({ visitor = false } = {}) {
-    return this.#with([{ kind: 'sheet-kills', visitor }]);
   }
 
   // From here on the API answers every match URL with the bodies of this moment
@@ -365,12 +348,6 @@ class Timeline {
   newWeek({ relink = false } = {}) {
     const at = Math.max(this.#cursor, this.#weekEnd - recording().recordedAt);
     return this.#with([{ kind: 'week', at, region: this.#focus[0], relink }], at, this.#opensAt, this.#weekEnd + WEEK_MS);
-  }
-
-  // A relink: the new week with the red teams moved one tier down the region,
-  // and for an hour the older group serving last week's bodies (js/api.js, WEEK_HOLD_MS).
-  relinkNight() {
-    return this.newWeek({ relink: true }).olderPool(60);
   }
 
   // ---- reading the timeline -------------------------------------------
@@ -450,7 +427,7 @@ class Timeline {
     for (const id of ids) roll(id, horizon);
     for (const list of frames.values()) list.sort((a, b) => a.at - b.at);
     const windows = kind => this.#ops.filter(o => o.kind === kind).sort((a, b) => a.at - b.at);
-    this.#compiled = { anchor, base, bodyOf, ids, frames, pools: windows('pool'), statuses: windows('status'), latest: windows('latest'), history: windows('history'), gone: windows('gone'), held: windows('held'), stalls: windows('stall'), workerKills: this.#ops.some(o => o.kind === 'worker-kills'), vpChanged: this.#ops.some(o => o.kind === 'vp-changed'), sheetKills: this.#ops.find(o => o.kind === 'sheet-kills') || null, teams: Object.assign({}, ...this.#ops.filter(o => o.kind === 'teams').map(o => o.teams)) };
+    this.#compiled = { anchor, base, bodyOf, ids, frames, pools: windows('pool'), statuses: windows('status'), latest: windows('latest'), history: windows('history'), gone: windows('gone'), held: windows('held'), stalls: windows('stall'), workerKills: this.#ops.some(o => o.kind === 'worker-kills'), teams: Object.assign({}, ...this.#ops.filter(o => o.kind === 'teams').map(o => o.teams)) };
     return this.#compiled;
   }
 
@@ -552,7 +529,6 @@ class Timeline {
     const { state } = this.#frame(id, t);
     const b = materialise(this.#compile().bodyOf(id, state.week), state);
     if (state.zeroed.length) ZEROED.set(b, state.zeroed.length);
-    if (this.#compile().vpChanged) b.victory_points.red += 1;
     if (id[0] === this.#focus[0]) {
       for (const [color, team] of Object.entries(this.#compile().teams)) {
         const rest = (b.all_worlds[color] || []).filter(n => Number(n) < 10000);
@@ -893,8 +869,6 @@ class Server {
       }
       return { ...json(200, { at: newest, matches: bodies.map(b => copyEntry(b, at(b.id))) }), date: pageNow };
     }
-    const { sheetKills } = Timeline.compiled(this.#tl);
-    if (sheetKills && url === SHEET_KILLS_URL) return { status: 200, type: 'text/csv; charset=utf-8', body: Buffer.from(this.#sheet(t, sheetKills.visitor)) };
     if (path === '/api/kills') {
       const rows = this.#rows(t);
       if (rows) return json(200, { rows });
@@ -929,34 +903,6 @@ class Server {
     const moved = msg.matches.filter(m => m.at === at).map(m => copyEntry(this.#body(m.id, up, anchor + up, false), at));
     const prev = Math.max(0, ...msg.matches.filter(m => m.at !== at).map(m => m.at));
     return gzipSync(JSON.stringify({ version: msg.version, prev, matches: moved }));
-  }
-
-  // The kills sheet at t (sheetKills): the focus match's rows as CSV, every column quoted as gviz does.
-  #sheet(t, visitor) {
-    const { anchor } = Timeline.compiled(this.#tl);
-    const id = this.#tl.focus;
-    let rows = [];
-    let last = -Infinity;
-    for (let m = 0; m <= t; m += MIN) {
-      if (this.#tl.statusAt(m) !== null && (visitor || this.#tl.readersStatusAt(m) !== null)) continue;
-      const b = this.#body(id, visitor ? this.#at(m).t : this.#tl.readersUp(m), anchor + m, false);
-      const score = sum(b.scores);
-      if (!(score > last)) continue;
-      last = score;
-      const at = anchor + m;
-      rows = rows.filter(r => r[0] >= at - 120 * MIN);
-      const k = Object.fromEntries(b.maps.map(x => [x.type, sum(x.kills)]));
-      const prev = rows[rows.length - 1];
-      const st = Date.parse(b.start_time);
-      if (prev && st < prev[6]) continue;
-      // kills.gs, rowFor_: each map's running maximum over the row before, unless a new week or a drop below half.
-      const keep = prev && st === prev[6];
-      rows.push([at, id, ...MAPS.map((type, i) => {
-        const n = k[type] || 0;
-        return keep && n >= prev[2 + i] * SHEET_RESET_RATIO ? Math.max(n, prev[2 + i]) : n;
-      }), st, score]);
-    }
-    return rows.map(r => r.map(v => `"${v}"`).join(',')).join('\n');
   }
 
   // /api/kills: the recorded rows and a row per state of the timeline, the

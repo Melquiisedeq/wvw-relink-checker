@@ -73,8 +73,6 @@ export const regionGoneAtOpen = (min = 5, id = '2-1') => gw2.match(id).advance(1
 // Mid-week, the game's API and our copy both down when the page opens: no standings ever answer.
 export const downAtOpen = (min = 5, id = '2-1') => gw2.match(id).advance(12).status(503).latestStatus(503).pageOpens().advance(min);
 
-// Victory points by a table the site does not know (gw2.vpTableChanged), `min` minutes of play.
-export const vpTableChanged = (min = 10, id) => opened(id).vpTableChanged().advance(min);
 
 // Teams the table does not name, each with a long id so that the name the page makes of it ("Unknown team (ID …)")
 // is long (gw2.teams), `min` minutes of play.
@@ -126,12 +124,12 @@ export const copyAheadOld = (age = 20, lag = 30, min = 8, id) => {
 };
 
 // The NA week turns with our copy ahead: /api/latest holds every tier's new week (counters at
-// zero; `moves`: the red teams one tier down, as a reset's moves) while every read of the
+// zero, the red teams one tier down, as a reset's moves) while every read of the
 // visitor's lands on a group `lag` minutes behind, still on the week that ended. The weeks end
 // on the reset the page keeps (resetOnTime), so the copy's start is the reset's own. The
 // recording's assignment timer names that reset a relink; plainReset (below) makes it a weekly one.
-export const copyAheadAtTurn = ({ lag = 10, min = 6, moves = true } = {}) =>
-  gw2.match(FOCUS).resetOnTime().advance(12).pageOpens().newWeek({ relink: moves }).olderPool(lag, { every: true }).advance(min);
+export const copyAheadAtTurn = ({ lag = 10, min = 6 } = {}) =>
+  gw2.match(FOCUS).resetOnTime().advance(12).pageOpens().newWeek({ relink: true }).olderPool(lag, { every: true }).advance(min);
 
 // A skirmish ends while the tab is away: `min` minutes of play from the opening
 // carry the match past its next two-hour mark (the recording's is 105 min
@@ -331,7 +329,6 @@ export { wake } from './steps.mjs';
 //   await push.sync();             // told only if the world has a version not told yet (each step of a test)
 //   push.data = true;              // from here each tell to a ?v=2 socket brings its matches, in the binary behind it
 //   push.refuse = true;            // each new connection closed at once, 1013 (or the code given: 4013, 1011)
-//   push.hangUp = true;            // each new connection gets its first message, then is closed, 1011
 //   push.greet = false;            // a new connection gets no first message: the next push.sync is its first
 //   await connectionDrops(push);   // the connection falls mid-visit (below)
 export async function livePush(page, wvw) {
@@ -339,7 +336,7 @@ export async function livePush(page, wvw) {
   let synced = 0;
   const newestOf = msg => Math.max(0, ...msg.matches.map(m => m.at));
   const push = {
-    opened: 0, pings: 0, misuse: 0, data: false, refuse: false, mute: false, quiet: false, hangUp: false, greet: true,
+    opened: 0, pings: 0, misuse: 0, data: false, refuse: false, mute: false, quiet: false, greet: true,
     get open() { return open.size; },
     async tell(msg) {
       const text = typeof msg === 'string' ? msg : JSON.stringify(msg ?? await wvw.told());
@@ -371,7 +368,6 @@ export async function livePush(page, wvw) {
     // No round trip to the page first: a read of the page's own could hold the version before the greeting.
     const known = wvw.toldNow();
     if (known && push.greet) { ws.send(JSON.stringify(known)); synced = Math.max(synced, newestOf(known)); }
-    if (push.hangUp) { open.delete(ws); ws.close({ code: 1011, reason: 'internal error' }); }
   });
   return push;
 }
@@ -388,17 +384,14 @@ export async function connectionDrops(push, { silent = false, quiet = false } = 
 
 // ---- the reset ---------------------------------------------------------
 // The reset a timeline reaches is a plain weekly one: the game's assignment timer and
-// /api/relink name the relink four weeks on. Set before the page opens. `ownRelink`: /api/relink
-// names the recording's relink instead (read during the rebuild the timer leaves open); `wvw` with
-// `timer: false`: the assignment timer answers 503.
-export async function plainReset(page, { ownRelink = false, timer = true, wvw } = {}) {
+// /api/relink name the relink four weeks on. Set before the page opens.
+export async function plainReset(page) {
   const url = 'https://api.guildwars2.com/v2/wvw/timers/teamAssignment';
   const was = recordedJson(url);
   const on = t => new Date(Date.parse(t) + 28 * 24 * HOUR).toISOString().replace('.000Z', 'Z');
   const at = { na: on(was.na), eu: on(was.eu) };
-  if (timer) await answer(page, url, at);
-  else await fail(page, wvw, /^https:\/\/api\.guildwars2\.com\/v2\/wvw\/timers\/teamAssignment$/);
-  await answer(page, /\/api\/relink$/, { window: Date.parse(ownRelink ? was.na : at.na) / 1000, published: 0 });
+  await answer(page, url, at);
+  await answer(page, /\/api\/relink$/, { window: Date.parse(at.na) / 1000, published: 0 });
 }
 
 // Our copy (/api/latest, any version) as `alter(answer, now)` leaves it: the Worker's answer
@@ -419,10 +412,10 @@ export async function copyAltered(page, wvw, alter) {
 
 // Our copy with the Worker's `taken` count on each match (worker/index.mjs, takenOf), as `count` makes it from the
 // body: by default the objectives flipped since the week's first minute, each worth its `points_capture`, and the
-// maps' takes in the 30 min up to the entry's `at`, by the team that took each (`by`), plus `extra` takes of no known
-// team on each map with one, as the flips stored before the Worker kept their teams. A stand-in for the
-// accumulator, which counts at the Worker: the specs check what the page shows of a count, not how it is made.
-// Returns what it served, { id: taken }, as of the last answer.
+// maps' takes in the 30 min up to the entry's `at`, by the team that took each (`by`), plus `extra` takes on each
+// map with one that `by` does not count: the Worker serves no such count, and the page gives the number alone
+// (js/highlights.js). A stand-in for the accumulator, which counts at the Worker: the specs check what the page
+// shows of a count, not how it is made. Returns what it served, { id: taken }, as of the last answer.
 export async function copyTaken(page, wvw, { extra = 0, count = null } = {}) {
   const served = {};
   await copyAltered(page, wvw, data => {

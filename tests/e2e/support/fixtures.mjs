@@ -200,7 +200,7 @@ export const test = base.extend({
     const toldNow = () => (server ? server.told(Date.now() + offset - lead) : null);
     // The binary behind that message, as of the same instant.
     const toldData = async () => (server ? server.toldData(await now() - lead) : null);
-    await use({ url: (origin || site.url) + '/', told, recordedAt, opensAt, guilds, tiers: expectedTiers(), toldNow, toldData, hold, problems, problem, allowLog: re => allowed.push(re), settle, now, skew, ahead, timeline });
+    await use({ url: (origin || site.url) + '/', told, recordedAt, opensAt, guilds, tiers: expectedTiers(), toldNow, toldData, hold, problems, allowLog: re => allowed.push(re), settle, now, skew, ahead, timeline });
 
     // A failure here must not hide the test's own: it joins the problems below.
     await addCoverage(covering).catch(e => problem('coverage: ' + (e?.message || e)));
