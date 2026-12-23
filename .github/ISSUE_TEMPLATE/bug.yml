@@ -45,6 +45,6 @@ body:
     attributes:
       label: Before you send
       options:
-        - label: The name I used is the guild's full name, not its tag
+        - label: If this is about a guild, I used its full name, not its tag
           required: true
         - label: I had a look at the Limitations in the README

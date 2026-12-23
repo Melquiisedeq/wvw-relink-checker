@@ -13,7 +13,7 @@ the files, and it will still work in five years for the same reason. The one
 script from elsewhere is Cloudflare's visit counter, and the page does not
 need it to work. `worker/`, the Supabase readers in `supabase/` and the Apps Scripts in
 `apps-script/` are the code that runs outside the browser; `worker/` follows the
-same rule: one file of code, no dependencies, nothing to install. There is no local setup for
+same rule: two files of code, no dependencies, nothing to install. There is no local setup for
 `worker/`: the tests in `tests/unit/` run it under Node against a stand-in for its database (`tests/worker-fakes/`, which the browser tests use too);
 merging into `main` deploys the code, and a schema file is run by hand. The browser tests in
 `tests/e2e/` are the one place with dependencies, Playwright Test,
@@ -27,8 +27,8 @@ an issue first and say what for.
 site/          everything the browser downloads; Cloudflare serves it as it is
   index.html   markup and the ordered list of scripts
   css/         one stylesheet per concern
-  js/          one file per concern, loaded in order; boot.js runs last,
-               then js/maps.js, asked for by js/maps-early.js
+  js/          one file per concern, loaded in order; boot.js runs last, then
+               the three that scripts ask for: maps.js, highlights.js, news.js
   assets/      map renders, game icons, the link-preview card and the search image
   _headers     response headers, the CSP among them
 worker/        wvwrelink.com/api: takes each script's signed results into a
@@ -37,7 +37,7 @@ worker/        wvwrelink.com/api: takes each script's signed results into a
                newer matches are in, and serves the page its reads (/api/kills,
                /api/relink, /api/latest,
                /api/latest/summary, /api/history/<region>, /api/notes); its
-               SQL schemas and wrangler.jsonc sit beside index.mjs
+               SQL schemas and wrangler.jsonc sit beside index.mjs and notes.mjs
 apps-script/   the three Google Apps Script projects: the two behind the
                spreadsheets, the teams notice and the kills history, and the
                game's update notes, bound to no file; the copies they are
@@ -60,9 +60,10 @@ CONTRIBUTING.md  SECURITY.md  LICENSE
 `index.html` decides everything: `config.js` and `dom.js` come first because
 everything reads them, and `boot.js` comes last because it starts the page. A
 new file goes into that list at the right position, not at the end by default.
-One file is outside it: `maps.js`, the map drawing, which `maps-early.js` asks
-for once the standings are drawn or a map is opened, so it runs after all of
-them.
+Three files are outside it, so they run after all of them: `maps.js`, the map
+drawing, which `maps-early.js` asks for once the standings are drawn or a map is
+opened, and `highlights.js` and `news.js`, which `boot.js` asks for after the
+first standings.
 
 **The Content Security Policy is strict.** It is a response header in
 `site/_headers`, never a `<meta>` (in Chromium, a policy in a `<meta>` makes the
@@ -127,9 +128,7 @@ only where neither names it), counts requests (`page.on('request')`) rather
 than calls, and waits on what is drawn or on the clock. What none of those
 shows is asked of the page through one file, `tests/e2e/support/page.mjs`, a
 function there for each thing read or done; `tests/unit/e2e/spec-port.test.mjs`
-fails on a name from `site/js/` anywhere else under `tests/e2e/` (its
-`WAITING` list holds the older specs that still use some; a review takes no
-name added there). A test added in place of an older one says so in its pull
+fails on a name from `site/js/` anywhere else under `tests/e2e/`. A test added in place of an older one says so in its pull
 request, and the older one goes, or the pull request says why it stays.
 
 After a change that makes the page fetch something new, record again from the
@@ -158,7 +157,7 @@ or a file's coverage under `node --test` falls (`tests/e2e/data/coverage.json`);
 which measure and which file. The browser tests run on two machines, `e2e (1/2)` and `e2e (2/2)`. Another job,
 `warn`, is not required: it runs the tests tagged `@timing` (they count frames, which a busy runner
 moves) and `@quarantine` (one that fails for the machine, not the page, until it is fixed); red there
-blocks nothing, and its summary says what failed. `@advisory` is a test that only warns by design: the axe accessibility scan of four screens (`tests/e2e/axe.spec.mjs`), whose violations the summary lists; it becomes a blocking check only by the owner's decision, with its list at zero. The coverage job's summary has the table per
+blocks nothing, and its summary says what failed. `@advisory` is a test that only warns by design: the axe accessibility scan of five screens (`tests/e2e/axe.spec.mjs`), whose violations the summary lists; it becomes a blocking check only by the owner's decision, with its list at zero. The coverage job's summary has the table per
 file with both suites joined, but only the `node --test` numbers have a floor: the browser's move a
 little between runs of one commit, the node tests' do not. `npm run coverage` in `tests/e2e` measures
 it locally, running both test suites and comparing with `data/coverage.json`; `npm run coverage:write`
