@@ -138,7 +138,7 @@
 .wvw-board{
   /* Icon 22 + gap 5 + two digits at ~15: 42px of content, three to spare. */
   --board-cell:45px;
-  /* max-width is for when the stage stacks narrow and the column is no longer 350px. */
+  /* For when the stage stacks and the column is no longer fixed. */
   width:auto;max-width:420px;
   display:flex;flex-direction:column;
   border:1px solid var(--border);border-top-color:rgba(255,255,255,.12);
@@ -153,7 +153,6 @@
 /* A hairline, not a gap: it keeps a stack of three from reading as three loose strips. The game does the same. */
 .wvw-board-row + .wvw-board-row{border-top:1px solid rgba(255,255,255,.055);}
 
-/* A fixed basis, not flex:1: growing strands the icons away from the name. */
 .wvw-board-team{
   flex:1 1 auto;min-width:0;font-weight:700;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
@@ -173,7 +172,7 @@
 }
 .wvw-board-head .wvw-board-counts{text-align:center;}
 
-/* The column count comes from paintMapBoard; only the width is set here. */
+/* The columns come from paintMapBoard, each --board-cell wide. */
 .wvw-board-counts{display:grid;flex:0 0 auto;}
 .wvw-board-cell{
   display:flex;align-items:center;justify-content:center;gap:5px;

@@ -173,8 +173,7 @@
      lightness and barely registers; the halo makes the number read as switched on. */
   text-shadow:0 1px 2px rgba(0,0,0,.6), 0 0 12px rgba(102,245,255,.55);
 }
-/* The label lifts with its number, or NA and EU read the same. White, not the accent,
-   which reads as a hyperlink elsewhere. */
+/* The label lifts with its number, or NA and EU read the same. */
 .relink-banner.is-urgent .relink-stat:not(.relink-stat--primary) .relink-stat-value .region.is-now{
   /* Weight and a nudge of tone: every hue on this line is taken (grey the other region
      label, white the other number, cyan the number beside it). */
@@ -261,8 +260,8 @@
 .relink-alert--relink .swords-icon{color:var(--accent-bright);}
 
 /* ---- The last week of the season -------------------------------- */
-/* "Next Relink" in the accent between two swords, the same with the lockout up. The selector outranks the
-   urgent reset's title rule above (its underline and tracking included). */
+/* "Next Relink" in the accent between two swords, the same with the lockout up. Same
+   specificity as the urgent reset's title rule above: it has to come after it. */
 .relink-banner .relink-stat.relink-week:not(.relink-stat--primary):not(.relink-stat--calm) .relink-stat-title{
   position:relative;overflow-x:clip;color:var(--accent-bright);letter-spacing:.1em;text-decoration:none;
   text-shadow:0 1px 0 rgba(0,0,0,.6);

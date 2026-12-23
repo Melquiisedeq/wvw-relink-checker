@@ -87,9 +87,8 @@ body{
   .wvw-hud-shine,.wvw-hud-shine-in{animation-play-state:paused !important;}
 }
 
-/* ---- Scrollbars: the popovers and the map's detail column. -webkit- pseudo-elements,
-   not scrollbar-width/scrollbar-color, which turn these rules off in Chromium. Firefox
-   keeps its own. ---- */
+/* ---- Scrollbars: the popovers and the map's detail column. scrollbar-width in Chromium
+   turns the -webkit- rules off, so Firefox's pair stays inside the @supports below. ---- */
 .info-popover::-webkit-scrollbar,
 .wvw-detail::-webkit-scrollbar{width:9px;}
 
@@ -114,8 +113,6 @@ body{
   background-color:rgba(127,214,242,.55);
 }
 
-/* Firefox. It must stay inside this @supports: scrollbar-width in Chromium turns every
-   -webkit- rule above off. */
 @supports not selector(::-webkit-scrollbar) {
   .info-popover,
   .wvw-detail{
