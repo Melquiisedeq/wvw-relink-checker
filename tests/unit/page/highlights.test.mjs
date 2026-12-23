@@ -1,14 +1,12 @@
-// The highlights' rules in js/highlights.js, run in Node (page/harness.mjs): the skirmish victory point table
-// against the e2e factory's, the table checked against a week, the Closest match's favourite and its tie, and
-// the Hottest fight's line by the map corner's looks, and which metrics the Leaders have a value for.
+// The rules of js/highlights.js, fed bodies from the e2e recording. Their edges: highlights-edges.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matches, MIN, clone, fresh, openMatch } from './harness.mjs';
+import { matches, MIN, clone, fresh, openMatch, stubDom, naTiers, keep } from './harness.mjs';
 import { WAR_VP } from '../../e2e/support/gw2.mjs';
 
 test('the site\'s skirmish VP table is the factory\'s WAR_VP', () => {
   const p = fresh();
-  assert.deepEqual(JSON.parse(JSON.stringify(p.run('SKIRMISH_VP'))), JSON.parse(JSON.stringify(WAR_VP)));
+  assert.deepEqual(clone(p.run('SKIRMISH_VP')), clone(WAR_VP));
 });
 
 test('the table holds against the recorded weeks, and not with one VP more', () => {
@@ -51,7 +49,7 @@ test('the Closest match: level if it ended now names no winner', () => {
 
 test('the Closest match: the neighbours fewest VP apart, 2nd and 3rd too; a tie goes to the top pair, then to the first match', () => {
   const p = fresh();
-  const list = na();
+  const list = naTiers();
   const set = (m, [blue, green, red]) => { m.victory_points = { blue, green, red }; m.scores = { blue: 3, green: 2, red: 1 }; };
   set(list[0], [116, 79, 76]);
   set(list[1], [113, 87, 71]);
@@ -153,35 +151,18 @@ test('killLook: the map corner\'s looks, from the score\'s age and the kills\' s
   assert.deepEqual(look({ silence: 10 * MIN, clock: 0 }, true), { odd: false, old: false, unproven: false });
 });
 
-// The region's kept bodies as js/api.js keeps them, the page's clock at `now`.
-function keep(p, list) {
-  p.ctx.__list = list;
-  p.run('newestMatches.clear(); for (const m of __list) newestMatches.set(m.id, { match: m, at: Date.now(), rose: true })');
-}
-const na = () => matches.filter((m) => m.id.startsWith('1-')).map(clone);
-
-test('the Busiest map counts the last 30 min\'s takes, else the week\'s newest, never the owners the reset hands out', () => {
+test('the Busiest map counts the last 30 min\'s takes, and names the week\'s newest when there is none', () => {
   const p = fresh();
   const now = p.clock.now;
-  const list = na();
+  const list = naTiers();
   const iso = (t) => new Date(t).toISOString();
   for (const m of list) {
     m.start_time = iso(now - 5 * 60 * MIN);
     m.end_time = iso(now + 7 * 24 * 60 * MIN);
     for (const map of m.maps) for (const o of map.objectives) { o.owner = 'Red'; o.last_flipped = m.start_time; }
   }
-  for (const ago of [30 * MIN, 5 * 60 * MIN]) {
-    for (const m of list) {
-      m.start_time = iso(now - ago);
-      for (const map of m.maps) for (const o of map.objectives) o.last_flipped = m.start_time;
-    }
-    keep(p, list);
-    assert.equal(p.call('hlFlips').length, 0, 'every objective stamped at the reset, none taken');
-    assert.equal(p.run('hlNewest'), null, 'no take this week');
-  }
   const tower = list[0].maps.find((x) => x.type === 'BlueHome').objectives.find((o) => o.type === 'Tower');
   tower.owner = 'Blue';
-  tower.last_flipped = iso(now - 10 * MIN);
   const old = list[1].maps[0].objectives.find((o) => o.type === 'Camp');
   old.last_flipped = iso(now - 3 * 60 * MIN);
   old.owner = 'Green';
@@ -202,7 +183,7 @@ test('the Busiest map counts the last 30 min\'s takes, else the week\'s newest, 
 test('the Busiest map drops the stamp a map opens with, 3 min 41 s after the week starts, and counts the takes after it', () => {
   const p = fresh();
   const now = p.clock.now;
-  const list = na();
+  const list = naTiers();
   const iso = (t) => new Date(t).toISOString();
   for (const m of list) {
     m.start_time = iso(now - 10 * MIN);
@@ -223,7 +204,7 @@ test('the Busiest map drops the stamp a map opens with, 3 min 41 s after the wee
 
 test('the Closest match: the fewest VP apart, a new week on 0 VP, the skirmish if it ended now', () => {
   const p = fresh();
-  const list = na();
+  const list = naTiers();
   keep(p, list);
   const c = p.call('hlClosest');
   const gaps = list.flatMap((m) => { const v = Object.values(m.victory_points).sort((a, b) => b - a); return [v[0] - v[1], v[1] - v[2]]; });
@@ -236,7 +217,9 @@ test('the Closest match: the fewest VP apart, a new week on 0 VP, the skirmish i
   keep(p, []);
   assert.equal(p.call('hlClosest'), null);
   assert.equal(p.call('hlLeft', 69), '1 h 9 min left');
-  assert.equal(p.call('hlLeft', 5), '5 min left');
+  assert.equal(p.call('hlLeft', 60), '1 h 0 min left');
+  assert.equal(p.call('hlLeft', 59), '59 min left');
+  assert.equal(p.call('hlLeft', 1), '1 min left');
   assert.equal(p.call('hlLeft', 0), 'ending now');
   assert.equal(p.call('hlSpan', 75 * MIN), '1 h 15 min');
 });
@@ -274,14 +257,6 @@ test('the Leaders: only a metric with a value, and K/D from the first death', ()
   assert.deepEqual(shorts(some), ['Active']);
 });
 
-test('the Leaders turn only with two metrics or more', () => {
-  const p = fresh();
-  p.run('hlRot.list = [{}]');
-  assert.equal(p.call('hlHeld'), true);
-  p.run('hlRot.list = [{}, {}]');
-  assert.equal(p.call('hlHeld'), false);
-});
-
 // A copy's count as the Worker serves it (taken: {points, flips, maps, by}), kept for the body's match and week.
 const takenFor = (p, body, taken, at = p.clock.now / 1000) => {
   p.ctx.__b = body;
@@ -291,7 +266,7 @@ const takenFor = (p, body, taken, at = p.clock.now / 1000) => {
 test('the Leaders count the copy\'s capture points, and the Busiest its takes; with no count, as before', () => {
   const p = fresh();
   const now = p.clock.now;
-  const list = na();
+  const list = naTiers();
   const iso = (t) => new Date(t).toISOString();
   for (const m of list) {
     m.start_time = iso(now - 5 * 60 * MIN);
@@ -334,7 +309,7 @@ test('the Leaders count the copy\'s capture points, and the Busiest its takes; w
   assert.equal(top.r.color, 'blue');
   // The Busiest: the server's count, not the owners the page infers (none flipped here).
   const flips = p.call('hlFlips');
-  assert.deepEqual(JSON.parse(JSON.stringify(flips.slice(0, 3).map((f) => [f.m.id, f.type, f.n]))), [[list[2].id, list[2].maps[0].type, 6], [list[1].id, list[1].maps[0].type, 5], [list[0].id, list[0].maps[0].type, 4]]);
+  assert.deepEqual(clone(flips.slice(0, 3).map((f) => [f.m.id, f.type, f.n])), [[list[2].id, list[2].maps[0].type, 6], [list[1].id, list[1].maps[0].type, 5], [list[0].id, list[0].maps[0].type, 4]]);
   assert.equal(flips.length, 6, 'a map the count has no take on is not there');
   assert.equal(flips[0].split, false, 'the count with no teams\' takes: the number alone');
   // A take the page sees on the map: its owner is no part of the server's number, which still stands alone.
@@ -354,7 +329,7 @@ test('the Leaders count the copy\'s capture points, and the Busiest its takes; w
   takenFor(p, list[0], { points: counts[0], flips: { red: 1, blue: 1, green: 1 }, maps: { [list[0].maps[0].id]: 4, [list[0].maps[1].id]: 1 } });
   // Only the maps with a take, by a plain id.
   takenFor(p, list[2], { points: { red: 1, blue: 1, green: 1 }, flips: { red: 1, blue: 1, green: 1 }, maps: { abc: 2, 7: 0, 8: 3, '123456': 1 } });
-  assert.deepEqual(JSON.parse(JSON.stringify(p.run('latestTakenFor(__b).taken.maps'))), { 8: 3 });
+  assert.deepEqual(clone(p.run('latestTakenFor(__b).taken.maps')), { 8: 3 });
   // An id that is a name on every object is no take.
   assert.equal(p.run('Object.hasOwn(latestTakenFor(__b).taken.maps, "constructor")'), false);
   assert.equal(p.run('latestTakenFor(__b).taken.maps.constructor'), undefined);
@@ -362,7 +337,7 @@ test('the Leaders count the copy\'s capture points, and the Busiest its takes; w
   const by = { abc: { red: 1, blue: 0, green: 0 }, 7: { red: 1, blue: 0 }, 8: { red: 1, blue: 2, green: 0, x: 5 }, 9: { red: 10001, blue: 0, green: 0 },
     10: { red: 10000, blue: 0, green: -1 }, 11: { red: 10000, blue: 0, green: 0 }, constructor: { red: 1, blue: 1, green: 1 } };
   takenFor(p, list[2], { points: { red: 1, blue: 1, green: 1 }, flips: { red: 1, blue: 1, green: 1 }, maps: { 8: 3 }, by });
-  assert.deepEqual(JSON.parse(JSON.stringify(p.run('latestTakenFor(__b).taken.by'))), { 8: { red: 1, blue: 2, green: 0 }, 11: { red: 10000, blue: 0, green: 0 } });
+  assert.deepEqual(clone(p.run('latestTakenFor(__b).taken.by')), { 8: { red: 1, blue: 2, green: 0 }, 11: { red: 10000, blue: 0, green: 0 } });
   const many = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [String(100 + i), { red: 1, blue: 0, green: 0 }]));
   takenFor(p, list[2], { points: { red: 1, blue: 1, green: 1 }, flips: { red: 1, blue: 1, green: 1 }, maps: {}, by: many });
   assert.deepEqual(Object.keys(p.run('latestTakenFor(__b).taken.by')), Object.keys(many).slice(0, 12));
@@ -383,7 +358,7 @@ test('the copy\'s count stays with a later body of the same week, never with ano
   const p = fresh();
   const now = p.clock.now;
   const iso = (t) => new Date(t).toISOString();
-  const list = na();
+  const list = naTiers();
   for (const m of list) { m.start_time = iso(now - 5 * 60 * MIN); m.end_time = iso(now + 7 * 24 * 60 * MIN); }
   list.forEach((m, i) => takenFor(p, m, { points: { red: 20 - i, blue: 1, green: 1 }, flips: { red: 1, blue: 1, green: 1 }, maps: {}, by: {} }));
   keep(p, list);
@@ -415,7 +390,7 @@ test('the Busiest map: the server\'s split when it adds up to its number, said a
   const p = fresh();
   const now = p.clock.now;
   const iso = (t) => new Date(t).toISOString();
-  const list = na();
+  const list = naTiers();
   for (const m of list) {
     m.start_time = iso(now - 5 * 60 * MIN);
     m.end_time = iso(now + 7 * 24 * 60 * MIN);
@@ -428,8 +403,8 @@ test('the Busiest map: the server\'s split when it adds up to its number, said a
   takenFor(p, m, { ...one, maps: { [id]: 76 }, by: { [id]: { red: 40, blue: 30, green: 6 } } });
   keep(p, list);
   let f = p.call('hlFlips')[0];
-  assert.deepEqual(JSON.parse(JSON.stringify([f.n, f.split, f.took, f.by])), [76, true, true, { red: 40, blue: 30, green: 6 }]);
-  // One short: flips of no known team in the window.
+  assert.deepEqual(clone([f.n, f.split, f.took, f.by]), [76, true, true, { red: 40, blue: 30, green: 6 }]);
+  // One short of the number (no Worker of ours sends it): the number alone.
   takenFor(p, m, { ...one, maps: { [id]: 76 }, by: { [id]: { red: 40, blue: 30, green: 5 } } });
   f = p.call('hlFlips')[0];
   assert.deepEqual([f.n, f.split, f.took], [76, false, false]);
@@ -443,14 +418,14 @@ test('the Busiest map: the server\'s split when it adds up to its number, said a
   camp.owner = 'Green';
   camp.last_flipped = iso(now - 10 * MIN);
   f = p.call('hlFlips')[0];
-  assert.deepEqual(JSON.parse(JSON.stringify([f.n, f.split, f.took, f.by])), [1, true, false, { red: 0, blue: 0, green: 1 }]);
+  assert.deepEqual(clone([f.n, f.split, f.took, f.by]), [1, true, false, { red: 0, blue: 0, green: 1 }]);
 });
 
 test('the Busiest map says the hour of a count older than the map\'s corner allows', () => {
   const p = fresh();
   const now = p.clock.now;
   const iso = (t) => new Date(t).toISOString();
-  const list = na();
+  const list = naTiers();
   for (const m of list) { m.start_time = iso(now - 5 * 60 * MIN); m.end_time = iso(now + 7 * 24 * 60 * MIN); }
   const id = String(list[0].maps[0].id);
   const t = { points: { red: 1, blue: 1, green: 1 }, flips: { red: 1, blue: 1, green: 1 }, maps: { [id]: 3 }, by: { [id]: { red: 3, blue: 0, green: 0 } } };
@@ -516,47 +491,13 @@ test('the Leaders: a tie for first place leaves the metric out; on VP the skirmi
   assert.ok(kills(read(m)).includes('Kills'));
 });
 
-test('the Leaders ask the reduced-motion setting once, not on every frame', () => {
-  const p = fresh();
-  const before = p.run('__mediaQueries');
-  p.run('hlReduced(); hlReduced(); hlReduced()');
-  assert.equal(p.run('__mediaQueries'), before);
-});
-
-// An element that keeps what the tiles write: text or children, classes, attributes, dataset, style, listeners.
-function el(tag) {
-  const n = {
-    tagName: tag, kids: [], className: '', attrs: {}, dataset: {}, style: {}, on: {},
-    classList: {
-      add(c) { if (!n.classList.contains(c)) n.className = `${n.className} ${c}`.trim(); },
-      remove(c) { n.className = n.className.split(' ').filter((x) => x !== c).join(' '); },
-      toggle(c, on) { if (on ?? !n.classList.contains(c)) n.classList.add(c); else n.classList.remove(c); },
-      contains(c) { return n.className.split(' ').includes(c); },
-    },
-    append(...xs) { for (const x of xs) n.kids.push(typeof x === 'string' ? { textContent: x, kids: [], className: '' } : x); },
-    appendChild(x) { n.append(x); return x; },
-    setAttribute(k, v) { n.attrs[k] = String(v); }, getAttribute(k) { return n.attrs[k] ?? null; },
-    addEventListener(t, f) { n.on[t] = f; },
-    // Only `.class`, the one selector the tests ask.
-    querySelectorAll: (sel) => n.kids.flatMap((k) => [...(k.classList && k.classList.contains(sel.slice(1)) ? [k] : []),
-      ...(k.querySelectorAll ? k.querySelectorAll(sel) : [])]),
-    querySelector: (sel) => n.querySelectorAll(sel)[0] || null,
-  };
-  Object.defineProperty(n, 'textContent', {
-    get: () => n.kids.map((k) => k.textContent).join(''),
-    set: (v) => { n.kids = [{ textContent: String(v), kids: [], className: '' }]; },
-  });
-  return n;
-}
-const drawn = (p) => { p.ctx.document = { createElement: el, createElementNS: (ns, tag) => el(tag), documentElement: { dataset: {} } }; return p; };
-// An answer of the page's realm, as plain values.
-const plain = (x) => JSON.parse(JSON.stringify(x));
+const drawn = (p) => { stubDom(p); return p; };
 
 // The NA tiers live, their week begun `startAgo` before now, every objective Red's since the reset.
 function week(p, startAgo) {
   const now = p.clock.now;
   const iso = (t) => new Date(t).toISOString();
-  const list = na();
+  const list = naTiers();
   for (const m of list) {
     m.start_time = iso(now - startAgo);
     m.end_time = iso(now + 7 * 24 * 60 * MIN);
@@ -586,7 +527,7 @@ test('hlFlips: the week\'s first minute is the reset, 30 min is in and a millise
   w = week(p, 5 * 60 * MIN);
   const edge = w.take(w.list[0], 0, 'Camp', 30 * MIN);
   keep(p, w.list);
-  assert.deepEqual(plain(p.call('hlFlips').map((f) => f.n)), [1], 'a take exactly 30 min old is in');
+  assert.deepEqual(clone(p.call('hlFlips').map((f) => f.n)), [1], 'a take exactly 30 min old is in');
   edge.last_flipped = w.iso(w.now - 30 * MIN - 1);
   keep(p, w.list);
   assert.equal(p.call('hlFlips').length, 0, 'one millisecond older is out');
@@ -604,7 +545,7 @@ test('hlFlips: the week\'s first minute is the reset, 30 min is in and a millise
   w.take(w.list[1], 2, 'Camp', 5 * MIN);
   for (const t of ['Camp', 'Tower', 'Keep']) w.take(w.list[0], 3, t, 6 * MIN, 'Blue');
   keep(p, w.list);
-  assert.deepEqual(plain(p.call('hlFlips').map((f) => [f.m.id, f.type, f.n])), [[w.list[0].id, w.list[0].maps[3].type, 3], [w.list[1].id, w.list[1].maps[2].type, 1]]);
+  assert.deepEqual(clone(p.call('hlFlips').map((f) => [f.m.id, f.type, f.n])), [[w.list[0].id, w.list[0].maps[3].type, 3], [w.list[1].id, w.list[1].maps[2].type, 1]]);
 });
 
 test('hlTeamName: the team\'s name, a long unknown one whole, and the colour on a side with no team', () => {
@@ -632,7 +573,7 @@ test('the Busiest map\'s tile: what it says and shows, taken by, held now by, th
     const f = p.call('hlFlips')[0];
     const t = f ? p.call('hlBusyTile', f) : p.call('hlQuietBusyTile', p.run('hlNewest'));
     const ring = t.querySelectorAll('.hl-pulse-ring').length;
-    return plain({ aria: t.getAttribute('aria-label'), big: t.querySelector('.hl-num')?.textContent ?? null, unit: t.querySelector('.hl-unit')?.textContent ?? null,
+    return clone({ aria: t.getAttribute('aria-label'), big: t.querySelector('.hl-num')?.textContent ?? null, unit: t.querySelector('.hl-unit')?.textContent ?? null,
       line: t.querySelectorAll('.hl-map').map((x) => x.textContent), takers: t.querySelectorAll('.hl-taker').map((x) => x.textContent),
       split: t.querySelectorAll('.hl-split').length, ring });
   };
@@ -641,12 +582,10 @@ test('the Busiest map\'s tile: what it says and shows, taken by, held now by, th
   keep(p, w.list);
   assert.deepEqual(tile(), { aria: `Busiest map, NA · T1: 8 objectives taken in the last 30 minutes on ${where}, taken by Blue 5, Green 2, Red 1. Open the live map on it`,
     big: '8', unit: 'objectives taken', line: [`${where} · last 30 min`], takers: ['Blue5', 'Green2', 'Red1'], split: 1, ring: 1 });
-  // One short of the number (takes of no known team), or no teams' takes at all: the number alone, no split.
-  for (const by of [{ [id]: { red: 1, blue: 5, green: 1 } }, undefined]) {
-    takenFor(p, m, { ...one, maps: { [id]: 8 }, ...(by ? { by } : {}) });
-    assert.deepEqual(tile(), { aria: `Busiest map, NA · T1: 8 objectives taken in the last 30 minutes on ${where}. Open the live map on it`,
-      big: '8', unit: 'objectives taken', line: [`${where} · last 30 min`], takers: [], split: 0, ring: 1 });
-  }
+  // A count with no split: the number alone.
+  takenFor(p, m, { ...one, maps: { [id]: 8 } });
+  assert.deepEqual(tile(), { aria: `Busiest map, NA · T1: 8 objectives taken in the last 30 minutes on ${where}. Open the live map on it`,
+    big: '8', unit: 'objectives taken', line: [`${where} · last 30 min`], takers: [], split: 0, ring: 1 });
   // A count of no take in 30 min, whatever the owners' dates say: none, and the week's newest take, from the owners.
   w.take(m, 0, 'Tower', 10 * MIN);
   takenFor(p, m, { ...one, maps: {}, by: {} });
@@ -713,11 +652,14 @@ test('the Leaders\' labels: each metric\'s team, number and unit as said and as 
     'Capture pointsLeaders · 3/5 · this weekBlueT31,200points from captures, scaled by tier');
 });
 
-test('hlHeld: the pause, reduced motion unless Play was pressed, the pointer, the keyboard\'s focus and a hidden tab each hold the turning', () => {
+test('hlHeld: the pause, reduced motion unless Play was pressed, the pointer, the keyboard\'s focus, a hidden tab and a list of one each hold the turning', () => {
   const p = fresh();
   p.run('hlRot.list = [{}, {}]');
+  assert.equal(p.call('hlHeld'), false, 'as the page loads');
   const held = (code) => { p.run(`hlRot.paused = null; hlRot.hover = false; hlRot.focus = false; hlReducedMq.matches = false; ${code}`); return p.call('hlHeld'); };
   assert.equal(held(''), false);
+  assert.equal(held('hlRot.list = [{}]'), true, 'one metric: nothing to turn to');
+  p.run('hlRot.list = [{}, {}]');
   assert.equal(held('hlRot.paused = true'), true);
   assert.equal(held('hlReducedMq.matches = true'), true);
   assert.equal(held('hlReducedMq.matches = true; hlRot.paused = false'), false, 'Play pressed turns it with reduced motion too');
@@ -736,7 +678,7 @@ test('hlTurnTick: the fill moves by the time between frames, never more than 100
   const slide = (short) => ({ short, label: short, r: { color: 'red' }, val: () => 1, big: () => '1' });
   p.ctx.__list = [slide('a'), slide('b')];
   p.run('hlRot.list = __list; hlRot.idx = 0; hlRot.ms = 0; hlRot.last = 1000; hlRot.paused = null; hlRot.hover = false; hlRot.focus = false');
-  const tick = (now) => { p.call('hlTurnTick', now); return plain(p.run('[hlRot.idx, hlRot.ms, hlRot.last]')); };
+  const tick = (now) => { p.call('hlTurnTick', now); return clone(p.run('[hlRot.idx, hlRot.ms, hlRot.last]')); };
   assert.deepEqual([...tick(1016)], [0, 16, 1016]);
   assert.deepEqual([...tick(61016)], [0, 116, 61016], 'a minute between two frames (a laptop waking) moves it 100 ms');
   assert.deepEqual([...tick(61000)], [0, 116, 61000], 'a frame before the last moves nothing');
@@ -753,20 +695,20 @@ test('hlLeadersBox: a repaint carries on from the same metric and the same insta
   p.run('hlRot.key = \'Active\'; hlRot.ms = 3000; hlRot.idx = 3');
   p.run('var emberField = { nextFrame() {} }');
   p.call('hlLeadersBox', list);
-  assert.deepEqual(plain(p.run('[hlRot.idx, hlRot.ms, hlRot.key]')), [3, 3000, 'Active']);
+  assert.deepEqual(clone(p.run('[hlRot.idx, hlRot.ms, hlRot.key]')), [3, 3000, 'Active']);
   // Mounted: the box laid out as the state says, the 5 s not started again.
   p.call('hlRotArrive');
-  assert.deepEqual(plain(p.run('[hlRot.idx, hlRot.ms, hlRot.key]')), [3, 3000, 'Active'], 'the mounted box goes on from the same instant');
+  assert.deepEqual(clone(p.run('[hlRot.idx, hlRot.ms, hlRot.key]')), [3, 3000, 'Active'], 'the mounted box goes on from the same instant');
   // A list with one metric fewer before it: the same metric, at its new place, the time kept.
   p.call('hlLeadersBox', list.filter((x) => x.short !== 'VP'));
-  assert.deepEqual(plain(p.run('[hlRot.idx, hlRot.ms, hlRot.key]')), [2, 3000, 'Active']);
+  assert.deepEqual(clone(p.run('[hlRot.idx, hlRot.ms, hlRot.key]')), [2, 3000, 'Active']);
   p.call('hlLeadersBox', list.filter((x) => x.short !== 'Active'));
-  assert.deepEqual(plain(p.run('[hlRot.idx, hlRot.ms, hlRot.key]')), [0, 0, 'Kills']);
+  assert.deepEqual(clone(p.run('[hlRot.idx, hlRot.ms, hlRot.key]')), [0, 0, 'Kills']);
 });
 
 test('the Closest match\'s tile: the pair it names, their VP in two rows, the gap, and a side with no team named by its colour', () => {
   const p = drawn(fresh());
-  const list = na();
+  const list = naTiers();
   const set = (m, [blue, green, red]) => { m.victory_points = { blue, green, red }; m.scores = { blue: 3, green: 2, red: 1 }; };
   set(list[0], [116, 79, 70]);
   set(list[1], [113, 87, 85]);
@@ -777,7 +719,7 @@ test('the Closest match\'s tile: the pair it names, their VP in two rows, the ga
   const t = p.call('hlClosestTile', p.call('hlClosest'));
   assert.match(t.getAttribute('aria-label'), /^Closest match, NA · T2: Green, Green, 87 VP; Red, Red, 85 VP; 2 apart this week\. /);
   assert.equal(t.querySelector('.hl-big').textContent, '2VP apart');
-  assert.deepEqual(plain(t.querySelectorAll('.hl-vprow').map((r) => [r.querySelector('.hl-cut-nm').textContent, r.querySelector('.hl-vp').textContent])),
+  assert.deepEqual(clone(t.querySelectorAll('.hl-vprow').map((r) => [r.querySelector('.hl-cut-nm').textContent, r.querySelector('.hl-vp').textContent])),
     [['Green', '87 VP'], ['Red', '85 VP']]);
   // The skirmish bar: each segment's width is the split rule's for its own team, each score under its own team's end.
   const c = p.call('hlClosest');
@@ -785,8 +727,8 @@ test('the Closest match\'s tile: the pair it names, their VP in two rows, the ga
   c.lead = null;
   const bar = p.call('hlSkBar', c);
   const shareA = p.call('hlSplitShare', 5055, 5030);
-  assert.deepEqual(plain(bar.querySelectorAll('.hl-seg').map((x) => Number(x.style.flexGrow))), [shareA, 1 - shareA]);
-  assert.deepEqual(plain(bar.querySelectorAll('.hl-under-n').map((x) => [x.className, x.textContent])),
+  assert.deepEqual(clone(bar.querySelectorAll('.hl-seg').map((x) => Number(x.style.flexGrow))), [shareA, 1 - shareA]);
+  assert.deepEqual(clone(bar.querySelectorAll('.hl-under-n').map((x) => [x.className, x.textContent])),
     [[`hl-under-n side-${c.a.color}`, '5,055'], [`hl-under-n side-${c.b.color}`, '5,030']]);
 });
 

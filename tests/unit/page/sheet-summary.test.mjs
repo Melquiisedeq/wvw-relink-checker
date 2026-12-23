@@ -1,20 +1,11 @@
 // The community sheet's reading (js/sheet.js): what a visitor sees of a sheet that
-// arrives in a shape nobody promised. Run in node:vm, through page/harness.mjs.
+// arrives in a shape nobody promised.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadPage } from './harness.mjs';
+import { fresh as freshPage, clone as plain } from './harness.mjs';
 
-function fresh() {
-  const page = loadPage(Date.parse('2026-10-03T12:00:00Z'));
-  const call = (name, ...args) => {
-    page.ctx.__args = args;
-    return page.run(`${name}(...__args)`);
-  };
-  // The sheet fetch needs an AbortController, which the harness does not give the page.
-  page.ctx.AbortController = AbortController;
-  return { ...page, call };
-}
-const plain = (x) => JSON.parse(JSON.stringify(x));
+// The sheet fetch needs an AbortController, which the harness does not give the page.
+const fresh = () => { const p = freshPage(); p.ctx.AbortController = AbortController; return p; };
 
 test('parseCsv: doubled quotes, commas and line breaks inside quotes, CRLF and a missing last newline (js/sheet.js)', () => {
   const p = fresh();

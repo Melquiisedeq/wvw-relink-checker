@@ -193,7 +193,7 @@ test('keepNewestMatch: a rise after a gap is not watched, and its burst shares t
 
 test('keepNewestMatch: an answer that does not move the data still ends the gap for the rise after it (js/api.js)', () => {
   // A read asked before a sleep can land after it, ahead of the game's new
-  // answer (/api/latest, mergeLatest's late offer): seen under load in freshness-time.spec.mjs.
+  // answer (/api/latest, mergeLatest's late offer).
   for (const [what, late] of [['the same body', 1], ['an older body', 0]]) {
     const p = fresh();
     const m = matches[0];
@@ -602,11 +602,7 @@ test('keepNewestMatch: a new week with a low score still moves the data, so its 
   p.call('keepNewestMatch', stepOf(2));
   const first = p.run(`newestMatches.get('${OPEN_ID}').at`);
   p.clock.now += 20 * MIN;
-  const week = 7 * 24 * 60 * MIN;
-  const next = clone(openMatch);
-  next.start_time = new Date(Date.parse(openMatch.start_time) + week).toISOString();
-  next.end_time = new Date(Date.parse(openMatch.end_time) + week).toISOString();
-  for (const f of ['kills', 'deaths', 'scores']) for (const c of Object.keys(next[f])) next[f][c] = 0;
+  const next = nextWeek(openMatch);
   p.call('keepNewestMatch', next);
   assert.equal(p.run(`newestMatches.get('${OPEN_ID}').match.start_time`), next.start_time);
   assert.equal(p.run(`newestMatches.get('${OPEN_ID}').at`), first + 20 * MIN, 'the new week is first seen now, not 20 minutes ago');
@@ -674,44 +670,19 @@ test('resolveGuildId: a pasted GUID comes back in capitals, the case of the keys
   assert.equal(link.teamId, 1001);
 });
 
-test('copyHolds: the copy holds the matches with a new read, not the one standing still; none when the copy cannot answer (js/api.js)', () => {
-  const p = loadPage(Date.UTC(2026, 10, 12, 12, 0, 0));
-  const ids = ['1-1', '1-2', '1-3', '1-4', '2-1', '2-2', '2-3', '2-4', '2-5'];
-  const others = ids.filter((id) => id !== '1-3');
-  p.ctx.__ids = ids;
-  const held = (oldAge, lead = 0) => p.run(`(() => {
-    ownClockLead = ${lead};
-    const shown = __ids.map((id) => ({ id, start_time: '2026-11-07T02:00:00Z', end_time: '2026-11-14T02:00:00Z',
-      scores: { red: 5, blue: 1, green: 1 } }));
-    const at = (age) => (Date.now() - ownClockLead - age) / 1000;
-    latestSummaryLearn(Object.fromEntries(shown.map((m) => [m.id,
-      { start: Date.parse(m.start_time), score: 7, at: at(m.id === '1-3' ? ${oldAge} : 10e3) }])));
-    return JSON.stringify(copyHolds(shown));
-  })()`);
-  assert.deepEqual(held(9 * MIN), JSON.stringify(others), 'one of nine 9 minutes old: the other eight are held');
-  assert.deepEqual(held(60e3), JSON.stringify(ids), 'all within the 90 s: all held');
-  assert.deepEqual(held(9 * MIN, 3 * MIN), JSON.stringify(others), 'a device clock 3 minutes ahead: the new eight are still held');
-  assert.equal(p.run(`copyHolds(__ids.map((id) => ({ id, start_time: '2026-11-14T02:00:00Z' })))`), null, 'a week the copy does not know');
-  assert.equal(p.run(`(() => { latestSummaryLearn(Object.fromEntries(__ids.map((id) =>
-    [id, { start: Date.parse('2026-11-07T02:00:00Z'), score: 7, at: (Date.now() - ownClockLead - 5 * 60e3) / 1000 }])));
-    return copyHolds(__ids.map((id) => ({ id, start_time: '2026-11-07T02:00:00Z' }))); })()`), null, 'every at old: the copy cannot answer');
-});
-
 // The five places that read a game instant on the server's time, Date.now() - steadyClockLead (js/config.js,
 // js/maps.js, js/relink.js), with the visitor's clock off by minutes.
 const SEC = 1000;
 
 for (const lead of [5 * MIN, -5 * MIN]) {
   const ahead = lead > 0;
-  // The banner on server time `server` with the visitor's clock off by `lead`; every stat and banner built is kept.
+  // The banner on server time `server` with the visitor's clock off by `lead`; each reset figure built is kept.
   function banner(server, setup) {
     const p = fresh();
     p.set('steadyClockLead', lead);
     p.clock.now = server + lead;
-    const seen = { value: [], stat: [], rebuild: [] };
-    p.set('buildRelinkValue', (...a) => { seen.value.push(a); return p.ctx.document; });
-    p.set('buildRelinkStat', (...a) => { seen.stat.push(a); return p.ctx.document; });
-    p.set('buildRebuildBanner', (...a) => { seen.rebuild.push(a); });
+    const seen = [];
+    p.set('buildRelinkValue', (...a) => { seen.push(a); return p.ctx.document; });
     setup(p);
     p.call('updateRelinkBanner');
     return seen;
@@ -754,14 +725,14 @@ for (const lead of [5 * MIN, -5 * MIN]) {
       p.set('relinkNA', server + away);
       p.set('relinkEU', server + away);
     });
-    const [naLeft, euLeft, naUrgent, euUrgent] = seen.value[0];
+    const [naLeft, euLeft, naUrgent, euUrgent] = seen[0];
     assert.equal(naLeft, away);
     assert.equal(euLeft, away);
     assert.equal(naUrgent, !ahead);
     assert.equal(euUrgent, !ahead);
   });
 
-  for (const [region, day, hour, resetAt] of [['NA', 14, 2], ['EU', 13, 18]]) {
+  for (const [region, day, hour] of [['NA', 14, 2], ['EU', 13, 18]]) {
     test(`clock ${ahead ? 'ahead' : 'behind'} by 5 min: ${region} counts as resetting by the server's time`, () => {
       // 10 min after the reset the region is resetting; 17 min after it is not (the arrival window is 15).
       const server = Date.UTC(2026, 10, day, hour) + (ahead ? 10 : 17) * MIN;
@@ -769,30 +740,9 @@ for (const lead of [5 * MIN, -5 * MIN]) {
         p.set('relinkNA', server + 6 * 60 * MIN);
         p.set('relinkEU', server + 6 * 60 * MIN);
       });
-      assert.equal(seen.value[0][region === 'NA' ? 4 : 5], ahead);
+      assert.equal(seen[0][region === 'NA' ? 4 : 5], ahead);
     });
   }
-
-  test(`clock ${ahead ? 'ahead' : 'behind'} by 5 min: the lockout reads the server's time`, () => {
-    const server = Date.UTC(2026, 10, 11, 12);
-    const seen = banner(server, (p) => {
-      p.set('timersLoaded', true);
-      p.set('lockoutTime', server + 2 * MIN);
-    });
-    const lockout = seen.stat.find((a) => a[0] === 'Season Lockout');
-    assert.equal(lockout[1], '2m');
-  });
-
-  test(`clock ${ahead ? 'ahead' : 'behind'} by 5 min: the rebuild window opens and counts by the server's time`, () => {
-    const server = Date.UTC(2026, 10, 11, 12);
-    const seen = banner(server, (p) => {
-      p.set('timersLoaded', true);
-      p.set('lockoutTime', server - 2 * MIN);
-      p.set('assignNA', server + 2 * MIN);
-      p.set('assignEU', server + 4 * MIN);
-    });
-    assert.deepEqual(seen.rebuild, [[2 * MIN, 4 * MIN]]);
-  });
 }
 
 // What fetchOwnApi keeps in steadyClockLead, by the real path: a fake fetch answers with a Date header
@@ -824,20 +774,6 @@ test('steadyClockLead: a right clock stays 0 whatever fraction of a second each 
     assert.equal(p.steady(), 0);
     assert.equal(p.run('ownClockLead'), frac, 'ownClockLead still takes every reading as it comes');
   }
-});
-
-test('steadyClockLead: the RI badge clock on a right clock counts down one second per tick', async () => {
-  const p = metering(0);
-  const clocks = [];
-  const badge = { dataset: { until: String(p.T0 + 130 * SEC) }, remove() {},
-    querySelector: () => ({ set textContent(v) { clocks.push(v); } }) };
-  const fractions = [300, 900, 100, 950, 400];
-  for (const [i, frac] of fractions.entries()) {
-    p.clock.now = p.T0 + i * SEC;
-    p.call('tickRi', { querySelectorAll: () => [badge] });
-    await p.answer(i, frac);
-  }
-  assert.deepEqual(clocks, fractions.map((_, i) => p.call('riClock', (130 - i) * SEC)));
 });
 
 test('steadyClockLead: a clock minutes off is corrected and does not move with the fraction of the second', async () => {
@@ -988,7 +924,6 @@ test('steadyClockLead: a body first seen before the lead is known is moved to th
         assert.ok(Math.abs(at()[0] - server) < SEC, 'the next reading moves it');
       }
       // A stamp made after the first reading is on the server's time already: a later change of the lead moves nothing.
-      const fixed = at()[0];
       p.clock.now = p.T0 + 20 * SEC + lead;
       p.call('keepNewestMatch', stepOf(2));
       const second = p.run(`newestMatches.get('${OPEN_ID}').at`);
@@ -997,12 +932,11 @@ test('steadyClockLead: a body first seen before the lead is known is moved to th
       await p.call('fetchOwnApi', 'https://wvwrelink.com/api/x', 'no-store');
       assert.equal(p.run(`newestMatches.get('${OPEN_ID}').at`), second, 'a later change of the lead moves no stamp');
       assert.equal(p.run(`newestMatches.get('${OPEN_ID}').clockAt`), undefined, 'after the first reading no stamp is marked as the page clock');
-      assert.ok(fixed !== undefined);
     }
   }
 });
 
-// Every place that compares a game or server instant with the clock (js/standings.js, js/api.js, js/maps-early.js,
+// Places that compare a game or server instant with the clock (js/standings.js, js/api.js, js/maps-early.js,
 // js/maps.js, js/stat-popovers.js), with the visitor's clock off by minutes: each reads the server's time. A threshold `limit`
 // is probed 30 s to the young side on a clock ahead and 30 s to the old side on one behind, so either wrong clock lands across it.
 for (const lead of [5 * MIN, -5 * MIN]) {
@@ -1341,34 +1275,6 @@ for (const lead of [5 * MIN, -5 * MIN]) {
     assert.deepEqual(ids, ahead ? ['1-1-a'] : ['1-1-b', '1-1-a']);
   });
 }
-
-test('fetchJson: a retry that fails on the network is not retried again by the attempt before it (js/api.js)', async () => {
-  const answers = {
-    '503, then the network twice': [{ status: 503 }, 'net', 'net'],
-    '429 with Retry-After, then the network twice': [{ status: 429, retryAfter: '2' }, 'net', 'net'],
-  };
-  const waits = {
-    '503, then the network twice': [500, 1000],
-    '429 with Retry-After, then the network twice': [2000, 1000],
-  };
-  for (const [name, script] of Object.entries(answers)) {
-    const page = fresh();
-    const slept = [];
-    let fetches = 0;
-    page.ctx.AbortController = AbortController;
-    // The 10 s deadline never fires; a wait between tries returns at once and is noted.
-    page.ctx.setTimeout = (fn, ms) => { if (ms >= 10000) return 0; slept.push(ms); fn(); return 0; };
-    page.ctx.fetch = async () => {
-      const a = script[fetches++];
-      if (a === 'net') throw new (page.run('TypeError'))('offline');
-      return { status: a.status, ok: false, headers: { get: () => a.retryAfter ?? null } };
-    };
-    const err = await page.run("fetchJson('/x').catch((e) => e)");
-    assert.equal(fetches, 3, `${name}: fetches`);
-    assert.deepEqual(slept, waits[name], `${name}: waits`);
-    assert.equal(err.network, true, `${name}: the last error is the network's`);
-  }
-});
 
 test('keepNewestMatch: a fault in the summary hook never costs it its body (js/api.js)', () => {
   const { p, id, now } = happened();

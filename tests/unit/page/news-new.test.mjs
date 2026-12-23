@@ -3,35 +3,17 @@
 // the pill at the top all read that one rule, and a line seen stays seen when an answer leaves it out.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadPage, recordedAt, timers } from './harness.mjs';
+import { MIN, loadPage, recordedAt, stubEl, timers } from './harness.mjs';
 
 const KEY = 'wvw-relink-checker:news-seen';
 const DAY = 864e5;
-const MIN = 60000;
 const WIKI = 'https://wiki.guildwars2.com/wiki/';
 
-// An element that keeps its children, class, attributes and text, enough for the panel to be drawn and read back.
-function el(tag) {
-  const n = {
-    tagName: tag, kids: [], className: '', attrs: {}, hidden: false, style: {},
-    append(...xs) { for (const x of xs) n.kids.push(typeof x === 'string' ? { textContent: x, kids: [], className: '' } : x); },
-    prepend(x) { n.kids.unshift(x); },
-    appendChild(x) { n.append(x); return x; },
-    replaceChildren(...xs) { n.kids = []; n.append(...xs); },
-    get childNodes() { return n.kids.slice(); },
-    setAttribute(k, v) { n.attrs[k] = String(v); }, getAttribute(k) { return n.attrs[k] ?? null; },
-    addEventListener() {}, focus() {}, animate() { n.passes = (n.passes || 0) + 1; },
-    getBoundingClientRect: () => n.rect || { top: 0, bottom: 400, height: 400 },
-    querySelectorAll: (sel) => n.kids.flatMap((k) => [...((k.className || '').split(' ').includes(sel.slice(1)) ? [k] : []),
-      ...(k.querySelectorAll ? k.querySelectorAll(sel) : [])]),
-    querySelector: (sel) => n.querySelectorAll(sel)[0] || null,
-  };
-  Object.defineProperty(n, 'textContent', {
-    get: () => n.kids.map((k) => k.textContent).join(''),
-    set: (v) => { n.kids = [{ textContent: String(v), kids: [], className: '' }]; },
-  });
-  return n;
-}
+// The harness's element, plus a box (`rect`) and a count of the animations started on it (`passes`).
+const el = (tag) => Object.assign(stubEl(tag), {
+  animate() { this.passes = (this.passes || 0) + 1; },
+  getBoundingClientRect() { return this.rect || { top: 0, bottom: 400, height: 400 }; },
+});
 
 // The page with `storage` kept from before, its document, IntersectionObserver, timers and network stood in for.
 function newsPage(storage = {}) {

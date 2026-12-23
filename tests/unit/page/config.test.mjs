@@ -1,5 +1,4 @@
-// The page's rules in js/config.js, run in Node without a browser: the scripts load into a node:vm and the rules are fed
-// bodies from the e2e recording, mutated by a fixed-seed PRNG where a test says so (page/harness.mjs).
+// The page's rules in js/config.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MIN, fresh } from './harness.mjs';
