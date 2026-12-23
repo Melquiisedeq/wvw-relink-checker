@@ -140,7 +140,6 @@ test('Enter with nothing marked searches what was typed; a tap outside closes th
   await wvw.settle();
 });
 
-// A search that has not answered yet (or never will) still closes the list: only a found guild repaints it.
 // The answer of a search repaints the list: one the visitor reopened while waiting stays open.
 test('a list reopened while a search is asked stays open when the answer comes', async ({ page, wvw }) => {
   await seed(page, [eight(1), wvw.guilds[0]]);
@@ -157,6 +156,7 @@ test('a list reopened while a search is asked stays open when the answer comes',
   await wvw.settle();
 });
 
+// A search that has not answered yet (or never will) still closes the list: only a found guild repaints it.
 test('Check closes the open list at once, before the game answers', async ({ page, wvw }) => {
   await seed(page, [eight(1), eight(2)]);
   await load(page, wvw);
@@ -373,6 +373,13 @@ test.describe('the spotlight\'s timers belong to the last thing that started', (
     await load(page, wvw);
     await pause(page, wvw);
     await tapAndSpot(page);
+    await page.clock.runFor(400);
+    await expect(page.locator('.found-mark'), "the first tap's mark is up").not.toHaveCount(0);
+    // A second tap leaves its own mark still to come when the search is asked.
+    const ring1 = await page.locator('.tier-spot').elementHandle();
+    await closest(page).click();
+    await ring1.waitForElementState('hidden', { timeout: 5000 });
+    await scrolled(page);
     const release = await askHeld(page, wvw);
     await page.clock.runFor(600);
     await expect(page.locator('.found-mark'), 'no mark while the search is being answered').toHaveCount(0);
