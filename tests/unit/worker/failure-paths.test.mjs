@@ -81,6 +81,45 @@ test('a reader\'s message whose kills rebuild fails is still taken in, the failu
   assert.ok(lines.some((l) => l.recent === 'failed' && l.why.includes('recent down')), 'logged');
 });
 
+test('a push whose read of the stored counts fails writes nothing and is a 503; the next one starts a new week from zero', async () => {
+  const w = setup({ env: SUPA_ENV });
+  assert.equal(await pushV2(w, 'latest-supa-us', [read(0, [{ id: 38, objectives: [camp('38-1', 'Red')] }])]), 200);
+  w.advance(10e3);
+  assert.equal(await pushV2(w, 'latest-supa-us', [read(10, [{ id: 38, objectives: [camp('38-1', 'Blue')] }])]), 200);
+  const stored = () => ({ ...w.sql.prepare("SELECT start, score, at FROM latest WHERE id = '1-1'").get(), ...latestRow(w) });
+  const before = stored();
+  assert.deepEqual([before.b, before.fb], [2, 1], 'the old week has counts to carry');
+
+  const week = NA_WEEK + 7 * 86400e3;
+  const first = (rise) => ({ id: '1-1', start: week, scores: [rise, 0, 0], live: { ...liveOf('1-1', week, [rise, 0, 0]), maps: [{ id: 38, objectives: [camp('38-1', 'Green')] }] } });
+  w.advance(week + 60e3 - w.now);
+  const real = w.env.DB;
+  w.env.DB = { prepare: (q) => { if (q.startsWith('SELECT id, start, at, taken_red')) throw new Error('D1_ERROR: Network connection lost.'); return real.prepare(q); } };
+  const { r } = await quiet(() => pushV2(w, 'latest-supa-us', [first(10)]));
+  assert.equal(r, 503, 'the reader is told, so it sends again');
+  assert.deepEqual(stored(), before);
+
+  w.env.DB = real;
+  w.advance(20e3);
+  assert.equal(await pushV2(w, 'latest-supa-us', [first(10)]), 200, 'the replay guard takes the same reading signed again');
+  assert.deepEqual({ ...stored(), at: 0 }, { start: week, score: 10, at: 0, r: 0, b: 0, g: 0, fr: 0, fb: 0, fg: 0, t: '{}', o: '[["38-1",2,2]]' });
+});
+
+test('GET /api/latest: one failed read of the copy is a 503, never a copy without what the teams took', () => withCache(async () => {
+  const w = setup({ env: SUPA_ENV });
+  for (const [rise, owner] of [[0, 'Red'], [10, 'Blue']]) {
+    assert.equal(await pushV2(w, 'latest-supa-us', [read(rise, [{ id: 38, objectives: [camp('38-1', owner)] }])]), 200);
+    w.advance(10e3);
+  }
+  const real = w.env.DB;
+  w.env.DB = { prepare: (q) => { if (/^SELECT .*taken_red.* FROM latest$/.test(q)) { w.env.DB = real; throw new Error('D1_ERROR'); } return real.prepare(q); } };
+  const { r } = await quiet(() => w.get('/api/latest'));
+  assert.equal(r.status, 503);
+  const next = await w.get('/api/latest');
+  assert.equal(next.status, 200);
+  assert.deepEqual(JSON.parse(next.body).matches[0].taken.flips, { red: 0, blue: 1, green: 0 });
+}));
+
 test('a push whose upsert fails is answered only once the board and history writes beside it end', async () => {
   const w = setup({ env: SUPA_ENV });
   let release;

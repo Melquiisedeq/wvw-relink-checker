@@ -259,8 +259,8 @@ async function accept(request, env, ctx, source, path) {
   return text(200, 'ok');
 }
 
-// The message's n matches as [id, start, score, sha, raw] in ?1 (then TAKEN_COLS, with taken), the clock in ?2, the reader in
-// ?3, and each match's live part, the `gz` text, from ?4 (?5 with taken) in the order of ?1: a parameter of its own, not escaped again
+// The message's n matches as [id, start, score, sha, raw, ...TAKEN_COLS] in ?1, the clock in ?2, the reader in
+// ?3, and each match's live part, the `gz` text, from ?5 in the order of ?1: a parameter of its own, not escaped again
 // inside ?1. D1 binds at most 100 parameters a query (developers.cloudflare.com/d1/platform/limits/); checkSummary lets in
 // at most 18 matches. Every row it writes gets one `at`: the clock, or one past the newest stored when that is
 // not under it, so each ingest that applies anything is a version of its own, even two in one
@@ -268,46 +268,39 @@ async function accept(request, env, ctx, source, path) {
 // into to the end before writing, so the newest is the one from before this message.
 // RETURNING: the rows that went in.
 //
-// With taken, what each team took (schema-008): the counts of the reading the Worker read
-// before (?4, {id: at}) carried forward, written only if that reading is still the stored one.
+// What each team took (TAKEN_COLS): the counts of the reading the Worker read before
+// (?4, {id: at}) carried forward, written only if that reading is still the stored one.
 // A match with no stored row has no `at` in ?4, so a row another message wrote meanwhile stays.
 const TAKEN_COLS = ['taken_red', 'taken_blue', 'taken_green', 'flips_red', 'flips_blue', 'flips_green', 'flip_times', 'owners'];
 
 const upserts = new Map();
-function latestUpsertSql(taken, n) {
-  const key = (taken ? 't' : 'u') + n;
-  if (!upserts.has(key)) upserts.set(key, upsertSql(taken, n, taken ? 5 : 4));
-  return upserts.get(key);
+function latestUpsertSql(n) {
+  if (!upserts.has(n)) upserts.set(n, upsertSql(n));
+  return upserts.get(n);
 }
 
-function upsertSql(taken, n, first) {
-  const cols = ['id', 'start', 'score', 'at', 'reader', 'gz', 'sha', 'raw', ...(taken ? TAKEN_COLS : [])];
+function upsertSql(n) {
+  const cols = ['id', 'start', 'score', 'at', 'reader', 'gz', 'sha', 'raw', ...TAKEN_COLS];
   const pick = (i) => "json_extract(j.value, '$[" + i + "]')";
-  const gz = 'CASE j.key ' + Array.from({ length: n }, (_, i) => 'WHEN ' + i + ' THEN ?' + (first + i)).join(' ') + ' END';
+  const gz = 'CASE j.key ' + Array.from({ length: n }, (_, i) => 'WHEN ' + i + ' THEN ?' + (5 + i)).join(' ') + ' END';
   const values = cols.map((c, k) => (c === 'at' ? 'v.at' : c === 'reader' ? '?3' : c === 'gz' ? gz : pick(k < 3 ? k : k - 3)));
   const set = cols.filter((c) => c !== 'id').map((c) => c + ' = excluded.' + c).join(', ');
   return 'INSERT INTO latest (' + cols.join(', ') + ') ' +
     'SELECT ' + values.join(', ') + ' ' +
     'FROM json_each(?1) j, (SELECT MAX(?2, COALESCE(MAX(at), 0) + 1) AS at FROM latest) v WHERE v.at <= ?2 + ' + LATEST_AHEAD_S + ' ' +
     'ON CONFLICT (id) DO UPDATE SET ' + set + ' ' +
-    'WHERE ' + (taken ? 'latest.at = json_extract(?4, \'$."\' || latest.id || \'"\') AND ' : '') +
+    'WHERE latest.at = json_extract(?4, \'$."\' || latest.id || \'"\') AND ' +
     '(excluded.start > latest.start OR (excluded.start = latest.start AND excluded.score > latest.score ' +
     'AND excluded.score <= latest.score + ' + MAX_SCORE_PER_MIN + ' * ((?2 - latest.at) / 60.0) + ' + SCORE_SLACK + ')) ' +
     'RETURNING id, at';
 }
 
 // Each row of `rows` gets what its teams took this week (TAKEN_COLS), counted against the body
-// stored before it; returns the `at` of each stored row read, {id: at}, the lock of
-// latestUpsertSql with taken. Null, and the rows left as they are, without schema-008.
+// stored before it; returns {id: at} of the stored rows read, the lock of latestUpsertSql. A failure
+// throws: a row stored without its counts would carry last week's into a new one.
 async function takenRows(db, ms, rows, now) {
-  let results;
-  try {
-    ({ results } = await db.prepare('SELECT id, start, at, ' + TAKEN_COLS.join(', ') +
-      ' FROM latest WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(rows.map((r) => r[0]))).all());
-  } catch (e) {
-    console.log(JSON.stringify({ taken: 'failed', why: String(e) }));
-    return null;
-  }
+  const { results } = await db.prepare('SELECT id, start, at, ' + TAKEN_COLS.join(', ') +
+    ' FROM latest WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(rows.map((r) => r[0]))).all();
   const read = {};
   for (const row of rows) {
     const m = ms.find((x) => x.id === row[0]);
@@ -496,7 +489,6 @@ async function acceptLatest(env, source, body, now, claim, tell, hold) {
   const applied = [];
   const lost = [];
   let version = now;
-  let counted = false;
 
   // Every match of the message, applied or not: the other reader may have the
   // same score and the same skirmish. Neither write waits for the upsert, and each
@@ -508,10 +500,8 @@ async function acceptLatest(env, source, body, now, claim, tell, hold) {
   try {
     if (rows.length) {
       const taken = await takenRows(env.DB, ms, rows, now);
-      counted = !!taken;
-      let { results, meta } = await (taken
-        ? env.DB.prepare(latestUpsertSql(true, rows.length)).bind(JSON.stringify(rows), now, source, JSON.stringify(taken), ...texts)
-        : env.DB.prepare(latestUpsertSql(false, rows.length)).bind(JSON.stringify(rows), now, source, ...texts)).all();
+      let { results, meta } = await env.DB.prepare(latestUpsertSql(rows.length))
+        .bind(JSON.stringify(rows), now, source, JSON.stringify(taken), ...texts).all();
       // https://developers.cloudflare.com/d1/worker-api/prepared-statements/ says a write's
       // `results` are empty: if RETURNING gave none and rows changed, this message's are the
       // reader's newest (supabase/reader.mjs sends its messages one at a time).
@@ -551,14 +541,13 @@ async function acceptLatest(env, source, body, now, claim, tell, hold) {
   const held = hold(rest);
   // What the tabs read first on the notice, latest and history, must already be in D1.
   if (applied.length) {
-    // The rows just written, as /api/latest reads them back: not without what the teams took, which only the rows hold.
+    // The rows just written, as /api/latest reads them back.
     const entries = () => applied.map((m) => {
       const taken = rows.find((r) => r[0] === m.id).slice(-TAKEN_COLS.length);
       return latestEntry({ id: m.id, start: m.start, score: m.score, at: version, reader: source, gz: m.stored.text,
         ...Object.fromEntries(TAKEN_COLS.map((c, i) => [c, taken[i]])) });
     });
-    await tell(applied.map((m) => ({ id: m.id, start: m.start, score: m.score, at: version })), await versionName(env, version),
-      counted ? entries : null);
+    await tell(applied.map((m) => ({ id: m.id, start: m.start, score: m.score, at: version })), await versionName(env, version), entries);
   }
   await held;
   return new Response(JSON.stringify({ applied: applied.map((m) => m.id) }) + '\n', {
@@ -1130,14 +1119,7 @@ const READS = {
 async function latestCopy(env) {
   // What takenOf reads; `owners` is only the next message's.
   const taken = ', ' + TAKEN_COLS.filter((c) => c !== 'owners').join(', ');
-  let results;
-  // Without schema-008 the copy still answers, without the counts.
-  try {
-    ({ results } = await env.DB.prepare('SELECT id, start, score, at, reader, gz' + taken + ' FROM latest').all());
-  } catch (e) {
-    console.log(JSON.stringify({ read: 'latest', without: 'taken', failed: String(e) }));
-    ({ results } = await env.DB.prepare('SELECT id, start, score, at, reader, gz FROM latest').all());
-  }
+  const { results } = await env.DB.prepare('SELECT id, start, score, at, reader, gz' + taken + ' FROM latest').all();
   // Two hours without an update: a tier that no longer exists.
   const live = results.filter((r) => nowS() - r.at <= LATEST_KEEP_S);
   const newest = Math.max(0, ...live.map((r) => r.at));
@@ -1496,7 +1478,7 @@ export class Live {
     return acceptLatest(this.env, source, body, now, () => this.claim(source, Number(t), now), (matches, version, entries) => {
       // The message is taken whether the notice works or not.
       let done = this.tell(version ? { matches, version } : { matches });
-      if (version && entries && openOnes(this.state.getWebSockets(PACKED)).length) done = done.then(() => this.sendMatches(version, entries));
+      if (version && openOnes(this.state.getWebSockets(PACKED)).length) done = done.then(() => this.sendMatches(version, entries));
       return hold(done);
     }, hold);
   }

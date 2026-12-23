@@ -551,12 +551,11 @@ test('the matches of a push: a first version, with no row but its own, follows n
   });
 });
 
-test('the matches of a push: without a version, the counts, D1 or a size the page takes, the notice goes alone and the message is taken', async (sub) => {
+test('the matches of a push: without a version, D1 or a size the page takes, the notice goes alone and the message is taken', async (sub) => {
   // 60 KB a gzip cannot close under half.
   const noise = () => ({ pad: randomBytes(30e3).toString('hex') });
   for (const [name, { opts, fail, matches = [risen('1-1', 0)], why = [] }] of Object.entries({
     'no VERSION_KEY': { opts: { env: { VERSION_KEY: undefined } } },
-    'no schema-008': { opts: { skip: ['schema-008-taken.sql'] } },
     'D1 fails': { fail: () => { throw new Error('D1_ERROR'); }, why: [/D1_ERROR/] },
     'past 64 KB closed': { matches: ['1-1', '1-2', '1-3', '1-4'].map((id) => risen(id, 0, 'Red', noise())), why: [/closed: \d+ bytes/] }
   })) {
