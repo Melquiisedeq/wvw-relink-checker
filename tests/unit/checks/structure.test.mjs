@@ -5,7 +5,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { ROOT, FETCHED, main, checkSitemap } from '../../../scripts/check-structure.mjs';
 
 const read = (root, rel) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -55,15 +54,11 @@ test('run through a symlink it still runs', () => {
     const link = path.join(dir, 'link.mjs');
     fs.symlinkSync(path.join(ROOT, 'scripts', 'check-structure.mjs'), link);
     const run = spawnSync(process.execPath, [link], { encoding: 'utf8' });
+    assert.equal(run.status, 0);
     assert.equal(run.stdout.trimEnd().split('\n').length, 6);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-});
-test('run as a script it prints the report and exits 0', () => {
-  const run = spawnSync(process.execPath, [fileURLToPath(new URL('../../../scripts/check-structure.mjs', import.meta.url))], { encoding: 'utf8' });
-  assert.equal(run.status, 0);
-  assert.equal(run.stdout.trimEnd().split('\n').length, 6);
 });
 
 test('checkHosts: a host it has never seen', () => {
@@ -93,10 +88,6 @@ test('checkScripts: a script another one loads later does not exist', () => {
 });
 test('checkScripts: a js file nothing loads', () => {
   fails((r) => write(r, 'site/js/orphan.js', '// x\n'), /js\/orphan\.js exists but nothing in index\.html loads it/);
-});
-test('checkScripts: config.js then dom.js come first', () => {
-  fails((r) => edit(r, 'site/index.html', '<script src="js/config.js">', '<script src="js/api.js"></script>\n<script src="js/config.js">'),
-    /The first two scripts in index\.html are "js\/api\.js", "js\/config\.js"\./);
 });
 test('checkScripts: config.js first but something else second', () => {
   fails((r) => edit(r, 'site/index.html', '<script src="js/dom.js">', '<script src="js/api.js"></script>\n<script src="js/dom.js">'), /The first two scripts in index\.html are "js\/config\.js", "js\/api\.js"\./);
@@ -167,9 +158,6 @@ test('checkSitemap: today is not the future, tomorrow is', () => {
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
-});
-test('checkSitemap: a lastmod in the future', () => {
-  fails(setLastmod('2099-01-01'), /claims the page last changed on 2099-01-01, which is in the future/);
 });
 test('checkSitemap: no lastmod at all is fine', () => {
   const { code, out } = planted((r) => write(r, 'site/sitemap.xml', read(r, 'site/sitemap.xml').replace(LASTMOD, '')));

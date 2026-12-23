@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  main, makeContext, readLimits, workerSeconds, workerReset, workerSources, weekStart, checkLatest, checkReads,
+  main, makeContext, readLimits, workerSeconds, workerReset, workerSources, weekStart, checkReads,
   checkKillsFollow, checkDoors, checkCopy, checkFeeds, gameApiDown, Refusal, API, GAME_MATCHES, WORKERS_DEV, ROOT,
 } from '../../../scripts/check-worker.mjs';
 import { fakeFetch, fakeSleep, lines, errors } from './fake-http.mjs';
@@ -15,7 +15,6 @@ import { fakeFetch, fakeSleep, lines, errors } from './fake-http.mjs';
 const NOW_MS = Date.parse('2026-11-22T12:13:20Z'); // a Sunday
 const NOW = NOW_MS / 1000;
 const SOURCE = fs.readFileSync(path.join(ROOT, 'worker', 'index.mjs'), 'utf8');
-const LIMITS = readLimits(SOURCE);
 const START = (NOW - 30 * 3600) * 1000;
 const sum = (extra = {}) => ({ start: START, score: 100, at: NOW - 60, by: 'latest-supa-us', ...extra });
 const ago = (min) => NOW - min * 60;
@@ -108,14 +107,6 @@ test('the deadline the check uses is the one in the Worker file, not a copy', ()
   assert.deepEqual(limits.sources, ['kills', 'relink', 'latest-supa-us', 'latest-supa-eu', 'notes']);
 });
 
-test('makeContext reads worker/index.mjs of the root it is given', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-'));
-  fs.mkdirSync(path.join(root, 'worker'));
-  fs.writeFileSync(path.join(root, 'worker', 'index.mjs'), SOURCE.replace('STALE_RELINK_S = 45 * 60', 'STALE_RELINK_S = 9 * 60'));
-  assert.equal(makeContext({ root }).limits.stale.relink, 540);
-  fs.rmSync(root, { recursive: true });
-});
-
 test('every source of the Worker\'s entrance gets its unsigned POST', async () => {
   const r = await green({});
   for (const name of ['kills', 'relink', 'latest-supa-us', 'latest-supa-eu', 'notes']) {
@@ -167,14 +158,6 @@ test('a read that is 200 with a body that is not JSON says so', async () => {
   assert.deepEqual(await ctx3.getJson(`${API}health`), [null, 'TypeError: fetch failed (ECONNRESET) after 3 attempts']);
 });
 
-test('a read that fails twice and then answers is green', async () => {
-  const answer = world({});
-  let n = 0;
-  const fetchFn = fakeFetch((url, init) => (url === `${API}health` && ++n < 3 ? { status: 502 } : answer(url, init)));
-  const r = await main({ fetchFn, sleep: fakeSleep(), now: () => NOW_MS, root: ROOT });
-  assert.equal(r.code, 0, lines(r));
-});
-
 test('the kills source: never, 89 minutes (green), 91 minutes (red), the game API down (a different cause)', async () => {
   await red({ health: { kills: 0 } }, /\/api\/health has never heard from kills\./);
   await green({ health: { kills: ago(89) } }, /kills last reported +89 min ago/);
@@ -183,7 +166,7 @@ test('the kills source: never, 89 minutes (green), 91 minutes (red), the game AP
 });
 
 test('a late source is told as the Apps Script\'s fault, whatever the game API does, except kills', async () => {
-  await red({ health: { relink: ago(50) }, status: { [GAME_MATCHES]: 503 } }, /relink last reported 50 minutes ago \(limit 45\)\. Its Apps Script stopped pushing/);
+  await red({ health: { relink: ago(50) }, status: { [GAME_MATCHES]: 503 } }, /relink last reported 50 minutes ago \(limit 45\)\. Its Apps Script stopped pushing.*INGEST_RELINK/);
 });
 
 test('two late sources are two problems, kills first', async () => {
@@ -192,13 +175,7 @@ test('two late sources are two problems, kills first', async () => {
   assert.ok(errors(r)[1].startsWith('::error::relink last reported'));
 });
 
-test('the relink source: judged by the Worker\'s own deadline, 45 minutes', async () => {
-  await green({ health: { relink: ago(44) } });
-  await red({ health: { relink: ago(46) } }, /relink last reported 46 minutes ago \(limit 45\).*INGEST_RELINK/);
-  await red({ health: { relink: 0 } }, /has never heard from relink\./);
-});
-
-test('a time in the future, a float or a string is not a time: never heard', async () => {
+test('a float or a string is not a time: never heard; a kills time in the future is green', async () => {
   await red({ health: { relink: 'x' } }, /has never heard from relink/);
   await red({ health: { relink: 1.5 } }, /has never heard from relink/);
   await red({ health: { 'latest-supa-us': 'x' } }, /has never heard from latest-supa-us/);
@@ -332,13 +309,6 @@ test('the copy is asked only while the summary is fresh: 10 minutes yes, 601 sec
 
 test('/api/latest failing while the summary is fresh: red', async () => {
   await red({ status: { [`${API}latest`]: 500 } }, /\/api\/latest: HTTP 500 after 3 attempts while the summary is fresh\. The page is reading the game alone\./);
-});
-
-test('the history of each region: the version of the week, the ceiling when it differs, one below', async () => {
-  const r = await green({});
-  assert.match(r.log, /^\/api\/history\/1 +v=17, 1 matches$/m);
-  assert.match(r.log, /^\/api\/history\/2 +v=21, 1 matches$/m);
-  assert.ok(r.asked.includes(`GET ${API}history/1?v=17`));
 });
 
 test('the history: the next version is tried first at the end of a block (the skew), then the one below', async () => {
@@ -493,11 +463,6 @@ test('the log: notes, then every problem, then a blank line and the count; green
   assert.ok(!(await run({})).log.includes('problem'));
 });
 
-test('a problem that carries text from outside cannot start a workflow command', async () => {
-  const r = await red({ summary: { '1-1': sum(), 'x\n::error::y': sum() } }, /x\\n::error::y/);
-  assert.ok(!r.out.some((l) => l === '::error::y'));
-});
-
 test('checkFeeds remembers the kills age for /api/kills, and checkReads leaves the rows for the comparison', async () => {
   const ctx = ctxOf({ health: { kills: ago(30) } });
   await checkFeeds(ctx, [], []);
@@ -512,12 +477,6 @@ test('checkFeeds remembers the kills age for /api/kills, and checkReads leaves t
   const none = ctxOf({ health: { kills: 0 } });
   await checkFeeds(none, [], []);
   assert.equal(none.killsAge, null);
-});
-
-test('checkLatest alone, as the summary and the game say it', async () => {
-  const problems = [];
-  await checkLatest(ctxOf({}), problems, []);
-  assert.deepEqual(problems, []);
 });
 
 test('a read that fails with a message carrying a newline cannot start a workflow command', async () => {

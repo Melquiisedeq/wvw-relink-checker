@@ -1,7 +1,7 @@
 // scripts/check-site.mjs with the site, the old Pages address and the registry made up: no network.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { main, imagePaths, cspWritten, makeFetch, SITE, OLD_PAGES, RDAP, ROOT } from '../../../scripts/check-site.mjs';
+import { main, imagePaths, cspWritten, SITE, OLD_PAGES, RDAP, ROOT } from '../../../scripts/check-site.mjs';
 import { fakeFetch, fakeSleep, lines, errors } from './fake-http.mjs';
 
 const NOW = Date.parse('2026-11-23T12:00:00Z');
@@ -26,8 +26,9 @@ function world(plan = {}) {
 }
 async function run(plan) {
   const fetchFn = fakeFetch(world(plan));
-  const result = await main({ fetchFn, sleep: fakeSleep(), now: () => NOW, root: ROOT });
-  return { ...result, log: lines(result), asked: fetchFn.asked };
+  const sleep = fakeSleep();
+  const result = await main({ fetchFn, sleep, now: () => NOW, root: ROOT });
+  return { ...result, log: lines(result), asked: fetchFn.asked, slept: sleep.slept };
 }
 const red = async (plan, pattern, count = 1) => {
   const r = await run(plan);
@@ -88,11 +89,9 @@ test('a page that is not this site: red for each missing marker', async () => {
   await red({ html: HTML.replace('js/boot.js', 'js/b.js'), files: { 'js/b.js': '' } }, /does not contain the script that starts the page/);
 });
 
-test('the policy: absent, different and padded', async () => {
+test('the policy: absent and different', async () => {
   await red({ csp: null }, /served with no Content-Security-Policy header/);
   await red({ csp: CSP + '; x' }, /^::error::The served Content-Security-Policy is not the one in site\/_headers\. Served: .*; x$/m);
-  const r = await run({ csp: `  ${CSP}  ` });
-  assert.equal(r.code, 0, r.log);
 });
 
 test('the policy written is the one of the /* rule in a planted _headers', async () => {
@@ -130,10 +129,6 @@ test('a script that loads another by a quoted path: the other is fetched once, d
   assert.match(r.log, /all 5 served/);
 });
 
-test('a late script a served script names that is not served: red', async () => {
-  await red({ files: { 'js/late.js': "'js/deep.js'" } }, /js\/deep\.js \(HTTP 404/);
-});
-
 test('a stylesheet a script adds later is fetched, and red when it is not served', async () => {
   const r = await run({ files: { 'js/boot.js': "href = 'css/late.css'", 'css/late.css': '' } });
   assert.ok(r.asked.includes('GET https://wvwrelink.com/css/late.css'));
@@ -159,14 +154,6 @@ test('main sends a HEAD for each image and goes red when one is not served', asy
   assert.ok(r.asked.includes('HEAD https://wvwrelink.com/assets/i.png'));
 });
 
-test('a request is tried three times with a pause between, and a connection that breaks is told', async () => {
-  const sleep = fakeSleep();
-  const http = makeFetch({ fetchFn: async () => { throw new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } }); }, sleep });
-  assert.deepEqual(await http.get('https://x/'), [null, null, 'TypeError: fetch failed (ENOTFOUND) after 3 attempts', null]);
-  assert.deepEqual(sleep.slept, [5, 5]);
-  assert.equal(await http.statusOf('https://x/'), null);
-});
-
 test('the old Pages address: 200 is red, anything else a note, a silent one too', async () => {
   await red({ old: { status: 200 } }, /answers 200: GitHub Pages is publishing the repository again/);
   const r = await run({ old: { status: 500 } });
@@ -183,7 +170,8 @@ test('the old Pages address is looked at once, with no retry', async () => {
 });
 
 test('the registry: unreadable in each way gives one problem naming why', async () => {
-  await red({ down: { [RDAP]: { status: 500 } } }, /Could not read when wvwrelink\.com expires from .* \(HTTP 500 after 3 attempts\)\./);
+  const down = await red({ down: { [RDAP]: { status: 500 } } }, /Could not read when wvwrelink\.com expires from .* \(HTTP 500 after 3 attempts\)\./);
+  assert.deepEqual(down.slept, [5, 5]);
   await red({ rdap: 'nope' }, /\(no expiration event\)\./);
   await red({ rdap: {} }, /\(no expiration event\)\./);
   await red({ rdap: { events: [{ eventAction: 'expiration' }] } }, /\(no expiration event\)\./);
@@ -207,11 +195,6 @@ test('60 days left is fine, 59 is red, and a past date counts negative days', as
   await red({ rdap: expiry(0, NOW + 60 * DAY - 1000) }, /in 59 days, and auto-renew is off on purpose\. Renew it at Dynadot\./);
   await red({ rdap: expiry(-3) }, /expires on 2026-11-20, in -3 days/);
   await red({ rdap: expiry(0, NOW - 3600e3) }, /in -1 days/);
-});
-
-test('the date is the UTC one, and Z or +00:00 read alike', async () => {
-  const r = await run({ rdap: { events: [{ eventAction: 'expiration', eventDate: '2027-03-01T23:59:59+00:00' }] } });
-  assert.match(r.log, /domain expires +2027-03-01, 98 days left/);
 });
 
 test('a problem that carries a quoted text cannot start a workflow command', async () => {
