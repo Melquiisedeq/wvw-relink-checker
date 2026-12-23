@@ -22,8 +22,8 @@ test('fetchTimers: a lockout date that does not parse is no lockout (js/relink.j
 // too; this loads the scripts with those two as stand-in elements, and createElement answering stand-ins once loaded.
 
 // harness.mjs's stubEl, plus what the bar draws with: insertAdjacentHTML, children, and the shine's: selectors of
-// classes (".a .b", ".a, .b") that skip a removed node, animate (recorded in `anims`; `end()` finishes one, `cancel()` rejects it, handled, as the browser
-// does) and a box from `layout`.
+// classes (".a .b", ".a, .b") that skip a removed node, animate (recorded in `anims`; `end()` finishes one,
+// `cancel()` rejects it, handled, as the browser does) and a box from `layout`.
 let layout = () => ({ left: 0, right: 0, width: 0 });
 function el(tag) {
   const n = stubEl(tag);
