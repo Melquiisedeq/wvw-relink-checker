@@ -1,5 +1,4 @@
-// The page's rules in js/maps.js, run in Node without a browser: the scripts load into a node:vm and the rules are fed
-// bodies from the e2e recording, mutated by a fixed-seed PRNG where a test says so (page/harness.mjs).
+// The page's rules in js/maps.js, fed bodies from the e2e recording.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { matches, MIN, fresh, openMatch, clone, stubDom, stubEl, cornerPage, paintCorners } from './harness.mjs';

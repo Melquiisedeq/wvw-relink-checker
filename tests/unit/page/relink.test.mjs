@@ -1,16 +1,10 @@
-// The page's rules in js/relink.js, run in Node without a browser: the scripts load into a node:vm and the rules are fed
-// bodies from the e2e recording, mutated by a fixed-seed PRNG where a test says so (page/harness.mjs).
+// The page's rules in js/relink.js.
 // What the browser still shows of them (the bar's states on screen, the notice and the tab's title and icons) is
 // tests/e2e/notice-bar.spec.mjs and notice-teams-check.spec.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import vm from 'node:vm';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { fresh, scriptFiles, stubEl, MIN } from './harness.mjs';
+import { dummy, fresh, loadPage, stubEl, MIN } from './harness.mjs';
 
-const siteDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'site');
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 // A Thursday at noon, UTC: neither region's reset is near.
@@ -26,25 +20,13 @@ test('fetchTimers: a lockout date that does not parse is no lockout (js/relink.j
 // ---- A page whose #relinkBanner and #teamsNotice keep what is drawn into them ----------------------------------------
 // harness.mjs's loadPage hands every script one inert document, so js/dom.js's relinkBanner and teamsNotice are that
 // too; this loads the scripts with those two as stand-in elements, and createElement answering stand-ins once loaded.
-function inert() {
-  const f = function () { return p; };
-  const p = new Proxy(f, {
-    get: (t, k) => (k === Symbol.toPrimitive ? () => '' : k === 'length' ? 0 : p),
-    apply: () => p, construct: () => p, set: () => true,
-  });
-  return p;
-}
-// harness.mjs's stubEl, plus what the bar draws with: several classes removed at once, prepend, insertAdjacentHTML,
-// children, and the shine's: a class set either way, children and selectors of classes (".a .b", ".a, .b") that skip
-// a removed node, animate (recorded in `anims`; `end()` finishes one, `cancel()` rejects it, handled, as the browser
+
+// harness.mjs's stubEl, plus what the bar draws with: insertAdjacentHTML, children, and the shine's: selectors of
+// classes (".a .b", ".a, .b") that skip a removed node, animate (recorded in `anims`; `end()` finishes one, `cancel()` rejects it, handled, as the browser
 // does) and a box from `layout`.
 let layout = () => ({ left: 0, right: 0, width: 0 });
 function el(tag) {
   const n = stubEl(tag);
-  const remove = n.classList.remove;
-  n.classList.remove = (...cs) => cs.forEach((c) => remove(c));
-  const contains = n.classList.contains;
-  n.classList.contains = (c) => contains(c) || n.className.split(' ').includes(c);
   const below = (m) => m.kids.filter((k) => !k.removed).flatMap((k) => [k, ...(k.kids ? below(k) : [])]);
   const has = (c) => (k) => !!k.classList && k.classList.contains(c);
   n.querySelectorAll = (sel) => [...new Set(sel.split(', ').flatMap((one) => {
@@ -65,26 +47,15 @@ function el(tag) {
     return a;
   };
   n.getBoundingClientRect = () => layout(n);
-  n.prepend = (...xs) => {
-    if (n.own !== null) n.kids = [{ textContent: n.own, kids: [] }];
-    n.own = null;
-    n.kids.unshift(...xs);
-  };
   n.insertAdjacentHTML = (where, html) => { n.html = html; };
-  n.querySelector = (sel) => n.querySelectorAll(sel)[0] || null;
-  Object.defineProperty(n, 'children', { get: () => n.kids.filter((k) => !k.removed) });
+  Object.defineProperty(n, 'children', { get: () => n.kids.filter((k) => k.tagName && !k.removed) });
   return n;
 }
 
 function relinkPage(now = NOW) {
-  const clock = { now };
-  class ClockDate extends Date {
-    constructor(...a) { if (a.length) super(...a); else super(clock.now); }
-    static now() { return clock.now; }
-  }
   const els = { relinkBanner: el('div'), teamsNotice: el('div') };
   const shown = { hidden: false, loaded: false };
-  const rest = inert();
+  const rest = dummy();
   const document = new Proxy({}, {
     get(t, k) {
       if (k === 'getElementById') return (id) => els[id] || rest;
@@ -95,32 +66,10 @@ function relinkPage(now = NOW) {
     },
     set: () => true,
   });
-  const store = new Map();
-  const g = {
-    console, URL, Date: ClockDate, document,
-    setTimeout: () => 0, setInterval: () => 0, clearTimeout() {}, clearInterval() {},
-    localStorage: {
-      getItem: (k) => (store.has(k) ? store.get(k) : null),
-      setItem: (k, v) => { store.set(k, String(v)); }, removeItem: (k) => { store.delete(k); },
-    },
-    navigator: { userAgent: 'test', language: 'en' },
-    location: { search: '', href: 'http://localhost/', hash: '' },
-    performance: { now: () => clock.now - now },
-    matchMedia: () => ({ matches: false, addEventListener() {} }),
-    fetch: () => new Promise(() => {}),
-    addEventListener() {}, requestAnimationFrame() {},
-    IntersectionObserver: class { observe() {} }, ResizeObserver: class { observe() {} },
-  };
-  g.window = g;
-  const ctx = vm.createContext(g);
-  for (const f of scriptFiles()) {
-    const file = path.join(siteDir, f);
-    vm.runInContext(fs.readFileSync(file, 'utf8'), ctx, { filename: file });
-  }
+  const p = loadPage(now, { document });
   shown.loaded = true;
-  const run = (code) => vm.runInContext(code, ctx);
-  const set = (code, value) => { ctx.__v = value; run(`${code} = __v`); };
-  return { clock, ctx, run, set, shown, store, banner: els.relinkBanner, notice: els.teamsNotice };
+  const set = (code, value) => { p.ctx.__v = value; p.run(`${code} = __v`); };
+  return { ...p, set, shown, banner: els.relinkBanner, notice: els.teamsNotice };
 }
 
 // ---- formatCountdown and the "resetting" word ------------------------------------------------------------------------
@@ -643,7 +592,7 @@ test('updateTeamsNotice: the notice goes up only for this window\'s count, publi
 
   const dismissed = noticePage();
   dismissed.own.cell.published = 7;
-  dismissed.p.store.set('wvw-relink-checker:teams-notice', String(dismissed.windowId));
+  dismissed.p.ctx.localStorage.setItem('wvw-relink-checker:teams-notice', String(dismissed.windowId));
   await dismissed.ask();
   assert.deepEqual([dismissed.up(), dismissed.own.reads], [false, 0], 'dismissed for this window: not even asked');
 
@@ -653,7 +602,7 @@ test('updateTeamsNotice: the notice goes up only for this window\'s count, publi
   let answer;
   late.p.ctx.readOwnRelink = () => new Promise((r) => { answer = r; });
   late.p.run('updateTeamsNotice(true)');
-  late.p.store.set('wvw-relink-checker:teams-notice', String(late.windowId));
+  late.p.ctx.localStorage.setItem('wvw-relink-checker:teams-notice', String(late.windowId));
   answer({ ...late.own.cell });
   await new Promise((r) => setImmediate(r));
   assert.equal(late.up(), false, 'dismissed while the read was out');

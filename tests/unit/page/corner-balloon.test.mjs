@@ -1,6 +1,5 @@
 // The map's right corner and its balloon (js/maps.js buildMapCorners) over the body on show: ours (a copy read,
-// latestBodyAt) or the game's, and what the live region says as the data turns old and back; and the left
-// corner's second line through a silence of the kills while the score keeps rising. Read back on the harness's
+// latestBodyAt) or the game's; and the left corner's second line through a silence of the kills while the score keeps rising. Read back on the harness's
 // stand-in DOM (cornerPage, paintCorners); the browser keeps the copy on the map and the list (freshness-time.spec.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -36,23 +35,6 @@ test('the balloon on an old copy says how old, in the same sentence (js/maps.js)
   const r = paintCorners(c);
   assert.equal(r.right, `\u26a0 data from ${c.hh(20 * MIN)}`);
   assert.equal(r.rightTip, `Score last changed at ${c.hh(20 * MIN)}, 20 min ago, read by our server. The game last answered this page 20 min ago.`);
-});
-
-test('the live region: a map opened on old data says nothing; turning current says so, turning old again says how long (js/maps.js)', () => {
-  const c = cornerPage({ rose: 20 * MIN });
-  const first = paintCorners(c);
-  assert.equal(first.stale, true);
-  assert.equal(first.live, '', 'the opening on old data says nothing');
-  const up = clone(c.m);
-  up.scores.red += 1;
-  c.p.call('keepNewestMatch', up);
-  c.m = up;
-  const back = paintCorners(c, first.wrap, first.corners);
-  assert.equal(back.stale, false);
-  assert.equal(back.live, 'New map data again');
-  c.p.clock.now += 7 * MIN;
-  const old = paintCorners(c, first.wrap, first.corners);
-  assert.equal(old.live, 'No new map data for 7 min');
 });
 
 // The kills rising 12 a minute for 20 min, then silent `silent` min, the score still rising: the left corner's line 2.

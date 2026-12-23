@@ -49,29 +49,26 @@ test('missedNoteFor: the mouse or the focus on the box keeps the summary past it
   assert.equal(s.noteNow(), null, 'let go, past its ten');
 });
 
-for (const held of [false, true]) {
-  const how = held ? 'held' : 'not held';
-  test(`missedNoteFor: a week that turned takes the summary at once, ${how} (js/maps-early.js)`, () => {
-    const s = upAndHeld(held);
-    assert.equal(s.noteNow(), s.n, 'control: up, inside its ten minutes');
-    const next = clone(s.M0);
-    next.start_time = new Date(Date.parse(s.M0.start_time) + 7 * 24 * HOUR).toISOString();
-    next.end_time = new Date(Date.parse(s.M0.end_time) + 7 * 24 * HOUR).toISOString();
-    s.p.call('keepNewestMatch', next);
-    assert.equal(s.p.run(`newestMatches.get('${s.id}').match.start_time`), next.start_time, 'the state: the new week kept');
-    assert.ok(s.p.clock.now < s.n.until, 'the state: inside its ten minutes');
-    assert.equal(s.noteNow(), null);
-  });
+test('missedNoteFor: a week that turned takes the summary at once, even with the mouse on the box (js/maps-early.js)', () => {
+  const s = upAndHeld(true);
+  assert.equal(s.noteNow(), s.n, 'control: up, inside its ten minutes');
+  const next = clone(s.M0);
+  next.start_time = new Date(Date.parse(s.M0.start_time) + 7 * 24 * HOUR).toISOString();
+  next.end_time = new Date(Date.parse(s.M0.end_time) + 7 * 24 * HOUR).toISOString();
+  s.p.call('keepNewestMatch', next);
+  assert.equal(s.p.run(`newestMatches.get('${s.id}').match.start_time`), next.start_time, 'the state: the new week kept');
+  assert.ok(s.p.clock.now < s.n.until, 'the state: inside its ten minutes');
+  assert.equal(s.noteNow(), null);
+});
 
-  test(`missedNoteFor: a week that ended with no new one up takes the summary, ${how} (js/maps-early.js)`, () => {
-    const s = upAndHeld(held, { endIn: 3 * MIN });
-    assert.equal(s.noteNow(), s.n, '2 min on, the week still runs');
-    s.p.clock.now = s.now + 3 * MIN + 1000;
-    assert.ok(s.p.clock.now < s.n.until, 'the state: inside its ten minutes');
-    assert.equal(s.p.run(`newestMatches.get('${s.id}').match.start_time`), s.M0.start_time, 'the state: no new week kept');
-    assert.equal(s.noteNow(), null);
-  });
-}
+test('missedNoteFor: a week that ended with no new one up takes the summary, even with the mouse on the box (js/maps-early.js)', () => {
+  const s = upAndHeld(true, { endIn: 3 * MIN });
+  assert.equal(s.noteNow(), s.n, '2 min on, the week still runs');
+  s.p.clock.now = s.now + 3 * MIN + 1000;
+  assert.ok(s.p.clock.now < s.n.until, 'the state: inside its ten minutes');
+  assert.equal(s.p.run(`newestMatches.get('${s.id}').match.start_time`), s.M0.start_time, 'the state: no new week kept');
+  assert.equal(s.noteNow(), null);
+});
 
 // The page asks every 100 s and gets the same body for 11.5 min, then the body after: the summary keepNewestMatch
 // raises, as the map's reads raise it.

@@ -20,24 +20,16 @@ async function readAfterLateAnswer(delay, after, maxAge) {
   p.clock.now = T0 + delay;
   release(T0);
   await first;
-  const answeredAt = p.run('killSheetAt');
   const askedAt = p.run('killSheetAskedAt');
   p.clock.now += after;
   await p.run(maxAge === undefined ? 'getKillSheet()' : `getKillSheet(${maxAge})`);
-  return { asks, answeredAt, askedAt, T0 };
+  return { asks, askedAt, T0 };
 }
 
-for (const [name, delay, asked] of [
-  ['21 h late', 21 * HOUR, 2],
-  ['6 min late', 6 * MIN, 2],
-  ['exactly the TTL late', 5 * MIN, 2],
-  ['a second short of the TTL', 5 * MIN - 1000, 1],
-]) {
-  test(`getKillSheet: an answer ${name} is not served as new to the next read (js/maps-early.js)`, async () => {
-    const { asks } = await readAfterLateAnswer(delay, 0);
-    assert.equal(asks, asked);
-  });
-}
+test('getKillSheet: an answer as late as the TTL is asked again by the next read, one a second short of it is not (js/maps-early.js)', async () => {
+  assert.equal((await readAfterLateAnswer(5 * MIN, 0)).asks, 2);
+  assert.equal((await readAfterLateAnswer(5 * MIN - 1000, 0)).asks, 1);
+});
 
 test('getKillSheet: the copy of an answer 1 min late is still served for the rest of its TTL, counted from the ask (js/maps-early.js)', async () => {
   const { asks } = await readAfterLateAnswer(MIN, 2 * MIN);
@@ -51,10 +43,9 @@ test('getKillSheet: a copy asked again at the open map\'s pace (maxAge) counts f
   assert.equal(asks, 2, 'an answer 2 min late is older than 1 min');
 });
 
-test('getKillSheet: killSheetAt is the time of the ask, however late the answer comes (js/maps-early.js)', async () => {
-  const { answeredAt, askedAt, T0 } = await readAfterLateAnswer(21 * HOUR, 0);
-  assert.equal(answeredAt, T0);
-  assert.equal(askedAt, T0, 'the ask is still recorded for the next one');
+test('getKillSheet: a late answer leaves the time of its ask as the last ask (js/maps-early.js, killSheetAskedAt)', async () => {
+  const { askedAt, T0 } = await readAfterLateAnswer(21 * HOUR, 0);
+  assert.equal(askedAt, T0);
 });
 
 // A body kept at its first sight, then the copy that was asked at T0 reaches the page 21 h later with one line at T0

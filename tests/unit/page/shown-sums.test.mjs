@@ -31,38 +31,23 @@ const STATES = {
   manyCaptures: { tl: opened().advance(1, { flips: 0 }).advance(30, { flips: 50, every: 0.5 }), shows: { skirmish: 1, bars: 1, over40: true } },
 };
 
-// A page that has kept every match's body at `t` (ms after the recording), its clock there, and a document whose
-// elements answer a class selector.
+// A page that has kept every match's body at `t` (ms after the recording), its clock there.
 function pageAt(tl, t) {
   const p = fresh();
-  const doc = stubDom(p);
-  doc.documentElement = { dataset: {} };
-  const make = doc.createElement;
-  // The stub drops a text set before an append; the page's element keeps it as its first child.
-  const find = (n) => {
-    const append = n.append;
-    return Object.assign(n, {
-      querySelector: (sel) => n.querySelectorAll(sel)[0] || null,
-      append: (...xs) => { if (n.own !== null) { n.kids.push({ textContent: n.own, kids: [] }); n.own = null; } append(...xs); },
-    });
-  };
-  doc.createElement = (tag) => find(make(tag));
-  doc.createElementNS = (ns, tag) => find(make(tag));
+  stubDom(p);
   p.clock.now = recordedAt + t;
   for (const id of IDS) p.call('keepNewestMatch', tl.body(id, t));
   return p;
 }
 
 const textOf = (row, cls) => row.querySelectorAll(cls)[0]?.textContent ?? '';
-// A class written in className or added through classList (the stub keeps the two apart).
-const has = (n, c) => n.classList.contains(c) || n.className.split(' ').includes(c);
 // A popover's bar rows and figures, as the visitor reads them.
 function popoverOf(p, fn, color) {
   const pop = stubEl('div');
   p.call(fn, pop, 'Server', p.call('newestBodyOf', p.run(`newestMatches.get('${FOCUS}').match`)), color);
   const rows = pop.querySelectorAll('.pop-bar-row').map((r) => ({
     label: textOf(r, '.pop-bar-label'), value: textOf(r, '.pop-bar-value'), pct: textOf(r, '.pop-bar-pct'),
-    total: has(r, 'pop-bar-total'), mine: has(r, 'is-mine'),
+    total: r.classList.contains('pop-bar-total'), mine: r.classList.contains('is-mine'),
   }));
   const figures = Object.fromEntries(pop.querySelectorAll('.pop-figure').map((f) => [textOf(f, '.pop-figure-label').toLowerCase(), textOf(f, '.pop-figure-value')]));
   return { rows, figures };
