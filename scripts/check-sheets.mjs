@@ -1,29 +1,20 @@
 #!/usr/bin/env node
 // Are the spreadsheets the page reads still shaped the way it reads them?
+// (The third, a single cell, belongs to check-notice.mjs.)
 //
-// Two of the three, and the two that have a shape to be wrong about. The third is
-// a single cell that check-notice.mjs owns, and its whole shape is "two integers
-// and a colon".
+// The community sheet is maintained by other people, who may rename a column.
+// js/sheet.js finds columns by header name and falls back to a fixed index, so a
+// rename errors nowhere and puts guilds on the wrong teams: a missing header fails
+// here.
 //
-// Two very different sources, so two very different checks.
+// The kills sheet is filled by an Apps Script trigger every five minutes. An old
+// newest row means the trigger stopped and the crossed swords no longer mark the
+// busiest map.
 //
-// The community sheet is maintained by the NA WvW Discord - other people, who
-// can rename a column at any time and have every right to. js/sheet.js resolves
-// its columns by header name, and falls back to a fixed index when the name is
-// not found. That fallback is the danger: nothing errors, the page just reads
-// the wrong column and places guilds on teams the sheet never put them on. So a
-// missing header is a failure here.
+// No count of rows or columns is asserted: both sheets grow and shrink as people
+// maintain them.
 //
-// The kills sheet is filled by an Apps Script trigger every five minutes, and it
-// is the project's own. Here freshness *is* the signal: if the newest row is old,
-// the trigger stopped and the crossed swords quietly stop marking the busiest
-// map.
-//
-// Neither check asserts how many rows or columns there are. Both sheets grow and
-// shrink as people maintain them, and a check that pinned those numbers would
-// fail on somebody doing their job.
-//
-// Run it by hand any time:  node scripts/check-sheets.mjs
+// Run it by hand:  node scripts/check-sheets.mjs
 // main() takes the fetch, the sleep and the clock, so the unit test answers without a network.
 
 import fs from 'node:fs';

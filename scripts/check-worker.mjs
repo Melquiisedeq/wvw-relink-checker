@@ -1,32 +1,26 @@
 #!/usr/bin/env node
 // Is wvwrelink.com/api still being fed, still answering, and still shut?
 //
-// The kills script pushes after a tick that moved a match, or one that still owes rows
-// an earlier push did not land, the notice script after every tick, and a push that
-// stops is silent: the sheets carry on, the page falls back to them, and the history
-// in D1 just thins out. /api/health says when each source last reported, which is
-// the one thing to ask from outside.
+// A push that stops is silent: the page falls back to the sheets and the history
+// in D1 thins out. /api/health says when each source last reported (the kills
+// script pushes after a tick that moved a match or one that still owes rows, the
+// notice script after every tick).
 //
-// Then the reads the page tries first, in the shape it reads them - a read
-// that fails costs the page nothing, since it falls back to the sheets, which is
-// exactly why nobody would notice it failing. With the summary fresh, /api/latest
-// must answer 200 and each region's /api/history must hold matches: status and
-// shape only.
+// Then the reads the page tries first, in the shape it reads them: a failing one
+// costs the page nothing, so nobody would notice. With the summary fresh,
+// /api/latest must answer 200 and each region's /api/history must hold matches.
 //
-// The Supabase readers (supabase/reader.mjs) deliver to /api every 20 s from
-// both sides: both must have delivered lately, the summary of the matches must be
-// fresh and made of known sources, and it must not run ahead of the game's own
-// API - which only a stolen signing secret can do.
+// The Supabase readers (supabase/reader.mjs): both sides must have delivered
+// lately, the summary must be fresh and made of known sources, and it must not run
+// ahead of the game's own API, which only a stolen signing secret can do.
 //
-// The update notes: the wiki read by the notes script every 6 hours; /api/notes says when it was
-// last read, and older than NOTES_STALE is a problem (the Worker keeps serving the last good copy,
-// so nothing else shows it).
+// The update notes: /api/notes older than NOTES_STALE is a problem (the Worker
+// keeps serving the last good copy, so nothing else shows it).
 //
-// And the push routes (/api/ingest/*) that must stay shut, each a status and no
-// judgement: they take no GET and no unsigned POST, and the Worker has no workers.dev
-// address (`workers_dev: false` in worker/wrangler.jsonc).
+// The push routes (/api/ingest/*) take no GET and no unsigned POST, and the Worker
+// has no workers.dev address (`workers_dev: false` in worker/wrangler.jsonc).
 //
-// Run it by hand any time:  node scripts/check-worker.mjs
+// Run it by hand:  node scripts/check-worker.mjs
 // main() takes the fetch, the sleep and the clock, so the unit test answers without a network.
 
 import fs from 'node:fs';

@@ -1,13 +1,9 @@
 #!/usr/bin/env node
-// Structural checks for the mistakes that fail silently in a site with no build.
+// Structural checks for the mistakes that fail silently in a site with no build
+// (a script missing from index.html, a host missing from the Content Security
+// Policy): the page looks fine and the feature does not happen.
 //
-// Nothing in this file is shipped: Cloudflare publishes site/ and nothing else.
-// It exists because the mistakes this project can actually make - a script
-// missing from index.html, a host missing from the Content Security Policy -
-// fail *silently* in production: the page looks fine and the feature simply
-// does not happen.
-//
-// Run it by hand any time:  node scripts/check-structure.mjs
+// Run it by hand:  node scripts/check-structure.mjs
 // Each exported check takes (problems, root) so the unit test can point it at a
 // planted copy of the tree.
 

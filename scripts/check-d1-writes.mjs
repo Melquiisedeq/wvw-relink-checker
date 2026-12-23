@@ -1,26 +1,22 @@
 #!/usr/bin/env node
 // Is the D1 database still far from its daily write limit?
 //
-// The Free plan allows 100,000 rows written a day, and past it D1 refuses every
-// write until 00:00 UTC: the push from the Apps Scripts and the readers stops
-// without a sound, and the page falls back to the sheets. Nothing outside the
-// account can read that number, so this asks Cloudflare's GraphQL Analytics for
-// `rowsWritten` of yesterday and of today (UTC) and fails when either passes
-// 80,000. Cloudflare says these figures are not the billing ones.
+// Past the Free plan's 100,000 rows written a day, D1 refuses every write until
+// 00:00 UTC, without a sound. This asks Cloudflare's GraphQL Analytics for the
+// `rowsWritten` of yesterday and today (UTC) and fails when either passes 80,000.
 //
 // Needs, from the environment and never printed:
 //   CLOUDFLARE_ANALYTICS_TOKEN   a token with Account Analytics: Read, nothing else
 //   CLOUDFLARE_ACCOUNT_ID        32 hex characters
 //
-// The database ID is read from worker/wrangler.jsonc. A failure prints the
-// status or the error codes of the answer, never its body.
+// The database ID is read from worker/wrangler.jsonc. A failure prints the status
+// or the error codes of the answer, never its body.
 //
-// Yesterday with no rows at all fails too: the readers write tens of thousands
-// a day, so zero means the query reads the wrong database or an empty dataset,
-// and the alarm would stay green for ever. Today may still be empty just after
-// 00:00 UTC.
+// Yesterday with no rows fails too: it means the query reads the wrong database or
+// an empty dataset, and the alarm would stay green for ever. Today may still be
+// empty just after 00:00 UTC.
 //
-// Run it by hand any time (with both set):  node scripts/check-d1-writes.mjs
+// Run it by hand (with both set):  node scripts/check-d1-writes.mjs
 // main() takes the fetch, the clock and the environment, so the unit test answers without a network.
 
 import fs from 'node:fs';

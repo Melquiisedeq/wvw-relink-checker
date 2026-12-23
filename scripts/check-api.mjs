@@ -1,22 +1,14 @@
 #!/usr/bin/env node
 // Does the Guild Wars 2 API still answer, in the shape this site reads?
 //
-// Every number on the site comes from somebody else's API, which can change
-// shape without telling anyone - and when it does, the failure is not an error
-// message, it is a panel that renders empty or a countdown that never appears.
+// A change of shape is no error on the page: a panel renders empty or a countdown
+// never appears. This owns what check-contract.mjs does not: that each route
+// answers at all, the match lookups the page makes, and the guild search end to
+// end. The keys each item must carry are the required keys of gw2-contract.json,
+// not listed here, and every item is judged. check-catalogue.mjs compares the
+// objectives and sectors in depth.
 //
-// This check owns what check-contract.mjs does not: that each route answers at
-// all, the match lookups the page makes, and the guild search end to end. The
-// keys each item must carry are not listed here: they are the required keys of
-// gw2-contract.json (one list, what site/js/ reads), and every item is judged.
-// The objectives and sectors are a fallback on the page (it draws from the
-// catalogue in js/wvw-static.js and asks the game only if it is missing);
-// check-catalogue.mjs compares them in depth.
-//
-// Every request gets three attempts, spaced out. The API genuinely flaps around
-// reset, and an alarm that fires on a blip is an alarm that gets ignored.
-//
-// Run it by hand any time:  node scripts/check-api.mjs
+// Run it by hand:  node scripts/check-api.mjs
 // main() takes the fetch and the sleep, so the unit test answers without a network.
 
 import fs from 'node:fs';

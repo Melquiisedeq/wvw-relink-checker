@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 // Does the Guild Wars 2 API still carry the keys and types the page reads?
 //
-// check-api.mjs asks whether each route answers and carries its top-level keys.
-// This goes further, in two ways:
+// Further than check-api.mjs, in two ways:
 //   1. every key and type in gw2-contract.json (what site/js/ reads, nested),
 //      checked against a live answer;
-//   2. the live answer's keys and types against the recording the page tests
-//      run on (tests/e2e/data/recordings.json.gz): a field gone, new or of another
-//      type fails, so the recording is re-made when the game changes.
+//   2. the live answer against the recording the page tests run on
+//      (tests/e2e/data/recordings.json.gz): a field gone, new or of another type
+//      fails, so the recording is re-made when the game changes.
 //
 // Guild routes use ids and names already in the recording; no new guild name is
 // looked up. Run it by hand:  node scripts/check-contract.mjs

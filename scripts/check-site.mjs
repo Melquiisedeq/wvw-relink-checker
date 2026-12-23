@@ -1,27 +1,19 @@
 #!/usr/bin/env node
-// Is the published site actually serving everything it asks for?
+// Is the published site serving everything it asks for?
 //
-// check-structure.mjs reads the repository. This reads wvwrelink.com. The two are
-// not the same question: the repository can be perfectly consistent while a file
-// failed to deploy, and then the page loads, looks right, and one feature is
-// missing with nothing in the logs anywhere.
+// check-structure.mjs reads the repository; this reads wvwrelink.com, where a file
+// can fail to deploy while the page still looks right. The list of files comes
+// from the *served* HTML, plus the scripts and stylesheets those load later by a
+// quoted path; each is fetched, and the images the HTML names get a HEAD (the maps
+// and icons the code and stylesheets ask for are not looked for).
 //
-// So the list of files is taken from the *served* HTML, not from the repository,
-// with the scripts and stylesheets those files load later by a quoted path, and every one of them
-// is fetched; the images the HTML names get a HEAD (the maps and icons the code
-// and the stylesheets ask for are not looked for). A 404 on js/maps.js is the whole maps panel gone, and the only
-// place it shows is the console of whoever happened to open the site.
+// The served Content Security Policy is compared with the line in site/_headers:
+// without that header the page looks the same with no policy at all.
 //
-// The Content Security Policy is a response header, so it is compared with the
-// line in site/_headers: a deploy that dropped or mangled that file serves the
-// page with no policy at all, and it looks exactly the same.
+// Also: the old GitHub Pages address stays gone (removing the custom domain does
+// not unpublish it), and the domain, renewed by hand, is not about to expire.
 //
-// Two more facts about the domain, each a date or a status and no judgement:
-// the old GitHub Pages address stays gone (removing the custom domain does not
-// unpublish it), and the domain is not about to expire - it is renewed by hand, on
-// purpose, so this is what remembers.
-//
-// Run it by hand any time:  node scripts/check-site.mjs
+// Run it by hand:  node scripts/check-site.mjs
 // main() takes the fetch, the sleep and the clock, so the unit test answers without a network.
 
 import fs from 'node:fs';

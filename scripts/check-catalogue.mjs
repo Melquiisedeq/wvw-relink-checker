@@ -1,24 +1,17 @@
 #!/usr/bin/env node
 // Is the written-out copy of the objectives and sectors still what the game says?
 //
-// js/wvw-static.js carries the objectives of the WvW maps and the polygons of
-// their sectors, and the page draws a map from that copy without asking the game
-// for either list. So nothing on the page notices when ArenaNet moves an
-// objective, renames a sector or adds one: the map would keep drawing the old one.
-// This is what notices instead.
+// The page draws a map from js/wvw-static.js without asking the game for either
+// list, so nothing on the page notices when ArenaNet moves, renames or adds one.
 //
-// Only the fields the drawing code reads are compared (the ones the header of
-// js/wvw-static.js lists), coordinates within a rounding of one decimal, plus
-// objectives or sectors the copy has and the game does not, or the other way round.
-// Only the maps in play now are compared (the ids in /wvw/matches): a map in play
-// the copy lacks fails, a map in the copy out of play is listed and left alone (the
-// game swaps borderlands out and back, and asking for one out of play is an HTTP
-// 400). A mismatch is an equality, not a judgement. To refresh the copy, rebuild it as
-// that header says.
+// Compared: the fields the drawing code reads (listed in the header of
+// js/wvw-static.js), coordinates within a rounding of one decimal, and what one
+// side has and the other does not, only for the maps in play (the ids in
+// /wvw/matches). A map in play the copy lacks fails; a map in the copy out of play
+// is listed and left alone (asking the game for it is an HTTP 400). To refresh the
+// copy, rebuild it as that header says.
 //
-// Every request gets three attempts, spaced out, as in check-api.mjs.
-//
-// Run it by hand any time:  node scripts/check-catalogue.mjs
+// Run it by hand:  node scripts/check-catalogue.mjs
 // main() takes the fetch and the sleep, so the unit test answers without a network.
 
 import fs from 'node:fs';
