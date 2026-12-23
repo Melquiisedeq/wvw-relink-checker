@@ -1,5 +1,4 @@
-// The page's rules in js/maps.js, run in Node without a browser: the scripts load into a node:vm and the rules are fed
-// bodies from the e2e recording, mutated by a fixed-seed PRNG where a test says so (page/harness.mjs).
+// The page's rules in js/maps.js, fed bodies from the e2e recording.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { matches, MIN, fresh, openMatch, clone, stubDom, stubEl, cornerPage, paintCorners } from './harness.mjs';
@@ -444,4 +443,18 @@ test('readMayPaint: an older read paints only with a copy body that is further a
   assert.equal(may(1, aheadByCopy, clone(ahead)), false, 'an older read from the copy level with the screen');
   // all three: it paints.
   assert.equal(may(1, aheadByCopy, clone(openMatch)), true, 'an older read from the copy ahead of the screen');
+});
+
+test('wheelZoom: a notch of the wheel is 1.18 in pixels or in lines and never more, a touchpad\'s small step zooms little, a turn sideways nothing (js/maps.js)', () => {
+  const page = fresh();
+  const zoom = (deltaY, more) => page.call('wheelZoom', { deltaY, deltaMode: 0, ctrlKey: false, ...more });
+  assert.equal(zoom(100), 1.18);
+  assert.equal(zoom(-100), 1 / 1.18);
+  assert.equal(zoom(3, { deltaMode: 1 }), 1.18, 'Firefox, in lines');
+  assert.equal(zoom(1, { deltaMode: 2 }), 1.18, 'a wheel set to a page a notch');
+  assert.equal(zoom(1000), 1.18, 'a fast turn');
+  assert.equal(zoom(0), 1);
+  // 25 steps of 4 px are one notch; before, they were 25.
+  assert.ok(Math.abs(zoom(4) ** 25 - 1.18) < 1e-9);
+  assert.ok(zoom(4, { ctrlKey: true }) > zoom(4) && zoom(4, { ctrlKey: true }) < 1.18, 'a pinch goes faster than a scroll');
 });

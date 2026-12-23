@@ -1,8 +1,7 @@
 // Loads the page's scripts into a node:vm, in the order of site/index.html,
 // without a browser. The rules under test are plain functions in the scripts'
-// shared global scope, so tests call them through `run`. boot.js (it starts
-// the page) is left out. The clock is the
-// harness's: Date.now() and new Date() inside the context answer clock.now.
+// shared global scope, so tests call them through `run`. boot.js (it starts the page) is left out.
+// Date.now() and new Date() inside the context answer clock.now.
 import vm from 'node:vm';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +13,7 @@ const siteDir = path.join(root, 'site');
 const SKIPPED = new Set(['js/boot.js']);
 
 // Any property read, call or construction on the page's DOM answers itself.
-function dummy() {
+export function dummy() {
   const f = function () { return p; };
   const p = new Proxy(f, {
     get: (t, k) => (k === Symbol.toPrimitive ? () => '' : k === 'length' ? 0 : p),
@@ -27,7 +26,7 @@ function dummy() {
 
 // Then the scripts one of them loads later by a quoted path (js/maps.js, by
 // js/maps-early.js), as the page has them once the standings are drawn.
-export function scriptFiles() {
+function scriptFiles() {
   const html = fs.readFileSync(path.join(siteDir, 'index.html'), 'utf8');
   const listed = [...html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)]
     .map((m) => m[1])
@@ -38,7 +37,7 @@ export function scriptFiles() {
 }
 
 // `storage`: what localStorage already holds when the scripts load. `performance.now()` is the time since startAt.
-export function loadPage(startAt = 0, { storage = {} } = {}) {
+export function loadPage(startAt = 0, { storage = {}, document = dummy() } = {}) {
   const clock = { now: startAt };
   class ClockDate extends Date {
     constructor(...a) { if (a.length) super(...a); else super(clock.now); }
@@ -46,7 +45,7 @@ export function loadPage(startAt = 0, { storage = {} } = {}) {
   }
   const store = new Map(Object.entries(storage).map(([k, v]) => [k, String(v)]));
   const g = {
-    console, URL, Date: ClockDate, document: dummy(),
+    console, URL, Date: ClockDate, document,
     setTimeout: () => 0, setInterval: () => 0, clearTimeout() {}, clearInterval() {},
     localStorage: {
       getItem: (k) => (store.has(k) ? store.get(k) : null),
@@ -55,8 +54,7 @@ export function loadPage(startAt = 0, { storage = {} } = {}) {
     navigator: { userAgent: 'test', language: 'en' },
     location: { search: '', href: 'http://localhost/', hash: '' },
     performance: { now: () => clock.now - startAt },
-    __mediaQueries: 0,
-    matchMedia: () => { g.__mediaQueries++; return { matches: false, addEventListener() {} }; },
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
     fetch: () => new Promise(() => {}),
     addEventListener() {}, requestAnimationFrame() {},
     IntersectionObserver: class { observe() {} }, ResizeObserver: class { observe() {} },
@@ -127,7 +125,7 @@ export function state(base, k) {
   return m;
 }
 
-// The week memory, driven through weekStoreOffer: what it keeps of a tier is read back.
+// `base` as match `id` of the week from startAt to endAt.
 export function weekBody(base, id, startAt, endAt) {
   const m = clone(base);
   m.id = id;
@@ -136,9 +134,14 @@ export function weekBody(base, id, startAt, endAt) {
   return m;
 }
 
-// Relink night: which team a guild is on and what line-up a tier shows. The NA tiers of the recording,
-// each by its id, all live and on one week.
+// The NA tiers of the recording, all live and on one week.
 export const naTiers = () => ['1-1', '1-2', '1-3', '1-4'].map((id) => clone(matches.find((m) => m.id === id)));
+
+// The page holding just these bodies, as js/api.js keeps them, at its clock's now.
+export function keep(p, list) {
+  p.ctx.__list = list;
+  p.run('newestMatches.clear(); for (const m of __list) newestMatches.set(m.id, { match: m, at: Date.now(), rose: true })');
+}
 
 export const teamsOf = (p, m) => ['red', 'blue', 'green'].map((c) => p.call('matchTeamId', m, c));
 
@@ -148,12 +151,9 @@ export const openMatch = matches.find((m) => Date.parse(m.end_time) > recordedAt
 
 export const OPEN_ID = openMatch.id;
 
-// The recorded open match match, `k` steps into its week: only ever more kills, deaths and score.
+// The recorded open match, `k` steps into its week: only ever more kills, deaths and score.
 export function stepOf(k) {
-  const m = clone(openMatch);
-  m.kills.red += 100 * k;
-  m.deaths.red += 100 * k;
-  m.scores.red += 50 * k;
+  const m = state(openMatch, k);
   for (const map of m.maps) map.kills.red = Number(map.kills.red || 0) + 40 * k;
   return m;
 }
@@ -195,33 +195,39 @@ export function happened() {
 // Text or children, classes, attributes, title, dataset, style and listeners, so a rule that draws can be read
 // back as the visitor gets it. `instanceof Node` holds once stubDom has installed StubNode as the page's Node.
 export class StubNode {}
+const textNode = (t) => ({ textContent: String(t), kids: [], className: '' });
 export function stubEl(tag) {
-  const set = new Set();
+  const names = () => n.className.split(' ').filter(Boolean);
+  const nodes = (xs) => xs.map((x) => (typeof x === 'string' ? textNode(x) : x));
   const n = Object.assign(Object.create(StubNode.prototype), {
-    tagName: tag, kids: [], own: null, className: '', hidden: false, title: '', attrs: {}, on: {}, isConnected: false,
+    tagName: tag, kids: [], className: '', hidden: false, title: '', attrs: {}, on: {}, isConnected: false,
     dataset: {}, style: {}, removed: false,
     classList: {
-      toggle(c, on) { if (on === undefined ? !set.has(c) : on) set.add(c); else set.delete(c); },
-      add(c) { set.add(c); }, remove(c) { set.delete(c); }, contains(c) { return set.has(c); },
+      toggle(c, on = !names().includes(c)) { if (on) this.add(c); else this.remove(c); },
+      add(c) { if (!names().includes(c)) n.className = [...names(), c].join(' '); },
+      remove(...cs) { n.className = names().filter((c) => !cs.includes(c)).join(' '); },
+      contains: (c) => names().includes(c),
     },
-    append(...xs) { for (const x of xs) n.kids.push(typeof x === 'string' ? { textContent: x, kids: [] } : x); n.own = null; },
+    append(...xs) { n.kids.push(...nodes(xs)); }, prepend(...xs) { n.kids.unshift(...nodes(xs)); },
+    replaceChildren(...xs) { n.kids = nodes(xs); },
     appendChild(x) { n.append(x); return x; },
-    insertBefore(x, ref) { const i = n.kids.indexOf(ref); n.kids.splice(i < 0 ? n.kids.length : i, 0, x); n.own = null; return x; },
+    insertBefore(x, ref) { const i = n.kids.indexOf(ref); n.kids.splice(i < 0 ? n.kids.length : i, 0, x); return x; },
     remove() { n.removed = true; },
     matches: () => false,
     select() {}, focus() {},
     contains: (x) => x === n || n.kids.some((k) => k.contains && k.contains(x)),
     setAttribute(k, v) { n.attrs[k] = String(v); }, getAttribute(k) { return n.attrs[k] ?? null; }, removeAttribute(k) { delete n.attrs[k]; },
     addEventListener(t, f) { n.on[t] = f; },
-    querySelector: () => null,
-    // Only class selectors.
-    querySelectorAll: (sel) => n.kids.flatMap((k) => [...(k.classList && k.className.split(' ').includes(sel.slice(1)) ? [k] : []),
+    querySelector: (sel) => n.querySelectorAll(sel)[0] || null,
+    // Only `.class`.
+    querySelectorAll: (sel) => n.kids.flatMap((k) => [...(k.className.split(' ').includes(sel.slice(1)) ? [k] : []),
       ...(k.querySelectorAll ? k.querySelectorAll(sel) : [])]),
   });
+  Object.defineProperty(n, 'childNodes', { get: () => n.kids.slice() });
   Object.defineProperty(n, 'firstChild', { get: () => n.kids[0] || null });
   Object.defineProperty(n, 'textContent', {
-    get: () => (n.own !== null ? n.own : n.kids.map((k) => k.textContent).join('')),
-    set: (v) => { n.own = String(v); n.kids = []; },
+    get: () => n.kids.map((k) => k.textContent).join(''),
+    set: (v) => { n.kids = String(v) ? [textNode(v)] : []; },
   });
   return n;
 }
@@ -230,7 +236,7 @@ export function stubDom(p) {
   p.ctx.Node = StubNode;
   const doc = {
     createElement: stubEl, createElementNS: (ns, tag) => stubEl(tag),
-    createTextNode: (t) => ({ textContent: String(t), kids: [] }),
+    createTextNode: textNode, documentElement: { dataset: {} },
     body: stubEl('body'), activeElement: null,
     execCommand: () => false,
   };

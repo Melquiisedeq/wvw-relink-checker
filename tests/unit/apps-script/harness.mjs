@@ -114,8 +114,8 @@ export function fakeSpreadsheetApp(sheets = []) {
   return { doc, getActive: () => doc, getActiveSpreadsheet: () => doc };
 }
 
-// The pushes a script recorded ({ at, url, opt, code, delivered }; the fake fetch is synchronous, the Worker is not),
-// handed to the Worker at the script's own time, the ones recorded with code null: a test that forces a push's answer records the code instead, and the Worker never sees it. The statuses the Worker gave.
+// Hands the recorded pushes to the Worker at the script's own time and gives its statuses. A push whose answer the
+// test forced (code set) is never delivered.
 export function deliverer(w, pushes) {
   return async () => {
     const out = [];

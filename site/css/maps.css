@@ -801,15 +801,19 @@
   display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px 0 5px;
   border-radius:6px;border:1px solid;font:inherit;font-size:.72rem;font-weight:700;
   line-height:1;white-space:nowrap;cursor:pointer;box-shadow:none;text-shadow:none;
-  transition:opacity .15s;
 }
 .wvw-chip img{display:block;flex-shrink:0;}
 .wvw-chip.own-red{background:rgba(225,92,92,.14);border-color:rgba(225,92,92,.45);color:#ff8080;}
 .wvw-chip.own-blue{background:rgba(91,143,240,.14);border-color:rgba(91,143,240,.45);color:#8cb8ff;}
 .wvw-chip.own-green{background:rgba(76,175,125,.14);border-color:rgba(76,175,125,.45);color:#5fe89e;}
 .wvw-chip.own-neutral{background:rgba(154,164,178,.12);border-color:rgba(154,164,178,.4);color:#c3ccd6;}
-.wvw-chip.is-other{opacity:.62;}
-.wvw-chip:hover,.wvw-chip:focus-visible{filter:brightness(1.18);opacity:1;}
+/* A map that is not open: the chip's colours at 62%, its name at full strength to be read. */
+.wvw-chip.is-other:not(:hover,:focus-visible) :is(img,.wvw-chip-from){opacity:.62;}
+.wvw-chip.is-other:not(:hover,:focus-visible).own-red{background:rgba(225,92,92,.087);border-color:rgba(225,92,92,.28);}
+.wvw-chip.is-other:not(:hover,:focus-visible).own-blue{background:rgba(91,143,240,.087);border-color:rgba(91,143,240,.28);}
+.wvw-chip.is-other:not(:hover,:focus-visible).own-green{background:rgba(76,175,125,.087);border-color:rgba(76,175,125,.28);}
+.wvw-chip.is-other:not(:hover,:focus-visible).own-neutral{background:rgba(154,164,178,.074);border-color:rgba(154,164,178,.25);}
+.wvw-chip:hover,.wvw-chip:focus-visible{filter:brightness(1.18);}
 .wvw-chip:active{transform:none;}
 .wvw-chip-from{width:6px;height:6px;border-radius:50%;flex-shrink:0;margin-left:1px;}
 .wvw-chip-from.own-red{background:var(--red);}

@@ -79,6 +79,10 @@ test.describe('what happened', () => {
     expect(seen.title, 'the block title').toMatch(/^What happened · \S/);
     expect(seen.open && seen.top, `the block reads "${seen.title}", open ${seen.open}, at the top of the column ${seen.top}`).toBe(true);
     for (const k of Object.keys(want)) expect(seen[k], k).toEqual(want[k]);
+    await wvw.settle();
+    // axe leaves a chip over the popover's gradient unread, so the name's strength is read here.
+    const faint = await page.locator(`${BLOCK} .wvw-chip.is-other`).evaluate(c => [c, c.querySelector('img')].map(n => getComputedStyle(n).opacity));
+    expect(faint, 'on a map not open the chip\'s icon is faint, its name is not').toEqual(['1', '0.62']);
   });
 
   test('over the tabs, and the board standing still beside it', async ({ page, wvw }) => {

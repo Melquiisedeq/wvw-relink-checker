@@ -1,9 +1,7 @@
 // Format 2 of the latest entrance and /api/history (worker/index.mjs): plain JSON,
 // the live part and the history apart (supabase/reader.mjs builds it).
-// Run: node --test "tests/unit/**/*.test.mjs"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gzipSync } from 'node:zlib';
 import { NA_WEEK, EU_WEEK, setup, SUPA, SUPA_ENV, sha, NA_DONE, skirmishList, liveOf, v2Body, pushV2, countQueries, quiet, withCache } from './harness.mjs';
 
 test('format 2: the live part goes where the copy lives, the history in its own table, and both are served', async () => {
@@ -103,20 +101,6 @@ test('format 2: a summary out of shape refuses the whole message, before any wri
   assert.equal(w.sql.prepare('SELECT count(*) n FROM history').get().n, 0);
   assert.equal(await pushV2(w, 'latest-supa-us', [{ id: '1-1', scores: [1000, 2000, 3001], hist: { n: NA_DONE + 1 } }]), 200);
   assert.equal(w.sql.prepare("SELECT n FROM history WHERE match = '1-1'").get().n, NA_DONE + 1);
-});
-
-test('the old format (v 1) is refused, with nothing written, and the claim is left free', async () => {
-  const w = setup({ env: SUPA_ENV });
-  // A complete message of the old shape: one gzip per match, its size, raw size and hash.
-  const gz = gzipSync(Buffer.from(JSON.stringify(liveOf('1-1'))));
-  const entry = { id: '1-1', start: NA_WEEK, scores: [1000, 2000, 3000], kills: [1, 2, 3, 4], bytes: gz.length, raw: 220, sha256: sha(gz) };
-  const old = Buffer.concat([Buffer.from(JSON.stringify({ v: 1, matches: [entry] }) + '\n'), gz]);
-  assert.equal(await w.post('latest-supa-us', old, { key: SUPA['latest-supa-us'] }), 422);
-  assert.equal(w.sql.prepare('SELECT count(*) n FROM latest').get().n, 0);
-  assert.equal(w.live.guard('latest-supa-us'), 0);
-  assert.equal(await pushV2(w, 'latest-supa-us', [{ id: '1-1' }]), 200);
-  const { matches } = JSON.parse((await w.get('/api/latest')).body);
-  assert.deepEqual(matches.map((m) => [m.id, m.v, typeof m.body]), [['1-1', 2, 'object']]);
 });
 
 test('format 2 without the history table: the live parts go in, the summary has no hist, the route says 503', async () => {
@@ -297,7 +281,7 @@ test('format 2: a live part with no maps is left out, and a summary that is no o
     assert.deepEqual(out.lines.map((l) => [l.refused, l.why]), [[422, 'version']], summary);
     return out.r;
   };
-  for (const summary of ['null', '5', '{"v":3,"matches":[]}', '{"v":0,"matches":[]}', '{"matches":[]}']) {
+  for (const summary of ['null', '5', '{"v":1,"matches":[]}', '{"v":3,"matches":[]}', '{"v":0,"matches":[]}', '{"matches":[]}']) {
     assert.equal(await refused(summary), 422);
   }
 });

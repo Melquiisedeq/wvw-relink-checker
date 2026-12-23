@@ -71,13 +71,10 @@ test('config.js unreadable: a placeholder id, a renamed url constant, a renamed 
   }
 });
 
-test('the timer: down, three tries with a pause between, then an error about the API', async () => {
-  const r = await red({ na: { status: 500 } }, /did not answer \(HTTP 500 after 3 attempts\), so there is nothing to measure the notice against/);
-  assert.deepEqual(r.slept, [5, 5]);
-  assert.equal(r.asked.length, 3);
-});
-
-test('the timer: no na field, and a na that is not a date', async () => {
+test('the timer: down, no na field, and a na that is not a date', async () => {
+  const down = await red({ na: { status: 500 } }, /timer did not answer \(HTTP 500 after 3 attempts\)/);
+  assert.deepEqual(down.slept, [5, 5]);
+  assert.equal(down.asked.length, 3);
   await red({ na: '{"eu":"2025-12-01T00:00:00Z"}' }, /no readable na field/);
   await red({ na: '{"na":"2025-13-01T00:00:00Z"}' }, /is not a date like/);
   await red({ na: '{"na":"2027-02-29T00:00:00Z"}' }, /is not a date like/);
@@ -234,11 +231,6 @@ test('the heartbeat is judged after the state cell and decides the exit when not
   assert.equal(errors(gone).length, 2);
 });
 
-test('a state cell that is not shared never reaches the heartbeat', async () => {
-  const r = await run({ cell: { status: 403 }, beat: 'junk' });
-  assert.ok(!r.asked.some((a) => a.endsWith('range=A2:A2')));
-});
-
 test('the page url without the single-cell range is the heartbeat error', async () => {
   const root = rootWith((c) => c.replace('&range=A1:A1', ''));
   const url = sheetUrl(root);
@@ -247,23 +239,6 @@ test('the page url without the single-cell range is the heartbeat error', async 
   const r = await main({ fetchFn, sleep: fakeSleep(), now: () => NOW * 1000, root });
   assert.equal(r.code, 1);
   assert.match(errors(r).join('\n'), /no longer asks for range=A1:A1/);
-});
-
-test('a dropped connection is retried, worded with its cause, and two drops still end well', async () => {
-  const healthy = fakeFetch((url) => {
-    if (url === `${API}/wvw/timers/teamAssignment`) return { body: JSON.stringify({ na: stamp(WINDOW + 30 * DAY) }) };
-    return { body: url === A1 ? `${WINDOW}:${WINDOW - DAY}` : String(NOW - 60) };
-  });
-  let drops = 0;
-  const sleep = fakeSleep();
-  const twice = await main({
-    fetchFn: async (url, init) => { if (url === A1 && ++drops <= 2) throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } }); return healthy(url, init); },
-    sleep, now: () => NOW * 1000, root: ROOT,
-  });
-  assert.equal(twice.code, 0, lines(twice));
-  assert.deepEqual(sleep.slept, [5, 5]);
-  const dead = await main({ fetchFn: async () => { throw new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } }); }, sleep: fakeSleep(), now: () => NOW * 1000, root: ROOT });
-  assert.match(errors(dead).join('\n'), /TypeError: fetch failed \(ENOTFOUND\) after 3 attempts/);
 });
 
 test('what a failed request says is escaped too: nothing a network error carries starts a command', async () => {

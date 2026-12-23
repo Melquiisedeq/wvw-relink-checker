@@ -1,6 +1,5 @@
 // What each team took this week (worker/index.mjs, takenNext): counted by the Worker from the
 // readers' bodies, carried in the latest row, served with the copy.
-// Run: node --test "tests/unit/**/*.test.mjs"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

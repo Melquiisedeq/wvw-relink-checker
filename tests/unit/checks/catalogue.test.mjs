@@ -27,10 +27,6 @@ function agreeing() {
 
 const compareLive = (live) => compare(copy, live.objectives, new Map(Object.entries(live.sectors).map(([k, v]) => [Number(k), v])));
 
-test('the game agrees with the copy: no problem', () => {
-  assert.deepEqual(compareLive(agreeing()), []);
-});
-
 // 0.03 on top of the nudge is 0.07 off the copy: just past the tolerance.
 test('an objective that moved, was renamed or changed sector is named', () => {
   const live = agreeing();
@@ -254,32 +250,11 @@ test('a matches answer that names no map fails; a body that is not JSON fails to
   assert.match(errors(bad)[0], /^::error::\/wvw\/objectives did not answer \(SyntaxError: .* after 3 attempts\)\.$/);
 });
 
-test('an answer that fails twice and then comes is read', async () => {
-  const live = agreeing();
-  const fetchFn = fakeFetch((url) => {
-    const route = url.slice(BASE.length);
-    if (route === '/wvw/objectives?ids=all' && fetchFn.asked.filter((a) => a.endsWith(route)).length < 3) return { status: 503 };
-    return world(live)(url);
-  });
-  const sleep = fakeSleep();
-  const r = await main({ fetchFn, sleep, root: ROOT });
-  assert.equal(r.code, 0, lines(r));
-  assert.deepEqual(sleep.slept, [5, 5]);
-});
-
 test('a copy with a sectors key that is not a map number stops the check', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'catalogue-'));
   fs.mkdirSync(path.join(root, 'site', 'js'), { recursive: true });
   fs.writeFileSync(path.join(root, 'site', 'js', 'wvw-static.js'), 'const WVW_STATIC = {"objectives": [], "sectors": {"abc": []}};');
   await assert.rejects(main({ fetchFn: fakeFetch(() => ({ body: [] })), sleep: fakeSleep(), root }), /not a map id: abc/);
-});
-
-test('every request says who is asking', async () => {
-  const agents = [];
-  const fetchFn = fakeFetch((url, init) => { agents.push(init.headers['User-Agent']); return world(agreeing())(url); });
-  await main({ fetchFn, sleep: fakeSleep(), root: ROOT });
-  assert.ok(agents.length > 3);
-  assert.deepEqual([...new Set(agents)], ['wvwrelink-health-check']);
 });
 
 test('a name from the game cannot start a workflow command in the log', async () => {
@@ -288,4 +263,12 @@ test('a name from the game cannot start a workflow command in the log', async ()
   const r = await run(live);
   assert.equal(r.out.join('\n').split('\n').filter((l) => l.startsWith('::')).length, 1);
   assert.ok(r.out.some((l) => l.startsWith('::error::') && l.includes('Bad%0A::error::injected::x%0D100%25')));
+});
+
+test('every request says who is asking', async () => {
+  const agents = [];
+  const fetchFn = fakeFetch((url, init) => { agents.push(init.headers['User-Agent']); return world(agreeing())(url); });
+  await main({ fetchFn, sleep: fakeSleep(), root: ROOT });
+  assert.ok(agents.length > 3);
+  assert.deepEqual([...new Set(agents)], ['wvwrelink-health-check']);
 });

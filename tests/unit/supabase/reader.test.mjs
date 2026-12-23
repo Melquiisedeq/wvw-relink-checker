@@ -1,6 +1,5 @@
 // The Supabase reader (supabase/): its rules, then what it builds against the
 // Worker's own entrance, and the function's gate with Deno and fetch stubbed.
-// Run: node --test "tests/unit/**/*.test.mjs"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -24,7 +23,7 @@ const NA_START = '2026-10-03T02:00:00Z';
 const EU_START = '2026-10-02T18:00:00Z';
 const SECRET = { 'us-east-1': 'a'.repeat(128), 'eu-central-1': 'b'.repeat(128) };
 
-// A match shaped like the game API's (04/10/2026), with room for overrides.
+// A match shaped like the game API's, with room for overrides.
 function apiMatch(id = '1-1', o = {}) {
   const eu = id[0] === '2';
   const w = eu ? [2001, 2002, 2003] : [1001, 1002, 1003];
@@ -141,7 +140,6 @@ test('what the reader builds is accepted by the Worker, each region at its own d
 });
 
 test('a signature made with the other region\'s secret is refused', async () => {
-  const w = door();
   const built = await buildBody(checkRead([apiMatch('1-1')], NOW).matches);
   const t = Math.floor(NOW / 1000);
   const path = '/api/ingest/' + REGIONS['us-east-1'].source;
@@ -152,7 +150,6 @@ test('a signature made with the other region\'s secret is refused', async () => 
   const r = await postSigned({ DB, INGEST_LATEST_SUPA_US: SECRET['us-east-1'] }, NOW, path, built.body,
     { 'x-wvw-time': String(t), 'x-wvw-sig': sig });
   assert.equal(r.status, 401);
-  assert.ok(w);
 });
 
 test('the secret and the door come from where the function runs, and the call must agree', () => {
@@ -169,7 +166,6 @@ test('the secret comparison tells equal from different, whatever the lengths', a
   }
 });
 
-// The function itself, with Deno and the network stubbed.
 // The function, called directly with an environment of its own.
 function loadHandler(env) {
   env = { SB_REGION: 'eu-central-1', ...env };

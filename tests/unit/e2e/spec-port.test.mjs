@@ -64,7 +64,7 @@ function sides(body) {
 
 export function namesIn(src, names) {
   const parts = sides(code(src));
-  return [...names].filter(n => parts.some(p => used(p, n)
+  return [...names].filter(n => src.includes(n) && parts.some(p => used(p, n)
     && !new RegExp(`\\b(?:const|let|var|function\\*?|class)\\s+${escape(n)}\\b|\\bimport\\s*\\{[^}]*\\b${escape(n)}\\b`).test(p))).sort();
 }
 

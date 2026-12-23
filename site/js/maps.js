@@ -24,6 +24,15 @@ const MARKER_FOLLOW = 0.2;
 // Markers that nearly follow the ground need a low ceiling or they grow huge.
 const MAX_ZOOM = 4.5;
 
+// How much a turn of the wheel widens the view: 1.18 a notch, and less for the small steps a touchpad sends by the
+// dozen. A pinch on a touchpad comes as a wheel with ctrlKey and smaller steps still. deltaMode is read before
+// deltaY: read after it, Firefox answers in pixels and a notch is no longer 3 lines.
+function wheelZoom(e) {
+  const notch = [100, 3, 1][e.deltaMode];   // pixels, lines, pages
+  const turn = e.deltaY / notch * (e.ctrlKey ? 6 : 1);
+  return Math.pow(1.18, Math.max(-1, Math.min(1, turn)));
+}
+
 // Where each picture sits in continent coordinates (x, y, w, h).
 // `edge` is our border width in map units; it has to cover the 5-unit white line printed into every render.
 // EBG's render also has a 23-unit line in the home colour that 14 does not cover; it is removed from the
@@ -940,7 +949,8 @@ function buildMapCorners(wrap, matchId) {
       const tail = view.jumpHeld
         ? ` No swords: the last jump came after ${Math.round(view.stall / 60000)} min without new kill data.` : '';
       if (view.long) {
-        text = `${line.kills} kills in the ${line.mins} min up to ${t}. No kill data reached us between ${missedHhmm(view.gap.from)} and ${missedHhmm(view.gap.to)}.`
+        // The count is a running total: the kills made in the gap are in it. Same start as the minutes in the corner.
+        text = `${line.kills} kills from ${missedHhmm(view.clock - view.rates.span)} to ${t}, with no updates until ${missedHhmm(view.gap.to)}.`
           + (hole ? ' The swords count the pace per 10 minutes.' : '')
           + (odd ? ` The game's API has been behind since ${behind(view.clock)}, so this is not now.` : unproven ? ` No newer data from the game's API since ${t} yet.` : old ? ` No new kills since ${t}, as on a quiet map.` : '') + tail;
       } else if (odd && view.still) {
@@ -1489,10 +1499,11 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
 
   wrap.addEventListener('wheel', (e) => {
     e.preventDefault();
-    if (!e.deltaY) return;
+    const factor = wheelZoom(e);
+    if (factor === 1) return;
     settle();   // atEvent reads the screen matrix: with no slide on
     const at = atEvent(e);
-    zoomBy(e.deltaY > 0 ? 1.18 : 1 / 1.18, at.x, at.y);
+    zoomBy(factor, at.x, at.y);
   }, { passive: false });
 
   // Pointers down on the map by id. One drags; two pinch, and one left of a pinch drags on without a jump.

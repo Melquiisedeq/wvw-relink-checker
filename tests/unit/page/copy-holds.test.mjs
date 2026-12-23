@@ -30,6 +30,8 @@ test('copyHolds: a copy older than LATEST_SUMMARY_FRESH_MS cannot answer; at it 
   assert.equal(holding(every(2 * MIN)).holds(), null, 'every `at` 2 min old');
   assert.equal(holding(every(FRESH + 1000)).holds(), null, 'every `at` a second past it');
   assert.deepEqual(holding(every(FRESH)).holds(), IDS, 'every `at` on it');
+  p.ctx.__next = shown.map((m) => ({ ...m, start_time: '2026-11-14T02:00:00Z' }));
+  assert.equal(p.run('copyHolds(__next)'), null, 'a week the summary does not know');
 });
 
 test('copyHolds: a match whose own `at` is past LATEST_SUMMARY_FRESH_MS is left to the game, one on it is held (js/api.js)', () => {
