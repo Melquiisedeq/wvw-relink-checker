@@ -59,6 +59,11 @@ test('corners: no reading 8 to 15 min back takes the newest one 10 min back or m
   const late = paint(at(cases.gapLate[0]));
   assert.match(late.tip, /\. The game's API has been behind since \S+ \S+, so this is not now\.$/);
   assert.match(paint(at(cases.gapQuiet[0])).tip, /\. No new kills since \S+ \S+, as on a quiet map\.$/);
+  // The count read twice unmoved, then a jump: the balloon starts where the corner's minutes do.
+  const stood = at({ top: 20e3, rows: [[45, 0], [25, 0], [0, 60]] });
+  const sd = paint(stood);
+  assert.equal(sd.read.small, 'kills in 45 min');
+  assert.ok(sd.tip.startsWith(`60 kills from ${stood.hh(45 * MIN + 20e3)} to ${stood.hh(20e3)}, with no updates until ${stood.hh(20e3)}.`), sd.tip);
   const stopped = at({ top: 8 * MIN, base: 65 * MIN, add: 30, rose: 5 * MIN });
   const gs = paint(stopped);
   assert.deepEqual([gs.read.small, gs.read.line2, gs.read.dim], ['kills in 65 min', `data up to ${stopped.hh(8 * MIN)}`, false], 'gapStopped');

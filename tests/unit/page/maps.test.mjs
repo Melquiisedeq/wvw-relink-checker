@@ -452,6 +452,7 @@ test('wheelZoom: a notch of the wheel is 1.18 in pixels or in lines and never mo
   assert.equal(zoom(100), 1.18);
   assert.equal(zoom(-100), 1 / 1.18);
   assert.equal(zoom(3, { deltaMode: 1 }), 1.18, 'Firefox, in lines');
+  assert.equal(zoom(1, { deltaMode: 2 }), 1.18, 'a wheel set to a page a notch');
   assert.equal(zoom(1000), 1.18, 'a fast turn');
   assert.equal(zoom(0), 1);
   // 25 steps of 4 px are one notch; before, they were 25.

@@ -4,7 +4,6 @@
 // Block: a match answered with the same body for over 10 min while the page
 // kept asking, then a body with two objectives taken (one on the open map, one
 // on another) and a known number of kills more.
-import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from './support/fixtures.mjs';
 import { answer } from './support/faults.mjs';
 import { phone, load, firstTier, openMap, later, iso, jump } from './support/steps.mjs';
@@ -81,9 +80,9 @@ test.describe('what happened', () => {
     expect(seen.open && seen.top, `the block reads "${seen.title}", open ${seen.open}, at the top of the column ${seen.top}`).toBe(true);
     for (const k of Object.keys(want)) expect(seen[k], k).toEqual(want[k]);
     await wvw.settle();
-    const read = await new AxeBuilder({ page }).include(`${BLOCK} .wvw-chip.is-other`).withRules(['color-contrast']).analyze();
-    expect(read.violations, 'the name on the chip of a map not open').toEqual([]);
-    expect(read.passes.length, 'axe read it').toBe(1);
+    // axe leaves a chip over the popover's gradient unread, so the name's strength is read here.
+    const faint = await page.locator(`${BLOCK} .wvw-chip.is-other`).evaluate(c => [c, c.querySelector('img')].map(n => getComputedStyle(n).opacity));
+    expect(faint, 'on a map not open the chip\'s icon is faint, its name is not').toEqual(['1', '0.62']);
   });
 
   test('over the tabs, and the board standing still beside it', async ({ page, wvw }) => {
