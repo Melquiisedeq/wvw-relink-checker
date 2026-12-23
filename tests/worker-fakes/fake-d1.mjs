@@ -1,7 +1,7 @@
 // The D1 binding the Worker uses - prepare, bind, run, all, first - over an
 // in-memory node:sqlite database built from worker/*.sql in order. D1 is SQLite,
-// so the SQL itself is what these tests exercise; D1's own limits and its
-// network are not. node:sqlite needs Node 22.13 or later with no flag.
+// so the SQL itself is what these tests exercise, with D1's refusal of a value
+// missing or past 100; its other limits and its network are not. node:sqlite needs Node 22.13 or later with no flag.
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
 

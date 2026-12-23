@@ -484,8 +484,9 @@ test('a request with 18 matches stays far under 50 queries', async () => {
   // ran holds bound statements only.
   assert.ok(w.ran.length - before <= 10, String(w.ran.length - before));
   // The same again: every upsert loses, and the one extra read is for the log.
+  const again = w.ran.length;
   assert.equal(await w.post(US, body(ms)), 200);
-  assert.ok(w.ran.length - before < 50 + 21);
+  assert.ok(w.ran.length - again <= 10, String(w.ran.length - again));
 });
 
 test('the newest line of a match is looked up by the table key', async () => {
