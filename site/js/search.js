@@ -128,6 +128,14 @@ function rememberGuild(name) {
 }
 paintRecentGuilds();
 
+// The game's 404 for a guild ID comes without the CORS header, and so does its 500: the page sees both as a dropped
+// connection. The ID is unknown only if the same address answers for a guild the tables have.
+async function idUnknown(name, maps) {
+  if (!GUID_RE.test(name) || findLink(name.toUpperCase(), maps)) return false;
+  const known = Object.keys(maps.na)[0] || Object.keys(maps.eu)[0];
+  try { await fetchJson(`${API_BASE}/guild/${known}`); return true; } catch { return false; }
+}
+
 // What the game said, as the answer card reads it. A finished week, or one the page only
 // remembers, says nothing about the tier or the rivals: the team and its region stay.
 async function lookUp(name) {
@@ -139,7 +147,8 @@ async function lookUp(name) {
     guildId = await resolveGuildId(name);
     info = await getGuildInfo(guildId);
   } catch (e) {
-    return e.notFound ? { error: 'Not found. Check the exact in-game name.' } : { error: "The game isn't answering.", retry: true };
+    return e.notFound || (e.network && await idUnknown(name, maps))
+      ? { error: 'Not found. Check the exact in-game name.' } : { error: "The game isn't answering.", retry: true };
   }
   const link = findLink(guildId, maps);
   if (!link) return { error: `${info.name} has no WvW team yet.` };
@@ -155,11 +164,12 @@ async function lookUp(name) {
 }
 
 async function run() {
-  const name = guildInput.value.trim();
-  if (!name || runBtn.disabled) return;
-  lastAsked = name;
+  const typed = guildInput.value.trim();
+  if (!typed) return;
+  lastAsked = typed;
   // The phone's keyboard closes, so the answer is in sight.
   guildInput.blur();
+  if (runBtn.disabled) return;   // the search under way takes it up when it ends
   dropMark();
   clearTimeout(found.hitTimer);
   dropStrip();
@@ -172,7 +182,8 @@ async function run() {
   // However it ends, the button comes back: otherwise it stays disabled.
   try {
     fx(() => sparksFrom(runBtn));
-    outcome = await lookUp(name);
+    let name;
+    do { name = lastAsked; outcome = await lookUp(name); } while (name !== lastAsked);
     if (outcome.ok) {
       rememberGuild(outcome.guild);
       markFound(outcome.team);

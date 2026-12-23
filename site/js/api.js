@@ -1160,8 +1160,9 @@ function startPush() {
 
 function pushShown() {
   const wait = pushFails < PUSH_TRIES ? 0 : pushTried + PUSH_SHOWN_MS - Date.now();
-  if (wait <= 0) pushOpen();
-  else if (!pushRetryTimer) pushRetryTimer = setTimeout(() => { pushRetryTimer = null; pushOpen(); }, wait);
+  if (wait <= 0) { pushOpen(); return; }
+  clearTimeout(pushRetryTimer);   // the rest's, up to 15 min
+  pushRetryTimer = setTimeout(() => { pushRetryTimer = null; pushOpen(); }, wait);
 }
 
 function pushOpen() {

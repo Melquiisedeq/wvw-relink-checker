@@ -193,6 +193,27 @@ test('an empty field asks the game nothing, and Enter during a search does not a
   await wvw.settle();
 });
 
+// Of the names confirmed while one is asked, the last is asked next, and only its answer is shown and kept.
+test('another name confirmed during a search is asked when it ends: the last one, whatever is being typed by then', async ({ page, wvw }) => {
+  await load(page, wvw);
+  const asked = [];
+  page.on('request', r => { if (r.url().startsWith('https://api.guildwars2.com/v2/guild/search?')) asked.push(new URL(r.url()).searchParams.get('name')); });
+  const release = await hold(page, /\/v2\/guild\/search\?/);
+  await field(page).fill(wvw.guilds[0]);
+  await field(page).press('Enter');
+  await expect(page.getByText('Asking the game…')).toBeVisible();
+  for (const name of ['Not This One', wvw.guilds[1]]) {
+    await field(page).fill(name);
+    await field(page).press('Enter');
+  }
+  await field(page).fill('Half a na');
+  release();
+  await expect(card(page)).toContainText(wvw.guilds[1]);
+  await expect(field(page)).toHaveValue('Half a na');
+  expect(asked, 'the names asked').toEqual([wvw.guilds[0], wvw.guilds[1]]);
+  await wvw.settle();
+});
+
 test('the field takes 64 characters, as long as any guild name', async ({ page, wvw }) => {
   await load(page, wvw);
   await field(page).focus();
