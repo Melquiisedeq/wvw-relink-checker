@@ -256,16 +256,11 @@ test.describe('the notice on the one-minute tick', () => {
     expect(await tab(page), 'the next window\'s notice went up hidden').toEqual({ title: NOTICE_TITLE, icons: MARKED_ICONS });
   });
 
-  // Three flips (odd, so a clock still running would leave the other title) with no page error
-  // (a clock left running after the mark is gone throws instead of flipping).
+  // Three flips (odd, so a clock still running would leave the other title). A clock left running
+  // after the mark is gone throws instead of flipping, and the fixture fails on any exception.
   async function clockStopped(page, was) {
-    const errors = [];
-    const onError = e => errors.push(e.message);
-    page.on('pageerror', onError);
     for (let i = 0; i < 3; i++) await page.clock.fastForward(FLIP);
-    page.off('pageerror', onError);
     expect((await tab(page)).title, 'the clock stopped').toBe(was.title);
-    expect(errors, 'nothing ran after the mark went').toEqual([]);
   }
 
   test('the dot is inserted after the old icons are gone, and the originals return after the dot is gone', async ({ page, wvw }) => {

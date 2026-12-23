@@ -120,20 +120,16 @@ test('standing still and watched, the layers and the animations stay inside the 
   const drawn = (await page.evaluate(() => window.__emberDraws)) - drawsBefore;
   const off = await offCompositor(page);
 
-  // Three windows after the warm-up, for the summary line.
-  const windows = [];
-  for (let w = 0; w < 3; w++) {
-    const m0 = (await cdp.send('Performance.getMetrics')).metrics;
-    await browser.startTracing(page, { categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline'] });
-    await page.waitForTimeout(2000);
-    const ev = JSON.parse((await browser.stopTracing()).toString()).traceEvents;
-    const m1 = (await cdp.send('Performance.getMetrics')).metrics;
-    const d = n => m1.find(x => x.name === n).value - m0.find(x => x.name === n).value;
-    const count = n => ev.filter(e => e.name === n).length;
-    windows.push({ raster: count('RasterTask'), paint: count('Paint'), updateLayer: count('UpdateLayer'), layout: d('LayoutCount'), style: d('RecalcStyleCount') });
-  }
+  // One window after the warm-up, for the summary line.
+  const m0 = (await cdp.send('Performance.getMetrics')).metrics;
+  await browser.startTracing(page, { categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline'] });
+  await page.waitForTimeout(2000);
+  const ev = JSON.parse((await browser.stopTracing()).toString()).traceEvents;
+  const m1 = (await cdp.send('Performance.getMetrics')).metrics;
+  const d = n => m1.find(x => x.name === n).value - m0.find(x => x.name === n).value;
+  const count = n => ev.filter(e => e.name === n).length;
 
-  const line = `e2e paint: ${shot.length} layers, ${JSON.stringify(reasons)}, per 2 s: ${windows.map(w => `raster ${w.raster} paint ${w.paint} update ${w.updateLayer} layout ${w.layout} style ${w.style}`).join(' | ')}`;
+  const line = `e2e paint: ${shot.length} layers, ${JSON.stringify(reasons)}, per 2 s: raster ${count('RasterTask')} paint ${count('Paint')} update ${count('UpdateLayer')} layout ${d('LayoutCount')} style ${d('RecalcStyleCount')}`;
   console.log(line);
   if (process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${line}\n`);
 

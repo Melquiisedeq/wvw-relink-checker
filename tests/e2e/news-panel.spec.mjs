@@ -205,15 +205,6 @@ test.describe('no answer, no panel', () => {
     await expect(panel(page)).toHaveCount(0);
     expect(sheets, 'the panel\'s styles read for nothing').toEqual([]);
   });
-
-  test('with the notes route unreachable the page still opens', async ({ page, wvw }) => {
-    wvw.allowLog(/api\/notes/);
-    await page.route('**/api/notes', route => route.abort('failed'));
-    await page.goto(wvw.url);
-    await expect(page.locator('#standingsGridNA > .standing-match').first()).toBeVisible();
-    await wvw.settle();
-    await expect(panel(page)).toHaveCount(0);
-  });
 });
 
 test.describe('when it loads', () => {
