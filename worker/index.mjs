@@ -5,8 +5,8 @@
 //   POST /api/ingest/relink   the teams notice script, after every tick
 //   POST /api/ingest/latest-supa-us, latest-supa-eu
 //                              the outside readers of the game API, the newest match bodies,
-//                              each match's finished skirmishes into history,
-//                              and its last two into board (kept for good)
+//                              each match's finished skirmishes into history, and its last
+//                              finished one (the week's 84th while it runs) into board, kept for good
 //   GET  /api/health            when each last reported; nothing else
 //   GET  /api/kills            the last 30 minutes of kills, each match's newest older row (up to 3 h back) and its kills' last move, for the map corner and swords
 //   GET  /api/relink           relink!A1 as numbers, for the teams notice
@@ -30,8 +30,8 @@
 //   x-wvw-sig   hex HMAC-SHA256 of  time + "\n" + path + "\n" + body
 // The path is signed so a message cannot be replayed against another source.
 //
-// The latest entrance parses the plain JSON only to check it: it decides by the signed summary
-// and the match's score, never by a reader's clock.
+// The latest entrance decides by the signed summary and the match's score, never by a reader's clock;
+// a body is checked against its summary, and its objectives' owners are counted (takenNext).
 
 import { acceptNotes, servedNotes } from './notes.mjs';
 
@@ -314,14 +314,12 @@ async function takenRows(db, ms, rows, now) {
 // The counts after this body: [points of red, blue, green, flips of red, blue, green, flip
 // times, owners]. Each objective whose owner changed since the stored body gives its new owner
 // one flip and the capture value it had in the stored body, not the one it has now: right after
-// a flip the game shows the objective at its lowest tier. That the game pays the tier before the
-// flip is not checked against it (api.md, "What each team took this week"). A new week, or no
-// stored body, starts from nothing.
+// a flip the game shows the objective at its lowest tier. Whether the game pays that value is
+// not checked. A new week, or no stored body, starts from nothing.
 function takenNext(prev, m, now) {
   const counts = [0, 0, 0, 0, 0, 0];
   const own = ownersText(m.stored.value);
-  // A row without `owners` (written before schema-008, or cleared by the undo in api.md) is a
-  // first reading too: its body is not parsed for the one beat of flips it would give.
+  // A row with no `owners` (cleared by hand in the console) is a first reading too.
   if (!prev || prev.start !== m.start || typeof prev.owners !== 'string') return [...counts, '{}', own];
   TAKEN_COLS.slice(0, 6).forEach((c, i) => { counts[i] = prev[c] || 0; });
   // No owner changed, the common case: the counts and the stored flips as they are. Flips past
@@ -677,10 +675,9 @@ function pastWeek(score, start, nowMs) {
 
 const isSha = (x) => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x);
 
-// vp [red, blue, green] and skirmishes [[id, red, blue, green], ...], both or
-// neither (a reader older than them sends neither). The last of skirmishes is
-// the running one, the one before it the last finished. Returns the rows to
-// keep, null, or the reason they are not kept.
+// vp [red, blue, green] and skirmishes [[id, red, blue, green], ...], both or neither (the reader
+// leaves them out when they fail these limits). The last of skirmishes is the running one, the one
+// before it the last finished. Returns the rows to keep, null, or the reason they are not kept.
 function checkBoard(m, nowMs) {
   if (m.vp === undefined && m.skirmishes === undefined) return null;
   if (!isIntList(m.vp, 3)) return 'vp';
