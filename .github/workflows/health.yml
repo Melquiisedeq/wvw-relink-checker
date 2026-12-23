@@ -99,7 +99,7 @@ jobs:
       - name: wvwrelink.com serves the scripts, stylesheets and images its HTML names; old Pages gone; domain not expiring
         run: node scripts/check-site.mjs
 
-  # wvwrelink.com/api: the four sources (two Apps Scripts, two Supabase readers)
+  # wvwrelink.com/api: the five sources (three Apps Scripts, two Supabase readers)
   # and the daily cleanup still reporting, the reads the page tries first still
   # answering, the push routes (/api/ingest/*) still refusing GET and unsigned
   # POST. Its own job, so the email says "worker": the page carries on from the

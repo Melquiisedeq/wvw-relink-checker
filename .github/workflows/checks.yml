@@ -5,8 +5,8 @@
 # schedule, does - and the e2e job (Playwright Test) opens it in a real Chrome
 # and fails on whatever the browser objects to. The rules job runs the unit
 # tests (tests/unit/), among them
-# the Worker behind /api, the page's own functions in a node:vm, and the Apps
-# Script setup() of the teams notice against a fake spreadsheet. Seven jobs, the
+# the Worker behind /api, the page's own functions in a node:vm, and the three
+# Apps Scripts against fake Google services. Seven jobs, the
 # e2e one on two machines (a half of the suite each); four are required
 # (structure, syntax, rules, page), and page passes only if e2e and coverage did.
 # The seventh, warn, is not required and page does not wait for it: it runs what
@@ -84,7 +84,7 @@ jobs:
       # is built in, and node:sqlite (the fake D1) needs 22.13 or later, which
       # the image carries (Node 22; the step prints the exact version).
       # The page's own rules (tests/unit/page/: the scripts in a
-      # node:vm, no browser) and the notice's Apps Script setup() ride along.
+      # node:vm, no browser) and the three Apps Scripts ride along.
       # The dot reporter keeps the log to the failures.
       - name: The unit tests (tests/unit/**/*.test.mjs)
         run: |
@@ -200,7 +200,7 @@ jobs:
           code=${PIPESTATUS[0]}
           echo "::$token::"
           {
-            echo "### axe: contrast, names, aria, ids (the page, a search, a map, a 320 px phone)"
+            echo "### axe: contrast, names, aria, ids (the page, a search, the recent guilds, a map, a 320 px phone)"
             cat test-results/axe-*.md 2>/dev/null
             echo "### warn: timing, quarantine and advisory"
             if grep -qE '^e2e (FAIL|FLAKY|SKIPPED) ' warn-output.txt; then
