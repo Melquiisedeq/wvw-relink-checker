@@ -201,10 +201,10 @@ test.describe('a fresh week', () => {
 // (?world= answers another team's) gets a grey dot and a note, and no wrong
 // pair is kept, so a second Check finds it once the API answers right. The
 // guilds are the recorded two; the second one is moved to a team no match holds.
-async function guildTables() {
-  const tables = {}, where = [];
+function guildTables() {
+  const tables = {};
   for (const r of ['na', 'eu']) tables[r] = { url: GAME + 'wvw/guilds/' + r, body: recordedJson(GAME + 'wvw/guilds/' + r) };
-  return { tables, where };
+  return tables;
 }
 function placeGuilds(guilds, tables) {
   return guilds.slice(0, 2).map(name => {
@@ -220,7 +220,7 @@ const sideOf = async page => /\bside-(red|blue|green)\b/.exec(await card(page).g
 
 test('relink day Check: this week\'s match wins; a team the API lacks gets no tier, and finds it next Check', async ({ page, wvw }) => {
   const all = recordedJson(ALL);
-  const { tables } = await guildTables();
+  const tables = guildTables();
   const where = placeGuilds(wvw.guilds, tables);
   const T = String(tables[where[0].r].body[where[0].gid]);
   const holds = (m, t) => Object.values(m.all_worlds).some(l => l.map(String).includes(String(t)));

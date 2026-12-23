@@ -3,8 +3,8 @@
 // map's match further along than the page holds, and then at once. With the
 // visitor's whole group behind (copyBehindAll), each new body of the copy
 // reaches the map within 22 s of being written (the peek at `at` + 11 s,
-// PEEK_AFTER_MS, plus a STEP and a settle), a copy that answers late
-// included, the copy read once per minute mark (the latency per mark is what is measured, so the watch steps
+// PEEK_AFTER_MS, plus a STEP and a settle; 45 s with the game refusing and
+// the copy late), the copy read once per minute mark (the latency per mark is what is measured, so the watch steps
 // by STEP); with the group in step (playing), the game's own answer is as far
 // along as the summary and the copy is not read at all.
 import { test, expect } from './support/fixtures.mjs';
@@ -79,7 +79,7 @@ async function behindWatched(page, wvw, { refused = false, within = 22 * 1000, c
   // copy by the rule without one (js/api.js, latestWanted), under a minute
   // before the first minute mark's: the watch starts after it.
   await expect.poll(async () => { await step(); await wvw.settle(); return summaryReadAt(page); },
-    { message: 'the first summary read', timeout: 30 * 1000 }).toBeGreaterThan(0);
+    { message: 'the first summary read', timeout: 30 * 1000, intervals: [1] }).toBeGreaterThan(0);
   const t0 = await wvw.now();
   const minutes = 3;
   const { samples, copies } = await watch(page, wvw, shownScore, minutes, step);
@@ -125,7 +125,7 @@ async function twoReads(page, wvw) {
   test.setTimeout(90 * 1000);
   const shownScore = await mapOpen(page, wvw);
   await expect.poll(async () => { await page.clock.fastForward(STEP); await wvw.settle(); return summaryReadAt(page); },
-    { message: 'the first summary read', timeout: 30 * 1000 }).toBeGreaterThan(0);
+    { message: 'the first summary read', timeout: 30 * 1000, intervals: [1] }).toBeGreaterThan(0);
   const before = await shownScore();
   let release, asked;
   const gate = new Promise(r => { release = r; });
@@ -142,7 +142,7 @@ async function twoReads(page, wvw) {
   await expect.poll(async () => {
     if (!copyAsked) { await page.clock.fastForward(STEP); await Promise.race([wvw.settle().catch(() => {}), held]); }
     return copyAsked;
-  }, { message: 'the copy asked by the first read', timeout: 60 * 1000 }).toBe(true);
+  }, { message: 'the copy asked by the first read', timeout: 60 * 1000, intervals: [1] }).toBe(true);
   await expect.poll(() => game.size, { message: 'the second read\'s game answer landed' }).toBe(0);
   const reads = [];
   page.on('request', r => { if (GAME.test(r.url())) reads.push(r.url()); });
@@ -159,8 +159,6 @@ test.describe("the visitor's whole group behind", () => {
   const title = 'each new body of the copy is on the map within 22 s; once the summary is read, the copy reads are 41 s apart or more';
   test(title, async ({ page, wvw }) => { await behindWatched(page, wvw); });
 
-  // Past LATEST_WAIT_MS (js/api.js) the map's read paints the game's body;
-  // the copy, when it lands, makes the map read again (offerLate).
   test('a read of the open map that carries the new copy is painted though a second one, with the game\'s older body, painted first', async ({ page, wvw }) => {
     await twoReads(page, wvw);
   });

@@ -38,21 +38,13 @@ test('the title says fan site and the footer carries the ArenaNet trademark noti
     '© ArenaNet LLC. All rights reserved. NCSOFT, ArenaNet, Guild Wars, Guild Wars 2, GW2, Heart of Thorns, Path of Fire, End of Dragons, Secrets of the Obscure, Janthir Wilds, Visions of Eternity, and all associated logos, designs, and composite marks are trademarks or registered trademarks of NCSOFT Corporation. All other trademarks are the property of their respective owners.');
 });
 
-test('a region that cannot load says so in its alert', async ({ page, wvw }) => {
-  await answer(page, ALL, []);
-  await answer(page, EU_ONLY, []);
-  await page.goto(wvw.url);
-  await expect(page.locator('#standingsStatusEU')).toHaveText("Couldn't load EU standings.");
-  await expect(page.locator('#standingsAlertEU'), 'the live alert carries the failure').toHaveText("Couldn't load EU standings.");
-  await expect(page.locator('#standingsAlertEU')).toHaveAttribute('role', 'status');
-});
-
 test('a failure first quiet, then retried, shows its Try again button', async ({ page, wvw }) => {
   // EU answers with nothing: the quiet alert, no retry planned. A return of the tab
   // then meets EU failing: the retry is planned over the quiet alert.
   const none = [await answer(page, ALL, []), await answer(page, EU_ONLY, [])];
   await page.goto(wvw.url);
   await expect(page.locator('#standingsAlertEU')).toHaveText("Couldn't load EU standings.");
+  await expect(page.locator('#standingsAlertEU')).toHaveAttribute('role', 'status');
   await expect(page.locator('#standingsAlertEU .retry-btn')).toHaveCount(0);
   await fail(page, wvw, ALL_RE);
   await fail(page, wvw, EU_ONLY);

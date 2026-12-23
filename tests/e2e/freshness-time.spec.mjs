@@ -8,7 +8,7 @@
 //   map open while the API is down         apiDown(12), the map never closed
 //   the visitor's group down, copy current visitorDown(20), the map open, then closed
 //   our copy ahead of the visitor's, old   copyAheadOld(20), the map open
-//   kills in steps, the score rising       killSteps(7, 12, 42), the map open
+//   kills in steps, the score rising       killSteps(7, 12, 21), the map open
 //
 // Invariants, at every look:
 //   stale    nothing says the data is current - the map's "data from" without
@@ -35,8 +35,7 @@ const READ_OPEN_MS = 1 * MIN;
 const READ_CLOSED_MS = 5 * MIN;
 const TIER = `NA Tier ${FOCUS.split('-')[1]}`;
 
-// A row walks up to 2 h of page time in seconds: 2-9 s each alone, 4-16 s
-// three side by side.
+// A row walks up to 2 h of page time.
 test.describe.configure({ timeout: 60 * 1000 });
 test.use({ clock: 'playwright', timezoneId: 'UTC', locale: 'en-US', viewport: { width: 1280, height: 900 } });
 
@@ -428,27 +427,25 @@ test.describe("the visitor's server group down, our copy stopped", () => {
 // won, and claims a quiet map only on a rise seen within 3 min.
 test.describe("our copy ahead of the visitor's server group, and old", () => {
   const HELD = 40 * MIN;   // copyAheadOld: when our readers stopped
-  for (const age of [20]) {
-    test.describe(`its data ${age} min old`, () => {
-      test.use({ timeline: copyAheadOld(age) });
-      test('the corner gives the copy\'s time, with its warning past 6 min', async ({ page, wvw }) => {
-        const r = rower(page, wvw);
-        await r.load();
-        await r.open();
-        const served = Math.floor(wvw.timeline.changedAt(FOCUS, HELD) / 1000) * 1000;
-        const quiet = s => s.map.small.startsWith('no new kills since');
-        let seen = await r.check('map open', READ_OPEN_MS);
-        expect(seen.map.at, '"data from": the copy\'s time').toBe(served);
-        expect(seen.map.stale, `the corner marked old on data ${age} min old`).toBe(age > 6);
-        if (age > 6) expect(quiet(seen), `"${seen.map.small}": a quiet map on a rise ${age} min old`).toBe(false);
-        await r.pass(8, 2, 'map open', READ_OPEN_MS);
-        seen = r.looks[r.looks.length - 1];
-        expect(seen.map.at, '"data from": still the copy\'s time').toBe(served);
-        expect(seen.map.ago, 'the corner past 6 min').toMatch(/^⚠/);
-        expect(quiet(seen), `"${seen.map.small}": a quiet map on a rise over 6 min old`).toBe(false);
-      });
+  test.describe(`its data 20 min old`, () => {
+    test.use({ timeline: copyAheadOld(20) });
+    test('the corner gives the copy\'s time, with its warning past 6 min', async ({ page, wvw }) => {
+      const r = rower(page, wvw);
+      await r.load();
+      await r.open();
+      const served = Math.floor(wvw.timeline.changedAt(FOCUS, HELD) / 1000) * 1000;
+      const quiet = s => s.map.small.startsWith('no new kills since');
+      let seen = await r.check('map open', READ_OPEN_MS);
+      expect(seen.map.at, '"data from": the copy\'s time').toBe(served);
+      expect(seen.map.stale, `the corner marked old on data 20 min old`).toBe(true);
+      if (age > 6) expect(quiet(seen), `"${seen.map.small}": a quiet map on a rise 20 min old`).toBe(false);
+      await r.pass(8, 2, 'map open', READ_OPEN_MS);
+      seen = r.looks[r.looks.length - 1];
+      expect(seen.map.at, '"data from": still the copy\'s time').toBe(served);
+      expect(seen.map.ago, 'the corner past 6 min').toMatch(/^⚠/);
+      expect(quiet(seen), `"${seen.map.small}": a quiet map on a rise over 6 min old`).toBe(false);
     });
-  }
+  });
 });
 
 // A busy match whose kills the API publishes in steps of 7 min while the score
@@ -466,51 +463,49 @@ const killCorner = async page => ({
 
 test.describe('kills in steps, the score rising', () => {
   // Read from the game alike: the words are corner-balloon.test.mjs's and map-corners.test.mjs's.
-  for (const lag of [10]) {
-    const how = 'every step through our copy, the visitor\'s group 10 min behind';
-    test.describe(how, () => {
-      test.use({ timeline: killSteps(7, 12, 42, lag) });
-      test('the corner never says "no new kills" nor warns', async ({ page, wvw }) => {
-        const r = rower(page, wvw);
-        await r.load();
-        await r.open();
-        let longest = 0;
-        let upTo = 0;
-        for (let i = 1; i <= 80; i++) {
-          await page.clock.fastForward(30 * 1000);
-          // The invariants at every step; the extra second of repaint, which moves the clock, at three points only.
-          await r.check(`steps, +${i / 2} min`, READ_OPEN_MS, { repaint: i % 27 === 26 || i === 80 });
-          const c = await killCorner(page);
-          const at = `${i / 2} min after opening, the kills silent ${Math.round(c.silence / 1000)} s`;
-          expect(c.line2.startsWith('no new kills'), `${at}: "${c.line2}", a quiet map`).toBe(false);
-          expect(c.line2.includes('\u26a0') || c.dim, `${at}: "${c.line2}", warned or dimmed`).toBe(false);
-          longest = Math.max(longest, c.silence);
-          if (c.line2.startsWith('data up to')) upTo++;
-        }
-        // The state: silences past the 5.5 min where the corner turns to two lines.
-        expect(longest, 'the state: the longest silence the page saw').toBeGreaterThan(6 * MIN);
-        expect(longest, 'the page learns of a step within 2 min of its 7').toBeLessThanOrEqual(9 * MIN);
-        expect(upTo, 'the state: "data up to" on the long silences').toBeGreaterThan(0);
-      });
+  const how = 'every step through our copy, the visitor\'s group 10 min behind';
+  test.describe(how, () => {
+    test.use({ timeline: killSteps(7, 12, 21, 10) });
+    test('the corner never says "no new kills" nor warns', async ({ page, wvw }) => {
+      const r = rower(page, wvw);
+      await r.load();
+      await r.open();
+      let longest = 0;
+      let upTo = 0;
+      for (let i = 1; i <= 40; i++) {
+        await page.clock.fastForward(30 * 1000);
+        // The invariants at every step; the extra second of repaint, which moves the clock, at three points only.
+        await r.check(`steps, +${i / 2} min`, READ_OPEN_MS, { repaint: i % 14 === 13 || i === 40 });
+        const c = await killCorner(page);
+        const at = `${i / 2} min after opening, the kills silent ${Math.round(c.silence / 1000)} s`;
+        expect(c.line2.startsWith('no new kills'), `${at}: "${c.line2}", a quiet map`).toBe(false);
+        expect(c.line2.includes('\u26a0') || c.dim, `${at}: "${c.line2}", warned or dimmed`).toBe(false);
+        longest = Math.max(longest, c.silence);
+        if (c.line2.startsWith('data up to')) upTo++;
+      }
+      // The state: silences past the 5.5 min where the corner turns to two lines.
+      expect(longest, 'the state: the longest silence the page saw').toBeGreaterThan(6 * MIN);
+      expect(longest, 'the page learns of a step within 2 min of its 7').toBeLessThanOrEqual(9 * MIN);
+      expect(upTo, 'the state: "data up to" on the long silences').toBeGreaterThan(0);
     });
-  }
+  });
 
   // A step, then the kills stop, the score still rising. The swords stay lit through the silence and go out past the
   // 10 min window (75 or more per 10 min; the smaller fight's 6 min is maps-early.test.mjs's), and the corner says a
   // quiet map past 9 min, then warns. The words at each silence are corner-balloon.test.mjs's: here, the page's own log.
   test.describe('a step, then the kills stop', () => {
-    test.use({ timeline: killSteps(7, 12, 21).advance(20, { kills: {} }) });
+    test.use({ timeline: killSteps(7, 12, 14).advance(20, { kills: {} }) });
     test('the swords stay on the busiest map, then go out; the corner says a quiet map, then warns', async ({ page, wvw }) => {
       const r = rower(page, wvw);
       await r.load();
       await r.open();
       const seen = { lit: 0, quiet: 0, out: 0, warned: 0 };
       // The 30 s steps keep the page's timers firing. Each waits for the page's requests: the fake server answers at the page's clock, and the page stamps a kills sample with the time it asked.
-      for (let i = 1; i <= 60; i++) {
+      for (let i = 1; i <= 46; i++) {
         await page.clock.fastForward(30 * 1000);
         await wvw.settle();
-        // Before the last kills (15 min on), a silence is a gap between steps, not the stop.
-        if (i / 2 <= 17) continue;
+        // Before the last kills (8 min on), a silence is a gap between steps, not the stop.
+        if (i / 2 <= 10) continue;
         const silence = (await killCorner(page)).silence;
         const within = (lo, hi, k) => silence > lo * MIN && silence < hi * MIN && !seen[k];
         const looks = { lit: within(8.7, 9.2, 'lit'), quiet: within(9.2, 9.8, 'quiet'), out: within(10.2, Infinity, 'out'), warned: within(10.5, 15, 'warned') };

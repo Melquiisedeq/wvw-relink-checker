@@ -19,7 +19,7 @@ const LIST = /\/wvw\/matches\?ids=all$/;
 async function summaryReadAgain(page, wvw) {
   const was = await summaryReadAt(page);
   await expect.poll(async () => { await jump(page, wvw, 10 * 1000); return summaryReadAt(page); },
-    { message: 'a read of the summary', timeout: 60 * 1000 }).not.toBe(was);
+    { message: 'a read of the summary', timeout: 60 * 1000, intervals: [1] }).not.toBe(was);
 }
 const SUMMARY = /\/api\/latest\/summary$/;
 // The cycle runs every 5 min. A leap of 30 s, the peek's floor, settles the reads of each before the next; a retry
@@ -28,18 +28,6 @@ const PEEK = 30 * 1000;
 
 test.describe('fresh copy', () => {
   test.use({ timeline: playingHalfMinutes(14) });
-
-  test('10 minutes of an idle tab read the summary, never the game\'s list', async ({ page, wvw }) => {
-    await load(page, wvw);
-    const asked = matchReads(page);
-    let summaries = 0;
-    page.on('request', r => { if (SUMMARY.test(r.url())) summaries++; });
-    const before = await scoreOf(page, FOCUS);
-    await jump(page, wvw, 10 * MIN, { times: 10 * MIN / PEEK });
-    expect(asked.filter(u => LIST.test(u)), 'reads of ids=all after the first load').toEqual([]);
-    expect(summaries, 'summary reads').toBeGreaterThan(0);
-    expect(await scoreOf(page, FOCUS), 'the board follows the copy').toBeGreaterThan(before);
-  });
 
   test('with /api down the cycle reads the game', async ({ page, wvw }) => {
     await load(page, wvw);
@@ -57,19 +45,6 @@ const idsOf = u => decodeURIComponent(new URL(u).searchParams.get('ids')).split(
 
 test.describe('one match standing still in the copy', () => {
   test.use({ timeline: playingHalfMinutes(14) });
-
-  test('the cycle asks the game for the stalled matches only, in one read', async ({ page, wvw }) => {
-    await load(page, wvw);
-    const asked = matchReads(page);
-    const all = (await boardBodies(page)).map(m => m.id).sort();
-    const before = await scoreOf(page, FOCUS);
-    await jump(page, wvw, 6 * MIN, { times: 6 * MIN / PEEK });
-    const reads = asked.filter(u => OTHERS.test(u));
-    expect(reads.length, 'reads by id in 6 minutes').toBe(1);
-    expect(idsOf(reads[0]).sort(), 'the stalled matches').toEqual(all.filter(id => id !== FOCUS));
-    expect(asked.filter(u => LIST.test(u)), 'reads of ids=all').toEqual([]);
-    expect(await scoreOf(page, FOCUS), 'the board follows the copy').toBeGreaterThan(before);
-  });
 
   test('that read failing is silence: the copy draws the board', async ({ page, wvw }) => {
     await load(page, wvw);
@@ -96,10 +71,16 @@ test.describe('one match standing still in the copy', () => {
       return m;
     }), { contentType: 'application/json' });
     const asked = matchReads(page);
-    const before = await scoreOf(page, moved);
+    const before = await scoreOf(page, moved), focus = await scoreOf(page, FOCUS);
+    let summaries = 0;
+    page.on('request', r => { if (SUMMARY.test(r.url())) summaries++; });
     await jump(page, wvw, 6 * MIN, { times: 6 * MIN / PEEK });
     expect(await scoreOf(page, moved), 'the game\'s newer body of the stalled match').toBeGreaterThan(before);
-    expect(asked.filter(u => LIST.test(u)), 'reads of ids=all').toEqual([]);
+    expect(await scoreOf(page, FOCUS), 'the board follows the copy').toBeGreaterThan(focus);
+    expect(summaries, 'summary reads').toBeGreaterThan(0);
+    expect(asked.filter(u => OTHERS.test(u)).map(u => idsOf(u).sort()), 'one read by id, the stalled matches').toEqual([bodies.map(m => m.id).filter(id => id !== FOCUS).sort()]);
+    await jump(page, wvw, 4 * MIN, { times: 4 * MIN / PEEK });
+    expect(asked.filter(u => LIST.test(u)), 'reads of ids=all in 10 minutes').toEqual([]);
   });
 });
 
