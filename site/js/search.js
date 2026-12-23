@@ -128,18 +128,17 @@ function rememberGuild(name) {
 }
 paintRecentGuilds();
 
-// The game's 404 for a guild ID comes without the CORS header, which the page sees as a dropped connection: with the
-// guild tables read since `askedAt` the connection holds, and an ID they do not have is unknown.
-async function idUnknown(name, maps, askedAt) {
+// The game's 404 for a guild ID comes without the CORS header, and so does its 500: the page sees both as a dropped
+// connection. The ID is unknown only if the same address answers for a guild the tables have.
+async function idUnknown(name, maps) {
   if (!GUID_RE.test(name) || findLink(name.toUpperCase(), maps)) return false;
-  if (wvwMapCachedAt >= askedAt) return true;
-  try { return !findLink(name.toUpperCase(), await getWvwMaps(true)); } catch { return false; }
+  const known = Object.keys(maps.na)[0] || Object.keys(maps.eu)[0];
+  try { await fetchJson(`${API_BASE}/guild/${known}`); return true; } catch { return false; }
 }
 
 // What the game said, as the answer card reads it. A finished week, or one the page only
 // remembers, says nothing about the tier or the rivals: the team and its region stay.
 async function lookUp(name) {
-  const askedAt = Date.now();
   let maps;
   try { maps = await getWvwMaps(); } catch { return { error: "Couldn't load WvW data. The connection may be slow.", retry: true }; }
   let guildId;
@@ -148,7 +147,7 @@ async function lookUp(name) {
     guildId = await resolveGuildId(name);
     info = await getGuildInfo(guildId);
   } catch (e) {
-    return e.notFound || (e.network && await idUnknown(name, maps, askedAt))
+    return e.notFound || (e.network && await idUnknown(name, maps))
       ? { error: 'Not found. Check the exact in-game name.' } : { error: "The game isn't answering.", retry: true };
   }
   const link = findLink(guildId, maps);

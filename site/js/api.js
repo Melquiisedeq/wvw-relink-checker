@@ -128,9 +128,8 @@ async function fetchOwnApi(url, cache = 'no-cache', raw = false) {
 const fetchJsonCached = (url) => fetchJson(url, 0, 'default');
 
 // A table kept from before the teams notice went up (teamsNoticeUpAt, js/relink.js) is the old month's, whatever its age.
-// `anew`: read again whatever the age.
-async function getWvwMaps(anew = false) {
-  if (!anew && wvwMapCache && wvwMapCachedAt >= teamsNoticeUpAt
+async function getWvwMaps() {
+  if (wvwMapCache && wvwMapCachedAt >= teamsNoticeUpAt
     && Date.now() - wvwMapCachedAt < WVW_MAP_TTL_MS) return wvwMapCache;
   const askedAt = Date.now();
 
