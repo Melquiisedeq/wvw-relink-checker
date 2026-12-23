@@ -7,7 +7,7 @@
 // missing with nothing in the logs anywhere.
 //
 // So the list of files is taken from the *served* HTML, not from the repository,
-// with the scripts those files load later by a quoted path, and every one of them
+// with the scripts and stylesheets those files load later by a quoted path, and every one of them
 // is fetched; the images the HTML names get a HEAD (the maps and icons the code
 // and the stylesheets ask for are not looked for). A 404 on js/maps.js is the whole maps panel gone, and the only
 // place it shows is the console of whoever happened to open the site.
@@ -179,9 +179,9 @@ export async function main({ fetchFn, sleep, now = Date.now, root = ROOT } = {})
     problems.push('No scripts or stylesheets found in the served HTML at all. Either the page is not what we think it is, or it was rewritten on the way out.');
   }
 
-  // A script can load another later by a quoted path (js/maps.js, by
-  // js/maps-early.js; check-structure.mjs reads the same pattern): those
-  // are fetched too, from the served bodies.
+  // A script can load another file later by a quoted path (js/maps.js, by
+  // js/maps-early.js; css/news.css, by js/news.js; check-structure.mjs reads
+  // the same patterns): those are fetched too, from the served bodies.
   const missing = [];
   const seen = new Set(assets.map(withoutSlashes));
   for (const asset of assets) {
@@ -189,7 +189,7 @@ export async function main({ fetchFn, sleep, now = Date.now, root = ROOT } = {})
     if (error1) {
       missing.push(`${asset} (${error1})`);
     } else if (asset.endsWith('.js')) {
-      for (const m of body.matchAll(/'(js\/[\p{L}\p{N}_.-]+\.js)'/gu)) {
+      for (const m of body.matchAll(/'(js\/[\p{L}\p{N}_.-]+\.js|css\/[\p{L}\p{N}_.-]+\.css)'/gu)) {
         if (!seen.has(m[1])) {
           seen.add(m[1]);
           assets.push(m[1]);
