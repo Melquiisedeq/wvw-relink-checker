@@ -1,7 +1,7 @@
 // The D1 binding the Worker uses - prepare, bind, run, all, first - over an
 // in-memory node:sqlite database built from worker/*.sql in order. D1 is SQLite,
-// so the SQL itself is what these tests exercise; D1's own limits and its
-// network are not. node:sqlite needs Node 22.13 or later with no flag.
+// so the SQL itself is what these tests exercise, with D1's refusal of a value
+// missing or past 100; its other limits and its network are not. node:sqlite needs Node 22.13 or later with no flag.
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
 
@@ -20,7 +20,14 @@ export function fakeD1({ skip = [] } = {}) {
   const ran = [];
   class Statement {
     constructor(q) { this.q = q; this.args = []; }
-    bind(...args) { this.args = args; ran.push(this); return this; }
+    bind(...args) {
+      // D1 refuses a value missing, one too many, or more than 100; node:sqlite binds NULL to a missing one.
+      const n = Math.max(0, ...[...this.q.matchAll(/\?(\d+)/g)].map((m) => Number(m[1])));
+      if (args.length !== n || n > 100) throw new Error('Wrong number of parameter bindings for SQL query.');
+      this.args = args;
+      ran.push(this);
+      return this;
+    }
     async run() {
       const r = sql.prepare(this.q).run(...this.args);
       return { meta: { changes: Number(r.changes) } };

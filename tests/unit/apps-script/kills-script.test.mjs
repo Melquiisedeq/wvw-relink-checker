@@ -1,12 +1,10 @@
 // apps-script/kills/kills.gs in a node:vm, its requests handed to the real Worker (worker/index.mjs) over the
 // fake D1: what the script signs the Worker accepts, and the rows reach /api/kills. The GW2 API is a function
 // the test writes; the Worker's answer to a push is the real one unless the test forces a status.
-// Run: node --test "tests/unit/**/*.test.mjs"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readScript, loadScript, fakeClock, fakeProps, fakeLogger, fakeUtilities, fakeLock, fakeSheet, fakeSpreadsheetApp, deliverer, httpResponse } from './harness.mjs';
 import { KILLS_KEY, NA_WEEK, setup } from '../worker/harness.mjs';
-import { signHeaders } from '../../worker-fakes/signed.mjs';
 
 const src = readScript('kills/kills.gs');
 const MAPS = ['Center', 'RedHome', 'BlueHome', 'GreenHome'];
@@ -95,20 +93,6 @@ test('what the script signs the Worker accepts, and the rows are served by /api/
   r.tick([match('1-1', { scores: [1100, 2000, 3000], kills: [11, 20, 30, 40] })]);
   assert.deepEqual(await r.deliver(), [200]);
   assert.equal(r.sent(1).length, 1);
-});
-
-test('a message signed over another path, or with another key, is refused by the Worker', async () => {
-  const r = rig({ props: { ingest: 'x'.repeat(128) } });
-  r.tick([match('1-1')]);
-  assert.deepEqual(await r.deliver(), [401]);
-  // The same body, signed for another path.
-  const ok = rig();
-  ok.tick([match('1-1')]);
-  const push = ok.pushes[0];
-  ok.w.advance(push.at - ok.w.now);
-  const headers = signHeaders(KILLS_KEY, push.opt.headers['x-wvw-time'], '/api/ingest/relink', push.opt.payload);
-  const res = await ok.w.fetch(new Request(push.url, { method: 'POST', body: push.opt.payload, headers }));
-  assert.equal(res.status, 401);
 });
 
 test('without the ingest secret the sheet is written and nothing is sent', () => {

@@ -1,6 +1,5 @@
 // The entrance of wvwrelink.com/api (worker/index.mjs): what it takes from each
 // source, what it refuses, and the shape and limits of a signed message.
-// Run: node --test "tests/unit/**/*.test.mjs"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../../../worker/index.mjs';
@@ -105,7 +104,7 @@ test('a chunked body with no length is cut off, not held', async () => {
   }
 });
 
-test('only the three entrance paths and three reads exist', async () => {
+test('an unknown path or the wrong method is refused', async () => {
   const w = setup();
   assert.equal((await w.get('/api/ingest/kills')).status, 405);
   assert.equal((await w.get('/api/kills', 'POST')).status, 405);
