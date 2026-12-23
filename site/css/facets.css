@@ -411,8 +411,7 @@
 }
 
 /* ---- Typography ---- */
-/* Fixed-width digits: the countdown reflows every minute and the VP numbers change
-   under it. */
+/* Fixed-width digits: the VP numbers change under it. */
 .stat-value,.skirmish-bar-pct{
   font-variant-numeric:tabular-nums;
 }

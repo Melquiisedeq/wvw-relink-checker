@@ -1,7 +1,7 @@
 /* Team-tinted card: the side's own colour, as an edge and a fill. */
 .standing-side{margin:0 0 6px;}
 .standing-side:last-child{margin-bottom:0;}
-/* Variables only; facets.css, search.css and highlights.css paint with them. --side-fill
+/* Variables only; other sheets paint with them. --side-fill
    is each hue mixed 12% into the card's dark base at 62% alpha: a wash of the light team
    colours would raise the brightness and swallow the text. --side-rgb is --side-rail's
    channels, for rgba(): they change together. */
