@@ -5,7 +5,6 @@
 // the standings and each repaint of the map badges. Team names are strangers' text: textContent only.
 
 const HL_MIN = 60000;
-const HL_SHEET = 'css/highlights.css';
 const hlNum = (n) => Math.round(Number(n) || 0).toLocaleString('en-US');
 const hlRegionOf = (id) => (String(id).charAt(0) === '1' ? 'NA' : 'EU');
 const hlCap = (c) => c.charAt(0).toUpperCase() + c.slice(1);
@@ -877,17 +876,12 @@ function paintHighlights() {
 }
 // Its sheet first, so the panel never shows unstyled; then painted, and painted again with the columns' swap,
 // which drops the region picked here.
-function startHighlights() {
+async function startHighlights(sheet) {
   paintSkirmishGains(); // the tier's rows were drawn before this table was here (js/panels.js)
-  const link = document.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = HL_SHEET;
-  link.onerror = () => document.getElementById('hlBox').remove();
-  link.onload = () => {
-    hlBox = document.getElementById('hlBox');
-    new MutationObserver(() => { hlPick = null; paintHighlights(); })
-      .observe(document.documentElement, { attributes: true, attributeFilter: ['data-rail-first'] });
-    paintHighlights();
-  };
-  document.head.appendChild(link);
+  const box = document.getElementById('hlBox');
+  if (!await sheet) { box.remove(); return; }
+  hlBox = box;
+  new MutationObserver(() => { hlPick = null; paintHighlights(); })
+    .observe(document.documentElement, { attributes: true, attributeFilter: ['data-rail-first'] });
+  paintHighlights();
 }

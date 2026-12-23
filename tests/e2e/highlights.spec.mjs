@@ -29,9 +29,11 @@ for (const width of [320, 360, 390, 430, 1280]) {
   test(`${width} px: the search opens where it stays once the panel is in`, async ({ page, wvw }) => {
     await page.setViewportSize({ width, height: 800 });
     const release = await hold(page, wvw.url + 'js/highlights.js');
+    const sheet = page.waitForRequest(wvw.url + 'css/highlights.css');
     await page.goto(wvw.url, { waitUntil: 'commit' });
     await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
     await expect.poll(() => release.reads).toBe(1);
+    await sheet; // asked for beside the script, which is still held
     const field = () => page.locator('#guildInput').evaluate(e => e.getBoundingClientRect().top + scrollY);
     const before = await field();
     release();

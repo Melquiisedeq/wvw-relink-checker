@@ -10,7 +10,11 @@ function loadLater(src, start, lost) {
   document.head.appendChild(s);
 }
 function loadPanels() {
-  loadLater('js/highlights.js', () => startHighlights(), () => document.getElementById('hlBox').remove());
+  // The highlights' sheet beside their script, not after it: the panel waits for both.
+  const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'css/highlights.css' });
+  const sheet = new Promise((done) => { link.onload = () => done(true); link.onerror = () => done(false); });
+  document.head.appendChild(link);
+  loadLater('js/highlights.js', () => startHighlights(sheet), () => document.getElementById('hlBox').remove());
   loadLater('js/news.js', () => startNews());
 }
 
