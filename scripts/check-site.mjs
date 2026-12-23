@@ -27,13 +27,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { setTimeout as pause } from 'node:timers/promises';
-import { escape, show, describe } from './workflow-text.mjs';
+import { escape, show, makeGet } from './workflow-text.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const SITE = 'https://wvwrelink.com/';
-const ATTEMPTS = 3;
-const PAUSE_SECONDS = 5;
 const TIMEOUT_SECONDS = 30;
 export const OLD_PAGES = 'https://melquiisedeq.github.io/wvw-relink-checker/';
 export const RDAP = 'https://rdap.verisign.com/com/v1/domain/wvwrelink.com';
@@ -45,24 +42,12 @@ const withoutSlashes = (p) => p.replace(/^\/+/, '');
 const HEADERS = { 'User-Agent': 'wvwrelink-health-check' };
 
 // The fetch the checks go through: [status, body, error, headers], after the retries.
-export function makeFetch({ fetchFn = fetch, sleep = (s) => pause(s * 1000) } = {}) {
+export function makeFetch({ fetchFn = fetch, sleep } = {}) {
+  const retried = makeGet({ fetchFn, sleep });
+  const read = async (res) => [res.status, await res.text(), null, res.headers];
   async function get(url, method = 'GET') {
-    let last = null;
-    for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-      if (attempt) await sleep(PAUSE_SECONDS);
-      try {
-        const res = await fetchFn(url, { method, headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT_SECONDS * 1000) });
-        if (!res.ok) {
-          last = `HTTP ${res.status}`;
-          await res.body?.cancel();
-          continue;
-        }
-        return [res.status, await res.text(), null, res.headers];
-      } catch (error) {
-        last = describe(error);
-      }
-    }
-    return [null, null, `${last} after ${ATTEMPTS} attempts`, null];
+    const [answer, why] = await retried(url, { method, read });
+    return answer ?? [null, null, why, null];
   }
 
   // The HTTP status, 404 included, or null if nothing answered.

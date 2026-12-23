@@ -24,8 +24,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { setTimeout as pause } from 'node:timers/promises';
-import { escape, show, truthy, isObject, describe } from './workflow-text.mjs';
+import { escape, show, truthy, isObject, makeGet } from './workflow-text.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const BASE = 'https://api.guildwars2.com/v2';
@@ -33,9 +32,6 @@ const OBJECTIVE_FIELDS = ['name', 'type', 'map_id', 'sector_id', 'upgrade_id'];
 const POINT_FIELDS = ['coord', 'label_coord'];
 // The copy is rounded to one decimal: it can sit 0.05 from the game's value.
 const TOLERANCE = 0.06;
-const ATTEMPTS = 3;
-const PAUSE_SECONDS = 5;
-const TIMEOUT_SECONDS = 30;
 const REBUILD = 'Rebuild the copy in site/js/wvw-static.js as the comment at its top says.';
 const MAX_LISTED = 8;
 
@@ -77,31 +73,6 @@ export function readStatic(file = path.join(ROOT, 'site', 'js', 'wvw-static.js')
     }
   }
   throw new Error('JSONDecodeError: the literal does not close');
-}
-
-// GET and parse, retrying before giving up. Returns [data, error].
-export function makeFetch({ fetchFn = fetch, sleep = (s) => pause(s * 1000) } = {}) {
-  return async function fetchJson(url) {
-    let last = null;
-    for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-      if (attempt) await sleep(PAUSE_SECONDS);
-      try {
-        const res = await fetchFn(url, {
-          headers: { 'User-Agent': 'wvwrelink-health-check' },
-          signal: AbortSignal.timeout(TIMEOUT_SECONDS * 1000),
-        });
-        if (!res.ok) {
-          last = `HTTP ${res.status}`;
-          await res.body?.cancel();
-          continue;
-        }
-        return [await res.json(), null];
-      } catch (error) { // timeout, DNS, truncated body, bad JSON
-        last = describe(error);
-      }
-    }
-    return [null, `${last} after ${ATTEMPTS} attempts`];
-  };
 }
 
 // Two lists of numbers, equal in length and within TOLERANCE.
@@ -198,7 +169,7 @@ const asInt = (k) => {
 };
 
 export async function main({ fetchFn = fetch, sleep, root = ROOT } = {}) {
-  const fetchJson = makeFetch({ fetchFn, sleep });
+  const fetchJson = makeGet({ fetchFn, sleep });
   const copy = readStatic(path.join(root, 'site', 'js', 'wvw-static.js'));
   let problems = [];
   const notes = [];

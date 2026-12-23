@@ -52,7 +52,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { setTimeout as pause } from 'node:timers/promises';
 import { escape, strip, makeFetchText } from './workflow-text.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -191,7 +190,7 @@ export async function checkHeartbeat(fetchText, pageUrl, now, out) {
   return true;
 }
 
-export async function main({ fetchFn = fetch, sleep = (s) => pause(s * 1000), now = () => Date.now(), root = ROOT } = {}) {
+export async function main({ fetchFn = fetch, sleep, now = () => Date.now(), root = ROOT } = {}) {
   const fetchText = makeFetchText({ fetchFn, sleep, userAgent: 'wvwrelink-notice-check' });
   const out = [];
   const clock = Math.floor(now() / 1000);

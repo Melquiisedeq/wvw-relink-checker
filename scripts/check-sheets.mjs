@@ -29,7 +29,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { setTimeout as pause } from 'node:timers/promises';
 import { escape, strip, fixed, makeFetchText } from './workflow-text.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -129,7 +128,7 @@ export function fallbacksInCode(root = ROOT) {
 
 const left = (text, width) => String(text).padEnd(width);
 
-export async function main({ fetchFn = fetch, sleep = (s) => pause(s * 1000), now = () => Date.now(), root = ROOT } = {}) {
+export async function main({ fetchFn = fetch, sleep, now = () => Date.now(), root = ROOT } = {}) {
   const fetchText = makeFetchText({ fetchFn, sleep, userAgent: 'wvwrelink-health-check' });
 
   // GET a gviz CSV export and parse it: [rows, error].

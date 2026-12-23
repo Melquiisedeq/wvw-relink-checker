@@ -32,16 +32,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { setTimeout as pause } from 'node:timers/promises';
-import { escape, show, dumps, truthy, isObject, len, describe } from './workflow-text.mjs';
+import { escape, show, dumps, truthy, isObject, len, describe, makeGet } from './workflow-text.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 export const API = 'https://wvwrelink.com/api/';
 export const GAME_MATCHES = 'https://api.guildwars2.com/v2/wvw/matches?ids=all';
 export const WORKERS_DEV = 'https://wvwrelink-api.wvwgw2.workers.dev/api/health';
-const ATTEMPTS = 3;
-const PAUSE_SECONDS = 5;
 const TIMEOUT_SECONDS = 30;
 const MATCH_RE = /^[12]-[1-9]$/;
 // The readers deliver only when something is newer, so a frozen game API
@@ -134,7 +131,7 @@ export function readLimits(body) {
 
 // The context every check reads from: what it asks (request, getJson), the Worker's
 // limits, the clock in whole seconds, and what one check leaves for a later one.
-export function makeContext({ fetchFn = fetch, sleep = (s) => pause(s * 1000), now = Date.now, root = ROOT } = {}) {
+export function makeContext({ fetchFn = fetch, sleep, now = Date.now, root = ROOT } = {}) {
   // (status, body) - a 4xx or 5xx included - or (null, error).
   async function request(url, method = 'GET', body = null) {
     try {
@@ -155,23 +152,17 @@ export function makeContext({ fetchFn = fetch, sleep = (s) => pause(s * 1000), n
   }
 
   // The parsed body of a 200, retried; or [null, why].
-  async function getJson(url) {
-    let why = null;
-    for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-      if (attempt) await sleep(PAUSE_SECONDS);
-      const [status, body] = await request(url);
-      if (status === 200) {
-        try {
-          return [JSON.parse(body), null];
-        } catch {
-          why = 'not JSON';
-        }
-      } else {
-        why = status ? `HTTP ${status}` : body;
-      }
+  const get = makeGet({ fetchFn, sleep });
+  const parsed200 = async (res) => {
+    const body = await res.text();
+    if (res.status !== 200) throw { why: `HTTP ${res.status}` };
+    try {
+      return JSON.parse(body);
+    } catch {
+      throw { why: 'not JSON' };
     }
-    return [null, `${why} after ${ATTEMPTS} attempts`];
-  }
+  };
+  const getJson = (url) => get(url, { read: parsed200 });
 
   const limits = readLimits(fs.readFileSync(path.join(root, 'worker', 'index.mjs'), 'utf8'));
   return {

@@ -22,14 +22,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { setTimeout as pause } from 'node:timers/promises';
-import { escape, show, repr, typeName, truthy, has, isObject, describe } from './workflow-text.mjs';
+import { escape, show, repr, typeName, truthy, has, isObject, makeGet } from './workflow-text.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const BASE = 'https://api.guildwars2.com/v2';
-const ATTEMPTS = 3;
-const PAUSE_SECONDS = 5;
-const TIMEOUT_SECONDS = 30;
 
 // path, and what breaks on the page if it goes. The path is also the route's
 // name in gw2-contract.json, which says the keys each item must carry.
@@ -75,29 +71,10 @@ export function contractKeys(contract, route) {
   return Object.keys(item).filter((k) => !k.endsWith('?'));
 }
 
-// GET and parse, retrying before giving up. Returns [data, error].
-export function makeFetch({ fetchFn = fetch, sleep = (s) => pause(s * 1000) } = {}) {
-  return async function get(route) {
-    let last = null;
-    for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-      if (attempt) await sleep(PAUSE_SECONDS);
-      try {
-        const res = await fetchFn(BASE + route, {
-          headers: { 'User-Agent': 'wvwrelink-health-check' },
-          signal: AbortSignal.timeout(TIMEOUT_SECONDS * 1000),
-        });
-        if (!res.ok) {
-          last = `HTTP ${res.status}`;
-          await res.body?.cancel();
-          continue;
-        }
-        return [await res.json(), null];
-      } catch (error) { // timeout, DNS, truncated body, bad JSON
-        last = describe(error);
-      }
-    }
-    return [null, `${last} after ${ATTEMPTS} attempts`];
-  };
+// get(route) on the game's API: [data, error].
+export function makeFetch(deps) {
+  const get = makeGet(deps);
+  return (route) => get(BASE + route);
 }
 
 export async function checkRoutes(get, contract, problems, notes) {

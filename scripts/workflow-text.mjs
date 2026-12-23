@@ -4,6 +4,7 @@
 // followed by "::" in it would start a second command in the log, so everything that
 // goes after "::error::" passes through escape(). The rest writes values the way the
 // messages quote them: Python's type names, repr() and json.dumps().
+import { setTimeout as pause } from 'node:timers/promises';
 
 export function escape(text) {
   return String(text).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
@@ -107,24 +108,32 @@ export function fixed(x, digits) {
 // The text of a body with a leading BOM kept and bad bytes replaced: the cells are judged as they came, and a BOM is not whitespace.
 export const decode = (bytes) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
 
-// GET a url as text, retried: [text, error], the error worded "HTTP 403 after 3 attempts".
-export function makeFetchText({ fetchFn, sleep, userAgent }) {
-  return async function fetchText(url) {
+// The one retried request of the checks: up to 3 attempts 5 seconds apart, 30 seconds each, any status outside 2xx
+// retried. get(url) answers [value, null], value being what read(res) gave, or [null, "HTTP 403 after 3 attempts"].
+// A read that throws { why } words its own failure.
+export function makeGet({ fetchFn = fetch, sleep = (s) => pause(s * 1000), userAgent = 'wvwrelink-health-check' } = {}) {
+  return async function get(url, { method = 'GET', read = (res) => res.json() } = {}) {
     let last = null;
     for (let attempt = 0; attempt < 3; attempt++) {
       if (attempt) await sleep(5);
       try {
-        const res = await fetchFn(url, { headers: { 'User-Agent': userAgent }, signal: AbortSignal.timeout(30000) });
+        const res = await fetchFn(url, { method, headers: { 'User-Agent': userAgent }, signal: AbortSignal.timeout(30000) });
         if (!res.ok) {
           last = `HTTP ${res.status}`;
           await res.body?.cancel();
           continue;
         }
-        return [decode(await res.arrayBuffer()), null];
-      } catch (error) { // timeout, DNS, truncated body
-        last = describe(error);
+        return [await read(res), null];
+      } catch (error) { // timeout, DNS, truncated body, what read refuses
+        last = error?.why ?? describe(error);
       }
     }
     return [null, `${last} after 3 attempts`];
   };
+}
+
+// GET a url as text, retried: [text, error].
+export function makeFetchText(deps) {
+  const get = makeGet(deps);
+  return (url) => get(url, { read: async (res) => decode(await res.arrayBuffer()) });
 }
