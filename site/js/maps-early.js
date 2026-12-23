@@ -429,7 +429,7 @@ function killView(match, types, now = steadyNow()) {
   const killsAt = kept && kept.killTotal === bodyTotal ? kept.killsAt : undefined;
   const unread = !series.length || bodyTotal > listTop;
   // A reading holding the body's total may be later than the body that brought it, itself too close to the last to be
-  // written. Before the oldest reading the body adds nothing: "the kill history goes back to" names that reading.
+  // written. Before the oldest reading the body adds nothing: "no new kills since before" names that reading.
   if (unread || (bodyTotal === listTop && killsAt > series[0].at)) {
     // With no reading of its total, a body's kills are as old as its score: one body carries both.
     series.push({ at: unread ? Math.min(killsAt ?? rose, rose) : killsAt, total: bodyTotal });

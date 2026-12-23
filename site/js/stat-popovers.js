@@ -319,11 +319,8 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
     const running = scored ? mine.series[total - 1] : null;
     const now = document.createElement('div');
     now.className = 'trend-live';
-    // "The finished ones", not "the chart": the band shows before there is a chart.
-    now.title = 'A skirmish is a 2-hour block, 84 of them from reset to reset. This one '
-      + 'is still being played, so its score cannot be compared with the finished ones — '
-      + 'the projection can. ArenaNet publishes a running block late, so no projection '
-      + 'is offered before the 45-minute mark.';
+    now.title = 'This 2-hour block is still being played: compare the projection, not the score. '
+      + 'Projections start at minute 45.';
     const head = document.createElement('span');
     head.className = 'trend-live-head';
     head.innerHTML = `<i class="trend-live-dot"></i>Block ${progress.index} playing · `
