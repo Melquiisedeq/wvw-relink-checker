@@ -24,6 +24,15 @@ const MARKER_FOLLOW = 0.2;
 // Markers that nearly follow the ground need a low ceiling or they grow huge.
 const MAX_ZOOM = 4.5;
 
+// How much a turn of the wheel widens the view: 1.18 a notch, and less for the small steps a touchpad sends by the
+// dozen. A pinch on a touchpad comes as a wheel with ctrlKey and smaller steps still. deltaMode is read before
+// deltaY: read after it, Firefox answers in pixels and a notch is no longer 3 lines.
+function wheelZoom(e) {
+  const notch = e.deltaMode ? 3 : 100;
+  const turn = e.deltaY / notch * (e.ctrlKey ? 6 : 1);
+  return Math.pow(1.18, Math.max(-1, Math.min(1, turn)));
+}
+
 // Where each picture sits in continent coordinates (x, y, w, h).
 // `edge` is our border width in map units; it has to cover the 5-unit white line printed into every render.
 // EBG's render also has a 23-unit line in the home colour that 14 does not cover; it is removed from the
@@ -1489,10 +1498,11 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
 
   wrap.addEventListener('wheel', (e) => {
     e.preventDefault();
-    if (!e.deltaY) return;
+    const factor = wheelZoom(e);
+    if (factor === 1) return;
     settle();   // atEvent reads the screen matrix: with no slide on
     const at = atEvent(e);
-    zoomBy(e.deltaY > 0 ? 1.18 : 1 / 1.18, at.x, at.y);
+    zoomBy(factor, at.x, at.y);
   }, { passive: false });
 
   // Pointers down on the map by id. One drags; two pinch, and one left of a pinch drags on without a jump.

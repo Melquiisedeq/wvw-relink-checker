@@ -445,3 +445,16 @@ test('readMayPaint: an older read paints only with a copy body that is further a
   // all three: it paints.
   assert.equal(may(1, aheadByCopy, clone(openMatch)), true, 'an older read from the copy ahead of the screen');
 });
+
+test('wheelZoom: a notch of the wheel is 1.18 in pixels or in lines and never more, a touchpad\'s small step zooms little, a turn sideways nothing (js/maps.js)', () => {
+  const page = fresh();
+  const zoom = (deltaY, more) => page.call('wheelZoom', { deltaY, deltaMode: 0, ctrlKey: false, ...more });
+  assert.equal(zoom(100), 1.18);
+  assert.equal(zoom(-100), 1 / 1.18);
+  assert.equal(zoom(3, { deltaMode: 1 }), 1.18, 'Firefox, in lines');
+  assert.equal(zoom(1000), 1.18, 'a fast turn');
+  assert.equal(zoom(0), 1);
+  // 25 steps of 4 px are one notch; before, they were 25.
+  assert.ok(Math.abs(zoom(4) ** 25 - 1.18) < 1e-9);
+  assert.ok(zoom(4, { ctrlKey: true }) > zoom(4) && zoom(4, { ctrlKey: true }) < 1.18, 'a pinch goes faster than a scroll');
+});
