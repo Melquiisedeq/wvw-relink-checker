@@ -551,12 +551,11 @@ test('the matches of a push: a first version, with no row but its own, follows n
   });
 });
 
-test('the matches of a push: without a version, the counts, D1 or a size the page takes, the notice goes alone and the message is taken', async (sub) => {
+test('the matches of a push: without a version, D1 or a size the page takes, the notice goes alone and the message is taken', async (sub) => {
   // 60 KB a gzip cannot close under half.
   const noise = () => ({ pad: randomBytes(30e3).toString('hex') });
   for (const [name, { opts, fail, matches = [risen('1-1', 0)], why = [] }] of Object.entries({
     'no VERSION_KEY': { opts: { env: { VERSION_KEY: undefined } } },
-    'no schema-008': { opts: { skip: ['schema-008-taken.sql'] } },
     'D1 fails': { fail: () => { throw new Error('D1_ERROR'); }, why: [/D1_ERROR/] },
     'past 64 KB closed': { matches: ['1-1', '1-2', '1-3', '1-4'].map((id) => risen(id, 0, 'Red', noise())), why: [/closed: \d+ bytes/] }
   })) {
@@ -652,20 +651,5 @@ test('the object: a socket that left with its queue still held counts for its ad
         assert.equal(state.sockets.length, enters ? 2 : n === 20 ? 1 : 0, `${n} left, ${left} bytes`);
       });
     }
-  }
-});
-
-test('the object: whether the runtime tells a socket\'s queue is logged once per waking, with a ?v=2 socket open', async () => {
-  for (const [amount, said] of [[0, 'number'], [undefined, 'undefined']]) {
-    await pushing(async ({ w, tab }) => {
-      const queue = async (rise) => (await quiet(() => pushV2(w, US, [risen('1-1', rise)]))).lines.filter((l) => l.queue).map((l) => l.queue);
-      await tab('');
-      assert.deepEqual(await queue(0), []);
-      (await tab()).bufferedAmount = amount;
-      w.advance(10e3);
-      assert.deepEqual(await queue(10), [said]);
-      w.advance(10e3);
-      assert.deepEqual(await queue(20), []);
-    });
   }
 });

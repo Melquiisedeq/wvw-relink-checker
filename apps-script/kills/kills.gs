@@ -7,9 +7,8 @@
  *   epoch ms | match id | Center | RedHome | BlueHome | GreenHome | start_time | score
  * The four numbers are kills summed over the three teams. deaths is left out on
  * purpose: it also counts deaths to a lord, a guard or a fall.
- * The site reads the first six columns and the 8th; the 7th is for this script only;
- * the 8th is the match score sum, sent to /api and read by the page only from
- * the sheet, when /api is out.
+ * The site reads the first six columns, and the 8th (the match score sum) only from
+ * the sheet, when /api is out. /api is sent all eight.
  *
  * A match's row is written only when its score has risen since its last written
  * row: the GW2 API can serve old answers, and a row stamped with the tick's time
