@@ -1,5 +1,5 @@
 // The hours the page writes, in other time zones and languages: "Synced", the map's corner and its note, and the
-// skirmish block. The page formats them with toLocaleTimeString (js/standings.js; js/maps.js, missedHhmm), so the
+// skirmish block. The page formats them in one place (js/dom.js, hourText), so the
 // variants of zone, language and instant are Chrome's, not ours: two looks stay, a zone ahead of UTC and one behind,
 // each in a language of its own.
 //
