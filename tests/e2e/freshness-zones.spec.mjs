@@ -1,21 +1,14 @@
-// The hours the page writes, in other time zones and languages: "Synced", the
-// map's corner and its note, and the skirmish block.
+// The hours the page writes, in other time zones and languages: "Synced", the map's corner and its note, and the
+// skirmish block. The page formats them with toLocaleTimeString (js/standings.js; js/maps.js, missedHhmm), so the
+// variants of zone, language and instant are Chrome's, not ours: two looks stay, a zone ahead of UTC and one behind,
+// each in a language of its own.
 //
-// The page formats every hour with toLocaleTimeString, in js/standings.js
-// and js/maps.js (missedHhmm), so the variants of zone, language and instant
-// are Chrome's, not ours: two looks stay, each a zone ahead of and behind UTC in a language of its own.
-//
-//   static    Berlin in pt-BR at the EU reset, Los Angeles in en-US 80 min
-//             into the NA week: each hour written as the zone and language
-//             say, never "Invalid Date"/"NaN", and the skirmish block the same
-//             everywhere (it counts from the match's start in UTC, not from
-//             the zone's midnight).
-//   crossing  the page open while Berlin changes its clock (10 s before it:
-//             02:59:50 CEST then 02:00:00 CET), in pt-BR: the map's hours
-//             still those of the zone, "Synced" rewritten after the change on
-//             the new offset, once.
-// What an hour must read is worked out here with Intl, in Node, from the
-// instant the page itself gives (a <time>'s datetime, its Date.now()).
+//   static    each hour written as the zone and language say, never "Invalid Date"/"NaN", and the skirmish block
+//             the same everywhere (it counts from the match's start in UTC, not from the zone's midnight).
+//   crossing  the page open while Berlin changes its clock (10 s before it: 02:59:50 CEST then 02:00:00 CET): the
+//             map's hours still those of the zone, "Synced" rewritten after the change on the new offset, once.
+// What an hour must read is worked out here with Intl, in Node, from the instant the page itself gives (a <time>'s
+// datetime, its Date.now()).
 import { test, expect } from './support/fixtures.mjs';
 import { at, MIN, HOUR } from './support/scenarios.mjs';
 import { recording } from './support/recordings.mjs';
@@ -23,11 +16,8 @@ import { iso, jump, load } from './support/steps.mjs';
 
 const DAY = 24 * HOUR;
 
-// The instants, from the recording's own, so a new recording moves them.
-// Resets: the first Friday 18:00Z (EU) and Saturday 02:00Z (NA) at least 13
-// days on, so that the recorded weeks have rolled over twice. A change of the
-// clock: the first hour after the recording at which the zone's offset differs
-// from the hour before, found with Intl.
+// The instants come from the recording's own, so a new recording moves them. The resets, EU's Friday 18:00Z and NA's
+// Saturday 02:00Z, are at least 13 days on, so that the recorded weeks have rolled over twice.
 const FROM = recording().recordedAt;
 const resetAfter = (from, day, hour) => {
   const d = new Date(from);

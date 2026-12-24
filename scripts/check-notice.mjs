@@ -168,9 +168,8 @@ export async function main({ fetchFn = fetch, sleep, now = () => Date.now(), roo
   if (error) {
     out.push(`::error::The relink tab of the sheet did not answer (${escape(error)}). The page reads that same cell, so while this is true `
       + 'the notice cannot appear at all.');
-    // 401 and 403 mean the sheet is not published, not that it is broken.
-    // The Apps Script that writes the cell runs as the owner and works
-    // either way, so only the reader ever sees this failure.
+    // 401 and 403 mean the sheet is not published. The Apps Script that writes the cell runs as the
+    // owner and works either way, so only the reader ever sees this failure.
     if (error.includes('HTTP 401') || error.includes('HTTP 403')) {
       out.push('::error::That is an authorisation failure, not a missing cell: the spreadsheet is not shared. Set it to "anyone with '
         + 'the link" as VIEWER - never Editor, since whoever can write that cell decides what the page tells people about their teams.');
@@ -183,9 +182,7 @@ export async function main({ fetchFn = fetch, sleep, now = () => Date.now(), roo
     const shown = first(strip(body), 80) || '(empty)';
     out.push(`::error::The relink cell does not hold two integers separated by a colon. It holds: ${escape(shown)}. The page refuses anything else, `
       + 'so while this is true the notice cannot appear.');
-    // The gviz export does not 404 a tab that is not there - it serves the
-    // first sheet instead. The likeliest cause looks like data, not like an
-    // error, so it is named before anybody hunts through the Apps Script.
+    // The likeliest cause looks like data, not like an error, so it is named here.
     out.push('::error::If that looks like the kills history, the tab named in RELINK_SHEET_URL does not exist under that name: the CSV export '
       + 'answers with the first sheet rather than failing. Otherwise check what the Apps Script trigger is writing.');
     return { code: 1, out };
@@ -196,21 +193,17 @@ export async function main({ fetchFn = fetch, sleep, now = () => Date.now(), roo
   if (published) {
     out.push(`last notice    ${iso(published)}, for the relink of ${iso(window)}`);
   } else {
-    // "nothing yet", not "never": the cell holds only the window it is about,
-    // so a new window resets this to 0 and the earlier months are not in it.
+    // "nothing yet", not "never", here and below: the cell holds only the window it is about, so a new
+    // window resets this to 0 and the earlier months are not in it.
     out.push('last notice    nothing for this window yet');
   }
 
-  // Asked after the state cell so that the sharing diagnosis above gets first
-  // word on an unreachable sheet, and before the reasoning below so that a
-  // dead trigger is named before the month it is about to cost.
+  // After the state cell, so the sharing diagnosis above gets first word on an unreachable sheet; before
+  // the reasoning below, so a dead trigger is named before the month it is about to cost.
   const beatBad = await checkHeartbeat(fetchText, url, clock, out);
 
-  // Nothing has fired yet. There is no earlier timestamp to measure from, so
-  // the only thing that can be said is whether a relink has gone by: `window`
-  // is written by the trigger the first time it runs inside a window, so a
-  // zero published with a window already in the past means that window
-  // produced nothing.
+  // Nothing has fired yet. The trigger writes `window` the first time it runs inside a window, so a zero
+  // published with a window already in the past means that window produced nothing.
   if (!published) {
     if (window && window < clock) {
       const missedFor = clock - window;
@@ -221,18 +214,13 @@ export async function main({ fetchFn = fetch, sleep, now = () => Date.now(), roo
           + 'window it watches. Check the Apps Script executions for that account.');
         return { code: 1, out };
       }
-      // Past the alarm window: said plainly and without failing, since
-      // the month is gone and the next window rewrites this cell. See
-      // MISSED_ALARM_SECONDS.
+      // Past MISSED_ALARM_SECONDS: said without failing.
       out.push('');
       out.push(`The relink of ${iso(window)} went by with no notice, ${Math.floor(missedFor / 86400)} days ago - reported at the time, `
         + 'and nothing can be done about that month now. The next window starts clean.');
       return { code: beatBad ? 1 : 0, out };
     }
     out.push('');
-    // Deliberately not "the notice has never fired": the cell only ever
-    // holds the window it is currently about, so "never" would be wrong
-    // from the second month onward.
     if (window) {
       out.push(`Nothing published for the relink of ${iso(window)} yet, which is the normal state until the table moves. `
         + 'No relink has gone by unannounced.');

@@ -23,17 +23,12 @@
  * one declared. The trigger runtime quota (90 minutes a day) is per account, shared
  * with the kills trigger: https://developers.google.com/apps-script/guides/services/quotas
  *
- * Hence the closure. Exactly four names are global, three only because they
- * are run by name:
- *
- *   relinkTick    the function the trigger calls
- *   relinkSetup   the function you run once, by hand
- *   relinkSecret  the other function you run once, by hand
- *   RelinkNotice_ everything else, private inside it
+ * Hence the closure. Exactly four names are global: relinkTick, relinkSetup and relinkSecret,
+ * because they are run by name, and RelinkNotice_, everything else, private inside it.
  * ---------------------------------------------------------------------------
  *
- * What it is for. /v2/wvw/guilds/{na,eu} carries no timestamp or ETag of a relink; the only
- * signal is the table itself moving, which means holding a copy and comparing - half a megabyte, which visitors' browsers must not do.
+ * What it is for. /v2/wvw/guilds/{na,eu} carries no timestamp or ETag of a relink; the only signal is
+ * the table itself moving: a copy and a comparison, half a megabyte, which visitors' browsers must not do.
  *
  * What it writes. Two cells in the relink tab, both as text.
  *
@@ -98,8 +93,7 @@ var RelinkNotice_ = (function () {
   'use strict';
 
   // Must match the tab named in RELINK_SHEET_URL in js/config.js. If this tab
-  // is missing, the CSV export serves the *first* sheet instead; setup() renames
-  // the default sheet to this rather than leaving an empty one in front of it.
+  // is missing, the CSV export serves the *first* sheet instead.
   //
   // The document must be shared as "anyone with the link, VIEWER", never
   // Editor: whoever can write the cell below can make the page say the new
@@ -302,9 +296,8 @@ var RelinkNotice_ = (function () {
 
 
   /**
-   * The cell the site reads, creating the tab if it is not there; check-notice.mjs watches either way.
-   * An empty default sheet is renamed rather than left in front: the CSV export serves the
-   * FIRST sheet when it cannot find the tab name. Later tabs go at the end.
+   * The relink tab, created if it is not there. An empty default sheet is renamed rather than
+   * left in front, where the CSV export would serve it. Later tabs go at the end.
    */
   function stateTab() {
     var doc = book();
@@ -327,10 +320,8 @@ var RelinkNotice_ = (function () {
 
 
   /**
-   * Stamps the heartbeat, and never lets its own failure end the tick.
-   *
-   * The stale heartbeat is the report (check-notice.mjs); throwing here would stop
-   * the tick before its own work.
+   * Stamps the heartbeat, and never lets its own failure end the tick: the stale
+   * heartbeat is the report (check-notice.mjs).
    */
   function beat(now) {
     try {
@@ -351,10 +342,7 @@ var RelinkNotice_ = (function () {
   }
 
 
-  /**
-   * Writes the cell the site reads, and nothing but two integers into it.
-   * Nothing from the API has a path into this cell.
-   */
+  /** Writes the cell the site reads: nothing but two integers, nothing from the API. */
   function writeState(window, published) {
     window = Math.floor(Number(window));
     published = Math.floor(Number(published));
@@ -388,8 +376,7 @@ var RelinkNotice_ = (function () {
     } catch (e) {
       return null;
     }
-    // Row 1 is the timestamp, and at least a hundred guilds have to follow it
-    // or this is not a baseline - the same floor as readTable.
+    // Row 1 is the timestamp; the floor of a hundred guilds is the same as readTable's.
     if (!rows || rows.length < 101 || String(rows[0][0]) !== 'takenAt') {
       return null;
     }
@@ -453,7 +440,6 @@ var RelinkNotice_ = (function () {
     var tables = readTables();
     for (var i = 0; i < REGIONS.length; i++) {
       if (tables[REGIONS[i]] === null) {
-        // A garbled read looks like every guild having moved, so it is never compared against.
         fail(REGIONS[i] + ': the guild table came back a shape this does not '
           + 'recognise');
         return;
@@ -545,11 +531,10 @@ var RelinkNotice_ = (function () {
 
 
   /**
-   * Sends A1 and A2, as they stand after the tick, with the failure streak.
-   *
-   * Runs after every tick, including one that threw, and never throws itself:
-   * the tick's exception is the one worth an email, and a failed push is sent
-   * again with the next tick. The Worker's health route watches for pushes stopping.
+   * Sends A1 and A2, as they stand after the tick, with the failure streak. Runs after every
+   * tick, including one that threw, and never throws itself: the tick's exception is the one
+   * worth an email, and a failed push is sent again with the next tick. The Worker's health
+   * route watches for pushes stopping.
    */
   function push() {
     try {

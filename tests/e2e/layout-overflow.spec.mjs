@@ -1,17 +1,15 @@
-// Nothing past the screen's edge: the page at 320, 360 and 390 px, in four
-// fonts, at rest, after a guild search, with a tier's map open, and with the teams notice up; and at 360 px (and 320 in DejaVu Sans)
-// with the text at 130 %, and then each popover and the relink bar's bubble open inside the screen. At 320
-// and 360 px each team's stats also stay on one line.
+// Nothing past the screen's edge: the page at 320, 360 and 390 px, in four fonts, at rest, after a guild search, with
+// a tier's map open, and with the teams notice up; and at 360 px (and 320 in DejaVu Sans) with the text at 130 %, and
+// then each popover and the relink bar's bubble open inside the screen. At 320 and 360 px each team's stats also stay
+// on one line.
 //
-// The text at 130 % is what a phone's browser does with it: the page zoom grows, so the viewport shrinks to
-// width / 1.3 and height / 1.3 CSS px (277 and 246 wide, 615 tall) and innerWidth, vw and the popover placement all
-// follow. That is a mobile viewport of that size (support/steps.mjs, phone()). At 100 % the viewport is a plain
-// narrow window: a mobile one widens itself to fit whatever sticks out, so innerWidth would no longer say the
-// page is too wide; at 130 % the test checks innerWidth is the width asked for.
-// The font is swapped for the whole page by a constructed style sheet added here (the CSP refuses a <style> tag); the
-// font each row asked for is confirmed as the one Chrome painted with (the
-// named one is among the fonts painted; serif and monospace differ from the
-// default's).
+// The text at 130 % is what a phone's browser does with it: the page zoom grows, so the viewport shrinks to width and
+// height / 1.3 CSS px, and innerWidth, vw and the popover placement follow. That is a mobile viewport of that size
+// (support/steps.mjs, phone()), and the test checks innerWidth is the width asked for. At 100 % the viewport is a
+// plain narrow window: a mobile one widens itself to fit whatever sticks out, so innerWidth would no longer say the
+// page is too wide.
+// The font is swapped by a constructed style sheet (the CSP refuses a <style> tag) and confirmed as the one Chrome
+// painted with: the named one is among the fonts painted; serif and monospace differ from the default's.
 // One page per width and font goes through the states, so a failure names the one it was in.
 import { test, expect } from './support/fixtures.mjs';
 import { pastEdge } from './support/edge.mjs';

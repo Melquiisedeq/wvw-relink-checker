@@ -311,12 +311,11 @@ function buildRebuildBanner(naLeft, euLeft) {
 }
 
 // ---- The shine: a band of light across the last week's title, or the Relink word and its rules ----
-// On the compositor: a window a band wide (.relink-shine), its edges masked soft, slides across the holder carrying a light
-// copy of the holder's parts that slides back as far (.relink-shine-in), so the copy stays on the parts while the
-// band crosses them; the rules' lit layer (.relink-rule-lit) only fades. All of it exists for one pass only. Each
-// pass counts from the instant the state was first drawn: the bar is rebuilt every minute, and a redraw inside a
-// pass resumes it rather than starting it over. A repeat is a loop, so with reduced motion only the first pass
-// plays; with the tab hidden none starts and none is scheduled (showing it redraws the bar, which resumes it).
+// On the compositor: a window a band wide (.relink-shine) slides across the holder carrying a light copy of its parts
+// that slides back as far (.relink-shine-in), so the copy stays on the parts; the rules' lit layer (.relink-rule-lit)
+// only fades. All of it exists for one pass only. Each pass counts from the instant the state was first drawn: the bar is
+// rebuilt every minute, and a redraw inside a pass resumes it. A repeat is a loop, so with reduced motion only the first
+// pass plays; with the tab hidden none starts and none is scheduled (showing it redraws the bar, which resumes it).
 const SHINE_SWEEP_MS = 1900;
 const SHINE = { week: { period: 4000, band: 36 }, rebuild: { period: 7000, band: 72 } };
 let shineState = null;
@@ -406,8 +405,7 @@ let relinkSheetAt = 0;         // the sheet's last read, kept apart: a failed /a
 let relinkStateInFlight = null;
 let relinkStateFailedAt = 0;
 
-// After a failed read, wait before asking again, or the one-minute tick retries
-// for the whole window.
+// After a failed read, wait before asking again, or the one-minute tick retries for the whole window.
 const RELINK_SHEET_RETRY_MS = 2 * 60 * 1000;
 // A hidden tab asks at most this often, answered or not: every open tab asks for the whole window.
 const RELINK_HIDDEN_ASK_MS = 10 * 60 * 1000;

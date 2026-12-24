@@ -14,13 +14,8 @@
  * Why this script and not the Worker: the wiki refuses requests from Cloudflare's network.
  * Only /wiki/ is read (the wiki's robots.txt), under a User-Agent that says who we are.
  *
- * Exactly four names are global, three only because they are run by name:
- *
- *   notesTick    the function the trigger calls
- *   notesSecret  the function you run once, by hand
- *   notesSeed    the function you run once more, by hand, after notesSecret
- *   Notes_       everything else, private inside it
- * ---------------------------------------------------------------------------
+ * Exactly four names are global: notesTick, notesSecret and notesSeed (in that order below), because
+ * they are run by name, and Notes_, everything else, private inside it.
  */
 
 /** The function the trigger calls. Every 6 hours. */
@@ -339,9 +334,8 @@ var Notes_ = (function () {
     return mo < 0 ? null : new Date(Date.UTC(Number(m[2]), mo + 1, 0)).toISOString().slice(0, 10);
   }
 
-  // The Worker keeps a page it was not sent only when it is older than every page sent, so the
-  // seed sends the index's pages whole together with the older ones: one message, the oldest
-  // pages cut by fit when the Worker's limits do not take them all.
+  // The index's pages go whole together with the older ones, in one message: the Worker deletes by
+  // comparing with every page sent (see notes).
   function seed() {
     var secret = ingestSecret();
     if (!secret) return;

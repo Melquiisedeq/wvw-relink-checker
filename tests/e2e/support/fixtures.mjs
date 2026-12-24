@@ -1,41 +1,32 @@
-// The `wvw` fixture: the page served from site/ (support/site.mjs), its outside
-// reads answered from the recording (support/recordings.mjs), its clock started
-// at the recording's instant, and every exception, console error and Content
-// Security Policy violation collected and failed at the end of the test - the
-// same things, seen through DevTools events.
+// The `wvw` fixture: the page served from site/ (support/site.mjs), its outside reads answered from the
+// recording (support/recordings.mjs), its clock started at the recording's instant, and every exception,
+// console error and Content Security Policy violation failing the test at its end.
 //
 //   import { test, expect } from './support/fixtures.mjs';
 //   test('...', async ({ page, wvw }) => { await page.goto(wvw.url); ... });
 //
-// Two options, per file or describe block with test.use():
-//   timeline  a timeline of support/gw2.mjs: the match URLs, /api/latest and
-//             /api/kills answered from it at the page's own time, and the
-//             page's clock started where it says the page opens. Default: the
-//             recording as it is, /api/latest down.
-//   clock     'shim' (default): the clock below, jumped with
-//             wvw.skew(ms). 'playwright': no shim, page.clock installed at the
-//             same instant, for tests that drive the timers (runFor,
-//             fastForward); wvw.skew(ms) then jumps it with setSystemTime.
-//   origin    null (default): the page at the test server's address. A URL
-//             (https://wvwrelink.com): the page opened there, answered the same,
-//             for code that runs only on the site's own address (the push).
-//   httpCache false (default): page.route answers, the browser's cache off. true:
-//             the same answers through DevTools' Fetch domain, the cache on, and
-//             /api/kills and /api/relink served by the site server cacheable,
-//             max-age=60 (support/faults.mjs's page.route turns it off again).
-// A device clock ahead of the servers': wvw.ahead(ms) jumps the page's clock
-// by ms and answers the timeline at the page's time minus the total, so the
-// servers' time stays what it was (wvw.skew moves both).
+// Options, per file or describe block with test.use():
+//   timeline  a timeline of support/gw2.mjs: the match URLs, /api/latest and /api/kills answered from it at the
+//             page's own time, the page's clock started where it says the page opens. Default: the recording as
+//             it is, /api/latest down.
+//   clock     'shim' (default): the clock below, jumped with wvw.skew(ms). 'playwright': page.clock installed at
+//             the same instant, for tests that drive the timers (runFor, fastForward); wvw.skew(ms) then jumps
+//             it with setSystemTime.
+//   origin    null (default): the page at the test server's address. A URL (https://wvwrelink.com): the page
+//             opened there, answered the same, for code that runs only on the site's own address (the push).
+//   httpCache false (default): page.route answers, the browser's cache off. true: the same answers through
+//             DevTools' Fetch domain, the cache on, and /api/kills and /api/relink served by the site server
+//             cacheable, max-age=60 (support/faults.mjs's page.route turns it off again).
+// wvw.ahead(ms): a device clock ahead of the servers', the timeline still answering at the servers' time
+// (wvw.skew moves both).
 import { test as base, expect } from '@playwright/test';
 import { startSite } from './site.mjs';
 import { BLOCKED, answerFrom, expectedTiers, recording } from './recordings.mjs';
 import { addCoverage, startCoverage } from './coverage.mjs';
 
-// The shim clock, as an init script: "live", the relink banner and the
-// stale-fight cutoff read Date.now(), and recorded matches age. The page's
-// clock starts at the recording's instant and runs normally from there;
+// The shim clock, as an init script: "live", the relink banner and the stale-fight cutoff read Date.now(), and
+// recorded matches age. The page's clock starts at the recording's instant and runs normally from there;
 // window.__skewClock(ms) jumps it. Date.parse and new Date(x) stay real.
-// page.clock replaces this only where a test asks for it.
 const clockShim = anchor => `(() => {
   const Real = Date;
   let off = ${Number(anchor)} - Real.now();

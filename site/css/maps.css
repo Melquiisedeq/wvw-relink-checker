@@ -479,8 +479,7 @@
 .wvw-spawn:focus-visible .disc{stroke:#7fe8ff;}
 
 /* Righteous Indignation: swords and a clock under a marker that just changed hands. */
-/* Hoverable for the clock's label; the marker's hit area stops at the icon's box
-   (see .hit). */
+/* Hoverable for the clock's label; the marker's hit area stops at the icon's box (see .hit). */
 .wvw-ri{pointer-events:auto;}
 .wvw-ri rect{fill:rgba(8,11,15,.88);stroke:rgba(0,0,0,.55);stroke-width:1.5;}
 .wvw-ri text{
@@ -682,7 +681,6 @@
   /* The scoreboard's digits, so values read straight down a column. */
   font-variant-numeric:tabular-nums;
 }
-/* Whoever holds it, in their own colour - the first thing the eye looks for. */
 .wvw-row dd.wvw-owner.own-red{color:#ff8080;}
 .wvw-row dd.wvw-owner.own-blue{color:#8cb8ff;}
 .wvw-row dd.wvw-owner.own-green{color:#5fe89e;}
@@ -760,8 +758,7 @@
 @keyframes wvw-missed-out{from{opacity:1;}to{opacity:0;}}
 /* Stacked narrow, under the map and over the tabs (.wvw-subtabs). */
 @media (max-width:760px){ .wvw-missed{order:1;} }
-/* The whole header row is the button; the count pills move to the next line as a pair.
-   */
+/* The whole header row is the button; the count pills move to the next line as a pair. */
 .wvw-missed-head{
   display:flex;align-items:center;gap:6px;width:100%;margin:0;padding:3px 4px;
   border:0;border-radius:5px;background:none;box-shadow:none;text-shadow:none;

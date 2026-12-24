@@ -1,13 +1,7 @@
-// The board picks what the map lights: a
-// team's row, a type's column (the Darken focus: the picked markers marked
-// is-lit, the rest darkened), the label "<Colour> only ✕" in place of "Objectives
-// held", the row picked and the team's segment of the bar glowing. Enter on the
-// board picks too; Esc and the ✕ let go, the popover staying open. A 30 s repaint
-// that moves an owner keeps the pick on every frame. Where the pick lands when the
-// map in view holds none of it is tests/unit/page/map-focus.test.mjs, rule by rule;
-// here, what the popover shows of it: several maps holding some, the view goes to
-// one, says so, and the note's button goes to the rest; none anywhere, nothing
-// darkens and the note says so. The row and the tap on empty ground at 1280 and 360 px.
+// The board picks what the map lights: a team's row, a type's column or a cell (the picked markers marked is-lit, the
+// rest darkened), until Esc, the ✕ or a tap on empty ground lets go, the popover staying open. What the popover shows
+// of it is here; where the pick lands when the map in view holds none of it is tests/unit/page/map-focus.test.mjs,
+// rule by rule.
 import { test, expect } from './support/fixtures.mjs';
 import { answer } from './support/faults.mjs';
 import { frame, recordedJson, boardOpen as opened } from './support/steps.mjs';

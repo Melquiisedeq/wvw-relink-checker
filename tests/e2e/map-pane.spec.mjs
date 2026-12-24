@@ -1,13 +1,7 @@
-// The column beside the map: three tabs, Board,
-// Captures and Objective, over one pane that keeps its size. The board stands
-// still and its box hugs its rows; a marker opens the Objective tab
-// without the popover or the map moving on any frame; the Captures tab lists as
-// many rows as it counts (which captures, and in what order, is recentCaptures'
-// rule: tests/unit/page/maps.test.mjs), and a row lights its objective on
-// its map; beside the map every box ends above the map's bottom, stacked under
-// it every tab ends on the same line, the map on top and still; fifteen
-// switches change nothing. A map tab change keeps the board on the freshest
-// body. At 1280 and 360 px.
+// The column beside the map: three tabs, Board, Captures and Objective, over one pane that keeps its size, so neither
+// the popover nor the map moves on any frame. Beside the map every box ends above the map's bottom; stacked under it
+// (360 px) the map stays on top and still, and no tab ends past the pane. Which captures are listed, and in what
+// order, is recentCaptures' rule: tests/unit/page/maps.test.mjs.
 import { test, expect } from './support/fixtures.mjs';
 import { answer } from './support/faults.mjs';
 import { phone, frame, load, firstTier, openMap, later } from './support/steps.mjs';
@@ -184,7 +178,7 @@ for (const width of [1280, 360]) {
         await wvw.settle();
       }
 
-      // Where each tab ends: under the map, one line; beside it, above the map's bottom.
+      // Where each tab ends: under the map, never past the pane; beside it, above the map's bottom.
       await tab(page, 'board').click();
       await frame(page);
       st = await state(page);

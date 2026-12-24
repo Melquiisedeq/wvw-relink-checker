@@ -1,12 +1,10 @@
-// What the page costs to draw while it stands still and is watched, counted
-// rather than timed. The compositor layers and why each exists, the looping
-// animations moving on the embers' clock (js/boot.js), the ones that cannot run
-// on the compositor (a new one is a new cost per frame: it fails until it is
-// named here), the finite effects that come back (a timer, an iteration count) held to the
-// same, the embers on a layer of their own, and the photo on none and with no
-// filter and no blend mode (its effect is baked into the file). Raster, paint and
-// layout counts per 2 s go to one "e2e paint: ..." line, and to $GITHUB_STEP_SUMMARY on CI,
-// never to a failure: a count over a span of time is not a rule. Frames drawn are perf-frames.spec.mjs's.
+// What the page costs to draw while it stands still and is watched, counted rather than timed: the compositor layers
+// and why each exists, under the ceilings of data/budget.json; the looping animations moving on the embers' clock
+// (js/boot.js); the ones that cannot run on the compositor (a new one is a new cost per frame: it fails until it is
+// named here), and the finite effects that come back (a timer, an iteration count) held to the same; the embers on a
+// layer of their own, and the photo on none and with no filter and no blend mode (its effect is baked into the file).
+// Raster, paint and layout counts per 2 s go to one "e2e paint: ..." line, and to $GITHUB_STEP_SUMMARY on CI, never
+// to a failure: a count over a span of time is not a rule. Frames drawn are perf-frames.spec.mjs's.
 //
 // LayerTree is an experimental CDP domain: a test that breaks after a Chrome
 // update points at the domain first, not at the page.

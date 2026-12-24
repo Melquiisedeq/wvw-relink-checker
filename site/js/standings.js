@@ -19,9 +19,8 @@ function showStandingsSkeleton(gridEl) {
   }
 }
 
-// Last VP / skirmish per side, keyed by match and colour and not kept on the
-// cards: a rebuilt card (renderStandingsRegion) compares against the one it replaces.
-// start and skirmishId tell a figure of another week or skirmish, which is never a rise.
+// Last VP / skirmish per side, not kept on the cards: a rebuilt card (renderStandingsRegion) compares against the one it
+// replaces. start and skirmishId tell a figure of another week or skirmish, which is never a rise.
 const prevSideStats = new Map(); // `${matchId}:${color}` -> { vp, skirmish, pct, start, skirmishId }
 
 // Drops the entries of a tier drawn as last week's or as a line-up (js/panels.js).
@@ -29,8 +28,8 @@ function forgetSideStats(matchId) {
   for (const color of COLORS) prevSideStats.delete(`${matchId}:${color}`);
 }
 
-// The tier a team of last week's line-up plays in this week, when this page
-// holds that match live; otherwise the team would stand in two tiers at once.
+// The tier a team of last week's line-up plays in this week, when this page holds that match live; otherwise the team
+// would stand in two tiers at once.
 function newerTierOfTeam(match, teamId) {
   const region = match.id.split('-')[0];
   const start = Date.parse(match.start_time);
@@ -55,8 +54,8 @@ function regionTeamIds(regionCode) {
   return ids;
 }
 
-// With exactly one tier still on last week and the rest live, the teams left
-// over are the late tier's line-up; null unless the count closes (3 per tier).
+// With exactly one tier still on last week and the rest live, the teams left over are the late tier's line-up; null
+// unless the count closes (3 per tier).
 function deduceLineup(matches, allTeams, tierCount) {
   const live = matches.filter(matchIsLive);
   const newest = Math.max(...live.map((m) => Date.parse(m.start_time)));
@@ -113,8 +112,8 @@ function buildStandingsStale(match) {
 // The numbers that changed in this repaint, flashed together by flashChanges.
 const pendingFlashes = []; // [valueEl, delta]
 
-// Flashes each changed number, pulses its card and floats the delta. A class
-// removed and re-added restarts its animation only across a layout, hence one.
+// Flashes each changed number, pulses its card and floats the delta. A class removed and re-added restarts its animation
+// only across a layout, hence one.
 function flashChanges() {
   const list = pendingFlashes.splice(0).filter(([, delta]) => Number.isFinite(delta));
   if (!list.length) return;
@@ -126,8 +125,8 @@ function flashChanges() {
   for (const [el] of list) el.classList.add('value-changed');
   for (const s of sides) s.classList.add('side-pulse');
 
-  // Deferred a frame: showRegion hangs the guild-found strip after this, which
-  // moves the cards. The delta sits on <body> because the card clips its corners.
+  // Deferred a frame: showRegion hangs the guild-found strip after this, which moves the cards. The delta sits on <body>
+  // because the card clips its corners.
   requestAnimationFrame(() => {
     const rects = list.map(([el]) => el.getBoundingClientRect());
     list.forEach(([, delta], i) => {
@@ -188,8 +187,7 @@ function paintGuildFound(root, fresh) {
 
 const RESET_NOTE = 'Weekly reset \u00b7 new matchups arriving';
 
-// The live-dot beside the synced time on success, plain text otherwise. An
-// existing dot stays, so it keeps pulsing.
+// The live-dot beside the synced time on success, plain text otherwise. An existing dot stays, so it keeps pulsing.
 function setStandingsStatus(el, synced, text) {
   clearRetryAlert(el);
   const [had, time] = el.childNodes;
@@ -221,8 +219,8 @@ function clearSkeleton(gridEl) {
   if (gridEl.querySelector('.skel-match')) gridEl.textContent = '';
 }
 
-// One region onto the page. A failed region keeps what it last rendered; the
-// first load is the exception, as only the skeleton is up.
+// One region onto the page. A failed region keeps what it last rendered, except at the first load, when only the
+// skeleton is up.
 function showRegion(gridEl, statusEl, matches, label, syncedAt, failed) {
   const resetting = regionResetting(label, steadyNow());
   if (matches && (matches.length || !resetting)) {
@@ -232,15 +230,14 @@ function showRegion(gridEl, statusEl, matches, label, syncedAt, failed) {
   } else clearSkeleton(gridEl);
   const ok = !!matches && matches.length > 0;
   if (ok) return setStandingsStatus(statusEl, true, syncedAt);
-  // null is a failed request, asked again; [] is an empty answer. Right after
-  // the region's reset both are asked again and leave the table up.
+  // null is a failed request, asked again; [] is an empty answer. Right after the region's reset both are asked again and
+  // leave the table up.
   if (matches === null || resetting) failed.push({ el: statusEl, label: `${label} standings`, region: label });
   else setStandingsStatus(statusEl, false, `Couldn't load ${label} standings.`);
 }
 
-// The fallback when the one request fails: the id list, then one request per
-// region. null is a failed region, [] an answer with no matches; kept apart so
-// one region's failure cannot discard the other's answer.
+// The fallback when the one request fails: the id list, then one request per region. null is a failed region, [] an
+// answer with no matches; kept apart so one region's failure cannot discard the other's answer.
 async function loadStandingsByRegion() {
   const idList = await fetchJson(`${API_BASE}/wvw/matches`);
   if (!Array.isArray(idList) || idList.length === 0) {
@@ -264,11 +261,9 @@ async function loadStandingsByRegion() {
   return [idList, naMatches, euMatches];
 }
 
-// Puts the column js/region.js chose on the left in the DOM, not only on
-// screen, so Tab and screen readers follow it. On a wide screen the middle
-// column sits between the two (css/layout.css lays them out by `order`, which
-// Tab ignores); below it, the middle comes first. The pre-paint override in
-// css/layout.css switches off with the swap.
+// Puts the column js/region.js chose on the left in the DOM, not only on screen, so Tab and screen readers follow it. On
+// a wide screen the middle column sits between the two (css/layout.css lays them out by `order`, which Tab ignores);
+// below it, the middle comes first. The pre-paint override in css/layout.css switches off with the swap.
 const RAILS_WIDE = matchMedia('(min-width:1400px)');
 function placeRails() {
   const na = standingsGridNA.closest('.rail');
@@ -289,15 +284,13 @@ function placeRails() {
   document.documentElement.classList.add('rails-placed');
 }
 
-// The swap button: the other column first, remembered. An open popover closes
-// first, and the button gets its focus back after it moves. The columns and the
-// relink bar's halves slide by FLIP; not View Transitions, which freeze the page
-// on columns this tall.
+// The swap button: the other column first, remembered. An open popover closes first, and the button gets its focus back
+// after it moves. The columns and the relink bar's halves slide by FLIP; not View Transitions, which freeze the page on
+// columns this tall.
 const SWAP_MS = 650;
 const SWAP_EASE = 'cubic-bezier(.45, 0, .2, 1)';
 
-// The relink bar's labels and countdowns, keyed to be found again after
-// updateRelinkBanner rebuilds them.
+// The relink bar's labels and countdowns, keyed to be found again after updateRelinkBanner rebuilds them.
 function bannerHalves() {
   const out = new Map();
   let region = null;
@@ -357,8 +350,7 @@ function swapRails(btn) {
   }
 }
 
-// Every match of both regions in one request, the one index.html preloads.
-// null on failure, then loadStandings asks region by region.
+// Every match of both regions in one request, the one index.html preloads. null on failure.
 async function fetchAllMatches(timeoutMs) {
   try {
     const all = await fetchMatches(`${API_BASE}/wvw/matches?ids=all`, timeoutMs, ['1', '2']);
@@ -370,10 +362,8 @@ async function fetchAllMatches(timeoutMs) {
 }
 
 // ---- After a failed load ---------------------------------------------
-// A failed load is asked again twice, each at a random moment inside its
-// window (STANDINGS_RETRY_WINDOWS_MS), then left to the 5-minute cycle; a
-// button asks now. Never decided by navigator.onLine or navigator.connection:
-// neither is reliable.
+// A failed load is asked again twice, each at a random moment inside its window (STANDINGS_RETRY_WINDOWS_MS), then left
+// to the 5-minute cycle; a button asks now. Never decided by navigator.onLine or navigator.connection: neither is reliable.
 let standingsRegions = new Set();  // region codes ('1', '2') whose standings have answered
 let standingsTiers = new Map();    // region code -> how many tiers the game's last non-empty list gave it
 let standingsEverLoaded = false;   // the long deadline is for the first one only
@@ -389,9 +379,8 @@ function cancelStandingsRetry() {
   standingsRetry = null;
 }
 
-// The "Try again" button, here and in the guild search. The status line it sits
-// in is built once and only its text changes, so keyboard focus survives the
-// countdown; the live region gets a steady sentence, not the counting number.
+// The "Try again" button, here and in the guild search. The status line it sits in is built once and only its text
+// changes, so keyboard focus survives the countdown; the live region gets a steady sentence, not the counting number.
 function buildRetryButton(onClick) {
   const btn = document.createElement('button');
   btn.type = 'button';
@@ -473,8 +462,8 @@ function planStandingsRetry() {
   };
 }
 
-// The button, and the timer when it runs out. While an extra try is waiting it
-// takes that try's place; after the last one it is a try of its own.
+// The button, and the timer when it runs out. While an extra try is waiting it takes that try's place; after the last
+// one it is a try of its own.
 function retryStandingsNow() {
   if (standingsInFlight) return;
   loadStandings(standingsRetry ? 'retry' : 'manual');
@@ -537,19 +526,17 @@ function summaryTurned(region) {
   });
 }
 
-// True when every region that has answered has all its tiers in hand; a region whose tiers
-// the game has not yet listed is not. The copy draws only the
-// matches in hand, so a region the game's list left out (loadStandings drops it), or one whose
-// tiers a search put back alone (getMatchForTeam), comes back by the game's whole list; the peek,
-// which reads no game, leaves it to the next cycle.
+// True when every region that has answered has all its tiers in hand; a region whose tiers the game has not yet listed is
+// not. The copy draws only the matches in hand, so a region the game's list left out (loadStandings drops it), or one
+// whose tiers a search put back alone (getMatchForTeam), comes back by the game's whole list; the peek, which reads no
+// game, leaves it to the next cycle.
 function regionsInHand() {
   const held = new Map();
   for (const id of matchDataCache.keys()) held.set(id[0], (held.get(id[0]) || 0) + 1);
   return [...standingsRegions].every((code) => held.get(code) >= (standingsTiers.get(code) ?? Infinity));
 }
 
-// Loads every active match (NA + EU) and powers the standings rails.
-// Results are cached, so a later guild check reuses them.
+// Loads every active match (NA + EU) and draws the standings. Cached, so a later guild check reuses them.
 async function loadStandings(origin = 'cycle') {
   // One load at a time, whoever asks.
   if (standingsInFlight) return;
@@ -565,11 +552,10 @@ async function loadStandings(origin = 'cycle') {
   try {
     const asked = Date.now();
     let idList, naMatches, euMatches;
-    // A peek's load reads /api when the summary is ahead; with nothing newer in hand it
-    // leaves the board be. So does a cycle whose copy is fresh and holds the weeks on show
-    // with no region resetting: the copy draws the board, and the game is asked, in one
-    // read, only for the matches whose own `at` is old. The summary is read first when the
-    // one in hand is too old to say; that read of the game may have asked the copy already.
+    // A peek's load reads /api when the summary is ahead; with nothing newer in hand it leaves the board be. So does a
+    // cycle whose copy is fresh and holds the weeks on show with no region resetting: the copy draws the board, and the
+    // game is asked, in one read, only for the matches whose own `at` is old. The summary is read first when the one in
+    // hand is too old to say; that read of the game may have asked the copy already.
     let fromHand = origin === 'peek', askCopy = peekCopy;
     if (origin === 'cycle' && standingsEverLoaded && !standingsFailed.length && matchDataCache.size && regionsInHand()
       && !regionResetting('NA', steadyNow()) && !regionResetting('EU', steadyNow())) {
@@ -617,9 +603,8 @@ async function loadStandings(origin = 'cycle') {
     recordFightSamples(answered, asked);
     keepMapBadges();
 
-    // Forget matches that no longer exist: a leftover "1-4" would keep
-    // getMaxTierForRegion answering 4 and give tier 3 a relegation arrow. A tier
-    // missing from the list but read again by id (fetchMatches) is kept.
+    // Forget matches that no longer exist: a leftover "1-4" would keep getMaxTierForRegion answering 4 and give tier 3 a
+    // relegation arrow. A tier missing from the list but read again by id (fetchMatches) is kept.
     const liveIds = new Set([...idList, ...answered.filter(isMatchBody).map((m) => m.id)]);
     for (const id of [...matchDataCache.keys()]) {
       if (!liveIds.has(id)) matchDataCache.delete(id);
@@ -669,18 +654,14 @@ async function loadStandings(origin = 'cycle') {
   if (standingsSkipped) setTimeout(readOwed, 0);
 }
 
-// Between the five-minute refreshes the readers' summary is read while the tab
-// is visible: every PEEK_MS while the visitor is using the page, doubling to
-// PEEK_IDLE_MAX_MS while not; never under PEEK_SAVE_MS less a few seconds with Save-Data on.
-// After a summary, the delay lands PEEK_AFTER_MS past the newest `at` it gave
-// (server clock: Date.now() less ownClockLead), so the readers' write has passed the cache
-// (SUMMARY_MAX_AGE, worker/index.mjs) and the way to the database, a whole number of PEEK_EVERY_MS
-// on (peekWait). Hidden it stops; it runs at once when the tab returns, a
-// popover closes, or on the first input after idle. A live match /api holds
-// further along than the one on show, unrisen here for PEEK_BEHIND_MS, loads
-// the board from /api/latest; a body in hand further along loads from that.
-// An open popover blocks the load (it would take the anchor down); an open map
-// whose match the summary shows ahead reads at once (mapAhead, js/popover.js).
+// Between the five-minute refreshes the readers' summary is read while the tab is visible: every PEEK_MS while the
+// visitor is using the page, doubling to PEEK_IDLE_MAX_MS while not; never under PEEK_SAVE_MS less a few seconds with
+// Save-Data on. After a summary, the delay lands PEEK_AFTER_MS past the newest `at` it gave (server clock: Date.now()
+// less ownClockLead), so the readers' write has passed the cache (SUMMARY_MAX_AGE, worker/index.mjs) and the way to the
+// database, a whole number of PEEK_EVERY_MS on (peekWait). Hidden it stops; it runs at once when the tab returns, a
+// popover closes, or on the first input after idle. A live match /api holds further along than the one on show, unrisen
+// here for PEEK_BEHIND_MS, loads the board from /api/latest; a body in hand further along loads from that. An open popover
+// blocks the load (it would take the anchor down); an open map whose match the summary shows ahead reads at once (mapAhead).
 const PEEK_MS = 30 * 1000;
 const PEEK_IDLE_MAX_MS = 120 * 1000;
 const PEEK_SAVE_MS = 60 * 1000;
@@ -700,8 +681,8 @@ let peekAt = 0;                 // when the last peek ran
 let peekAnchor = 0;             // ms: the newest `at` in the last summary read (server time)
 let inputAt = Date.now();
 
-// With the push live (js/api.js) the copy comes without a peek: the peek keeps
-// the idle pace, and tells the push when it saw a version the push missed.
+// With the push live (js/api.js) the copy comes without a peek: the peek keeps the idle pace, and tells the push when it
+// saw a version the push missed.
 const peekFloor = () => (pushLive() ? PEEK_IDLE_MAX_MS
   : navigator.connection?.saveData === true ? PEEK_SAVE_MS : PEEK_MS);
 
@@ -715,9 +696,8 @@ async function readCopyBodies(shown, ask) {
 
 const newestBoard = (shown) => shown.map((m) => (newestMatches.has(m.id) ? newestMatches.get(m.id).match : m));
 
-// The board as this page holds it: each body on show, or the further-along
-// one in hand, after what /api/latest gave when `copy` asks for it. Null when
-// the copy gave nothing and nothing in hand is further along.
+// The board as this page holds it: each body on show, or the further-along one in hand, after what /api/latest gave when
+// `copy` asks for it. Null when the copy gave nothing and nothing in hand is further along.
 async function latestBoard(copy) {
   const shown = [...matchDataCache.values()];
   const bodies = await readCopyBodies(shown, copy);
@@ -726,9 +706,8 @@ async function latestBoard(copy) {
   return board.sort((a, b) => byId(a.id, b.id));
 }
 
-// The game's reads failed: our copy draws the board when one of its bodies
-// rose within HUD_STALE_MS by its own `at`, on the server clock (ownClockLead),
-// so a clock ahead does not age it. Otherwise it throws `err`.
+// The game's reads failed: our copy draws the board when one of its bodies rose within HUD_STALE_MS by its own `at`, on
+// the server clock (ownClockLead), so a clock ahead does not age it. Otherwise it throws `err`.
 async function copyBoard(err) {
   const shown = [...matchDataCache.values()];
   const bodies = await readCopyBodies(shown, true);
@@ -747,9 +726,8 @@ function summaryAt(sum) {
   return newest;
 }
 
-// Ms until the next peek, from `now`: the last aligned moment within `delay`,
-// or the next when that is under `gap` from `began`, when the read now ending
-// started (a slow read does not push the peek a mark on).
+// Ms until the next peek, from `now`: the last aligned moment within `delay`, or the next when that is under `gap` from
+// `began`, when the read now ending started (a slow read does not push the peek a mark on).
 function peekWait(delay, now, gap = peekFloor() - 5000, began = now) {
   if (!peekAnchor) return delay;
   const base = peekAnchor + PEEK_AFTER_MS;
@@ -758,9 +736,9 @@ function peekWait(delay, now, gap = peekFloor() - 5000, began = now) {
   return t - now;
 }
 
-// An aligned peek that read no newer `at` is followed by one retry after
-// PEEK_RETRY_MS after that peek began (not under a second away), never under
-// Save-Data; the retry is not aligned, so no more follow. A show or an input adds a read, never within the floor of the last.
+// An aligned peek that read no newer `at` is followed by one retry PEEK_RETRY_MS after that peek began (not under a second
+// away), never under Save-Data; the retry is not aligned, so no more follow. A show or an input adds a read, never within
+// the floor of the last.
 function peekNext(delay, now, began = now) {
   if (peekStill && peekAligned && peekFloor() === PEEK_MS) { peekAligned = false; peekRetried = true; return Math.max(PEEK_RETRY_MS - (now - began), 1000); }
   const gap = peekRetried ? PEEK_EVERY_MS - PEEK_RETRY_MS - 5000 : undefined;
@@ -879,10 +857,9 @@ let standingsSkipped = false;
 // The list's scheduled run (set in js/boot.js).
 let standingsTick = null;
 
-// Reads the game for a skipped tick, through the scheduler's own run so it
-// counts as that tick's (a tab return then does not read twice). The mark
-// stays while a popover is open or a load is in flight (loadStandings calls this
-// again when it ends). True when a read is owed, so the caller skips the peek.
+// Reads the game for a skipped tick, through the scheduler's own run so it counts as that tick's (a tab return then does
+// not read twice). The mark stays while a popover is open or a load is in flight (loadStandings calls this again when it
+// ends). True when a read is owed, so the caller skips the peek.
 function readOwed() {
   if (!standingsSkipped) return false;
   if (activeTrigger || standingsInFlight) return true;
@@ -954,8 +931,7 @@ function buildStandingStats(match, color, stats) {
   return statsLine;
 }
 
-// What one side shows, and what it showed at the last repaint (prevSideStats,
-// replaced here by what it shows now).
+// What one side shows, and what it showed at the last repaint (prevSideStats, replaced here).
 function sideFigures(match, color, leaderScore) {
   const kills = Number(match.kills?.[color] ?? 0);
   const deaths = Number(match.deaths?.[color] ?? 0);
@@ -1029,8 +1005,7 @@ function renderStandingSide(match, color, rankByColor, leaders, leaderScore) {
   row.appendChild(top);
   row.appendChild(statsLine);
 
-  // Skirmish is always the first stat when it exists, so its value element
-  // is the first .stat-value in the line.
+  // Skirmish is always the first stat when it exists, so its value element is the first .stat-value in the line.
   queueSideFlashes(figures, top.querySelector('.stat-value'),
     skirmish !== null ? statsLine.querySelector('.stat-value') : null);
 
@@ -1073,9 +1048,8 @@ function setLeadText(el, text) {
   if (t.nodeValue !== text) t.nodeValue = text;
 }
 
-// renderStandingSide, written into the card on the page (patchStandingsRegion
-// has checked it has the same team and the same stats).
-// `restyled`: the card was moved by insertBefore and has no style yet.
+// renderStandingSide, written into the card on the page (patchStandingsRegion has checked it has the same team and the
+// same stats). `restyled`: the card was moved by insertBefore and has no style yet.
 function patchStandingSide(match, color, side, rankByColor, leaders, leaderScore, restyled) {
   const figures = sideFigures(match, color, leaderScore);
   const { kills, deaths, kd, vpNum, skirmish } = figures;
@@ -1120,8 +1094,7 @@ function patchStandingSide(match, color, side, rankByColor, leaders, leaderScore
 
   queueSideFlashes(figures, vpValue, skirmishValue);
 
-  // The fill stays so its transition runs from the old width; a card without
-  // style is given it first.
+  // The fill stays so its transition runs from the old width; a card without style is given it first.
   if (skirmish !== null && leaderScore !== null) {
     const rawPct = leaderScore > 0 ? (skirmish / leaderScore) * 100 : 0;
     const fill = side.querySelector('.skirmish-bar-fill');

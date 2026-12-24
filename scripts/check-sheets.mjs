@@ -2,17 +2,14 @@
 // Are the spreadsheets the page reads still shaped the way it reads them?
 // (The third, a single cell, belongs to check-notice.mjs.)
 //
-// The community sheet is maintained by other people, who may rename a column.
-// js/sheet.js finds columns by header name and falls back to a fixed index, so a
-// rename errors nowhere and puts guilds on the wrong teams: a missing header fails
-// here.
+// The community sheet is maintained by other people, who may rename a column. js/sheet.js finds columns by
+// header name and falls back to a fixed index, so a rename errors nowhere and puts guilds on the wrong teams:
+// a missing header fails here.
 //
-// The kills sheet is filled by an Apps Script trigger every five minutes. An old
-// newest row means the trigger stopped and the crossed swords no longer mark the
-// busiest map.
+// The kills sheet is filled by an Apps Script trigger every five minutes. An old newest row means the trigger
+// stopped and the crossed swords no longer mark the busiest map.
 //
-// No count of rows or columns is asserted: both sheets grow and shrink as people
-// maintain them.
+// No count of rows or columns is asserted: both sheets grow and shrink as people maintain them.
 //
 // Run it by hand:  node scripts/check-sheets.mjs
 // main() takes the fetch, the sleep and the clock, so the unit test answers without a network.
@@ -24,23 +21,18 @@ import { escape, strip, makeFetchText } from './workflow-text.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-// The spreadsheet ids are read out of js/config.js, never written here: a copy
-// that drifted would keep this check reading the old sheet and passing while
-// the page reads the new one and is broken.
+// Read out of js/config.js, never written here: a copy that drifted would keep this check passing on the old
+// sheet while the page reads the new one and is broken.
 const CONFIG_ID = { community: 'SHEET_ID', kills: 'KILLS_SHEET_ID' };
 
 export const GAME_MATCHES = 'https://api.guildwars2.com/v2/wvw/matches?ids=all';
 
-// kills.gs writes a match's row only when its score rose, and the GW2 API can
-// serve frozen data for about an hour, so the whole sheet can honestly sit
-// still that long. 90 keeps a frozen API from being reported as a stopped
-// trigger; a stopped trigger is still caught.
+// kills.gs writes a match's row only when its score rose, and the GW2 API can serve frozen data for about an
+// hour, so the whole sheet can honestly sit still that long.
 export const KILLS_STALE_MINUTES = 90;
 
-// The columns js/sheet.js looks for, in the order it looks for them, and the
-// name of the constant it falls back to. Alliances is asked for 'World ID'
-// first and 'World' second, which matters: that tab has no 'World' column at
-// all, so a check demanding both would fail on a sheet that is perfectly fine.
+// The columns js/sheet.js looks for, in its order, and the constant it falls back to. The Alliances tab has no
+// 'World' column at all, so a check demanding both names would fail on a sheet that is perfectly fine.
 export const COMMUNITY_COLUMNS = {
   SoloGuilds: [
     [['World'], 'SOLO_WORLD_FALLBACK'],
@@ -53,9 +45,6 @@ export const COMMUNITY_COLUMNS = {
 };
 
 // The two spreadsheet ids this check needs: [ids, null] or [null, the missing name].
-// Looked up by the constant's own name so that renaming one in js/config.js
-// fails here loudly, instead of quietly leaving this pointed at a sheet
-// nobody reads any more.
 export function sheetIds(root = ROOT) {
   const config = fs.readFileSync(path.join(root, 'site', 'js', 'config.js'), 'utf8');
   const found = {};
@@ -109,9 +98,7 @@ export function parseCsv(text) {
   return rows;
 }
 
-// The fallback indices, read out of js/sheet.js rather than copied here.
-// Copying them would mean this file and the code drifting apart in silence,
-// which is the exact failure the check is about.
+// The fallback indices, read out of js/sheet.js: a copy here would drift in silence, the failure this check is about.
 export function fallbacksInCode(root = ROOT) {
   const body = fs.readFileSync(path.join(root, 'site', 'js', 'sheet.js'), 'utf8');
   return Object.fromEntries([...body.matchAll(/const ([A-Za-z0-9_]+_FALLBACK)\s*=\s*([0-9]+)/g)].map((m) => [m[1], Number(m[2])]));
@@ -184,9 +171,7 @@ export async function main({ fetchFn = fetch, sleep, now = () => Date.now(), roo
         } else if (index === expected) {
           notes.push(`  ${left(names[0], 30)} column ${index}, ${constant} agrees`);
         } else {
-          // Not a failure: the page finds the column by name, so it is
-          // correct today. Worth saying, because the safety net in the
-          // code now points somewhere else.
+          // Not a failure: the page finds the column by name.
           notes.push(`  ${left(names[0], 30)} column ${index}, but ${constant} says ${expected} - the fallback is stale, harmless while the header is there`);
         }
       }
@@ -200,8 +185,7 @@ export async function main({ fetchFn = fetch, sleep, now = () => Date.now(), roo
       return;
     }
 
-    // No header on this one: the rows are written by the Apps Script as
-    // timestamp, match id, then one kill count per map.
+    // No header on this one: timestamp, match id, then one kill count per map.
     const stamped = rows.filter((r) => r.length && /^[0-9]+$/.test(strip(r[0])));
     if (!stamped.length) {
       problems.push('The kills sheet has no rows with a timestamp in them. Either the Apps Script stopped writing or the column order changed.');

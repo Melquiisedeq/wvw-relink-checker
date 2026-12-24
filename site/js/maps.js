@@ -586,10 +586,9 @@ const WAYPOINT_NUDGE = Object.freeze({
   '38-9': [-0.86, 0.78],
 });
 
-// The team whose spawn a keep belongs to: a garrison to its map's home
-// team, a side keep to the invader whose spawn lies just south of it,
-// each Eternal Battlegrounds keep to its own colour. No API field names
-// it. A keep missing here has only its upgrade.
+// The team whose spawn a keep belongs to: a garrison to its map's home team, a side keep to the invader whose
+// spawn lies just south of it, each Eternal Battlegrounds keep to its own colour. No API field names it. A keep
+// missing here has only its upgrade.
 const KEEP_SPAWN_TEAM = Object.freeze({
   '38-1': 'red', '38-2': 'blue', '38-3': 'green',
   '1099-113': 'red', '1099-106': 'green', '1099-114': 'blue',
@@ -613,10 +612,9 @@ const SPAWN_AT = Object.freeze({
 });
 const SPAWN_SIZE = 78;
 
-// Does this objective have a waypoint? No API field says, and the upgrade catalogue is not the whole
-// answer: a keep held by its spawn team has one at any tier, tier 0 included. Any other keep, and
-// Stonemist, has one once the catalogue's waypoint upgrade is built. It says the waypoint EXISTS, not
-// that it is usable.
+// No API field says whether an objective has a waypoint, and the upgrade catalogue is not the whole answer: a keep
+// held by its spawn team has one at any tier, tier 0 included. Any other keep, and Stonemist, has one once the
+// catalogue's waypoint upgrade is built. It says the waypoint EXISTS, not that it is usable.
 function hasWaypoint(ob, tierInfo) {
   if (ob && ob.type === 'Keep') {
     const team = KEEP_SPAWN_TEAM[ob.id];
@@ -687,8 +685,7 @@ function waypointBadge(r, p) {
     if (chat) {
       g.classList.add('is-copyable');
       g.addEventListener('click', (e) => {
-        // The badge sits inside the marker's group, so without this a
-        // copy would also select the objective behind it.
+        // The badge sits inside the marker's group: a copy would also select the objective.
         e.stopPropagation();
         copyAndSay(g, chat, cx, cy - w * 0.8, r * 0.5);
       });
@@ -882,8 +879,8 @@ function buildMapCorners(wrap, matchId) {
   swords.alt = '';
   swords.width = 18;
   swords.height = 18;
-  // Line one: the number and "kills" with its window. Line two, only when the
-  // number is old: where its data ends.
+  // Line one: the number and "kills" with its window. Line two, when the number is old or its window has a gap:
+  // where its data ends, or the gap.
   const big = missedEl('span', 'wvw-hud-big');
   const bigNum = missedEl('span');
   big.appendChild(bigNum);
@@ -933,10 +930,10 @@ function buildMapCorners(wrap, matchId) {
     if (hover) btn.title = text;
     if (openKey === key) note.textContent = text;
   };
-  // The kills side, from killView for the map on show. No window: a dash and only "kills", never 0 from
-  // a window nobody counted. Four looks: current; old for a normal reason (a slow map); old with no proof
-  // yet; old for an abnormal one (API behind or map frozen: "data up to HH:MM ⚠", number dimmed, the sign
-  // and the words being the signal, not the colour). `at`: when the score last rose.
+  // The kills side, from killView for the map on show. No window: a dash and only "kills", never 0 from a window
+  // nobody counted. Four looks: current; old for a normal reason (a slow map); old with no proof yet; old for an
+  // abnormal one (API behind or map frozen: "⚠ data up to HH:MM", number dimmed, the sign and the words being the
+  // signal, not the colour). `at`: when the score last rose.
   const paintKills = (view, type, isStale, at) => {
     const rates = view && view.rates;
     const line = rates && type ? fightCount(rates, type) : null;
@@ -1010,9 +1007,8 @@ function buildMapCorners(wrap, matchId) {
   };
   let stale = null;
   const state = {
-    // view: killView's answer for this match (null before one); type: the
-    // map on show; at: ms the score last rose, 0 if unknown. The kills show
-    // whenever the age does.
+    // view: killView's answer for this match (null before one); type: the map on show; at: ms the score last rose,
+    // 0 if unknown. The kills show whenever the age does.
     paint(view, type, at) {
       left.hidden = !at;
       right.hidden = !at;
@@ -1136,8 +1132,7 @@ function claimBadge(r, guildId, emblemFilter) {
   g.appendChild(shieldPath(cx, cy, w * 0.82, h * 0.82, 'claim-field'));
   guildEmblem(guildId).then(({ layers }) => {
     if (!layers.length) return;
-    // A real emblem has a device inside a backdrop; any smaller and the
-    // inner shape is gone.
+    // A real emblem has a device inside a backdrop; any smaller and the inner shape is gone.
     paintEmblem(g, layers, {
       x: cx - w * 0.38, y: cy - h * 0.39, w: w * 0.76, h: w * 0.76,
     }, emblemFilter);
@@ -1220,8 +1215,7 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
   svg.appendChild(defs);
   const emblemFilter = emblemFilterFactory(defs, `wvw-emblem-${++plotSerial}`);
 
-  // Which side holds the objective inside each sector, so the ground
-  // itself can be tinted.
+  // Which side holds the objective inside each sector, so the ground itself can be tinted.
   const ownerBySector = new Map();
   for (const p of pts) {
     if (p.meta.sector_id) ownerBySector.set(p.meta.sector_id, p.ob.owner);
@@ -1293,8 +1287,7 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
     g.setAttribute('class', `wvw-marker own-${owner} tier-${tier}${selected}${lit}`);
     while (g.firstChild) g.removeChild(g.firstChild);
 
-    // The size of the icon's box, a little more than its painted disc, and no
-    // more: a wider target swallows the badges hanging off the marker, which
+    // Little more than the icon's painted disc: a wider target swallows the badges hanging off the marker, which
     // have to answer for themselves.
     g.appendChild(svgEl('circle', { class: 'hit', r }));
     // The icon already carries the team colour: a disc behind would only show as a second ring.
@@ -1309,8 +1302,7 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
     const wp = hasWaypoint(p.ob, tierInfo);
     if (wp) g.appendChild(waypointBadge(r, p));
     if (p.ob.claimed_by) g.appendChild(claimBadge(r, p.ob.claimed_by, emblemFilter));
-    // Last, so the shields sit over the claim badge instead of being
-    // crossed by it.
+    // Last, so the claim badge does not cross the shields.
     if (tier) g.appendChild(tierShields(r, tier));
     const ri = riBadge(r, p.ob);
     if (ri) g.appendChild(ri);
@@ -1362,10 +1354,10 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
   // ---- the focus ----------------------------------------------------
   // What a spec (focusMatches) picks stays as drawn, its marker a quarter bigger, its sector ringed in the
   // owner's colour; the rest goes a step darker. The ground is darkened by a black veil with the lit sectors
-  // cut out (even-odd): the same pixels as a brightness(.55) filter without drawing the terrain twice (a
-  // second <image> asks the server again). The markers are darkened by that filter (css/maps.css,
-  // .is-focused). Each sector holds exactly one objective (wvw-static.js), so the marker names its sector.
-  // The layer is rebuilt only when what it shows moved, so the 30 s repaint leaves the screen as it was.
+  // cut out (even-odd), not by a filter on a second terrain <image>, which would ask the server again; the
+  // markers by .is-focused's brightness (css/maps.css), which gives the same pixels as the veil. Each sector
+  // holds exactly one objective (wvw-static.js), so the marker names its sector. Rebuilt only when what it shows
+  // moved, so the 30 s repaint leaves the screen as it was.
   let focus = null;
   let focusKey = '';
   const paintFocus = (spec) => {
@@ -1400,11 +1392,10 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
   // The viewBox is the camera. Markers are pinned to the ground but damped (MARKER_FOLLOW).
   const view = { x: minX, y: minY, w: fullW, h: fullH };
 
-  // The full picture, once the terrain is drawn wider on screen than the lite one has pixels. Decoded off
-  // to the side and laid over the lite one once the new node has loaded and a frame has shown both: swapping
-  // the href leaves the ground blank while the file decodes. The node asks for the file again (a
-  // revalidation), hence waiting on its own load. Width comes from a ResizeObserver, so a zoom never has to
-  // ask for layout.
+  // The full picture, once the terrain is drawn wider on screen than the lite one has pixels. Laid over the lite
+  // one once the new node has loaded and a frame has shown both: swapping the href leaves the ground blank while
+  // the file decodes. The node asks for the file again (a revalidation), hence waiting on its own load. Width
+  // comes from a ResizeObserver, so a zoom never has to ask for layout.
   let shownWidth = 0;
   let upgrading = false;
   const upgradeTerrain = () => {
@@ -1573,9 +1564,8 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
   wrap.addEventListener('pointerdown', (e) => {
     swallowClick = false;
     armed = null;
-    // The zoom controls live inside the map, and starting a drag here
-    // calls setPointerCapture on the wrapper - which retargets the
-    // click to the wrapper, so the button's own click listener never runs.
+    // The zoom controls live inside the map: a drag started here calls setPointerCapture on the wrapper, which
+    // retargets the click to it, so the button's own click listener never runs.
     if (e.target.closest('.wvw-zoom, .wvw-hud, .wvw-hud-note')) return;
     // A first finger on a bare map: whatever pointer of its kind is still listed lost its pointerup, as when a
     // redraw removed the element the finger held.
@@ -1622,9 +1612,8 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
     }
     if (!dragging || e.pointerId !== dragging.id) return;
     if (!slide) slide = slideFrom();
-    // Put the ground grabbed at pointerdown back under the cursor: dx, dy are
-    // the cursor's offset from the view's corner in map units, independent of
-    // where view.x is now.
+    // Put the ground grabbed at pointerdown back under the cursor: dx, dy are the cursor's offset from the view's
+    // corner in map units, independent of where view.x is now.
     const dx = (e.clientX - slide.left) / slide.kx;
     const dy = (e.clientY - slide.top) / slide.ky;
     view.x = dragging.at.x - dx;
@@ -1764,13 +1753,11 @@ function buildScoreBar(mapData, isLive) {
   const bar = document.createElement('div');
   bar.className = 'wvw-scorebar';
   COLORS.forEach((c, i) => {
-    // A side on zero is not drawn at all. Giving it a zero-width span
-    // would still leave its 2px separator hanging in empty bar.
+    // Not drawn at all: a zero-width span would leave its 2px separator hanging in empty bar.
     if (!vals[i]) return;
     const seg = document.createElement('span');
     seg.className = `wvw-scorebar-seg own-${c}`;
-    // Percentages rather than flex-grow: flex would hand a share back to
-    // a side that has none.
+    // Percentages rather than flex-grow: flex would hand a share back to a side that has none.
     seg.style.width = `${(vals[i] / total) * 100}%`;
     bar.appendChild(seg);
   });
@@ -1803,16 +1790,14 @@ function tallyMaps(maps, isLive) {
 }
 
 // ---- the focus: a team, a type, or a few objectives lit on the map ----
-// A spec is { ids: [objective ids] } or { color, type }, either of the two
-// may be null. The board picks { color, type } (paintBoardFocus); a chip
-// of the "What happened" block lights { ids } while pointed at.
+// A spec is { ids: [objective ids] } or { color, type }, either of the two may be null. The board picks
+// { color, type }; a chip of the "What happened" block lights { ids } while pointed at.
 const FOCUS_TAP_MS = 2500;   // a tapped chip's objective stays lit this long
 const FOCUS_COLOR_WORD = Object.freeze({ red: 'Red', blue: 'Blue', green: 'Green' });
 const FOCUS_TYPE_PLURAL = Object.freeze({ Camp: 'camps', Tower: 'towers', Keep: 'keeps', Castle: 'castles' });
 
-// Set while a tier's maps are open: lets go of the board's pick and says
-// whether there was one. Esc does that first and closes the popover only
-// on the next press - so it runs before popover.js's listener, in capture.
+// Set while a tier's maps are open: lets go of the board's pick and says whether there was one. Esc does that first and
+// closes the popover only on the next press, so it runs before popover.js's listener, in capture.
 let mapFocusEscape = null;
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !mapFocusEscape || !mapFocusEscape()) return;
@@ -1925,8 +1910,7 @@ BOARD_PHONE.addEventListener('change', () => {
   }
 });
 
-// The board's half of a pick: the chosen row, cell or column marked, and
-// the label "Objectives held" turned into the button that clears it.
+// The chosen row, cell or column marked, and the label "Objectives held" turned into the button that clears it.
 // Called after every paintMapBoard, which rebuilds the board.
 function paintBoardFocus(board, pick, clear) {
   const on = (el, yes) => {
@@ -2020,8 +2004,7 @@ function paintMapBoard(board, match, isLive) {
   const headPpt = document.createElement('span');
   headPpt.className = 'wvw-board-ppt';
   headPpt.textContent = 'PPT';
-  // Every map added up, not this one: the bar over the map is the
-  // per-map reading, and saying "this map" here would contradict it.
+  // Every map added up, not this one: the bar over the map is the per-map reading.
   headPpt.title = 'Points per tick, every map added up';
   head.appendChild(headPpt);
   board.appendChild(head);
@@ -2058,8 +2041,7 @@ function paintMapBoard(board, match, isLive) {
         img.height = 22;
         cell.appendChild(img);
       }
-      // Beside the icon, not under it: stacked, three rows push the popover
-      // into a scrollbar.
+      // Beside the icon, not under it: stacked, three rows push the popover into a scrollbar.
       const n_ = document.createElement('b');
       n_.textContent = String(n);
       cell.appendChild(n_);
@@ -2164,8 +2146,7 @@ function renderObjectiveDetail(panel, p, match) {
   }
   panel.dataset.key = key;
   panel.textContent = '';
-  // Which objective this panel is currently showing, so a fetch that
-  // lands late cannot repaint over a different one.
+  // Which objective this shows, so a fetch that lands late cannot repaint over a different one.
   panel.dataset.showing = String(ob.id);
 
   const name = document.createElement('div');
@@ -2175,8 +2156,7 @@ function renderObjectiveDetail(panel, p, match) {
   if (tierInfo && tierInfo.tier > 0) {
     const chip = document.createElement('span');
     chip.className = `wvw-tierchip tierchip-${tierInfo.tier}`;
-    // The same form the row below and the marker tooltip use; the number
-    // stays, because "T3" is how the mode is spoken.
+    // The number stays, as in the row below and the marker's tooltip: "T3" is how the mode is spoken.
     chip.title = `T${tierInfo.tier} ${tierInfo.name}`;
     for (let i = 0; i < tierInfo.tier; i++) chip.appendChild(document.createElement('i'));
     name.appendChild(chip);
@@ -2258,13 +2238,11 @@ function renderObjectiveDetail(panel, p, match) {
 
   panel.appendChild(dl);
 
-  // Tactics, not the automatic tier upgrades (they follow from the yak count, summed above): what the
-  // holding guild chose to install.
-  // One field carries two kinds. An improvement is bought once and is simply on; a tactic sits in a slot
-  // waiting for supply and a press, which is what an attack has to time around. So each gets a heading,
-  // tactics first, as the game splits them. The API types both "Claimable" and, as far as we read it,
-  // separates them only by the cost item's name ending in "Tactic" or "Improvement". Anything matching
-  // neither is listed with the tactics, so a new kind of upgrade shows up instead of being swallowed.
+  // What the holding guild chose to install, not the automatic tier upgrades. One field carries two kinds: an
+  // improvement is bought once and is simply on; a tactic sits in a slot waiting for supply and a press, which
+  // is what an attack has to time around. So each gets a heading, tactics first, as the game splits them. The
+  // API types both "Claimable" and, as far as we read it, separates them only by the cost item's name ending in
+  // "Tactic" or "Improvement". Anything matching neither is listed with the tactics, so a new kind still shows up.
   const isImprovement = (t) => {
     const cost = t && (t.costs || [])[0];
     return !!cost && /\bImprovement$/i.test(cost.name || '');
@@ -2292,8 +2270,7 @@ function renderObjectiveDetail(panel, p, match) {
     (isImprovement(t) ? improvements : tactics).push(id);
   }
 
-  // Both lists go in one container so they can sit side by side; the
-  // stylesheet decides whether there is room for that.
+  // One container, so the two lists can sit side by side when css/maps.css finds room.
   const cols = document.createElement('div');
   cols.className = 'wvw-upgrade-cols';
 
@@ -2436,9 +2413,8 @@ function missedChip(c, here, goTo, spot) {
   return b;
 }
 
-// A list rebuilt under the keyboard drops its focus to <body>: what was held is
-// named by its role and the map or objective it points at, and gets the focus
-// back once rebuilt.
+// A list rebuilt under the keyboard drops its focus to <body>: what was held is named by its role and the map or
+// objective it points at, and gets the focus back once rebuilt.
 const heldName = (el) => [el.classList[0], el.dataset.obj, el.dataset.map, el.dataset.pane].join('|');
 function keepFocus(root, rebuild) {
   const el = document.activeElement;
@@ -2449,8 +2425,8 @@ function keepFocus(root, rebuild) {
   if (back) back.focus({ preventScroll: true });
 }
 
-// The block itself, at the top of the right-hand column. view: { matchId,
-// side, type, goTo, spot, repaint }. Rebuilt only when what it shows moved.
+// The block itself, at the top of the right-hand column. view: { matchId, side, type, goTo, spot, repaint }.
+// Rebuilt only when what it shows moved.
 function paintMissed(view) { keepFocus(view.side, () => paintMissedNow(view)); }
 function paintMissedNow(view) {
   let box = view.side.querySelector('.wvw-missed:not(.is-leaving)');
@@ -2521,9 +2497,8 @@ function paintMissedNow(view) {
 
   const sub = missedEl('p', 'wvw-missed-sub',
     away ? 'While this tab was in the background' : 'While the game sent no updates');
-  // One row per map that had a change or a kill, in the tabs' order: the map's
-  // name (a button to its tab) and its kills, then the chips of that map.
-  // The open map's chips are normal, the others a little quieter.
+  // One row per map that had a change or a kill, in the tabs' order: its name (a button to its tab), its kills,
+  // then its chips. The open map's chips are normal, the others a little quieter.
   const kills = new Map(shown.perMap.map((m) => [m.type, m.n]));
   const rows = [];
   for (const type of Object.keys(MAP_TAB_NAME)) {
@@ -2575,14 +2550,12 @@ function paintMissedNow(view) {
 }
 
 // ---- recent captures (the "Captures" tab) --------------------------------
-// Camps to castles taken in the CAPTURES_WINDOW_MS up to the newest capture in
-// the body, by last_flipped - not up to now: while the API repeats an old body
-// the captures it knows stay listed instead of ageing out of a moving window.
+// Camps to castles taken in the CAPTURES_WINDOW_MS up to the newest capture in the body, by last_flipped, not up to
+// now: while the API repeats an old body the captures it knows stay listed instead of ageing out of a moving window.
 const CAPTURES_WINDOW_MS = 30 * 60 * 1000;
 const CAPTURES_MAX = 40;
 const CAPTURE_TYPES = new Set(['Camp', 'Tower', 'Keep', 'Castle']);
-// The tabs' pane (renderTierMapsContent). MAP_STACKED is css/maps.css's
-// breakpoint, where the column goes under the map.
+// css/maps.css's breakpoint, where the column goes under the map.
 const MAP_STACKED = '(max-width: 760px)';
 const PANE_ROOM = 80;    // px left under the board, stacked
 const PANE_MIN = 210;    // px, stacked
@@ -2612,10 +2585,9 @@ function recentCaptures(match) {
   return out.sort((a, b) => (b.at - a.at) || a.id.localeCompare(b.id));
 }
 
-// The list, rebuilt only when what it shows moved. view: { box, match, goTo,
-// spot, over }. A row lights its objective while pointed at; pressed, it opens the
-// objective's map and lights it a moment, without selecting it - the list
-// stays on screen.
+// The list, rebuilt only when what it shows moved. view: { box, match, goTo, spot, over }. A row lights its objective
+// while pointed at; pressed, it opens the objective's map and lights it a moment, without selecting it: the list stays
+// on screen.
 function paintCaptures(view, items) { keepFocus(view.box, () => paintCapturesNow(view, items)); }
 function paintCapturesNow(view, items) {
   const shown = items.slice(0, CAPTURES_MAX);
@@ -2727,9 +2699,8 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   stage.className = 'wvw-stage';
   popover.appendChild(stage);
 
-  // The right-hand column, never over the map: "What happened" on top when
-  // there is one (paintMissed), then three tabs over one pane - the
-  // scoreboard, the recent captures, and the objective a click picked.
+  // The right-hand column, never over the map: "What happened" on top when there is one (paintMissed), then three
+  // tabs over one pane: the scoreboard, the recent captures, and the objective a click picked.
   const side = document.createElement('div');
   side.className = 'wvw-side';
 
@@ -2778,9 +2749,8 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     paneTab.set(key, b);
   }
 
-  // What the detail panel is showing, so the refresh can repaint it.
-  // Cleared with the panel, because a point belongs to the stage that
-  // drew it and switching tabs throws that stage away.
+  // What the detail panel is showing, so the refresh can repaint it. Cleared with the panel: a point belongs to the
+  // stage that drew it, and switching tabs throws that stage away.
   let selected = null;
 
   const emptyDetail = () => {
@@ -2799,9 +2769,8 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   let current = null;
   let plotWrap = null;
 
-  // ---- the focus (focusMatches): the board's pick, and a spotlight that
-  // stands in for it a moment (a chip or the board pointed at). The pick outlives a tab
-  // change; a spotlight belongs to the map it was lit on.
+  // ---- the focus (focusMatches): the board's pick, and a spotlight that stands in for it a moment (a chip or the
+  // board pointed at). The pick outlives a tab change; a spotlight belongs to the map it was lit on.
   let focusPick = null;
   let focusSpot = null;     // { spec, el, bar }: el, when given, holds it; bar: the map's bar follows spec
   let focusTimer = 0;
@@ -2861,9 +2830,8 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     paintBoardFocus(board, focusPick, () => pickFocus(null));
     paintFocusNote();
   };
-  // fromClick: the board was clicked. Then a pick with nothing on the map in
-  // view goes to the map that has the most (a tie: tab order), and only then -
-  // never on a refresh.
+  // fromClick: the board was clicked. Only then does a pick with nothing on the map in view go to the map that has
+  // the most (a tie: tab order), never on a refresh.
   const pickFocus = (spec, fromClick) => {
     clearTimeout(focusTimer);
     focusPick = spec;
@@ -2881,9 +2849,9 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     if (moveTo) show(moveTo);
     paintFocus();
   };
-  // spotlight({ ids } or { color, type }, { map, el, ms }): lit only on
-  // that map's tab, for as long as el is pointed at, or for ms (bar: the map's bar follows it too). A null
-  // spec puts the pick back - only el's own spotlight, when el is given.
+  // spotlight({ ids } or { color, type }, { map, el, ms }): lit only on that map's tab, for as long as el is pointed
+  // at, or for ms (bar: the map's bar follows it too). A null spec puts the pick back: only el's own spotlight, when
+  // el is given.
   const spotlight = (spec, opts = {}) => {
     if (!spec && opts.el && (!focusSpot || focusSpot.el !== opts.el)) return;
     if (spec && opts.map && opts.map !== current) return;
@@ -2892,8 +2860,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     if (spec && opts.ms) focusTimer = setTimeout(() => { focusSpot = null; paintFocus(); }, opts.ms);
     paintFocus();
   };
-  // What the board picks: a row is the team, a cell the team and the type,
-  // a column header the type. The same one again lets go.
+  // What the board picks (boardSpec). The same one again lets go.
   const pickFromBoard = (target) => {
     const el = target.closest('[data-focus-color], [data-focus-type]');
     if (!el || !board.contains(el)) return false;
@@ -2966,15 +2933,13 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     if (back) back.focus({ preventScroll: true });
   };
 
-  // The corners' state, and what they last read: killView's answer that
-  // picked the hot tab (null before the first).
+  // The corners' state, and killView's answer that picked the hot tab (null before the first).
   let corners = null;
   let hotView = null;
   let hotType = null; // the tab markHotTab chose, null when none is hot
   let litTypes = []; // the tabs wearing swords: hotType and every map past the same floor
-  // Until this popover's own first read ends, the score time is the
-  // standings' read (up to five minutes old) and could flash amber: an age
-  // that is not stale yet shows at once, a stale one waits for the read.
+  // Until this popover's own first read ends, the score time is the standings' read (up to five minutes old) and
+  // could flash amber: an age that is not stale yet shows at once, a stale one waits for the read.
   let firstReadDone = false;
   const paintCorners = () => {
     if (!corners) return;
@@ -2994,8 +2959,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   let listPick = false;
   const draw = (type, sectors) => {
     focusSpot = null;
-    // The freshest body, not the one this popover opened with: that one
-    // would put the board back to the opening's numbers on a tab change.
+    // Not the body this popover opened with: a tab change would put the board back to the opening's numbers.
     paintMapBoard(board, liveMatch, matchIsLive(liveMatch));
     // Emptying the stage takes the column out of the document, and its focus with it.
     const held = side.contains(document.activeElement) ? document.activeElement : null;
@@ -3010,8 +2974,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
       })
       : null;
     if (plotWrap) {
-      // Over the plot, not inside the SVG: the SVG is the camera and
-      // everything in it pans and zooms with the terrain.
+      // Over the plot, not inside the SVG: everything in there pans and zooms with the terrain.
       const sb = buildScoreBar(byType.get(type), matchIsLive(liveMatch));
       if (sb) plotWrap.appendChild(sb);
       corners = buildMapCorners(plotWrap, match.id);
@@ -3088,12 +3051,11 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     if (focusSpot && focusSpot.el && !focusSpot.el.isConnected) paintFocus();
   };
 
-  // ---- the pane under the tabs: one box shown, hugging what it holds up to the pane's height, then
-  // scrolling. Beside the map the pane ends where the map ends; stacked under it (a phone) the pane has a
-  // fixed height, so the map above does not move when the tab changes.
-  // The map is measured once per opening (per width and map): measuring on every repaint feeds back, the
-  // pane stretching the column, the map with it, then the pane again. The drawing is measured, not its
-  // frame, which is the one the column stretches.
+  // ---- the pane under the tabs: one box shown, hugging what it holds up to the pane's height, then scrolling.
+  // Beside the map it ends where the map ends; stacked under it (a phone) it has a fixed height, so the map above
+  // does not move when the tab changes. The map is measured once per opening (per width and map): measuring on
+  // every repaint feeds back, the pane stretching the column, the map with it, then the pane again. The drawing
+  // is measured, not its frame, which is the one the column stretches.
   let paneOn = 'board';
   let paneSize = null;   // { key, at }: the map's bottom (wide) or the pane (stacked)
   const sizePane = () => {
@@ -3110,8 +3072,8 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
       const plot = plotWrap && plotWrap.querySelector('.wvw-plot');
       if (!plot) return;
       const top = side.getBoundingClientRect().top;
-      // The drawing's width, not the window's: the popover's own size button
-      // changes it too. Neither depends on the pane.
+      // The drawing's width, not the window's: the popover's own size button changes it too. Neither part of the key
+      // depends on the pane.
       const key = `wide ${Math.round(plot.getBoundingClientRect().width)} ${current}`;
       if (!paneSize || paneSize.key !== key) {
         // The frame's bottom border under the drawing.
@@ -3171,8 +3133,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
           im.width = 14;
           im.height = 14;
           b.insertBefore(im, b.firstChild);
-          // The label shifts over rather than the swords sitting in the
-          // text flow: pinned to the corner they would land on top of it.
+          // The label shifts over: pinned to the corner, the swords would land on top of it.
           b.classList.add('is-lit');
         }
         const c = fightCount(rates, type);
@@ -3193,19 +3154,15 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     paintCorners();
   };
 
-  // The freshest answer this popover has seen, which is not the one it
-  // opened with. Everything that reads "how the match stands right now"
-  // has to read this, or it quietly undoes the opening pull.
+  // The freshest answer this popover has seen, not the one it opened with. Everything that reads "how the match
+  // stands right now" has to read this, or it quietly undoes the opening pull.
   let liveMatch = match;
   let hotFresh = false;
 
-  // One fetch of this tier's match, and everything that has to be
-  // repainted when it lands. Called on opening and then on the poll.
-  // Stamped when asked, not when answered, so a catch-up and the poll do
-  // not both fire for the same gap. The sequence number keeps a slow
-  // answer from painting over a newer one that overtook it, unless the older
-  // answer is a body of the copy further along (the copy is asked once per gap,
-  // so a newer read may not have it).
+  // One fetch of this tier's match and the repaint when it lands, on opening and then on the poll. Stamped when
+  // asked, not when answered, so a catch-up and the poll do not both fire for the same gap. The sequence number
+  // keeps a slow answer from painting over a newer one that overtook it, unless the older answer is a body of the
+  // copy further along (the copy is asked once per gap, so a newer read may not have it).
   let pulledAt = 0;
   let pullSeq = 0;
   let paintedSeq = 0;
@@ -3220,8 +3177,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
       // Never behind what this page has already seen: see fetchMatches.
       fresh = await fetchMatches(`${API_BASE}/wvw/matches?id=${encodeURIComponent(match.id)}`);
     } catch {
-      // A body further along than the one on show, come while the game's
-      // read failed (our copy, late: offerLate), is painted all the same.
+      // A body further along, come while the game's read failed (our copy, late: offerLate), is painted all the same.
       const kept = newestMatches.get(match.id);
       if (kept && matchIsBehind(liveMatch, kept.match)) fresh = kept.match;
       else if (returnRetryTake()) {
@@ -3278,8 +3234,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     }
     paintCorners();
     paintNote();
-    // A rise after a gap is dated by the history, which this open map has
-    // not read since before the gap: once, then killSheetAt passes gapFrom.
+    // A rise after a gap is dated by the history, unread here since the gap began: once, then killSheetAt passes gapFrom.
     const gapFrom = (newestMatches.get(match.id) || {}).gapFrom;
     if (gapFrom && killSheetAt < gapFrom) {
       getKillSheet().then(() => { if (activeTrigger === triggerEl) { paintCorners(); paintNote(); } });
@@ -3311,8 +3266,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   clearInterval(mapTickTimer);
   mapTickTimer = setInterval(() => {
     tickRi(stage);
-    // The kills' silence grows by the second as the score's age does: the
-    // swords, the badge and the corner are judged again together.
+    // The kills' silence grows by the second as the score's age does: swords, badge and corner are judged together.
     if (hotMarked) markHotTab(liveMatch); else paintCorners();
     paintNote();
   }, 1000);
@@ -3341,9 +3295,8 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   setTimeout(() => {
     if (activeTrigger === triggerEl && !hotFresh) markHotTab(liveMatch);
   }, 2500);
-  // Again when the sheet lands - but only once there is a fresh reading
-  // for it to be applied to. It resolves from cache on every later open,
-  // so without that guard it would fire straight back over the fresh answer.
+  // Again when the sheet lands, but only with a fresh reading to apply it to: it resolves from cache on every later
+  // open, and would fire straight back over the fresh answer.
   getKillSheet().then(() => {
     if (activeTrigger !== triggerEl) return;
     if (hotFresh) markHotTab(liveMatch);
@@ -3369,8 +3322,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
       if (!pic) { next(); return; }
       const im = new Image();
       im.src = pic.lite;
-      // A warm-up that fails is not an error: the tab that needs it asks
-      // again. Either way the queue moves on.
+      // A failed warm-up is not an error: the tab that needs the picture asks again.
       if (im.decode) im.decode().then(next, next);
       else { im.onload = next; im.onerror = next; }
     };
@@ -3384,8 +3336,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   }
 }
 
-// The rest of a tier's opening, once maps-early.js has opened the popover
-// with its spinner and this file has loaded.
+// The rest of a tier's opening, once maps-early.js has opened the popover with its spinner and this file has loaded.
 // `swap`: the same popover opened again on a body with other map ids, { type, focus } of the tab that was open.
 async function fillTierMaps(popover, match, regionName, tierNum, triggerEl, swap = null) {
   // The button's body is as old as the standings panel's last read.

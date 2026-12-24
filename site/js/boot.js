@@ -18,8 +18,6 @@ function loadPanels() {
   loadLater('js/news.js', () => startNews());
 }
 
-// Initial load, then keep both data sets fresh in the background for as
-// long as the tab stays open (see STANDINGS_REFRESH_MS / TIMERS_REFRESH_MS).
 // With a script missing (js/region.js's scriptsMissing) nothing starts: its notice stays up.
 const pageWhole = typeof scriptsMissing === 'undefined' || scriptsMissing.length === 0;
 if (pageWhole) {
@@ -77,7 +75,8 @@ const emberField = (function () {
   let SS = 1;
 
   // The halo only, rasterised once per colour and size; the core is drawn live in put().
-  // The core stays live: brightest at two thirds of its size, a bitmap shrunk by a third loses that peak. Not shadowBlur: the spec leaves its algorithm to the engine.
+  // The core stays live: brightest at two thirds of its size, a bitmap shrunk by a third loses that peak.
+  // Not shadowBlur: the spec leaves its algorithm to the engine.
   // blur(3.5px), not 7: ctx.filter takes the standard deviation, a box-shadow radius is twice it.
   // CAN_BLUR is set and read back: where ctx.filter is unsupported the assignment fails silently.
   const CAN_BLUR = (() => {
@@ -135,8 +134,7 @@ const emberField = (function () {
       // Starts each one mid-flight, so the field is populated on load instead of rising all at once.
       phase: Math.random() * 26,
       drift: Math.round(Math.random() * 90 - 45),
-      // Where the wind has carried it so far, and how fast it is being
-      // carried. Both are wiped when it restarts at the bottom.
+      // Where the wind has carried it and how fast. Both are wiped when it restarts at the bottom.
       ox: 0, vx: 0, was: 0,
       cold: i % 4 === 0,
     });
@@ -192,9 +190,8 @@ const emberField = (function () {
       if (p < e.was) { e.ox = 0; e.vx = 0; }   // back at the bottom
       e.was = p;
       if (dt) {
-        // Read the wind where this ember actually is, so two of them in
-        // the same gust go the same way. Force, not position: it has to
-        // be got moving, and then keeps moving after the gust passes.
+        // The wind where this ember is, so two in the same gust go the same way. A force, not a position:
+        // the ember has to be got moving, and keeps moving after the gust passes.
         const n = noise3((x + e.ox) / WIND.eddy, y / WIND.eddy, clock * WIND.churn);
         // Not scaled by how far up it is: the ember is brightest barely off the
         // bottom, where it is most looked at. It starts from a standstill, so nothing jumps.
