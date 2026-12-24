@@ -1,11 +1,6 @@
-// For the corners the clock is the fixture's
-// shim, jumped with wvw.skew; the page's kept bodies, the kill history and the score time
-// are planted in the page, and the match is served back so nothing replaces them.
-//
-// Each test opens a new page and asks of the game only what the recording
-// holds: the tier's match (?id=), the lists, and the guild tactics, which the
-// recording answers one by one in any order (support/recordings.mjs). A read it
-// cannot answer fails the test, naming the address.
+// The map's two corners, kills and score time. The clock is the fixture's shim, jumped with wvw.skew. A state's
+// match or kill history is served to the page, so its next read brings the same back; the times of the kept matches
+// are set in the page where a test says so.
 import { test, expect } from './support/fixtures.mjs';
 import { pastEdge } from './support/edge.mjs';
 import { answer, fail } from './support/faults.mjs';

@@ -146,8 +146,6 @@ export async function main({ fetchFn, sleep, now = Date.now, root = ROOT } = {})
     notes.push(`${label('Content-Security-Policy')} as written in _headers`);
   }
 
-  // From the served HTML, not from the repository: the point is to catch a
-  // file the deploy left behind.
   const assets = [...html.matchAll(/<script\b[^>]*\bsrc="([^":]+)"/gi)].map((m) => m[1])
     .concat([...html.matchAll(/<link\b[^>]*href="([^":]+\.css)"/gi)].map((m) => m[1]));
   const images = imagePaths(html);

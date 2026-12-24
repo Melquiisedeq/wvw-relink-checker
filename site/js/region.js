@@ -1,13 +1,10 @@
 'use strict';
-// Which standings column goes on the left: the visitor's own choice, else their region by ArenaNet's rule: Western and Eastern Europe play on EU, every other
-// country defaults to NA (guildwars2.com, "A World of Choice - The Regions of Guild Wars 2").
-// The time zone stands in for the country and stays in the browser.
-//
-// In <head> and blocking, so the columns paint on the right side the first time.
-// It sets data-rail-first on <html>: css/layout.css orders the columns from it
-// until placeRails() in js/standings.js moves them in the DOM. The storage key is
-// RAIL_FIRST_KEY in js/config.js, which loads after this. It also watches the
-// scripts below it: see scriptsMissing.
+// Which standings column goes on the left: the visitor's own choice, else their region by ArenaNet's rule: Western and
+// Eastern Europe play on EU, every other country defaults to NA (guildwars2.com, "A World of Choice - The Regions of
+// Guild Wars 2"). The time zone stands in for the country and stays in the browser.
+// In <head> and blocking, so the columns paint on the right side the first time: css/layout.css orders them by
+// data-rail-first until placeRails() (js/standings.js) moves them in the DOM. The storage key is RAIL_FIRST_KEY in
+// js/config.js, which loads after this. It also watches the scripts below it: see scriptsMissing.
 (function () {
   const EU_ZONE = /^(Europe\/|Atlantic\/(Azores|Canary|Faroe|Faeroe|Madeira|Reykjavik)$|Asia\/(Famagusta|Nicosia)$|Arctic\/Longyearbyen$)/;
   let first = null;

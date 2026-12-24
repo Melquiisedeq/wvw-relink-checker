@@ -1,10 +1,8 @@
-// Weeks and line-ups: a relink night where the API's list is partial or still
-// on last week, the first hours of a week, the Check on a relink day, and the
-// week's line-up the page keeps between loads (wvw-weeks-v1).
+// Weeks and line-ups: a partial list on a relink night, the first hours of a week, the Check on a relink day, the
+// line-up the page keeps between loads (wvw-weeks-v1), a map opened before the turn, our copy ahead at it.
 //
-// The recording is the world here, bent by the test into the state in the
-// test's name: a list without some tiers, a tier on last week's body, a team
-// the API has not got yet. Only "a fresh week" is the factory's (gw2.newWeek).
+// The recording is bent by the test into the state in the test's name, except where the week turns: that is the
+// factory's (gw2.newWeek, copyAheadAtTurn).
 import { test, expect } from './support/fixtures.mjs';
 import { answer } from './support/faults.mjs';
 import { gw2 } from './support/gw2.mjs';
@@ -159,10 +157,8 @@ test.describe('partial lists', () => {
 });
 
 // ---- a fresh week ---------------------------------------------------------
-// The first hours of a week: every side on 0 VP is tied with the others, and the
-// arrows follow the rank (red, blue, green); no deaths has no ratio, so K/D is a dash
-// and nobody is underlined. The page opens on the recorded week with its
-// arrows, then the week turns (gw2.newWeek) and the standings read it.
+// Every side on 0 VP is tied with the others, so the arrows follow the rank (red, blue, green); no deaths has no
+// ratio, so K/D is a dash and nobody is underlined.
 test.describe('a fresh week', () => {
   test.use({ timeline: gw2.match(FOCUS).advance(12).pageOpens().newWeek() });
 
@@ -196,11 +192,9 @@ test.describe('a fresh week', () => {
 });
 
 // ---- the Check on a relink day ---------------------------------------------
-// The same team in last week's tier (read last in the list) and this week's
-// must land on this week's; a team whose match the API does not hold yet
-// (?world= answers another team's) gets a grey dot and a note, and no wrong
-// pair is kept, so a second Check finds it once the API answers right. The
-// guilds are the recorded two; the second one is moved to a team no match holds.
+// The same team in last week's tier (read last in the list) and this week's must land on this week's. A team whose
+// match the API does not hold yet (?world= answers another team's) gets a grey dot and a note, and no wrong pair is
+// kept, so a second Check finds it once the API answers right: the second guild is moved to a team no match holds.
 function guildTables() {
   const tables = {};
   for (const r of ['na', 'eu']) tables[r] = { url: GAME + 'wvw/guilds/' + r, body: recordedJson(GAME + 'wvw/guilds/' + r) };
@@ -295,12 +289,9 @@ test('a team whose match is not in the game data, or has ended: the answer has n
 });
 
 // ---- the week memory -----------------------------------------------------------
-// The week's line-up kept between loads (wvw-weeks-v1). A load sees 1-2 and
-// 1-3 on a new week with each other's teams; the next load, same profile, is
-// served last week's 1-2 and 1-3 everywhere: their cards show the new line-up
-// by name with "This week's line-up · scores not in yet", no score, no map,
-// and the Check gets that line-up for one of its teams, never cached. Two
-// hours after that week began the API has the last word again. Which entries
+// A load sees 1-2 and 1-3 on a new week with each other's teams; the next load, same profile, is served last week's
+// 1-2 and 1-3 everywhere: their cards show the new line-up by name, no score, no map, and the Check gets that line-up
+// for one of its teams, never cached. Two hours after that week began the API has the last word again. Which entries
 // are read back, and the deduced line-up over the memory: tests/unit/page/week-store.test.mjs.
 test.describe('week memory', () => {
   const KEY = 'wvw-weeks-v1';
@@ -507,12 +498,10 @@ test.describe('a map open when the week turns its borderlands', () => {
 });
 
 // ---- our copy ahead at the turn ---------------------------------------------
-// The NA week turns; every read of the visitor's lands on a group 10 min behind, still on the
-// week that ended, and our copy holds the new week of every tier (copyAheadAtTurn). Inside the
-// reset window the board takes the copy's week only for the whole region: every tier on the
-// reset's own start, outside a relink the same teams, each body written within
-// LATEST_SUMMARY_FRESH_MS. Otherwise it
-// stays on what the game gives, as before: last week's line-up, waiting on the game.
+// The NA week turns; every read of the visitor's lands on a group 10 min behind, still on the week that ended, and
+// our copy holds the new week of every tier (copyAheadAtTurn). Inside the reset window the board takes the copy's
+// week only for the whole region: every tier on the reset's own start, outside a relink the same teams, each body
+// written within LATEST_SUMMARY_FRESH_MS. Otherwise it stays on what the game gives: last week's line-up, waiting.
 test.describe('our copy ahead at the turn', () => {
   // Reduced motion: the board is what is read here, not the decoration.
   test.use({ clock: 'playwright', timeline: copyAheadAtTurn(), reducedMotion: 'reduce' });

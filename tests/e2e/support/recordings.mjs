@@ -1,9 +1,6 @@
-// Answers the page's outside reads from the recording (data/recordings.json.gz, or
-// $RECORDINGS), by exact URL: the GW2 API, the sheets on docs.google.com and
-// this site's /api. A URL the recording does not hold is a problem that fails
-// the test, naming the URL; nothing reaches the network. To refresh the
-// recording: RECORD=1 npx playwright test (support/record.mjs), which answers
-// from the real hosts instead, keeping what it fetched.
+// Answers the page's outside reads from the recording (data/recordings.json.gz, or $RECORDINGS), by exact URL.
+// A URL the recording does not hold fails the test, naming the URL; nothing reaches the network. To refresh the
+// recording: support/record.mjs.
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { RECORDING, RECORDING_ON, heldRecording, recordUrl } from './record.mjs';
@@ -77,13 +74,10 @@ const fulfil = (route, status, type, body, date) => route.fulfill({
     ...(date === undefined ? {} : { Date: new Date(Math.floor(date / 1000) * 1000).toUTCString() }) },
 });
 
-// The page.route handler for every request of a page served at `base`.
-// `problem(text)` records what fails the test. `own(url)`, when given, answers
-// first (a timeline of support/gw2.mjs): null passes the URL on to the
-// recording, 'hang' never answers, else { status, type, body }.
-// `origin`, when given, is where the page is opened instead (the site's own,
-// https://wvwrelink.com): its URLs are answered as `base`'s, the files fetched
-// from `base` with its headers.
+// The page.route handler for every request of a page served at `base`. `problem(text)` records what fails the
+// test. `own(url)`, when given, answers first (a timeline of support/gw2.mjs): null passes the URL on to the
+// recording, 'hang' never answers, else { status, type, body }. `origin`, when given, is where the page is
+// opened instead (the site's own): its URLs are answered as `base`'s, the files fetched from `base` with its headers.
 export function answerFrom(base, problem, own = null, origin = null) {
   const { entries } = recording();
   return async route => {

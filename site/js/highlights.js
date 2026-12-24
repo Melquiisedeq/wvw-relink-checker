@@ -455,8 +455,6 @@ function hlWeekRows(c) {
   }
   return rows;
 }
-// "● Name set to win · 57 min left"; the second passing the first, "set to pass"; level, "Tied if it ended now",
-// or with no table "Tied this week". For the pair of 2nd and 3rd: "set to stay ahead", "ahead this week".
 const hlFavWord = (c, f) => (!f.proj ? (c.place === 1 ? 'leads the week' : 'ahead this week')
   : f.x === c.b ? 'set to pass' : c.place === 1 ? 'set to win' : 'set to stay ahead');
 function hlFavFoot(c) {

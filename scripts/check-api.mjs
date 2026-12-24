@@ -141,19 +141,11 @@ export async function checkObjectivePositions(get, problems, notes) {
   }
 }
 
-// The inner shapes behind the maps and the skirmish scores.
-//
-// These are nested, so a change here would pass the top-level check above and
-// still empty out a panel.
-//
-// Every match, not a sample. There is no representative one: ArenaNet
-// republishes the tiers one at a time and not always forwards, so tiers can
-// sit on different weeks. js/config.js carries matchIsLive for that.
-//
-// And nothing here asks whether a match is fresh. Freshness is the page's
-// problem and the page already handles it. A check that wanted every tier on
-// the current week would fail for an hour every reset - on purpose, by
-// ArenaNet, over something already dealt with.
+// The inner shapes behind the maps and the skirmish scores: nested, so a change here passes the top-level
+// check above and still empties a panel.
+// Every match, not a sample: ArenaNet republishes the tiers one at a time and not always forwards, so they can
+// sit on different weeks. Freshness is not asked: it would fail for an hour every reset, by ArenaNet's own
+// doing, over something the page already handles (matchIsLive in js/config.js).
 export async function checkMatchDetail(get, problems, notes) {
   const [data, error] = await get('/wvw/matches?ids=all');
   if (error) {
@@ -187,8 +179,7 @@ export async function checkMatchDetail(get, problems, notes) {
       if (missing.length) problems.push(`/wvw/matches ${where} ${part} no longer carries ${missing.join(', ')}.`);
     }
 
-    // all_worlds mixes legacy world ids with 5-digit team ids, and those
-    // team ids are what every lookup on the page turns on.
+    // all_worlds mixes legacy world ids with 5-digit team ids.
     const found = teamIds(match);
     if (!found.length) {
       problems.push(`/wvw/matches ${where} has no 5-digit team ids in all_worlds. Every team lookup reads those.`);
@@ -209,11 +200,7 @@ export async function checkMatchDetail(get, problems, notes) {
   }
 }
 
-// The whole guild lookup, end to end, with nothing hard-coded.
-//
-// A guild is taken from the team table, resolved to its name, and that name
-// searched back. Naming a guild here instead would mean the check breaks the
-// day that guild disbands - a false alarm about somebody else's decision.
+// The whole guild lookup, end to end. No guild is named here: the check would break the day it disbands.
 export async function checkGuildPipeline(get, problems, notes) {
   const [table, error] = await get('/wvw/guilds/na');
   if (error) {
@@ -226,9 +213,8 @@ export async function checkGuildPipeline(get, problems, notes) {
     return;
   }
 
-  // The table gives team ids as strings ("11009") while all_worlds gives them
-  // as numbers. The page (matchTeamId, colorForTeam) puts String() around each side, so neither type is
-  // asserted here - only that the value still reads as a 5-digit team id.
+  // The table gives team ids as strings ("11009"), all_worlds as numbers. The page (matchTeamId, colorForTeam)
+  // puts String() around each side, so neither type is asserted here, only a 5-digit team id.
   const guid = Object.keys(table).sort()[0];
   const team = table[guid];
   if (!isTeamId(team)) {

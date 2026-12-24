@@ -7,18 +7,14 @@
 <!-- The Content Security Policy is a response header, set in _headers. -->
 <meta name="referrer" content="no-referrer">
 <!--
-  The API is read at load, by the preloads below, and the emblem host on a click: the
-  handshakes are made now. crossorigin on one only: fetch() uses the anonymous connection
-  pool, emblems are plain <image> loads, and a hint in the wrong pool opens a socket
-  nothing reuses.
+  The API is read by the preloads below, the emblem host on a click. crossorigin on one only: fetch() uses the
+  anonymous connection pool, emblems are plain <image> loads, and a hint in the wrong pool opens a socket nothing reuses.
 -->
 <link rel="preconnect" href="https://api.guildwars2.com" crossorigin>
 <link rel="preconnect" href="https://render.guildwars2.com">
 <!--
-  The first requests - the standings and the two timers the relink bar waits for
-  - start while this is still being read. The URL, the mode and the credentials
-  have to match the fetches in js/standings.js (fetchAllMatches) and js/relink.js
-  (fetchTimers) exactly, or the browser fetches twice.
+  The standings and the relink bar's two timers. The URL, the mode and the credentials have to match the fetches in
+  js/standings.js (fetchAllMatches) and js/relink.js (fetchTimers) exactly, or the browser fetches twice.
 -->
 <link rel="preload" as="fetch" crossorigin href="https://api.guildwars2.com/v2/wvw/matches?ids=all">
 <link rel="preload" as="fetch" crossorigin href="https://api.guildwars2.com/v2/wvw/timers/lockout">

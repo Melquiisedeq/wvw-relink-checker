@@ -1,20 +1,13 @@
-// A Playwright reporter that says, in as few lines as it can, what the run
-// needs from whoever reads it: one line per failed test (file:line, test,
-// step, selector, the error's first line, the trace's path), one per skipped
-// test, which fails the run - a skip or fixme left in is a test nobody runs -
-// one per test that passed only on its retry, a count of the tests that did
-// not run, one per test among the 25 slowest, and the total when all is
-// green. The dot reporter beside it keeps the full errors. Every test's time goes to
-// test-results/durations.json, and a half or a test over the ceilings in
-// data/time-budget.json is an "e2e OVER" line: time varies with the machine, so
-// it warns and never changes the run's status.
+// A Playwright reporter that says, in as few lines as it can, what the run needs from whoever reads it: one line
+// per failed test, per skipped test (which fails the run: a skip or fixme left in is a test nobody runs), per
+// test that passed only on its retry and per test among the 25 slowest. The dot reporter beside it keeps the
+// full errors. Every test's time goes to test-results/durations.json, and a half or a test over the ceilings in
+// data/time-budget.json is an "e2e OVER" line: time varies with the machine, so it never changes the run's status.
 //
-// On GitHub Actions (GITHUB_ACTIONS=true) a test that passed on its retry is
-// also a ::warning:: and a line in $GITHUB_STEP_SUMMARY. The workflow stops
-// the runner's commands while the tests run, so nothing the page wrote can be
-// read as one; E2E_RESUME is the token that turns them back on, printed here
-// just before the warnings. Every line printed here starts with "e2e" or with
-// a command this file wrote.
+// On GitHub Actions a test that passed on its retry is also a ::warning:: and a line in $GITHUB_STEP_SUMMARY.
+// The workflow stops the runner's commands while the tests run, so nothing the page wrote can be read as one;
+// E2E_RESUME is the token that turns them back on, printed here just before the warnings. Every line printed
+// here starts with "e2e" or with a command this file wrote.
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 

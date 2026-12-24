@@ -33,10 +33,8 @@ const titleText = (page, sel = BLOCK) => page.evaluate(s => {
   return t ? [...t.childNodes].filter(n => !(n.classList && n.classList.contains('wvw-missed-counts'))).map(n => n.textContent).join('').trim() : null;
 }, sel);
 
-// The map opened on the first tier, the same body served and read again 650 s on (over the
-// 10 min a summary needs), then the body with an
-// objective taken here and one on another map 30 min ago, and kills on both,
-// served and pulled 31 s on.
+// The map opened on the first tier, the same body served and read again 650 s on (over the 10 min a summary needs),
+// then the body with an objective taken here and one on another map 30 min ago, and kills on both, served 31 s on.
 async function gap(page, wvw) {
   await load(page, wvw);
   const tier = await firstTier(page);

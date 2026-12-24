@@ -33,7 +33,6 @@ const sortedText = (items) => [...items].sort(byText);
 const isNumber = (x) => typeof x === 'number' || typeof x === 'boolean';
 // An absent key and a null compare equal.
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-// A missing key stops the check.
 function must(item, key) {
   if (!isObject(item) || !Object.hasOwn(item, key)) throw new TypeError(`an item of the copy or of the game has no "${key}"`);
   return item[key];

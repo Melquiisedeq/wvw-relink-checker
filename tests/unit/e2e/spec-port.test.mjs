@@ -1,14 +1,12 @@
-// The browser tests know the page's insides through one file, tests/e2e/support/page.mjs:
-// every other spec and support file finds the page by its roles, its text, its
-// requests and its clock. A name is one declared at the top of a site/js script
-// (camelCase, or UPPER_CASE with an underscore), read from the scripts at each run,
-// that is not an id in index.html and that the file neither declares nor imports. That frees
-// by part: the Node side, and each body of a call that runs in the page, is judged alone.
-// No spec or support file is let off: one that needs a name asks the port for a function.
-// Not seen, so a review has to: a name built as a string, reached as `globalThis.x`,
-// `self.x`, `window?.x` or `{ x: f } = window`; text after a `/*` or `//` inside a
-// string; a `(` or `)` in a string or regex inside a page body, which cuts the body in
-// the wrong place; `page.evaluate(fn)` with `fn` declared in Node, which counts as Node; names outside NAMED (`COLORS`, `run`); ids of index.html, which are globals too.
+// The browser tests know the page's insides through one file, tests/e2e/support/page.mjs: every other spec and
+// support file finds the page by its roles, its text, its requests and its clock, and one that needs a name asks the
+// port for a function; none is let off. A name is one declared at the top of a site/js script (camelCase, or
+// UPPER_CASE with an underscore) that is not an id in index.html and that the file neither declares nor imports. That
+// frees by part: the Node side, and each body of a call that runs in the page, is judged alone.
+// Not seen, so a review has to: a name built as a string, reached as `globalThis.x`, `self.x`, `window?.x` or
+// `{ x: f } = window`; text after a `/*` or `//` inside a string; a `(` or `)` in a string or regex inside a page
+// body, which cuts the body in the wrong place; `page.evaluate(fn)` with `fn` declared in Node, which counts as Node;
+// names outside NAMED (`COLORS`, `run`); ids of index.html, which are globals too.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

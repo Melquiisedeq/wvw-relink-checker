@@ -317,8 +317,7 @@
 .info-popover--expanded .info-popover-body{
   display:flex;flex-direction:column;gap:16px;
 }
-/* Columns are built in JS (layoutAllianceGrid, which bin-packs them); these rules style
-   them. */
+/* The columns are built in JS (layoutAllianceGrid, which bin-packs them). */
 .info-popover--expanded .alliance-grid{
   display:flex;gap:12px;align-items:flex-start;
 }
