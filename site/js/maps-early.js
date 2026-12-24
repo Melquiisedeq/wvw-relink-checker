@@ -221,7 +221,6 @@ function askKillSheetBack() {
 document.addEventListener('visibilitychange', askKillSheetBack);
 addEventListener('online', askKillSheetBack);
 
-// One reading into the map both sources fill: match id to samples.
 function addKillSample(by, at, id, counts, score) {
   if (!Number.isFinite(at) || !at || !id) return;
   const n = {};
@@ -353,8 +352,8 @@ const KILLS_QUIET_MS = 5.5 * 60 * 1000;
 // next (LATEST_QUIET_MS + LATEST_GAP_MS, js/api.js). "Quiet map" and the late-kills warning (view.strange) start only
 // past it.
 const KILLS_STEP_MS = 9 * 60 * 1000;
-// "Quiet map" is claimed only when this page saw the match's score go up within this long: a stopped API looks like a
-// quiet map from outside.
+// "Quiet map" is claimed only when the match's score is known to have gone up within this long (this page saw it, or
+// our readers did: `rose`, js/api.js): a stopped API looks like a quiet map from outside.
 const KILLS_ALIVE_MS = 3 * 60 * 1000;
 // Past KILLS_STEP_MS plus the time the match takes to make this many kills at its own pace, silence means late kills,
 // not a quiet map.

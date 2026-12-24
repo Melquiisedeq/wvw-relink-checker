@@ -1,9 +1,6 @@
 // js/maps.js, the drawing code, is not in index.html: js/maps-early.js asks for
 // it as the first standings are drawn, without waiting for the browser to be
-// idle, or at the first click on a map button. Here: it is asked for after the
-// board and not before; a standings refresh or a click while it is still
-// downloading asks for nothing more, and the click opens the map when it lands;
-// a download that fails says so and its "Try again" opens the map.
+// idle, or at the first click on a map button.
 import { test, expect } from './support/fixtures.mjs';
 import { abort, fail, hold } from './support/faults.mjs';
 import { load, firstTier, frames, recordedJson } from './support/steps.mjs';

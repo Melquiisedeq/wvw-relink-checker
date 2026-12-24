@@ -538,7 +538,6 @@ function regionsInHand() {
 
 // Loads every active match (NA + EU) and draws the standings. Cached, so a later guild check reuses them.
 async function loadStandings(origin = 'cycle') {
-  // One load at a time, whoever asks.
   if (standingsInFlight) return;
   standingsInFlight = true;
   const failed = [];
@@ -747,7 +746,6 @@ function peekNext(delay, now, began = now) {
   return peekWait(delay, now, gap, began);
 }
 
-// What a summary teaches: the newest `at`, and whether it moved.
 function peekLearn(sum) {
   const newest = summaryAt(sum);
   if (!newest) return;
@@ -905,7 +903,6 @@ function appendStatKey(value, key) {
   value.parentNode.classList.add('has-key');
 }
 
-// The Skirmish, Activity and K/D cells of a rail card.
 function buildStandingStats(match, color, stats) {
   const { kills, deaths, kd, skirmish, serverName, leaders } = stats;
 
