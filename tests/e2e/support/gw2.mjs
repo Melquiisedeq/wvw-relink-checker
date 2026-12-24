@@ -1,65 +1,41 @@
-// A fake Guild Wars 2 world with one timeline. Every URL the page reads a match
-// from - the plain list of ids, ?ids=all, ?ids=<list>, ?id=, ?world=,
-// /api/latest (and its summary), /api/history and /api/kills - is answered from the same
-// timeline at the page's own time,
-// so no two URLs contradict each other: bodies that disagree between URLs
-// mislead the page into states the game never shows.
+// A fake Guild Wars 2 world with one timeline. Every match URL the page reads (the plain list of ids,
+// ?ids=, ?id=, ?world=), /api/latest and its summary, /api/history and /api/kills are answered from it at
+// the page's own time, so no two URLs contradict each other: bodies that disagree between URLs mislead the
+// page into states the game never shows.
 //
-//   gw2.match('1-1')                      // the recording, as the 1-1 focus
-//     .advance(12, { kills: { Center: 30 } })   // 12 min of play, one state a minute
-//     .advance(6, { kills: {} })          // the score rises, the kills stand still
-//     .advance(6, { every: 0.5 })         // a state each 30 s
-//     .pageOpens()                        // the page's clock starts here
-//     .olderPool(10).advance(20).olderPool(0)   // a server group 10 min behind
-//     .olderPool(30, { every: true })     // the visitor's whole group 30 min behind
-//     .latestHeld(true)                   // our copy keeps this moment's bodies
-//     .freeze(40)                         // 40 min, nothing new from the API
+//   gw2.match('1-1')                            // the recording, 1-1 the match that plays
+//     .advance(12, { kills: { Center: 30 } })   // 12 min of play, one state a minute; { kills: {} } keeps them still
+//     .pageOpens()                              // the page's clock starts here
+//     .olderPool(10).advance(20).olderPool(0)   // a server group 10 min behind, for 20 min
+//     .freeze(40)                               // 40 min, nothing new from the API
 //     .status(503).advance(8).status(null)      // the game moves, the API is down
-//     .status(429, { visitor: true })     // only the visitor's reads refused
-//     .latestStatus(503)                  // /api/latest down (or 'hang': never answers)
-//     .seared()                           // the borderlands as the Seared Borderlands' ids
-//     .seared({ untilWeek: true })        // the same until the week turns, the recorded ids after
+// The other moves, and each one's options, are at the methods of Timeline.
 //
 // Immutable: every method returns a new timeline. Time is in minutes after the
 // recording's instant (recordedAt). Only the focus match plays; the others keep
 // their recorded bodies, apart from turning over to a new week at their end.
 //
-// The rules every body keeps, each from the code in site/js/ that relies on it:
+// The rules every body keeps, each with the code in site/js/ that relies on it. broken() checks the id, the
+// week, the growth and the sums of each newest body a match URL serves, and a break fails the test.
 // - id matches ^[12]-[1-9]$ (js/api.js, WEEK_ID_RE; /api/latest drops others).
-// - start <= now < end for every body of the newest pool (js/config.js,
-//   matchIsLive; js/stat-popovers.js, skirmishProgress); a week ends, the
-//   next one starts at that end with every counter at zero.
-// - Inside a week kills+deaths and the scores only grow (js/api.js,
-//   matchIsBehind): the older pool serves a body behind, never a body that
-//   went backwards, but for the maps the game zeroes (zeroMaps).
-// - The page reads only the last skirmish (js/panels.js, getSkirmishScore):
-//   a new one is appended at each two-hour mark after the recording, and the
-//   score of the minute goes into the last one.
-// - A skirmish that ends gives its colours victory points by its score, in the
-//   same body as the skirmish after it (js/standings.js, sideFigures; js/panels.js,
-//   rankMatchByVictoryPoints). The points are the game's table for the region
-//   (the id: 1-x NA, 2-x EU) and the UTC hour the skirmish starts, the week's
-//   start hour plus two per skirmish (WAR_VP, skirmishPoints; source
-//   https://wiki.guildwars2.com/wiki/World_versus_World, "Skirmishes"). Colours
-//   that tie take the points of the highest place among them. The recorded
-//   bodies are checked against the table once (baseBodies): a mismatch throws.
-// - A flip changes `owner` and `last_flipped` together (js/maps-early.js,
-//   missedOwnerChanges and missedBodyChanged; js/maps.js, riLeft).
-// - The maps add up to the match: kills, deaths and scores per colour are the
-//   sums over maps[] (js/maps-early.js, fightTotals and missedKillTotal, read
-//   the maps; js/api.js, matchActivity, the totals).
-//   The skirmishes add up to the scores too.
-// - An objective is worth what the War Score says (js/maps.js: the objective's
-//   "Per tick" row, shown only when it ticks, and the board's PPT, the ticks
-//   added up; the score bar counts each objective by its type and tier, not by these ticks):
-//   points_capture by tier, T0 to T3, Camp 2/10/15/25, Tower 25/125/200/250,
-//   Keep 100/200/400/500, Castle 200/250/300/400; points_tick
-//   only at T3, Keep 10, Tower 7, Castle 20, every other type 0. The recorded
-//   tick (the old rule: Camp 2/3/4/5, Tower 4/6/8/10, Keep 8/12/16/20, Castle
-//   12/16/20/24) names the recorded tier. A flip, and a week begun, take the
-//   objective back to T0, as in the game.
-// The server checks the bodies it serves against these (served() below) and
-// reports a break as a problem of the test.
+// - start <= now < end for every body of the newest pool (js/config.js, matchIsLive; js/stat-popovers.js,
+//   skirmishProgress); the next week starts at that end with every counter at zero.
+// - Inside a week kills+deaths and the scores only grow (js/api.js, matchIsBehind): the older pool serves a
+//   body behind, never one that went backwards, but for the maps the game zeroes (zeroMaps).
+// - The page reads only the last skirmish (js/panels.js, getSkirmishScore): a new one is appended at each
+//   two-hour mark after the recording, and the score of the minute goes into the last one.
+// - A skirmish that ends gives its colours victory points by its score, in the same body as the skirmish
+//   after it (js/standings.js, sideFigures; js/panels.js, rankMatchByVictoryPoints): the game's table for the
+//   region (1-x NA, 2-x EU) and the UTC hour the skirmish starts (WAR_VP; source
+//   https://wiki.guildwars2.com/wiki/World_versus_World, "Skirmishes"). Colours that tie take the points of
+//   the highest place among them. baseBodies() throws when the recorded bodies do not fit the table.
+// - A flip changes `owner` and `last_flipped` together (js/maps-early.js, missedOwnerChanges and
+//   missedBodyChanged; js/maps.js, riLeft).
+// - The maps add up to the match, kills, deaths and scores per colour (js/maps-early.js, fightTotals and
+//   missedKillTotal, read the maps; js/api.js, matchActivity, the totals), and so do the skirmishes' scores.
+// - An objective is worth what the War Score says (WAR_CAPTURE by tier, WAR_TICK at T3 only), which the
+//   objective's "Per tick" row and the board's PPT read (js/maps.js); the score bar counts each objective by
+//   its type and tier, not by these ticks. A flip, and a week begun, take the objective back to T0, as in the game.
 import { createHmac } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { recording } from './recordings.mjs';
@@ -79,8 +55,7 @@ const TACTICS = 'https://api.guildwars2.com/v2/guild/upgrades?ids=';
 const DEFAULT_SCORE = Object.freeze({ red: 120, blue: 80, green: 60 });   // per minute
 const DEFAULT_KILLS = Object.freeze({ Center: 30 });                     // per minute: a fight on EBG
 
-// The old rule's tick by tier, to read the tier a recorded objective had; the War Score's
-// points by tier.
+// Points by tier, T0 to T3: the old rule's tick, to read the tier a recorded objective had, and the War Score's capture.
 export const OLD_TICK = Object.freeze({ Camp: [2, 3, 4, 5], Tower: [4, 6, 8, 10], Keep: [8, 12, 16, 20], Castle: [12, 16, 20, 24] });
 export const WAR_CAPTURE = Object.freeze({ Camp: [2, 10, 15, 25], Tower: [25, 125, 200, 250], Keep: [100, 200, 400, 500], Castle: [200, 250, 300, 400] });
 const WAR_TICK = Object.freeze({ Tower: 7, Keep: 10, Castle: 20 });   // at T3 only
@@ -104,8 +79,7 @@ function skirmishPoints(matchId, startMs, skirmish) {
 const iso = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 const sum = o => COLORS.reduce((n, c) => n + (Number(o && o[c]) || 0), 0);
 const byId = (a, b) => a.localeCompare(b, 'en', { numeric: true });
-// n split over the three colours, the remainder to the first.
-// A map's kills given as [red, blue, green] go as they are.
+// n split over the three colours, the remainder to the first; [red, blue, green] goes as given.
 const thirds = n => { if (Array.isArray(n)) return n; const b = Math.floor(n / 3); return [n - 2 * b, b, b]; };
 
 // The recorded bodies, the furthest along of ?ids=all and ?id= for each match
@@ -178,8 +152,7 @@ function searedBodies() {
   return seared;
 }
 
-// A week of one match: its start, end and teams. `zero`: a week this timeline
-// began, every counter at zero; otherwise the recorded week.
+// A week of one match. `zero`: a week this timeline began, every counter at zero; otherwise the recorded week.
 const weekOf = (b, lag = 0) => ({ start: Date.parse(b.start_time), end: Date.parse(b.end_time) + lag, all_worlds: b.all_worlds, worlds: b.worlds, zero: false });
 
 // The cumulative state of a match since its week began: kills, deaths per map
@@ -210,12 +183,11 @@ class Timeline {
   // Milliseconds after the recording of the last thing this timeline says.
   get end() { return this.#cursor; }
 
-  // `min` minutes of play on the focus match, one state a minute. kills: per
-  // map type and minute, split over the colours (or [red, blue, green] as given), each kill a death of the next
-  // colour. flips: how many objectives change hands, spread over the span, or
-  // the objective ids. score: per colour and minute, on EBG and the skirmish.
-  // `every`: minutes between states (0.5: one each 30 s, kills and score split
-  // between them); it must divide 1 and leave whole kills and points.
+  // `min` minutes of play on the focus match, one state a minute. kills: per map type and minute, split over
+  // the colours (or [red, blue, green] as given), each kill a death of the next colour. flips: how many
+  // objectives change hands, spread over the span, or the objective ids. score: per colour and minute, on EBG
+  // and the skirmish. `every`: minutes between states (0.5: one each 30 s, kills and score split between
+  // them); it must divide 1 and leave whole kills and points.
   advance(min, { kills = DEFAULT_KILLS, flips = 0, score = DEFAULT_SCORE, every = 1 } = {}) {
     if (!(min > 0)) throw new Error('gw2: advance needs minutes');
     const steps = Math.round(min / every);
@@ -344,7 +316,7 @@ class Timeline {
   }
 
   // The focus region's week ends: time jumps to the end and every match of the
-  // region starts the next one, counters at zero.
+  // region starts the next one, counters at zero. `relink`: each red team moves to the next match of the region.
   newWeek({ relink = false } = {}) {
     const at = Math.max(this.#cursor, this.#weekEnd - recording().recordedAt);
     return this.#with([{ kind: 'week', at, region: this.#focus[0], relink }], at, this.#opensAt, this.#weekEnd + WEEK_MS);
@@ -601,9 +573,8 @@ function pickObjective(body, flipped) {
   return null;
 }
 
-// The body of a match for a state: the recorded one, or its new week at zero,
-// with the state's counters, skirmishes and flips added; totals summed from
-// the maps.
+// The body of a match for a state: the recorded one, or its new week at zero, with the state's counters,
+// skirmishes and flips added.
 function materialise(recorded, state) {
   const w = state.week;
   const b = structuredClone(recorded);
@@ -673,7 +644,7 @@ function tierOf(o) {
   return o.owner === 'Neutral' || at < 0 ? 0 : at;
 }
 
-// What the War Score pays for an objective at a tier. Types without a table keep their recorded capture.
+// Types without a War Score table keep their recorded capture.
 function warScore(o, tier) {
   if (!WAR_CAPTURE[o.type]) { o.points_tick = 0; return; }
   o.points_tick = tier === 3 ? WAR_TICK[o.type] ?? 0 : 0;
@@ -693,7 +664,7 @@ function unclaim(o, reset) {
 // not going backwards then.
 const ZEROED = new WeakMap();
 
-// The rules a served body keeps (see the top of this file); the broken ones.
+// The breaks of the rules at the top of this file that a served body shows.
 function broken(b, now, prev) {
   const out = [];
   if (!ID_RE.test(b.id)) out.push(`id ${b.id}`);

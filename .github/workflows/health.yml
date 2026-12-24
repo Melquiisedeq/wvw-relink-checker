@@ -1,18 +1,13 @@
-# Everything this page shows comes from somewhere else: ArenaNet's API, three
-# Google Sheets, and Cloudflare, where this project's own /api lives. None of
-# them warns before changing, and none of the ways they break is loud: a
-# renamed column reads the wrong column, a stopped Apps Script trigger just
-# stops.
-#
-# So this asks, on a six-hour schedule, whether the world outside is still the shape
-# the code assumes: the counterpart to checks.yml. A job per kind of thing, so
-# the failure email already names which of them moved.
+# Everything this page shows comes from somewhere else: ArenaNet's API, three Google Sheets, and
+# Cloudflare, where this project's own /api lives. None of them warns before changing, and none
+# breaks loudly. So this asks, on a schedule, whether the world outside is still the shape the code
+# assumes: the counterpart to checks.yml. A job per kind of thing, so the failure email already
+# names which of them moved.
 name: Health
 
 on:
   schedule:
-    # Scheduled every six hours, at :43. Not on the hour: scheduled runs bunch up there
-    # and get delayed, and nothing here is urgent to the minute.
+    # Not on the hour: scheduled runs bunch up there and get delayed.
     # GitHub may delay or drop a scheduled run: nothing may count on four a day.
     - cron: '43 */6 * * *'
   workflow_dispatch:
@@ -30,10 +25,8 @@ jobs:
       - name: Every route the page reads, and the shape it reads
         run: node scripts/check-api.mjs
 
-  # check-api.mjs asks whether each route answers; this asks whether every key
-  # and type the page reads is still there (gw2-contract.json) and whether the
-  # live answer still has the shape of the recording the browser tests run on.
-  # Its own job, so the email says "contract" and the fix is to re-record.
+  # Every key and type the page reads (gw2-contract.json), and the live answer against the
+  # recording the browser tests run on: when this fails, the fix is to re-record.
   contract:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -42,10 +35,8 @@ jobs:
       - name: The keys and types the page reads, against the live API and the recording
         run: node scripts/check-contract.mjs
 
-  # The API has no endpoint that resolves a 5-digit WvW Team ID to a name, so
-  # js/config.js carries a hand-maintained TEAM_NAMES table. When ArenaNet adds
-  # a team, the page renders "Unknown team (ID 11013)" until somebody notices;
-  # this notices instead.
+  # The API has no endpoint that resolves a 5-digit WvW Team ID to a name, so js/config.js carries
+  # a hand-maintained TEAM_NAMES table; a team it lacks renders as "Unknown team (ID 11013)".
   team-names:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -99,11 +90,8 @@ jobs:
       - name: wvwrelink.com serves the scripts, stylesheets and images its HTML names; old Pages gone; domain not expiring
         run: node scripts/check-site.mjs
 
-  # wvwrelink.com/api: the five sources (three Apps Scripts, two Supabase readers)
-  # and the daily cleanup still reporting, the reads the page tries first still
-  # answering, the push routes (/api/ingest/*) still refusing GET and unsigned
-  # POST. Its own job, so the email says "worker": the page carries on from the
-  # sheets when this fails.
+  # wvwrelink.com/api: the script's header says what it asserts. The page carries on from
+  # the sheets when this fails, so nothing on it shows the failure.
   worker:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -112,10 +100,7 @@ jobs:
       - name: Sources reporting, the reads answering, the push routes shut
         run: node scripts/check-worker.mjs
 
-  # The teams notice is meant to appear every month, and the Apps Script
-  # trigger that feeds it stops as silently as the kills one does (see also
-  # check-sheets.mjs). Its own job, so the failure email says "relink-notice"
-  # and not "site".
+  # The Apps Script trigger that feeds the monthly teams notice stops as silently as the kills one does.
   relink-notice:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -124,10 +109,8 @@ jobs:
       - name: Every relink produced a notice
         run: node scripts/check-notice.mjs
 
-  # The page draws the objectives and the sectors from the
-  # catalogue in js/wvw-static.js, asking the game only when it is missing; this
-  # asks instead. Its own job, so the email says "catalogue" and the fix is to
-  # rebuild js/wvw-static.js.
+  # The page draws from the catalogue in js/wvw-static.js, asking the game only when it is
+  # missing; when this fails, the fix is to rebuild that file.
   catalogue:
     runs-on: ubuntu-latest
     timeout-minutes: 5

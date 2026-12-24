@@ -1,10 +1,8 @@
 'use strict';
 // ---------------------------------------------------------------------
-// The two static catalogues the objective maps are built from, written out instead of
-// fetched: the objectives on the WvW maps and the polygons of their sectors. They
-// sit on the popover's critical path; the page never refreshes them from the game, and
-// scripts/check-catalogue.mjs compares this copy with the game on Health's six-hour
-// schedule (.github/workflows/health.yml), which GitHub may delay or drop.
+// The two static catalogues the objective maps are built from, the objectives and the polygons of their sectors, written
+// out instead of fetched: they sit on the popover's critical path. The page never refreshes them from the game;
+// scripts/check-catalogue.mjs compares this copy with it, on health.yml's schedule, which GitHub may delay or drop.
 //
 // Only the fields the drawing code reads; coordinates rounded to one decimal (the
 // smallest marker has a radius of 80 map units). To rebuild by hand, for the maps in play:

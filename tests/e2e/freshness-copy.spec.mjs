@@ -1,12 +1,9 @@
-// An open map and our copy (/api/latest): the copy is read when the summary
-// (/api/latest/summary, which the peek reads every 40 s) shows the
-// map's match further along than the page holds, and then at once. With the
-// visitor's whole group behind (copyBehindAll), each new body of the copy
-// reaches the map within 22 s of being written (the peek at `at` + 11 s,
-// PEEK_AFTER_MS, plus a STEP and a settle; 45 s with the game refusing and
-// the copy late), the copy read once per minute mark (the latency per mark is what is measured, so the watch steps
-// by STEP); with the group in step (playing), the game's own answer is as far
-// along as the summary and the copy is not read at all.
+// An open map and our copy (/api/latest): the copy is read when the summary (/api/latest/summary, which the peek
+// reads every 40 s) shows the map's match further along than the page holds, and then at once. With the visitor's
+// whole group behind (copyBehindAll), each new body of the copy reaches the map within 22 s of being written (the
+// peek at `at` + 11 s, PEEK_AFTER_MS, plus a STEP and a settle; 45 s with the game refusing and the copy late), the
+// copy read once per minute mark (the latency per mark is what is measured, so the watch steps by STEP). With the
+// group in step (playing), the game's answer is as far along as the summary and the copy is not read at all.
 import { test, expect } from './support/fixtures.mjs';
 import { fail } from './support/faults.mjs';
 import { FOCUS, MIN, copyBehindAll, playing } from './support/scenarios.mjs';
@@ -50,11 +47,9 @@ async function watch(page, wvw, shownScore, minutes, step = () => page.clock.fas
   return { samples, copies };
 }
 
-// Map open, from the first summary read, 3 min watched in STEP jumps: each
-// new body of the copy on the map within 22 s of its minute mark, and the
-// copy reads. `refused`: every match read of the game's fails from the open map on;
-// `within`: how soon after its minute mark a new body is on the map.
-// `copyMs`: each read of the copy answers that late.
+// Map open, 3 min watched from the first summary read. `refused`: every match read of the game's fails from the open
+// map on; `within`: how soon after its minute mark a new body is on the map; `copyMs`: how late each read of the
+// copy answers.
 async function behindWatched(page, wvw, { refused = false, within = 22 * 1000, copyMs = 0 } = {}) {
   test.setTimeout(120 * 1000);   // four minutes of the page's clock, each STEP settled
   // From the open map on, the page's clock is paused and moves only here, one
@@ -99,28 +94,22 @@ async function behindWatched(page, wvw, { refused = false, within = 22 * 1000, c
   }
   expect(marks, 'minute marks watched').toBeGreaterThanOrEqual(minutes - 1);
   expect(late, `new bodies of the copy on the map later than ${within / 1000} s`).toEqual([]);
-  // A read is due once per minute mark (the peek, aligned to the summary's
-  // `at`), but fires at the end of the jump that passes its due time, and is
-  // timed by the sample after it: two reads a minute apart are seen a STEP
-  // closer for each, and a refused read (a sleep per jump) moves either by a
-  // STEP more. The peek's marks are 20 s apart and its floor puts it two marks
-  // on (40 s), so a read lands 11 s past a minute mark, or 1 s past it when the
-  // peek at 51 s saw no newer `at` and its retry came 10 s later: 50 or 70 s
-  // apart, 41 s once the sample slack is taken off, whatever the game answers;
-  // a second read per mark would be under 40 s.
+  // Where the 41 s come from: the peek's marks are 20 s apart and its floor puts it two marks on (40 s), so a read
+  // lands 11 s past a minute mark, or 1 s past it when the peek at 51 s saw no newer `at` and its retry came 10 s
+  // later: 50 or 70 s apart. A read fires at the end of the jump that passes its due time and is timed by the sample
+  // after it, and a refused one (a sleep per jump) moves by a STEP more: 3 STEPs of slack. A second read per mark
+  // would be under 40 s.
   const when = samples.filter((s, i) => s.copies > (i ? samples[i - 1].copies : 0)).map(s => s.t - t0);
   const close = when.filter((t, i) => i && t - when[i - 1] < MIN - 10 * 1000 - 3 * STEP);
   expect(close, `reads of /api/latest under 41 s apart (all at ${when.map(t => Math.round(t / 1000)).join(' ')} s into the watch)`).toEqual([]);
   expect(copies.length, 'reads of /api/latest, a new body of the copy each minute').toBeGreaterThanOrEqual(minutes - 1);
 }
 
-// Two reads of the open map start together (the peek's and the map's own poll
-// can fall on the same moment): the first carries the copy and lands after the
-// second, which has none to carry (the game answered with the body kept), and its
-// body is drawn all the same, though the second painted first. The copy's answer is
-// held until the second read's game answer has landed, then let go inside the first
-// read's LATEST_WAIT_MS (js/api.js), so the first read brings it and paints it itself.
-// (The copy landing past that wait, offerLate: tests/unit/page/api.test.mjs.)
+// Two reads of the open map start together (the peek's and the map's own poll can fall on the same moment). The first
+// carries the copy and lands after the second, which has none to carry (the game answered with the body kept) and
+// painted first; the first's body is drawn all the same. The copy's answer is held until the second read's game
+// answer has landed, then let go inside the first read's LATEST_WAIT_MS (js/api.js), so the first read paints it
+// itself. (The copy landing past that wait, offerLate: tests/unit/page/api.test.mjs.)
 async function twoReads(page, wvw) {
   test.setTimeout(90 * 1000);
   const shownScore = await mapOpen(page, wvw);

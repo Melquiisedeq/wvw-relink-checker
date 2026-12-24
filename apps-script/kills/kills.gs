@@ -13,8 +13,7 @@
  * A match's row is written only when its score has risen since its last written
  * row: the GW2 API can serve old answers, and a row stamped with the tick's time
  * over frozen numbers reads as "no kills". The kills in the row come from the same
- * body as that score. Of the two bodies read each tick, a match keeps the newer:
- * latest start_time, then higher score sum, then higher kills+deaths.
+ * body as that score; of the two bodies read each tick, a match keeps the newer.
  * When no match moved, nothing is written and nothing is sent: not a failure.
  *
  * After the sheet, the same rows go to wvwrelink.com/api, signed - see push_.
@@ -116,8 +115,7 @@ function run_() {
     }
   }
   if (!rows.length) {
-    // Nothing moved (or everything is frozen): nothing to write, but rows an
-    // earlier push did not land are still owed to the Worker.
+    // Rows an earlier push did not land are still owed to the Worker.
     if (props.getProperty('pending')) push_(props, [], now);
     return;
   }
@@ -132,12 +130,10 @@ function run_() {
   for (const id in moved) saved[id] = moved[id];
   props.setProperty('scores', JSON.stringify(saved));
 
-  // push_ never throws, so it will not stop cleanup. It runs before deleteRows
-  // so a failure there won't leave the rows out of the Worker.
+  // Before deleteRows, so a failure there won't leave the rows out of the Worker.
   push_(props, rows, now);
 
-  // Always clean up after writing, and never reach what was just written,
-  // even if everything that was there is old.
+  // Never reach what was just written, even if everything that was there is old.
   let cut = 0;
   while (cut < old.length && Number(old[cut][0]) < now - KEEP_MS) cut++;
   cut = Math.min(cut, lastRow);
@@ -145,9 +141,9 @@ function run_() {
 }
 
 /**
- * Sends this tick's rows, with any earlier ones not yet accepted, and never
- * throws: a push that fails is logged and retried next tick, and the one
- * watching for it is outside this script - the Worker's health route.
+ * Sends this tick's rows, with any earlier ones not yet accepted, and never throws: a
+ * push that fails is logged and retried next tick, and the Worker's health route is
+ * what shows it.
  */
 function push_(props, rows, now) {
   const secret = props.getProperty('ingest');
@@ -234,9 +230,8 @@ function killsDeaths_(maps) {
   return n;
 }
 
-// Is candidate a the newer body of the same match than b? A new week wins
-// (a lagging node serves the week before), then the higher score sum, then the
-// more kills+deaths. On a full tie the first read stays.
+// A new week wins (a lagging node serves the week before), then the higher score sum,
+// then the more kills+deaths. On a full tie the first read stays.
 function newer_(a, b) {
   if (a.st !== b.st) return a.st > b.st;
   if (a.sum !== b.sum) return a.sum > b.sum;
@@ -253,11 +248,9 @@ function readSaved_(props) {
 }
 
 /**
- * Is this match's data newer than its last written row? saved is
- * [score sum, start_time ms] of that row. A new start_time (new week, relink)
- * always counts; otherwise only a higher sum does. The saved sum only ever
- * rises within a week, so equal or lower is the API repeating itself or a
- * lagging node - never written under the tick's time.
+ * saved is [score sum, start_time ms] of the match's last written row. A new start_time
+ * (new week, relink) always counts; within a week the sum only rises, so equal or lower
+ * is the API repeating itself or a lagging node.
  */
 function moved_(saved, sum, st) {
   if (!Array.isArray(saved)) return true;
@@ -277,25 +270,22 @@ function rowFor_(m, prevRow, now, score) {
     }
     by[map.type] = n;
   }
-  // All four or none. A partial answer would look like a reset to the rule
-  // below and wipe the baseline with zeros.
+  // All four or none: a partial answer would look like a reset and wipe the baseline with zeros.
   if (MAPS.some(function (t) { return by[t] === undefined; })) return null;
 
   const st = Date.parse(m.start_time) || 0;
   const pst = prevRow ? num_(prevRow[2 + MAPS.length]) : 0;
 
-  // A lagging node serves last week's start_time, which gives it away.
-  // Dropping the whole tick is safer than letting the running maximum pin
-  // last week's total over the new one, early on Saturday.
+  // A lagging node serves last week's start_time. Dropping the match's row is safer than
+  // letting the running maximum pin last week's total over the new one after the reset.
   if (st && pst && st < pst) return null;
 
   const newWeek = !!(st && pst && st > pst);
   const vals = MAPS.map(function (t, i) {
     const nv = by[t];
     const pv = prevRow ? num_(prevRow[2 + i]) : 0;
-    // Kills only rise. A big drop is the weekly reset and the new number
-    // stands; a small drop is the API answering from a lagging node, and the
-    // true number is the one we already had.
+    // Kills only rise: a big drop is the weekly reset and the new number stands; a small
+    // one is a lagging node, and the number we already had is the true one.
     if (newWeek || nv < pv * RESET_RATIO) return nv;
     return nv > pv ? nv : pv;
   });

@@ -1,11 +1,9 @@
-// RECORD=1 npx playwright test: re-record data/recordings.json.gz from the real hosts.
-// The specs run once against the live game with workers: 1 (the config), so
-// every URL is fetched once, in order, by the one process that answers the page
-// (support/recordings.mjs), and the world is frozen at first sight: a later
-// answer would send the page asking for URLs the first never had. What the run
-// asks for is what the recording holds. Whether the live tests pass means
-// nothing; the verdict is the replay in the teardown: the whole suite, with no
-// RECORD, against the new file, and only a green one replaces the old recording.
+// RECORD=1 npx playwright test: re-record data/recordings.json.gz from the real hosts. The specs run once against
+// the live game with workers: 1 (the config), so every URL is fetched once, in order, by the one process that
+// answers the page (support/recordings.mjs), and the world is frozen at first sight: a later answer would send
+// the page asking for URLs the first never had. What the run asks for is what the recording holds. Whether the
+// live tests pass means nothing; the verdict is the replay in the teardown, the whole suite with no RECORD
+// against the new file, and only a green one replaces the old recording.
 //
 //   cd tests/e2e && RECORD=1 npx playwright test
 //   RECORDINGS=/tmp/new.json.gz RECORD=1 npx playwright test   (writes there instead)

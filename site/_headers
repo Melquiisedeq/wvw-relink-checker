@@ -8,11 +8,11 @@
 # and styles set from JS go through the CSSOM. One script comes from elsewhere,
 # named down to its path: Cloudflare Web Analytics' beacon.
 #
-# connect-src: this site's /api and its push socket (wss://wvwrelink.com/api/ws),
-# the GW2 API, Google Sheets (three read-only
-# sheets on one host: the community guild list, this project's kills history,
-# and the cell saying whether the new teams are out; the path, a prefix by its final
-# slash, leaves out Google Forms, which would take data out) and the Analytics collector.
+# connect-src: this site's /api and its push socket (wss://wvwrelink.com/api/ws), the
+# GW2 API, the Analytics collector and Google Sheets (three read-only sheets: the
+# community guild list, this project's kills history, and the cell saying whether the
+# new teams are out). The path, a prefix by its final slash, leaves out Google Forms,
+# which would take data out.
 #
 # img-src: local files, plus guild emblems from ArenaNet's asset host.
 #

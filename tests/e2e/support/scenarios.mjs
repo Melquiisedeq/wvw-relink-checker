@@ -30,10 +30,9 @@ export const playing = (min = 40, id) => opened(id).advance(min);
 // The same, the three borderlands as the Seared Borderlands (1652, 1654, 1651).
 export const seared = (min = 40, id) => gw2.match(id ?? FOCUS).seared().advance(12).pageOpens().advance(min);
 
-// The Seared Borderlands' last week turning over to the Desert and Alpine ones:
-// the page opens on 1652, 1654 and 1651, the week turns, and in the `min`
-// minutes after it Red takes a camp, tower or keep on each home map (1099, 96,
-// 95), so the new borderlands have owners to draw.
+// The Seared Borderlands' last week turning over to the Desert and Alpine ones: the page opens on 1652, 1654
+// and 1651, the week turns, and in the `min` minutes after it Red takes a camp, tower or keep on each home map
+// (1099, 96, 95), so the new borderlands have owners to draw.
 export const searedWeekTurn = (min = 8, id = FOCUS) => {
   const homes = recordedJson('https://api.guildwars2.com/v2/wvw/matches?id=' + id).maps.filter(m => m.type.endsWith('Home'))
     .map(m => m.objectives.find(o => ['Camp', 'Tower', 'Keep'].includes(o.type)).id);
@@ -103,40 +102,33 @@ export const copyBehindAll = (lag = 10, min = 30, id) =>
 export const weekTurnBehind = (lag = 10, min = 6, id) =>
   opened(id).latestStatus(503).newWeek().olderPool(lag).advance(min);
 
-// The week turns with the push live: /api/latest up with the new week's bodies
-// (the readers are on the group that has it) while the visitor's own group, `lag`
-// minutes behind in every second minute, still serves the week that ended. The week
-// starts on the reset the page keeps (resetOnTime): inside the reset window the page
-// takes the copy's new week only on that start, and only on a plain reset (plainReset,
-// before the page opens). For a page opened on the site's own address with `livePush`; the
-// minute of play after it opens is the newer version the push goes live on (freshness-push.spec, `relive`).
+// The week turns with the push live: /api/latest up with the new week's bodies while the visitor's own group,
+// `lag` minutes behind in every second minute, still serves the week that ended. Inside the reset window the
+// page takes the copy's new week only when it starts on the reset the page keeps (resetOnTime), and only on a
+// plain reset (plainReset, before the page opens). For a page opened on the site's own address with
+// `livePush`; the minute of play after it opens is the newer version the push goes live on (freshness-push.spec, `relive`).
 export const pushWeekTurn = (lag = 10, min = 6, id = FOCUS) =>
   gw2.match(id).resetOnTime().advance(12).pageOpens().advance(1).newWeek().olderPool(lag).advance(min);
 
-// Our copy ahead of the visitor's group, and old: 40 min of play, then our
-// readers stop (/api/latest keeps that moment's bodies, /api/kills its lines)
-// while every read of the visitor's lands on a group `lag` minutes behind; the
-// page opens `age` minutes later and plays `min` more, its own reads behind
-// the copy all along.
+// Our copy ahead of the visitor's group, and old: 40 min of play, then our readers stop while every read of the
+// visitor's lands on a group `lag` minutes behind; the page opens `age` minutes later and plays `min` more, its
+// own reads behind the copy all along.
 export const copyAheadOld = (age = 20, lag = 30, min = 8, id) => {
   if (!(age + min < lag)) throw new Error('scenarios: copyAheadOld needs age + min < lag');
   return gw2.match(id ?? FOCUS).advance(40).latestHeld(true).olderPool(lag, { every: true }).advance(age).pageOpens().advance(min);
 };
 
-// The NA week turns with our copy ahead: /api/latest holds every tier's new week (counters at
-// zero, the red teams one tier down, as a reset's moves) while every read of the
-// visitor's lands on a group `lag` minutes behind, still on the week that ended. The weeks end
-// on the reset the page keeps (resetOnTime), so the copy's start is the reset's own. The
-// recording's assignment timer names that reset a relink; plainReset (below) makes it a weekly one.
+// The NA week turns with our copy ahead: /api/latest holds every tier's new week (the red teams one tier down,
+// as a reset's moves) while every read of the visitor's lands on a group `lag` minutes behind, still on the week
+// that ended. The weeks end on the reset the page keeps (resetOnTime), so the copy's start is the reset's own.
+// The recording's assignment timer names that reset a relink; plainReset (below) makes it a weekly one.
 export const copyAheadAtTurn = ({ lag = 10, min = 6 } = {}) =>
   gw2.match(FOCUS).resetOnTime().advance(12).pageOpens().newWeek({ relink: true }).olderPool(lag, { every: true }).advance(min);
 
-// A skirmish ends while the tab is away: `min` minutes of play from the opening
-// carry the match past its next two-hour mark (the recording's is 105 min
-// after it), and a server group `lag` minutes behind answers every second
-// minute from the opening on. A tab back in an odd minute just past the mark
-// gets the older group's body - risen, but from before the mark, with the
-// victory points of before - while /api/latest holds the newest.
+// A skirmish ends while the tab is away: `min` minutes of play carry the match past its next two-hour mark (the
+// recording's is 105 min after it), a server group `lag` minutes behind answering every second minute. A tab
+// back in an odd minute just past the mark gets the older group's body, risen but with the victory points of
+// before the mark, while /api/latest holds the newest.
 export const skirmishAway = (min = 100, lag = 5, id) => opened(id).olderPool(lag).advance(min);
 
 // The game goes on while its API answers `code` for `min` minutes, after 4 of
@@ -255,12 +247,10 @@ export const bordersZeroed = (before = 6, after = 45, id = FOCUS) => {
     .advance(after, { kills });
 };
 
-// The world as of an absolute instant (`iso`, UTC) instead of minutes after the
-// recording: the recorded weeks rolled over to the one that holds it, twelve
-// minutes of a fight ending at most a minute before it. The fixture installs
-// the page's clock there; a test that needs the instant to the second sets it
-// itself (page.clock.setSystemTime) before opening the page. Weeks turn at
-// their ends, so an instant such as a reset is served as the new week.
+// The world as of an absolute instant (`iso`, UTC): the recorded weeks rolled over to the one that holds it,
+// twelve minutes of a fight ending at most a minute before it. The fixture installs the page's clock there; a
+// test that needs the instant to the second sets it itself (page.clock.setSystemTime) before opening the page.
+// Weeks turn at their ends, so an instant such as a reset is served as the new week.
 export const at = (iso, id = FOCUS) => {
   const t = Date.parse(iso) - recording().recordedAt;
   if (!(t > 12 * MIN)) throw new Error(`scenarios: ${iso} is not 12 minutes after the recording`);
@@ -318,12 +308,9 @@ export async function awayAndBack(page, wvw, ms, { othersSeen = false } = {}) {
 export { wake } from './steps.mjs';
 
 // ---- the push ----------------------------------------------------------
-// The Live object's socket (worker/index.mjs) for a page opened on the site's own
-// address (test.use({ origin: 'https://wvwrelink.com' }); the page opens no
-// socket anywhere else): each connection gets the timeline's summary as it stands
-// with its version (support/gw2.mjs, versionName),
-// 'pong' to 'ping' (setWebSocketAutoResponse) and, for anything else, a close 1008.
-// Set before the page opens.
+// The Live object's socket (worker/index.mjs) for a page opened on the site's own address (test.use({ origin:
+// 'https://wvwrelink.com' }); the page opens no socket anywhere else): each connection gets the timeline's
+// summary with its version, 'pong' to 'ping' and, for anything else, a close 1008. Set before the page opens.
 //   const push = await livePush(page, wvw);
 //   await push.tell();             // the ingest stored a newer copy: every open socket hears it
 //   await push.sync();             // told only if the world has a version not told yet (each step of a test)
@@ -410,12 +397,12 @@ export async function copyAltered(page, wvw, alter) {
   });
 }
 
-// Our copy with the Worker's `taken` count on each match (worker/index.mjs, takenOf), as `count` makes it from the
-// body: by default the objectives flipped since the week's first minute, each worth its `points_capture`, and the
-// maps' takes in the 30 min up to the entry's `at`, by the team that took each (`by`), plus `extra` takes on each
-// map with one that `by` does not count: the Worker serves no such count, and the page gives the number alone
-// (js/highlights.js). A stand-in for the accumulator, which counts at the Worker: the specs check what the page
-// shows of a count, not how it is made. Returns what it served, { id: taken }, as of the last answer.
+// Our copy with the Worker's `taken` count on each match (worker/index.mjs, takenOf), as `count` makes it from
+// the body: by default the objectives flipped since the week's first minute, each worth its `points_capture`,
+// and the maps' takes in the 30 min up to the entry's `at`, by the team that took each (`by`), plus `extra`
+// takes on each map with one that `by` leaves out, a count the Worker never serves: the page then gives the number alone (js/highlights.js).
+// A stand-in for the accumulator: the specs check what the page shows of a count, not how the Worker makes it.
+// Returns what it served, { id: taken }, as of the last answer.
 export async function copyTaken(page, wvw, { extra = 0, count = null } = {}) {
   const served = {};
   await copyAltered(page, wvw, data => {

@@ -1,24 +1,23 @@
 #!/usr/bin/env node
 // Is wvwrelink.com/api still being fed, still answering, and still shut?
 //
-// A push that stops is silent: the page falls back to the sheets and the history
-// in D1 thins out. /api/health says when each source last reported (the kills
-// script pushes after a tick that moved a match or one that still owes rows, the
-// notice script after every tick).
+// A push that stops is silent: the page falls back to the sheets and the history in D1 thins out.
+// /api/health says when each source last reported (the kills script pushes after a tick that moved a match or
+// one that still owes rows, the notice script after every tick), and when the daily cleanup last ran.
 //
-// Then the reads the page tries first, in the shape it reads them: a failing one
-// costs the page nothing, so nobody would notice. With the summary fresh,
-// /api/latest must answer 200 and each region's /api/history must hold matches.
+// Then the reads the page tries first, in the shape it reads them: a failing one costs the page nothing, so
+// nobody would notice. With the summary fresh, /api/latest must answer 200 and each region's /api/history must
+// hold matches. Each live match's kills must follow its summary.
 //
-// The Supabase readers (supabase/reader.mjs): both sides must have delivered
-// lately, the summary must be fresh and made of known sources, and it must not run
-// ahead of the game's own API, which only a stolen signing secret can do.
+// The Supabase readers (supabase/reader.mjs): both sides must have delivered lately, the summary must be fresh
+// and made of known sources, and it must not run ahead of the game's own API, which only a stolen signing
+// secret can do.
 //
-// The update notes: /api/notes older than NOTES_STALE is a problem (the Worker
-// keeps serving the last good copy, so nothing else shows it).
+// The update notes: /api/notes older than NOTES_STALE is a problem (the Worker keeps serving the last good
+// copy, so nothing else shows it).
 //
-// The push routes (/api/ingest/*) take no GET and no unsigned POST, and the Worker
-// has no workers.dev address (`workers_dev: false` in worker/wrangler.jsonc).
+// The push routes (/api/ingest/*) take no GET and no unsigned POST, and the Worker has no workers.dev address
+// (`workers_dev: false` in worker/wrangler.jsonc).
 //
 // Run it by hand:  node scripts/check-worker.mjs
 // main() takes the fetch, the sleep and the clock, so the unit test answers without a network.
@@ -44,9 +43,8 @@ const LATEST_STALE = 90 * 60;
 const CLEANUP_STALE = 26 * 3600;
 // Twelve missed runs of the notes script.
 const NOTES_STALE = 3 * 86400;
-// The summary may lead a stale read of the game's API by at most 600 points a
-// minute for the 70 minutes the API can lag; past it, a score the game never
-// had, which only a stolen signing secret could send.
+// The summary may lead a stale read of the game's API by at most 600 points a minute for the 70 minutes the
+// API can lag; past it, a score the game never had.
 const SCORE_LEAD_MAX = 600 * 70;
 // A match whose summary is newer than this is live, and its kills must follow.
 const KILLS_LIVE_SUMMARY_S = 5 * 60;
@@ -63,14 +61,10 @@ const isInt = (n) => Number.isInteger(n) && n >= 0;
 const byKey = ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0);
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// A duration const of worker/index.mjs, in seconds.
-//
-// A product of numbers (`20 * 60`, `2 * 3600e3`); a name ending in _MS is
-// milliseconds, any other seconds. Anything else stops the check, since a
-// guess at the unit would read a deadline as 0 or as a thousand times too much.
-//
-// Read, not copied, so a deadline changed there cannot leave this check
-// asking /api/latest of a Worker that already answers 503 on purpose.
+// A duration const of worker/index.mjs, in seconds. Read, not copied, so a deadline changed there cannot leave
+// this check asking /api/latest of a Worker that already answers 503 on purpose.
+// It is a product of numbers (`20 * 60`, `2 * 3600e3`); a name ending in _MS is milliseconds, any other
+// seconds. Anything else stops the check: a wrong unit would read a deadline as 0 or a thousand times too much.
 export function workerSeconds(body, name) {
   const m = new RegExp(`const ${escapeRe(name)}\\s*=\\s*([\\d.e]+(?:\\s*\\*\\s*[\\d.e]+)*)\\s*;`).exec(body);
   const factors = m ? m[1].split('*').map((f) => Number(f.trim())) : [NaN];
@@ -104,12 +98,10 @@ export function workerSources(body) {
 // Every deadline this check judges by, read out of the Worker's source.
 export function readLimits(body) {
   return {
-    // Kills and relink tick every 5 minutes. Relink is reported past the Worker's
-    // STALE_RELINK_S, where its reads already answer 503. Kills is the exception:
-    // kills.gs pushes only when a match's score rose, and the GW2 API can serve
-    // frozen data for about an hour, so a silent kills source is reported only past
-    // 90 minutes. Between the Worker's STALE_KILLS_S (20) and 90 its 503 is the
-    // honest answer and is not a failure.
+    // Both scripts tick every 5 minutes. Relink is reported past the Worker's STALE_RELINK_S, where its reads
+    // already answer 503. kills.gs pushes only when a match's score rose, and the GW2 API can serve frozen data
+    // for about an hour, so it is reported only past 90 minutes; between the Worker's STALE_KILLS_S (20) and 90
+    // its 503 is the honest answer and is not a failure.
     stale: { kills: 90 * 60, relink: workerSeconds(body, 'STALE_RELINK_S') },
     killsWorkerStale: workerSeconds(body, 'STALE_KILLS_S'),
     // Past it /api/latest answers 503.

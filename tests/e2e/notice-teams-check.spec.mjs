@@ -1,12 +1,8 @@
-// The teams notice (js/relink.js) on the page: it goes up with its text and the
-// spoken shield, a dismissal outlives a reload, and it goes down with the Relink
-// bar; a Check across it reads the new guild table, not the kept one (the notice
-// raised by a tick that reads the changed cell); in the rebuild window it arrives on
-// the one-minute tick, from the sheet when /api/relink is down, and at once when a
-// hidden tab is shown; a notice that goes up in a hidden tab marks its title and
-// icon until the tab is seen or the notice goes. When the page asks and what each
-// answer decides (the TTL, the waits after a failure, a hidden tab's ten minutes,
-// another window's count) is tests/unit/page/relink.test.mjs.
+// The teams notice (js/relink.js) on the page: up with its text and the spoken shield, and down; the Check across it,
+// which reads the new guild table, not the kept one; its arrival on the one-minute tick, from the sheet when
+// /api/relink is down; and the mark on a hidden tab's title and icon. When the page asks and what each answer decides
+// (the TTL, the waits after a failure, a hidden tab's ten minutes, another window's count) is
+// tests/unit/page/relink.test.mjs.
 import { test, expect } from './support/fixtures.mjs';
 import { answer, fail, stall } from './support/faults.mjs';
 import { hidden, visible } from './support/scenarios.mjs';

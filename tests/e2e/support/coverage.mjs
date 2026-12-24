@@ -1,23 +1,20 @@
-// Coverage per file, and a floor on the part that does not move. V8's own counts,
-// from the browser (every spec, through the `wvw` fixture) and from `node --test`
-// (the page's scripts in a node:vm, the /api Worker, the Supabase reader), joined by
-// monocart-coverage-reports into lines and branches per file: site/js,
-// worker/*.mjs and supabase/reader.mjs. The joined numbers are a report only.
-// The floor is on node --test's numbers alone: data/coverage.json holds them, and a
-// file that falls more than TOLERANCE points, in lines or branches, fails `check`.
-// The browser's share stays out of it: two runs of one commit differ there (a page
-// timer fires before a test ends or does not); node's are the same every run.
-// There is no absolute target on purpose: a number to reach is met with a test that asserts nothing.
+// Coverage per file, and a floor on the part that does not move. V8's own counts, from the browser (every spec,
+// through the `wvw` fixture) and from `node --test`, joined by monocart-coverage-reports into lines and branches
+// per file. The joined numbers are a report only: the floor is on node --test's numbers alone. A file that falls
+// more than TOLERANCE points below data/coverage.json, in lines or in branches, fails `check`. The browser stays
+// out because two runs of one commit differ there (a page timer fires before a test ends or does not); node's
+// are the same every run. There is no absolute target on purpose:
+// a number to reach is met with a test that asserts nothing.
 //
-//   npm run coverage            everything, locally (the browser, then node), prints the table
-//   npm run coverage:write      node --test, then rewrites data/coverage.json with its numbers (no browser run)
+//   npm run coverage                  everything, locally (the browser, then node), prints the table
+//   npm run coverage:write            node --test, then rewrites data/coverage.json with its numbers (no browser run)
 //   node support/coverage.mjs node    node --test with V8 coverage kept in test-results/coverage-node
 //                                     (after the browser's run: Playwright empties test-results when it starts)
 //   node support/coverage.mjs check   the table of the joined runs, and node's numbers compared with data/coverage.json
 //   node support/coverage.mjs write   rewrite data/coverage.json from what `node` left
 //   node support/coverage.mjs save <dir>    keep node --test's istanbul.json and its numbers (measured.json) in <dir>
-//   node support/coverage.mjs untested <base>   after `check`: the lines `git diff <base> HEAD` added in site/js, worker and
-//                                     supabase that no test ran, to the job summary; never fails (what a line asks is judgement)
+//   node support/coverage.mjs untested <base>   after `check`: the lines `git diff <base> HEAD` added in site/js, worker
+//                                     and supabase that no test ran, to the job summary; never fails
 //
 // The browser side only measures with E2E_COVERAGE=1: the page is slower under it.
 import { execFileSync } from 'node:child_process';
@@ -49,9 +46,8 @@ const options = (outputDir = OUT) => ({
   logging: 'error',
 });
 
-// What the browser calls a script: http://127.0.0.1:<port>/js/maps.js, or
-// https://wvwrelink.com/js/maps.js under the fixture's `origin`. The port is
-// the worker's, so the same file must answer to one name: the real file's.
+// What the browser calls a script, by the worker's port or under the fixture's `origin`: the same file must
+// answer to one name, the real file's.
 const fileUrl = url => {
   const m = /^(?:https?:\/\/127\.0\.0\.1:\d+|https:\/\/wvwrelink\.com)\/(js\/[^?#]+\.js)(?:[?#].*)?$/.exec(url);
   return m && pathToFileURL(join(ROOT, 'site', m[1])).href;

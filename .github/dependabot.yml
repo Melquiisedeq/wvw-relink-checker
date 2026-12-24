@@ -1,20 +1,16 @@
-# The site has no dependencies to update: nothing pulled from a CDN, no
-# package.json in site/ or worker/. Two things are pinned and never update
-# themselves: the GitHub Actions the workflows run, by commit SHA, and
-# Playwright Test, monocart-coverage-reports and @axe-core/playwright, the browser tests' three
-# dependencies, by exact version in tests/e2e/package-lock.json. This is what tells us a newer version of
-# either exists, as a pull request to read before taking it.
+# The site has no dependencies to update. Two things are pinned and never update themselves: the
+# GitHub Actions the workflows run, by commit SHA, and the browser tests' three dependencies, by
+# exact version in tests/e2e/package-lock.json. This tells us of a newer version of either, as a
+# pull request to read before taking it.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      # Monthly, not weekly. Three actions do not produce enough news to be
-      # worth a weekly notification that gets ignored.
+      # Monthly, not weekly: a weekly notification with so little news gets ignored.
       interval: monthly
 
   - package-ecosystem: npm
     directory: /tests/e2e
     schedule:
-      # Monthly too: Playwright ships about once a month, monocart less often.
       interval: monthly
