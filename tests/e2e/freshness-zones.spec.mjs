@@ -12,7 +12,7 @@
 import { test, expect } from './support/fixtures.mjs';
 import { at, MIN, HOUR } from './support/scenarios.mjs';
 import { recording } from './support/recordings.mjs';
-import { iso, jump, load } from './support/steps.mjs';
+import { iso, jump, load, stopClock } from './support/steps.mjs';
 
 const DAY = 24 * HOUR;
 
@@ -138,8 +138,10 @@ test.describe(`${c.city} changing its clock, ${locale}`, () => {
   test.use({ clock: 'playwright', timezoneId: c.zone, locale, viewport: { width: 1280, height: 900 }, timeline: at(c.anchor) });
   test('the hours stay the zone\'s across the change', async ({ page, wvw }) => {
     const clock = () => page.evaluate(() => new Date().toLocaleTimeString('en-GB', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-    await page.clock.setSystemTime(Date.parse(c.anchor));
     const t0 = Date.parse(c.anchor);
+    // The change is 10 s away: a slow load with the clock running would cross it before the first look.
+    await stopClock(page, wvw);
+    await page.clock.setSystemTime(t0);
     expect(await clock(), `the clock of ${c.zone} at ${c.anchor}`).toBe(clock24(t0, c.zone));
     await opened(page, wvw, c.anchor);
     await openMapNote(page, wvw);

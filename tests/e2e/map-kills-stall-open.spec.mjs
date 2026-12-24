@@ -5,7 +5,7 @@
 // tab's title and the Hottest fight. The corner rounds the stall to whole minutes and the pace does not
 // (map-corners.test.mjs, fightCount): they agree within that rounding.
 import { test, expect } from './support/fixtures.mjs';
-import { load, openMap, paceRange } from './support/steps.mjs';
+import { load, openMap, paceRange, stopClock } from './support/steps.mjs';
 import { FOCUS, killSteps } from './support/scenarios.mjs';
 
 test.use({ clock: 'playwright', locale: 'en-US', viewport: { width: 1280, height: 900 } });
@@ -22,6 +22,8 @@ async function watchOpen(page, wvw, { from, at }) {
   const tiles = [];
   await load(page, wvw);
   await openMap(page, wvw, page.locator(`.tier-map-btn[aria-label*="NA Tier ${tier}"]`));
+  // A slow step would land the pass that logs a jump up to a minute late, and the pace be counted over a shorter stall.
+  await stopClock(page, wvw);
   const seen = [];
   for (let i = 1; i <= min * 2; i++) {
     await page.clock.fastForward(30 * 1000);
