@@ -49,7 +49,6 @@ export function plainText(s) {
   return t;
 }
 
-// At most MAX_LINE characters, the cut marked.
 export function cut(t) {
   const cps = [...t];
   return cps.length <= MAX_LINE ? t : cps.slice(0, MAX_LINE - 1).join('') + '…';
@@ -142,7 +141,6 @@ export function kindOf(text, section, sub, icon) {
   return 'other';
 }
 
-// The label shown, or null when the rules are not sure.
 export const labelOf = (kind) => (SURE.has(kind) ? kind : null);
 
 // ---- the push --------------------------------------------------------------

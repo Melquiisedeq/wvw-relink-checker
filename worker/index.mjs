@@ -1,17 +1,16 @@
 // wvwrelink.com/api. What it accepts, and what is worth reporting: SECURITY.md.
 //
-//   POST /api/ingest/kills    the kills script, after a tick that moved a match, or one
-//                              that still owes rows an earlier push did not land
+//   POST /api/ingest/kills    the kills script, after a tick that moved a match, or one that still owes rows
+//                              an earlier push did not land
 //   POST /api/ingest/relink   the teams notice script, after every tick
 //   POST /api/ingest/latest-supa-us, latest-supa-eu
-//                              the outside readers of the game API, the newest match bodies,
-//                              each match's finished skirmishes into history, and its last
-//                              finished one (the week's 84th while it runs) into board, kept for good
+//                              the outside readers of the game API: the newest match bodies, each match's finished
+//                              skirmishes into history, and its last finished one (the week's 84th while it runs)
+//                              into board, kept for good
 //   GET  /api/health            when each last reported; nothing else
 //   GET  /api/kills            the last 30 minutes of kills, each match's newest older row (up to 3 h back) and its kills' last move, for the map corner and swords
 //   GET  /api/relink           relink!A1 as numbers, for the teams notice
-//   GET  /api/latest            each match's newest body, as the readers pushed it, and what
-//                              each team took this week by the Worker's count (takenNext)
+//   GET  /api/latest            each match's newest body, and what each team took this week by the Worker's count (takenNext)
 //   GET  /api/latest/summary     the same without the bodies: id, start, score, at, by, hist
 //   GET  /api/latest?v=<at>.<tag>  the same, for the version a push named (tag: VERSION_KEY); 404 for any other
 //   GET  /api/history/<1|2>?v=<n>  a region's finished skirmishes, n of them, this week
@@ -21,8 +20,7 @@
 //   GET  /api/ws?v=2           the same, and behind each version the matches it moved, as /api/latest
 //                              serves them, in one gzip binary (Live.sendMatches)
 //   POST /api/ingest/notes     the notes script, the wiki's update notes, every 6 hours
-//   GET  /api/notes            the WvW lines of the game's update notes, with when the wiki
-//                              was last read (worker/notes.mjs)
+//   GET  /api/notes            the WvW lines of the game's update notes, with when the wiki was last read
 //   daily, on a schedule       kills older than KEEP_DAYS are deleted
 //
 // A message is signed by its script with a secret of its own:
@@ -71,9 +69,8 @@ const SUMMARY_MAX_AGE = 5;
 // A version is the `at` of the ingest that wrote it, unique and rising (latestUpsertSql), so
 // its copy never changes once written and is kept from the first read.
 const LATEST_VERSION_MAX_AGE = 60;
-// A version is asked as <at>.<tag> (versionTag): minted by the ingest, passed on by the Live
-// object. Only a version the ingest wrote reaches D1, and then the data centre's cache once a
-// read fills it. A VERSION_KEY under MIN_SECRET characters is no key.
+// A version is asked as <at>.<tag> (versionTag), so only one the ingest minted reaches D1.
+// A VERSION_KEY under MIN_SECRET characters counts as none, with nothing logged.
 const VERSION_DOMAIN = 'latest-version:';
 // How far past the clock an ingest's `at` may run (latestUpsertSql); past it the message is
 // not written. The score-rise rule compares `at` with the clock, and far ahead it would hold
@@ -87,10 +84,9 @@ const TEAMS = ['Red', 'Blue', 'Green'];
 const MAX_CAPTURE = 500;
 // The flips each map keeps, for the busiest map: those of the last 30 minutes.
 const FLIPS_WINDOW_S = 30 * 60;
-// A body's objectives counted, its maps, and the flips a map keeps: a match has 4 maps and
-// about 90 objectives, so a body that lists more is not the game's; 300 flips is far more
-// than a whole match takes in the 30 minutes, all on one map. They bound what a stolen
-// reader secret adds a message, and the stored lists every message parses.
+// The objectives and maps counted of a body, the rest ignored, and the flips each map keeps. A match has 4 maps and
+// about 90 objectives; 300 flips is far more than a whole match takes in the 30 minutes, all on one map. They bound what a
+// stolen reader secret adds a message, and the stored lists every message parses.
 const MAX_OBJECTIVES = 120;
 const MAX_MAPS = 8;
 const MAX_MAP_FLIPS = 300;
@@ -120,8 +116,7 @@ const KILLS_WINDOW_MS = 10 * 60e3;
 // How far back the kills' last move is sent: under the page's FIGHT_STALE_MS in js/maps-early.js,
 // less the base's lead and the body's age.
 const MOVE_MS = 2.5 * 3600e3;
-// A kills message that lets in no line leaves the kills table as it was, as if it had not been
-// sent, so it skips the rebuild while the body is younger than this. Older, it rebuilds: this
+// A kills message that lets in no line skips the rebuild while the body is younger than this. Older, it rebuilds: this
 // bounds how much sooner /api/kills's 503 can come than with every message rebuilding.
 const KILLS_SKIP_MS = 60e3;
 // Past these a source counts as stopped, and the reads answer 503 so the page goes to the sheet.
@@ -170,8 +165,7 @@ export default {
     // hasOwn: only a route named below is a read, never something inherited.
     if (Object.hasOwn(READS, url.pathname)) {
       if (request.method !== 'GET') return text(405, 'method');
-      // Any failure is a 503: the page reads the sheet on any failure, and a
-      // 500 would say nothing more.
+      // Any failure is a 503: the page falls back the same on any of them, so a 500 would say nothing more.
       try {
         return await READS[url.pathname](env, ctx);
       } catch (e) {
@@ -259,18 +253,15 @@ async function accept(request, env, ctx, source, path) {
   return text(200, 'ok');
 }
 
-// The message's n matches as [id, start, score, sha, raw, ...TAKEN_COLS] in ?1, the clock in ?2, the reader in
-// ?3, and each match's live part, the `gz` text, from ?5 in the order of ?1: a parameter of its own, not escaped again
-// inside ?1. D1 binds at most 100 parameters a query (developers.cloudflare.com/d1/platform/limits/); checkSummary lets in
-// at most 18 matches. Every row it writes gets one `at`: the clock, or one past the newest stored when that is
-// not under it, so each ingest that applies anything is a version of its own, even two in one
-// second; none, past LATEST_AHEAD_S. SQLite runs a SELECT that reads the table it inserts
-// into to the end before writing, so the newest is the one from before this message.
-// RETURNING: the rows that went in.
+// ?1: the message's n matches as [id, start, score, sha, raw, ...TAKEN_COLS]; ?2: the clock; ?3: the reader; from ?5, in
+// the order of ?1: each match's live part, the `gz` text, a parameter of its own so it is not escaped again inside ?1. D1
+// binds at most 100 parameters a query (developers.cloudflare.com/d1/platform/limits/); checkSummary lets in at most 18
+// matches. Every row it writes gets one `at`: the clock, or one past the newest stored when that is not under it, so each
+// ingest that applies anything is a version of its own, even two in one second; none, past LATEST_AHEAD_S. SQLite runs a
+// SELECT that reads the table it inserts into to the end before writing, so the newest is the one from before this message.
 //
-// What each team took (TAKEN_COLS): the counts of the reading the Worker read before
-// (?4, {id: at}) carried forward, written only if that reading is still the stored one.
-// A match with no stored row has no `at` in ?4, so a row another message wrote meanwhile stays.
+// ?4, {id: at}: the stored rows the TAKEN_COLS counts were carried from; a match is written only if that row is still the
+// stored one. A match with no stored row has no `at` there, so a row another message wrote meanwhile stays.
 const TAKEN_COLS = ['taken_red', 'taken_blue', 'taken_green', 'flips_red', 'flips_blue', 'flips_green', 'flip_times', 'owners'];
 
 const upserts = new Map();
@@ -470,11 +461,9 @@ async function acceptLatest(env, source, body, now, claim, tell, hold) {
   const claimed = await claim();
   if (!claimed) return refuse(409, source, 'replay or out of order');
 
-  // One statement for the whole message, atomic in SQLite: two readers at once cannot make a
-  // match go back. A first write enters (it passed the checks above); after
-  // that a newer week wins, and in the same week a higher score, but not past
-  // what a score can rise since the stored one. Compared to our clock, not the reader's.
-  // `gz` holds the live part as JSON text.
+  // One statement for the whole message, atomic in SQLite: two readers at once cannot make a match go back. A first
+  // write enters (checkSummary bounded its score); after that a newer week wins, and in the same week a higher score, within
+  // what it can rise by our clock, not the reader's (upsertSql).
   const stored = ms.filter((m) => m.stored);
   const rows = stored.map((m) => [m.id, m.start, m.score, m.stored.sha256, m.stored.raw]);
   const texts = stored.map((m) => m.stored.text);
@@ -602,9 +591,8 @@ async function historyInsert(db, ms, at) {
   return { changes: r.meta.changes };
 }
 
-// A score above what the stored one allows is the sign worth a log line; a
-// plain older or equal reading is the ordinary way to lose. One read, only
-// when something lost, and only for the log.
+// A score above what the stored one allows is the sign worth a log line; a plain older or equal reading is the
+// ordinary way to lose.
 async function logJumps(db, source, lost, now) {
   const { results } = await db.prepare('SELECT id, start, score, at FROM latest').all();
   for (const m of lost) {
@@ -745,24 +733,19 @@ const KILLS_LINE_MS = 55e3;
 // length; the first of the next slot is the full read, so an error does not last.
 const FULL_EVERY_MS = 10 * 60e3;
 
-// The one row GET /api/kills reads, built once per tick so a read costs one D1 row.
-// Per match, of its newest week: the last RECENT_MS; the newest row before
-// that (at most BASE_MS back), so a frozen match keeps a base; and the kills' last
-// move: the first row with the newest total, the row before it, and the newest at
-// least KILLS_WINDOW_MS before the move. When the row before the move is past
-// MOVE_MS, the first row within MOVE_MS instead.
-// The move is carried forward from the last body, because the walk back over a still
-// stretch reads every row of it. The walk (walkSql) runs only when there is no last
-// body, it does not join up with this one (a gap of over RECENT_MS), it holds no move
-// where kills shows one, or a late batch reached behind this window. Every query reads
-// kills by its key, `at` bounded as well as the match; a test checks their plans.
+// The one row GET /api/kills reads, so a read costs one D1 row. Per match, of its newest week: the last RECENT_MS; the
+// newest row before that (at most BASE_MS back), so a frozen match keeps a base; and the kills' last move: the first row
+// with the newest total, the row before it, and the newest at least KILLS_WINDOW_MS before the move. When the row before
+// the move is past MOVE_MS, the first row within MOVE_MS instead.
+// The move is carried forward from the last body, because the walk back over a still stretch (walkSql) reads every row of
+// it. The walk runs only when there is no last body, it does not join up with this one (a gap of over RECENT_MS), it
+// holds no move where kills shows one, or a late batch reached behind this window. Every query reads kills by its key,
+// `at` bounded as well as the match; a test checks their plans.
 //
-// With `incremental` (the readers' entrance) the window is the last body, its rows
-// since the cut, plus the lines newer than the body's newest of each match. That holds
-// only because killsInsert lets in nothing behind the newest line of a match, kills.gs
-// included. The full read runs instead (logged with its reason) when there is no body,
-// it does not join up, it is from another slot, a line to read is missing, or a write
-// another rebuild overtook. kills.gs never asks for it: its batches reach behind the window.
+// With `incremental` (the readers' entrance) the window is the last body's rows since the cut plus the lines newer than
+// its newest of each match. That holds only because killsInsert lets in nothing behind a match's newest line, kills.gs
+// included. The full read runs instead (its reason logged) when the last body cannot carry it, in each new slot, or when
+// another rebuild overtook the write. kills.gs never asks for `incremental`: its batches reach behind the window.
 // tests/unit/worker/kills.test.mjs checks the body equals the full read's.
 async function rebuildRecent(db, now, incremental = false, idle = false) {
   const started = Date.now();
@@ -1075,10 +1058,8 @@ const READS = {
     return json(JSON.stringify({ window: r.window_at, published: r.published }), 0);
   },
 
-  // One query, and the answer kept by Cloudflare's cache under a fixed
-  // key, so a query string cannot make a request of its own: a visitor costs D1
-  // nothing while the copy lives.
-  // Each entry {id, start, score, at, by, v: 2, body}, the live part as JSON.
+  // One query, kept by Cloudflare's cache under a fixed key, so a query string cannot make a request of its own: a
+  // visitor costs D1 nothing while the copy lives. Each entry is latestEntry's.
   '/api/latest': (env, ctx) => cached(ctx, LATEST_KEY, async () => {
     const copy = await latestCopy(env);
     return copy ? json(copy.body, LATEST_MAX_AGE) : text(503, 'stale');
@@ -1111,7 +1092,6 @@ async function latestCopy(env) {
   // What takenOf reads; `owners` is only the next message's.
   const taken = ', ' + TAKEN_COLS.filter((c) => c !== 'owners').join(', ');
   const { results } = await env.DB.prepare('SELECT id, start, score, at, reader, gz' + taken + ' FROM latest').all();
-  // Two hours without an update: a tier that no longer exists.
   const live = results.filter((r) => nowS() - r.at <= LATEST_KEEP_S);
   const newest = Math.max(0, ...live.map((r) => r.at));
   if (!live.length || nowS() - newest > STALE_LATEST_S) return null;
