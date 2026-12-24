@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { loadPage } from './harness.mjs';
+import { loadPage, matches } from './harness.mjs';
 
 const page = loadPage(0);
 const { objectives, sectors } = page.run('WVW_STATIC');
@@ -43,6 +43,30 @@ test('no two markers of a map overlap: the radii sum to less than the distance (
     }
   }
   assert.deepEqual(bad, [], `markers overlap: ${bad.join('; ')}`);
+});
+
+// The waypoint inside each spawn's sector (/v2/continents/2/floors/3/regions/7/maps/<map>). The game says whose a spawn
+// is (the recorded matches) and its sector (the catalogue), never where it stands.
+const SPAWN_POINT = {
+  '38-124': 1019, '38-130': 1018, '38-131': 1020, '95-103': 1246, '95-111': 1244, '95-112': 1242,
+  '96-103': 1240, '96-111': 1238, '96-112': 1236, '1099-107': 2187, '1099-108': 2247, '1099-117': 2276,
+};
+test('each spawn waypoint sits in its own team\'s spawn sector, one a team, clear of every marker (SPAWN_AT, js/maps.js)', () => {
+  const spawns = page.run('SPAWN_AT');
+  const r = page.run('SPAWN_SIZE');
+  const maps = matches.flatMap((m) => m.maps);
+  for (const id of [38, 95, 96, 1099]) {
+    const owners = maps.find((m) => m.id === id).objectives.filter((o) => o.type === 'Spawn');
+    assert.equal(spawns[id].length, 3, `map ${id}`);
+    for (const { id: spawn, owner } of owners) {
+      const [, x, y, point] = spawns[id].find(([team]) => team === owner.toLowerCase());
+      assert.equal(point, SPAWN_POINT[spawn], `${owner}'s point on map ${id}`);
+      const { sector_id } = objectives.find((o) => o.id === spawn);
+      assert.ok(inside([x, y], sectors[id].find((s) => s.id === sector_id).bounds), `${owner}'s on map ${id} outside its sector`);
+      const hit = drawn.filter(({ o, at }) => o.map_id === id && Math.hypot(at[0] - x, at[1] - y) <= r + size[o.type]);
+      assert.equal(hit.map(({ o }) => o.id).join(), '', `under ${owner}'s spawn on map ${id}`);
+    }
+  }
 });
 
 const SEARED_MAPS = [1651, 1652, 1654];

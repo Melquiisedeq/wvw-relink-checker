@@ -68,4 +68,18 @@ test.describe('copying the waypoint link', () => {
     expect(tried.text, 'the text the old way was asked to copy').toBe(want);
     await expect(note, 'the note leaves by itself').toHaveCount(0, { timeout: 5000 });
   });
+
+  test("a team's spawn waypoint copies its own link, by mouse and by keyboard", async ({ page, wvw, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await boardOpen(page, wvw);
+    const pop = page.locator(POP);
+    const copied = () => page.evaluate(() => navigator.clipboard.readText());
+    await expect(pop.getByRole('button', { name: /spawn waypoint/ })).toHaveCount(3);
+    await pop.getByRole('button', { name: /^Blue spawn waypoint/ }).click();
+    await expect(pop.getByText('copied')).toBeVisible();
+    expect(await copied(), "blue's").toBe(code(1018));
+    await pop.getByRole('button', { name: /^Red spawn waypoint/ }).press('Enter');
+    await expect.poll(copied, { message: "red's" }).toBe(code(1019));
+    expect(await selected(page), 'no objective is picked').toEqual([]);
+  });
 });

@@ -9,7 +9,7 @@ const MAP_PANEL_NAME = Object.freeze({
   BlueHome: 'Blue Borderlands',
   GreenHome: 'Green Borderlands',
 });
-// Spawns never change hands, so they are not drawn.
+// Spawns are not objectives here: they never change hands. Their waypoints are drawn apart (SPAWN_AT).
 const MAP_SKIP_TYPES = new Set(['Spawn']);
 // Drawn biggest first, so the smaller shape stays on top.
 const OBJ_DRAW_ORDER = ['Castle', 'Keep', 'Tower', 'Mercenary', 'Camp', 'Ruins'];
@@ -600,6 +600,19 @@ const KEEP_SPAWN_TEAM = Object.freeze({
   '1651-37': 'green', '1651-33': 'blue', '1651-32': 'red',
 });
 
+// Each team's spawn waypoint, by map: the team, x, y and the point's id. /v2/wvw/objectives gives a spawn's
+// sector but no position; the point is the one permanent waypoint inside that sector. Five are drawn off the
+// game's spot, inside their own territory: the south-east one of each map, which the zoom buttons would cover, and
+// red's on Eternal Battlegrounds, a little down from the score bar.
+// The Seared Borderlands have none: the API no longer serves those maps to check a point against.
+const SPAWN_AT = Object.freeze({
+  38: [['red', 10562.3, 13065, 1019], ['blue', 11889.6, 15345, 1018], ['green', 9081.6, 15652.5, 1020]],
+  1099: [['red', 10757.3, 9181.3, 2276], ['blue', 12111.4, 11530, 2187], ['green', 9518.5, 11814.3, 2247]],
+  96: [['blue', 14086.6, 11879, 1238], ['red', 13150.5, 14147.3, 1236], ['green', 14978.1, 13950, 1240]],
+  95: [['green', 6918.6, 12519, 1244], ['blue', 5982.5, 14787.3, 1242], ['red', 7810.1, 14590, 1246]],
+});
+const SPAWN_SIZE = 78;
+
 // Does this objective have a waypoint? No API field says, and the upgrade catalogue is not the whole
 // answer: a keep held by its spawn team has one at any tier, tier 0 included. Any other keep, and
 // Stonemist, has one once the catalogue's waypoint upgrade is built. It says the waypoint EXISTS, not
@@ -617,6 +630,38 @@ function hasWaypoint(ob, tierInfo) {
     }
   }
   return false;
+}
+
+// Copies a chat link and says so at x, y for a moment; where copying fails, the link itself is shown.
+function copyAndSay(g, chat, x, y, size) {
+  copyChatLink(chat).then((ok) => {
+    const note = svgEl('text', { class: 'wvw-wp-note', x, y, 'font-size': size, 'text-anchor': 'middle' });
+    note.textContent = ok ? 'copied' : chat;
+    g.appendChild(note);
+    setTimeout(() => note.remove(), 1400);
+  });
+}
+
+// A team's spawn waypoint: the waypoint on that team's colour, a click or a key copies its chat link. `below`
+// puts the word under it, where the score bar would cover it above.
+function spawnMark([team, , , poi], below) {
+  const r = SPAWN_SIZE;
+  const chat = waypointChat(poi);
+  const g = svgEl('g', { class: `wvw-spawn own-${team}`, tabindex: '0', role: 'button' });
+  g.appendChild(svgEl('circle', { class: 'disc', r }));
+  g.appendChild(svgImage({ href: 'assets/icons/Waypoint.webp', x: -r * 0.8, y: -r * 0.8, width: r * 1.6, height: r * 1.6 }));
+  const tip = svgEl('title', {});
+  tip.textContent = `${team.charAt(0).toUpperCase()}${team.slice(1)} spawn waypoint \u2014 click to copy its chat link, then paste it in game`;
+  g.appendChild(tip);
+  const copy = (e) => {
+    e.stopPropagation();
+    copyAndSay(g, chat, 0, below ? r * 1.95 : -r * 1.25, r * 0.9);
+  };
+  g.addEventListener('click', copy);
+  g.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copy(e); }
+  });
+  return g;
 }
 
 // Held off to the side, in the direction the waypoint really lies. Only the bearing is kept, not the
@@ -645,15 +690,7 @@ function waypointBadge(r, p) {
         // The badge sits inside the marker's group, so without this a
         // copy would also select the objective behind it.
         e.stopPropagation();
-        copyChatLink(chat).then((ok) => {
-          const note = svgEl('text', {
-            class: 'wvw-wp-note', x: cx, y: cy - w * 0.8,
-            'font-size': r * 0.5, 'text-anchor': 'middle',
-          });
-          note.textContent = ok ? 'copied' : chat;
-          g.appendChild(note);
-          setTimeout(() => note.remove(), 1400);
-        });
+        copyAndSay(g, chat, cx, cy - w * 0.8, r * 0.5);
       });
     }
     return g;
@@ -1311,6 +1348,14 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
     markers.appendChild(g);
     nodes.push(g);
   }
+  // Apart from pts and nodes: a spawn is never picked, lit or repainted.
+  const spawns = (SPAWN_AT[mapData.id] || []).map((spawn) => {
+    const [, x, y] = spawn;
+    const g = spawnMark(spawn, y < minY + fullH / 2);
+    g.setAttribute('transform', `translate(${x} ${y})`);
+    markers.appendChild(g);
+    return { x, y, g };
+  });
   svg.appendChild(markers);
   wrap.appendChild(svg);
 
@@ -1405,6 +1450,7 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
       const p = pts[i];
       nodes[i].setAttribute('transform', `translate(${p.x} ${p.y}) scale(${k})`);
     }
+    for (const { x, y, g } of spawns) g.setAttribute('transform', `translate(${x} ${y}) scale(${k})`);
   };
   // Draws the view in place; a drag still going on slides again from this picture.
   const apply = () => {
@@ -1482,10 +1528,9 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
   let focused = null;
   svg.addEventListener('focusout', () => { if (document.hasFocus()) focused = null; });
   svg.addEventListener('focusin', (e) => {
-    const i = nodes.indexOf(e.target);
-    if (i < 0 || e.target === focused || !e.target.matches(':focus-visible')) return;
+    const p = pts[nodes.indexOf(e.target)] || spawns.find(({ g }) => g === e.target);
+    if (!p || e.target === focused || !e.target.matches(':focus-visible')) return;
     focused = e.target;
-    const p = pts[i];
     // The browser scrolls the clipped wrapper to a focused marker on its own; the viewBox is the camera.
     wrap.scrollTop = 0;
     wrap.scrollLeft = 0;
@@ -1546,7 +1591,7 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
     }
     if (down.size > 2) return;
     const at = atEvent(e);
-    if (e.target.closest('.wvw-marker')) {
+    if (e.target.closest('.wvw-marker, .wvw-spawn')) {
       armed = { id: e.pointerId, cx: e.clientX, cy: e.clientY, at };
       return;
     }

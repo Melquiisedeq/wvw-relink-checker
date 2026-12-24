@@ -468,6 +468,16 @@
   filter:drop-shadow(0 1px 2px rgba(0,0,0,.9)) drop-shadow(0 0 3px rgba(0,0,0,.6));
 }
 
+/* A team's spawn: the waypoint on its colour, the disc's rim dark over any terrain. */
+.wvw-spawn{cursor:pointer;}
+.wvw-spawn:focus{outline:none;}
+.wvw-spawn .disc{stroke:rgba(0,0,0,.85);stroke-width:12;}
+.wvw-spawn.own-red .disc{fill:#e0282c;}
+.wvw-spawn.own-blue .disc{fill:#1f78d8;}
+.wvw-spawn.own-green .disc{fill:#12a35a;}
+.wvw-spawn:hover .disc,
+.wvw-spawn:focus-visible .disc{stroke:#7fe8ff;}
+
 /* Righteous Indignation: swords and a clock under a marker that just changed hands. */
 /* Hoverable for the clock's label; the marker's hit area stops at the icon's box
    (see .hit). */
@@ -511,7 +521,8 @@
    that a CSS transform would replace, so its parts grow round the marker's centre; the
    rest darkens by a filter, the ground by .wvw-focus-veil. */
 .wvw-plot.is-focused .wvw-marker.is-lit > *{transform:scale(1.25);}
-.wvw-plot.is-focused .wvw-marker:not(.is-lit){filter:brightness(.55);}
+.wvw-plot.is-focused .wvw-marker:not(.is-lit),
+.wvw-plot.is-focused .wvw-spawn{filter:brightness(.55);}
 .wvw-marker.own-red.is-lit:not(.is-selected) .pip{filter:drop-shadow(0 0 5px #ff8080) drop-shadow(0 0 2px #ff8080);}
 .wvw-marker.own-blue.is-lit:not(.is-selected) .pip{filter:drop-shadow(0 0 5px #8cb8ff) drop-shadow(0 0 2px #8cb8ff);}
 .wvw-marker.own-green.is-lit:not(.is-selected) .pip{filter:drop-shadow(0 0 5px #5fe89e) drop-shadow(0 0 2px #5fe89e);}
