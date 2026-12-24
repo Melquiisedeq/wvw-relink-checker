@@ -69,11 +69,9 @@ export function fakeSheet(name, { maxRows = 1000, maxColumns = 8, rows = [] } = 
   const cell = (r, c) => (s.data[r - 1] || [])[c - 1] ?? '';
   s.getLastRow = () => s.data.length;
   s.getMaxRows = () => s.maxRows;
-  s.getMaxColumns = () => s.maxColumns;
   s.setName = (n) => { s.name = n; return s; };
   s.clear = () => { s.data = []; return s; };
   s.insertRowsAfter = (_, n) => { s.maxRows += n; };
-  s.insertColumnsAfter = (_, n) => { s.maxColumns += n; };
   s.deleteRows = (from, n) => { s.data.splice(from - 1, n); s.maxRows -= n; };
   s.getRange = (r, c, nr, nc) => {
     if (typeof r === 'string') {

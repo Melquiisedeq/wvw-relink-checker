@@ -21,7 +21,8 @@ function load({ props = { ingest: KEY }, answer } = {}) {
   const logger = fakeLogger();
   const ctx = loadScript(src, {
     UrlFetchApp: { fetch: (url, opt) => { calls.push({ url, opt }); return answer(url, opt, calls.length); } },
-    Utilities: fakeUtilities({ sleeps }), Logger: logger, Date: clock.Date,
+    // A wait moves the clock, as a real one does.
+    Utilities: { ...fakeUtilities(), sleep: (ms) => { sleeps.push(ms); clock.advance(ms); } }, Logger: logger, Date: clock.Date,
     PropertiesService: { getScriptProperties: () => fakeProps(props) }
   }, 'Notes_');
   return { ctx, calls, sleeps, logger, clock, run: () => ctx.notesTick() };
@@ -82,6 +83,37 @@ test('notesTick: one GET of the wiki\'s index with our User-Agent, then one sign
   const r = await w.call(new Request(push.url, { method: 'POST', body: push.opt.payload, headers: push.opt.headers }));
   assert.equal(r.status, 200);
   assert.equal(w.sql.prepare('SELECT count(*) n FROM note_group').get().n, 6);
+});
+
+test('a huge page is read as its first 60 dated pages and 60 updates', () => {
+  const { ctx } = load({ answer: () => null });
+  const day = (i) => new Date(Date.UTC(2026, 0, 1 + 7 * i));
+  const name = (d) => d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  const link = (d) => `<a href="/wiki/Game_updates/${d.toISOString().slice(0, 10)}">x</a>`;
+  const update = (title) => `<h2>${title}</h2><ul><li>WvW x</li></ul>`;
+  const page = (s) => '<div class="mw-parser-output">' + s + '</div>';
+  const days = Array.from({ length: 61 }, (_, i) => day(i));
+  // Each link twice: a page counts once. The 61st page is not counted, so its update has none to sit on.
+  const manyPages = page(days.map((d) => link(d) + link(d)).join('') + update('Update - ' + name(days[60])) + update('Update - ' + name(days[59])));
+  assert.deepEqual(Array.from(ctx.out.notes(manyPages), (n) => n.update), ['Update - ' + name(days[59])]);
+  const titles = ['Update', 'Update 2', 'Late Notes'].flatMap((t) => days.slice(0, 21).map((d) => t + ' - ' + name(d)));
+  const got = ctx.out.notes(page(days.slice(0, 21).map(link).join('') + titles.map(update).join('')));
+  assert.deepEqual(Array.from(got, (n) => n.update), titles.slice(0, 60));
+});
+
+test('notesTick: a push answered 500 and then 200 is signed again, and the Worker takes both', async () => {
+  const html = fixture('index-2026-11-24.html');
+  let pushes = 0;
+  const s = load({ answer: (url) => (url.endsWith('/api/ingest/notes') ? httpResponse(pushes++ ? 200 : 500, '') : httpResponse(200, html)) });
+  s.run();
+  assert.equal(pushes, 2);
+  // The first try reached the Worker and only its answer was lost.
+  const w = workerHarness({ start: NOW + 3000, secrets: { INGEST_NOTES: KEY } });
+  for (const push of s.calls.slice(1)) {
+    const r = await w.call(new Request(push.url, { method: 'POST', body: push.opt.payload, headers: push.opt.headers }));
+    assert.equal(r.status, 200);
+  }
+  assert.ok(s.calls.every((c) => c.opt.timeoutSeconds === 30), 'every request gives up after 30 s');
 });
 
 test('a message over 60 KB loses its oldest pages, each whole', () => {
