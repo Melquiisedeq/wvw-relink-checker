@@ -79,17 +79,17 @@ jobs:
   # downloaded (the image's Google Chrome). The tests run the pull request's JavaScript in a browser:
   # throwaway machine, read-only token, no secret. The API and the sheets answer from a recording, so
   # a GW2 outage cannot turn a pull request red.
-  # Two machines, one half of the suite each (--shard); a red half does not cancel the other.
+  # Three machines, a third of the suite each (--shard); a red one does not cancel the others.
   # The tests tagged @timing (they count frames, which a busy shared machine moves), @quarantine
   # and @advisory run in the warn job.
   e2e:
-    name: e2e (${{ matrix.shard }}/2)
+    name: e2e (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 17
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     defaults:
       run:
         working-directory: tests/e2e
@@ -114,14 +114,14 @@ jobs:
           token="$(openssl rand -hex 16)"
           echo "::stop-commands::$token"
           set +e
-          E2E_COVERAGE=1 E2E_RESUME="$token" npx playwright test --shard="$SHARD/2" --grep-invert '@timing|@quarantine|@advisory'
+          E2E_COVERAGE=1 E2E_RESUME="$token" npx playwright test --shard="$SHARD/3" --grep-invert '@timing|@quarantine|@advisory'
           code=$?
           echo "::$token::"
           exit "$code"
 
-      # Every test's time in this half (support/summary.mjs), red runs too. Seven days: the main
+      # Every test's time in this part (support/summary.mjs), red runs too. Seven days: the main
       # branch's runs are read for the ceilings in data/time-budget.json, and a week holds a few merges.
-      - name: Keep this half's test times
+      - name: Keep this part's test times
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -130,7 +130,7 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
-      # The raw V8 coverage of this half, for the coverage job to join. Hidden files are
+      # The raw V8 coverage of this part, for the coverage job to join. Hidden files are
       # opted in: the folder starts with a dot, and upload-artifact skips those by default.
       - name: Keep this shard's coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -151,7 +151,7 @@ jobs:
           if-no-files-found: ignore
 
   # What may fail without blocking (the rule: CONTRIBUTING.md): not in page's needs and not in the
-  # ruleset. No coverage: the coverage job joins the e2e halves only.
+  # ruleset. No coverage: the coverage job joins the e2e parts only.
   warn:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -200,9 +200,10 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
-  # Coverage (support/coverage.mjs says how): the two halves' raw coverage joined with the node tests,
-  # run again here with V8 coverage on, so the rules job and page keep their names and rule. A file whose node --test coverage falls more than 0.5 point fails
-  # this job, so `page`; the browser's share is reported, never a floor.
+  # Coverage (support/coverage.mjs says how): the three parts' raw coverage joined with the node tests,
+  # run again here with V8 coverage on, so the rules job and page keep their names and rule. A file whose
+  # node --test coverage falls more than 0.5 point fails this job, so `page`; the browser's share is reported,
+  # never a floor.
   coverage:
     needs: [e2e]
     runs-on: ubuntu-latest
@@ -218,23 +219,23 @@ jobs:
       - name: Install the test dependencies from the lockfile
         run: npm ci --ignore-scripts
 
-      # Without merge-multiple each half lands in its own folder, shards/coverage-shard-<n>/.
-      - name: Download both halves' coverage
+      # Without merge-multiple each part lands in its own folder, shards/coverage-shard-<n>/.
+      - name: Download every part's coverage
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: coverage-shard-*
           path: tests/e2e/shards
 
-      # Exactly two folders: a missing half fails here by name, not later as a coverage drop.
-      - name: Join the halves
+      # Exactly three folders: a missing part fails here by name, not later as a coverage drop.
+      - name: Join the parts
         run: |
           count=$(ls -d shards/coverage-shard-* | wc -l)
-          if [ "$count" -ne 2 ]; then
-            echo "expected 2 coverage shards, found $count" >&2
+          if [ "$count" -ne 3 ]; then
+            echo "expected 3 coverage shards, found $count" >&2
             exit 1
           fi
           mkdir -p test-results/coverage/.cache
-          # One copy per folder: the source-<hash>.json files share names across halves (same content), and one cp refuses them.
+          # One copy per folder: the source-<hash>.json files share names across parts (same content), and one cp refuses them.
           for d in shards/coverage-shard-*/; do cp "$d"* test-results/coverage/.cache/; done
 
       - name: Coverage per file, and node's may not fall

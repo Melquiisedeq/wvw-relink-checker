@@ -21,8 +21,8 @@ export default defineConfig({
   workers: process.env.RECORD ? 1 : 3,
   globalSetup: './support/record.mjs',
   // On CI a big red stops early, with the e2e FAIL lines printed, instead of
-  // GitHub cancelling the job with none. CI runs one half of the suite per job (--shard,
-  // in checks.yml), so globalTimeout is a half's: it stays under that job's
+  // GitHub cancelling the job with none. CI runs a third of the suite per job (--shard,
+  // in checks.yml), so globalTimeout is one part's: it stays under that job's
   // timeout-minutes, with room for the setup and the trace upload.
   maxFailures: CI ? 10 : 0,
   globalTimeout: CI ? 14 * 60 * 1000 : 0,
