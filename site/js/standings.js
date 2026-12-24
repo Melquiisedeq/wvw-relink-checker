@@ -513,8 +513,8 @@ function copyWeekHeldBack(body, bodies) {
 }
 
 // For the peek: a region inside its reset window, outside a relink, whose summary holds every
-// tier on show on a later week, written within LATEST_SUMMARY_FRESH_MS. The load it asks reads
-// the copy, which copyWeekHeldBack still judges.
+// tier on show on a later week, written within LATEST_SUMMARY_FRESH_MS. The read it asks for is
+// of the copy, which copyWeekHeldBack still judges.
 function summaryTurned(region) {
   const now = steadyNow();
   if (!regionResetting(region, now) || relinkReset(region, lastResetOf(region, now))) return false;

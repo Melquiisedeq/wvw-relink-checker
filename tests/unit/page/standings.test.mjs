@@ -489,8 +489,11 @@ test('peekLatest: at the turn an open map takes the new week from our copy, aske
   const held = naTiers();
   for (const m of held) p.run(`matchDataCache.set('${m.id}', ${JSON.stringify(m)})`);
   p.set('resetNA', turn - p.run('RELINK_WEEK_MS'));
-  const summary = (start) => Object.fromEntries(held.map((m) => [m.id,
-    { start, score: 0, at: (p.clock.now - p.run('ownClockLead') - 20e3) / 1000 }]));
+  // The other region, in hand on the week it still plays: it does not hold this one back.
+  const other = bodyAt(matches.find((m) => m.id === '2-1'), turn - 24 * 60 * MIN);
+  p.call('keepNewestMatch', other);
+  const row = (start) => ({ start, score: 0, at: (p.clock.now - p.run('ownClockLead') - 20e3) / 1000 });
+  const summary = (start) => ({ ...Object.fromEntries(held.map((m) => [m.id, row(start)])), '2-1': row(Date.parse(other.start_time)) });
   let sum = summary(turn), bodies = copy.slice(1), reads = 0, loads = 0, mapTold = [];
   p.set('fetchOwnApi', async () => sum);
   p.set('latestRead', async () => {
