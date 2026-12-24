@@ -18,6 +18,20 @@ const guildNameCache = new Map();    // guildId -> { ok, data } | { ok: false, e
 const teamToMatchId = new Map();     // teamId -> matchId
 const matchDataCache = new Map();    // matchId -> match object from the API
 
+// The hour in the visitor's own clock and language. Building the formatter is most of the cost of
+// toLocaleTimeString, so one is kept, until the computer's time zone changes with the page open.
+let hourFormat = null, hourZone = null;
+function hourText(ms) {
+  const at = new Date(ms);
+  if (Number.isNaN(at.getTime())) return String(at);
+  const zone = new Date().getTimezoneOffset();
+  if (!hourFormat || zone !== hourZone) {
+    hourFormat = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit' });
+    hourZone = zone;
+  }
+  return hourFormat.format(at);
+}
+
 // ---- The explanation bubble ----
 // A touch screen and a keyboard never show a `title`: the sentences that live in one (the relink bar's blocks, a
 // tier arrow) open from the text itself. The live region is in the page before the press, so a screen reader

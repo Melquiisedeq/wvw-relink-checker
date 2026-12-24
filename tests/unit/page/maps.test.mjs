@@ -7,34 +7,47 @@ import { OLD_TICK, WAR_CAPTURE } from '../../e2e/support/gw2.mjs';
 const SEC = 1000;
 
 test('missedSpan: a suffix shared by both times is written once, different ones twice, none in 24 h (js/maps.js)', () => {
-  const page = fresh();
   // The clock face is the test's: the time is the number of minutes, written
   // the way each locale writes it, so the machine's locale decides nothing.
-  const face = (kind) => `Date.prototype.toLocaleTimeString = function () {
-    const m = Math.floor(this.getTime() / 60000) % 1440, h = Math.floor(m / 60), mm = String(m % 60).padStart(2, '0');
-    if (${JSON.stringify(kind)} === '24') return String(h).padStart(2, '0') + ':' + mm;
-    return String(h % 12 || 12).padStart(2, '0') + ':' + mm + (h < 12 ? ' AM' : ' PM');
-  }`;
+  const face = (kind) => {
+    const page = fresh();
+    page.run(`Intl.DateTimeFormat = class { format(d) {
+      const m = Math.floor(d.getTime() / 60000) % 1440, h = Math.floor(m / 60), mm = String(m % 60).padStart(2, '0');
+      if (${JSON.stringify(kind)} === '24') return String(h).padStart(2, '0') + ':' + mm;
+      return String(h % 12 || 12).padStart(2, '0') + ':' + mm + (h < 12 ? ' AM' : ' PM');
+    } }`);
+    return (a, b) => page.call('missedSpan', a, b);
+  };
   const at = (h, m) => (h * 60 + m) * MIN;
-  const span = (a, b) => page.call('missedSpan', a, b);
-  page.run(face('12'));
+  const span = face('12');
   assert.equal(span(at(17, 3), at(17, 33)), '05:03–05:33 PM', 'both PM');
   assert.equal(span(at(9, 3), at(9, 33)), '09:03–09:33 AM', 'both AM');
   assert.equal(span(at(11, 50), at(12, 10)), '11:50 AM–12:10 PM', 'AM to PM');
   assert.equal(span(at(23, 50), at(0, 10)), '11:50 PM–12:10 AM', 'PM to AM');
-  page.run(face('24'));
-  assert.equal(span(at(17, 3), at(17, 33)), '17:03–17:33', '24 h, no suffix');
+  assert.equal(face('24')(at(17, 3), at(17, 33)), '17:03–17:33', '24 h, no suffix');
+});
+
+test('hourText: one formatter is kept until the zone changes with the page open; no date is no hour (js/dom.js)', () => {
+  const page = fresh();
+  page.run(`var built = 0, zone = 0;
+    Date.prototype.getTimezoneOffset = () => zone;
+    Intl.DateTimeFormat = class { constructor() { built++; this.zone = zone; } format() { return 'zone ' + this.zone; } };`);
+  const hours = () => [page.call('hourText', 0), page.call('hourText', 60000)];
+  assert.deepEqual([...hours(), page.run('built')], ['zone 0', 'zone 0', 1]);
+  page.run('zone = 60');
+  assert.deepEqual([...hours(), page.run('built')], ['zone 60', 'zone 60', 2]);
+  assert.equal(page.call('hourText', NaN), 'Invalid Date');
 });
 
 test('missedSpan: the start after "yesterday" keeps both suffixes, and within a day they merge (js/maps.js)', () => {
   const page = fresh();
   // The calendar is UTC and the clock face the test's, so the machine's zone and locale decide nothing.
   page.run(`Object.assign(Date.prototype, {
-    getFullYear() { return this.getUTCFullYear(); }, getMonth() { return this.getUTCMonth(); }, getDate() { return this.getUTCDate(); },
-    toLocaleTimeString() {
-      const h = this.getUTCHours(), mm = String(this.getUTCMinutes()).padStart(2, '0');
+    getFullYear() { return this.getUTCFullYear(); }, getMonth() { return this.getUTCMonth(); }, getDate() { return this.getUTCDate(); } });
+    Intl.DateTimeFormat = class { format(d) {
+      const h = d.getUTCHours(), mm = String(d.getUTCMinutes()).padStart(2, '0');
       return String(h % 12 || 12).padStart(2, '0') + ':' + mm + (h < 12 ? ' AM' : ' PM');
-    } })`);
+    } }`);
   const span = (a, b) => page.call('missedSpan', Date.parse(a), Date.parse(b));
   assert.equal(span('2026-12-06T15:00:00Z', '2026-12-07T12:00:00Z'), '03:00 PM yesterday\u201312:00 PM');
   assert.equal(span('2026-12-06T11:00:00Z', '2026-12-06T14:00:00Z'), '11:00 AM\u201302:00 PM');

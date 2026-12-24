@@ -626,7 +626,7 @@ async function loadStandings(origin = 'cycle') {
     }
 
     updateRelinkFromMatches(naMatches, euMatches);
-    const syncedAt = `Synced ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    const syncedAt = `Synced ${hourText(Date.now())}`;
     if (answered.length > 0) standingsEverLoaded = true;
     if (naMatches) standingsRegions.add('1');
     if (euMatches) standingsRegions.add('2');
