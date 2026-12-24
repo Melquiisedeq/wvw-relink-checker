@@ -1221,7 +1221,6 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
   svg.appendChild(defs);
   const emblemFilter = emblemFilterFactory(defs, `wvw-emblem-${++plotSerial}`);
 
-  // Which side holds the objective inside each sector, so the ground itself can be tinted.
   const ownerBySector = new Map();
   for (const p of pts) {
     if (p.meta.sector_id) ownerBySector.set(p.meta.sector_id, p.ob.owner);
@@ -1999,7 +1998,6 @@ function paintMapBoard(board, match, isLive) {
   for (const type of types) {
     const h = document.createElement('span');
     h.textContent = type;
-    // A column picks that type on the map, whoever holds it.
     h.dataset.focusType = type;
     h.setAttribute('role', 'button');
     h.tabIndex = 0;
@@ -2018,7 +2016,6 @@ function paintMapBoard(board, match, isLive) {
   for (const r of rows) {
     const line = document.createElement('div');
     line.className = `wvw-board-row own-${r.color}`;
-    // Anywhere on the row picks the team; a cell, the team and that type.
     line.dataset.focusColor = r.color;
 
     const name = document.createElement('span');

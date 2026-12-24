@@ -47,9 +47,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # A syntax error in a file of site/js takes the whole page down, and says so
-      # nowhere except the browser console of whoever opened it; one in the Worker, a
-      # check or an Apps Script shows only when it runs. node --check parses without
-      # running; node does not know .gs, hence the temporary .js copies.
+      # nowhere except the browser console of whoever opened it. node --check parses
+      # without running; node does not know .gs, hence the temporary .js copies.
       - name: Parse every script
         run: |
           set -euo pipefail
@@ -201,8 +200,9 @@ jobs:
           if-no-files-found: ignore
 
   # Coverage (support/coverage.mjs says how): the two halves' raw coverage joined with the node tests,
-  # run again here with V8 coverage on, so the rules job and page keep their names and rule. A file whose node --test coverage falls more than 0.5 point fails
-  # this job, so `page`; the browser's share is reported, never a floor.
+  # run again here with V8 coverage on, so the rules job and page keep their names and rule. A file whose
+  # node --test coverage falls more than 0.5 point fails this job, so `page`; the browser's share is
+  # reported, never a floor.
   coverage:
     needs: [e2e]
     runs-on: ubuntu-latest

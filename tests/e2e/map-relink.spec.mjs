@@ -1,9 +1,5 @@
 // The maps over a tier that has just turned over or is being relinked, and over a
-// page whose written-out copy (js/wvw-static.js) did not arrive. What a player
-// sees: every objective drawn, none with an owner (Neutral), the line that says
-// the colours are late; and, when the static copy is missing, the same map drawn
-// from the API, or the plain sentence when the read of /v2/wvw/objectives fails too (503). With the copy present the
-// map asks the game for neither list.
+// page whose written-out copy (js/wvw-static.js) did not arrive.
 import { test, expect } from './support/fixtures.mjs';
 import { answer, fail } from './support/faults.mjs';
 import { firstTier, later, load, openMap, recordedJson, serveList } from './support/steps.mjs';
