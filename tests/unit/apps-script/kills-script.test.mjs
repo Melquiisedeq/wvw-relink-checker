@@ -95,6 +95,13 @@ test('what the script signs the Worker accepts, and the rows are served by /api/
   assert.equal(r.sent(1).length, 1);
 });
 
+test('a match whose id is not a region and a tier reaches neither the sheet nor the Worker', () => {
+  const r = rig();
+  r.tick([match('=IMPORTDATA("https://example.invalid/")'), match('1-10'), match('x1-2'), match('2-5')]);
+  assert.deepEqual(r.sheet.data.map((row) => row[1]), ['2-5']);
+  assert.deepEqual(r.sent(0).map((row) => row[1]), ['2-5']);
+});
+
 test('without the ingest secret the sheet is written and nothing is sent', () => {
   const r = rig({ props: {} });
   r.tick([match('1-1')]);
@@ -241,11 +248,7 @@ test('the sheet keeps two hours, never deletes what was just written, and grows 
   assert.deepEqual(plain(stale.sheet.data).map((x) => x[1]), ['1-1']);
 });
 
-test('a sheet that is missing is made, and one with too few columns is widened', () => {
-  const r = rig({ sheet: fakeSheet('kills', { maxColumns: 6 }) });
-  r.tick([match('1-1')]);
-  assert.equal(r.sheet.maxColumns, 8);
-  assert.equal(r.sheet.data.length, 1);
+test('a sheet that is missing is made', () => {
   const bare = rig();
   bare.ctx.SpreadsheetApp.getActive().sheets.length = 0;
   bare.tick([match('1-1')]);

@@ -27,6 +27,7 @@ const RESET_RATIO = 0.5;                  // below this it is the weekly reset
 const ALARM_AFTER = 6;                    // ticks to the 1st alarm
 const ALARM_EVERY = 72;                   // ticks between reminders
 const API         = 'https://api.guildwars2.com/v2/wvw/matches';
+const MATCH_ID    = /^[12]-[1-9]$/;
 // The whole match body, read twice at once: score, kills and start_time come from one
 // body, so they agree; the small routes can disagree and would write old kills under a
 // new time. A second read raises the odds of a fresh body; each read spends execution
@@ -67,7 +68,8 @@ function run_() {
       for (const m of body) {
         // Without a start_time, a score sum or maps the match is left out of
         // this body: no telling live from frozen, no guard against a lagging node.
-        if (!m || typeof m.id !== 'string' || !m.start_time || !Array.isArray(m.maps)) continue;
+        // The id goes into the sheet, where text starting with "=" is a formula.
+        if (!m || typeof m.id !== 'string' || !MATCH_ID.test(m.id) || !m.start_time || !Array.isArray(m.maps)) continue;
         const sum = scoreSum_(m.scores);
         if (sum === undefined) continue;
         const c = { m: m, st: Date.parse(m.start_time) || 0, sum: sum, kd: killsDeaths_(m.maps) };
@@ -93,10 +95,6 @@ function run_() {
   // One read serves both each matchup's last value and the window's cut; reads and writes are not alternated.
   const width = 4 + MAPS.length;
   const lastRow = sh.getLastRow();
-  // getRange past the sheet's last column throws, and an older sheet has fewer columns.
-  if (sh.getMaxColumns() < width) {
-    sh.insertColumnsAfter(sh.getMaxColumns(), width - sh.getMaxColumns());
-  }
   const old = lastRow > 0 ? sh.getRange(1, 1, lastRow, width).getValues() : [];
 
   const prev = {};

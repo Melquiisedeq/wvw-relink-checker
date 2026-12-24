@@ -256,12 +256,13 @@ test('without a baseline one is taken and the cell stays dark', () => {
   }
 });
 
-test('a baseline older than 45 days is retaken, the month stays dark, the tick throws after repairing, and the push still goes', async () => {
+test('a baseline older than 45 days is retaken, that tick stays dark and throws after repairing, and the push still goes', async () => {
   const live = guilds(300, 300);
   for (const old of ['na', 'eu']) {
     const r = rig({ live });
     r.seed(old, INSIDE - 46 * DAY);
-    assert.throws(() => r.tick(), /the baseline was 46 days old/);
+    // The e-mail does not rule out a notice: the teams may still move in this window.
+    assert.throws(() => r.tick(), /the baseline was 46 days old.* no notice this month if either region had already moved, a normal one otherwise/);
     assert.equal(r.a1(), `${ASSIGN}:0`, 'dark although both moved');
     for (const region of ['na', 'eu']) assert.deepEqual(r.baseline(region), rowsOf(live, INSIDE), region);
     assert.equal(r.a2(), String(INSIDE));

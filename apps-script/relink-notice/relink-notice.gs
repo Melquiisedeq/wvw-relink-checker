@@ -483,8 +483,8 @@ var RelinkNotice_ = (function () {
       // logged: it may cost the month's notice, and somebody has to know why.
       throw new Error('teams notice: the baseline was ' + days + ' days old, '
         + 'more than one relink cycle, so a whole window was missed. A fresh '
-        + 'one has been taken: there will be no notice this month and the next '
-        + 'window works normally. Check whether this trigger was disabled.');
+        + 'one has been taken: no notice this month if either region had '
+        + 'already moved, a normal one otherwise. Check whether this trigger was disabled.');
     }
 
     if (!moved) {
