@@ -65,6 +65,11 @@ var Notes_ = (function () {
   var MAX_BODY = 60000;
   // The Worker refuses a message of more notes than this.
   var MAX_NOTES = 20;
+  // What one page read counts: the work grows with updates times pages, and a page's text is
+  // written by strangers.
+  var MAX_PAGES = 60;
+  var MAX_UPDATES = 60;
+  var TIMEOUT_SECONDS = 30;
   var SEED_DAYS = 60;
   var PAGE_SKEW_DAYS = 3;
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
@@ -72,7 +77,7 @@ var Notes_ = (function () {
   var UPDATE_RE = /^(?:Update(?: [2-9])?|Late Notes) - ([A-Z][a-z]+) (\d{1,2}), (20\d\d)$/;
   var PAGE_HREF_RE = /^\/wiki\/Game_updates\/(20\d\d-\d\d-\d\d)$/;
   var MONTH_HREF_RE = /^\/wiki\/Game_updates\/([A-Z][a-z]+)_(20\d\d)$/;
-  var WVW_RE = /\bWvW\b|World vs\. World|World vs|War Score|Borderlands|Eternal Battlegrounds|skirmish|dolyak|\bsiege\b|Stonemist|\bkeeps?\b|\bsentry\b|Obsidian Sanctum|Edge of the Mists|\brelink/;
+  var WVW_RE = /\bWvW\b|World vs|War Score|Borderlands|Eternal Battlegrounds|skirmish|dolyak|\bsiege\b|Stonemist|\bkeeps?\b|\bsentry\b|Obsidian Sanctum|Edge of the Mists|\brelink/;
   var ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
 
@@ -142,7 +147,7 @@ var Notes_ = (function () {
           inh = null;
         } else if (name === 'li' && lis.length) {
           var c = lis.pop();
-          c.text = c.text.replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
+          c.text = c.text.replace(/\s+/g, ' ').trim();
           rows.push(c);
         }
         continue;
@@ -155,7 +160,8 @@ var Notes_ = (function () {
         continue;
       }
       var a = attrs(tag);
-      if (name === 'a' && a.href && PAGE_HREF_RE.test(a.href)) pages.push(PAGE_HREF_RE.exec(a.href)[1]);
+      var dated = name === 'a' && a.href ? PAGE_HREF_RE.exec(a.href) : null;
+      if (dated && pages.length < MAX_PAGES && pages.indexOf(dated[1]) < 0) pages.push(dated[1]);
       if (name === 'a' && a.href && MONTH_HREF_RE.test(a.href) && months.indexOf(a.href) < 0) months.push(a.href);
       if ((a['class'] || '').indexOf('mw-parser-output') >= 0) on = true;
       if (!on || stop) continue;
@@ -229,6 +235,7 @@ var Notes_ = (function () {
       var day = dayOf(r.h2);
       if (!day) return;
       if (!byUpdate[r.h2]) {
+        if (out.length >= MAX_UPDATES) return;
         var page = pageOf(day, list);
         if (!page) return;
         var lead = Array.from(leadText(p.leads[r.h2] || '')).slice(0, MAX_LEAD).join('');
@@ -251,12 +258,12 @@ var Notes_ = (function () {
   }
 
   // A request tried up to TRIES times while it fails or answers 5xx (UrlFetchApp never retries).
-  function fetchTried(url, opt) {
+  function fetchTried(url, options) {
     var last = null;
     for (var i = 0; i < TRIES; i++) {
       if (i) Utilities.sleep(WAIT_MS * i);
       try {
-        last = UrlFetchApp.fetch(url, opt);
+        last = UrlFetchApp.fetch(url, options());
         if (last.getResponseCode() < 500) return last;
       } catch (e) {
         last = e;
@@ -287,10 +294,13 @@ var Notes_ = (function () {
 
   // A wiki page's HTML; thrown when the wiki does not give it, so the trigger's failure e-mail says so.
   function wikiPage(url) {
-    var res = fetchTried(url, {
-      headers: { 'User-Agent': USER_AGENT },
-      muteHttpExceptions: true,
-      followRedirects: false
+    var res = fetchTried(url, function () {
+      return {
+        headers: { 'User-Agent': USER_AGENT },
+        muteHttpExceptions: true,
+        followRedirects: false,
+        timeoutSeconds: TIMEOUT_SECONDS
+      };
     });
     if (!res || typeof res.getResponseCode !== 'function' || res.getResponseCode() !== 200) {
       throw new Error('wiki: ' + (res && res.getResponseCode ? 'HTTP ' + res.getResponseCode() : res));
@@ -302,17 +312,21 @@ var Notes_ = (function () {
   function send(list, secret) {
     var fitted = fit(list);
     var body = fitted.body;
-    var t = Math.floor(Date.now() / 1000);
-    var sig = hex(Utilities.computeHmacSha256Signature(
-      Utilities.newBlob(t + '\n' + INGEST_PATH + '\n' + body).getBytes(),
-      Utilities.newBlob(secret).getBytes()));
-    var sent = fetchTried(INGEST + INGEST_PATH, {
-      method: 'post',
-      contentType: 'application/json',
-      payload: body,
-      headers: { 'x-wvw-time': String(t), 'x-wvw-sig': sig },
-      muteHttpExceptions: true,
-      followRedirects: false
+    // Signed inside the try: the Worker takes each time once, even from a try that failed.
+    var sent = fetchTried(INGEST + INGEST_PATH, function () {
+      var t = Math.floor(Date.now() / 1000);
+      var sig = hex(Utilities.computeHmacSha256Signature(
+        Utilities.newBlob(t + '\n' + INGEST_PATH + '\n' + body).getBytes(),
+        Utilities.newBlob(secret).getBytes()));
+      return {
+        method: 'post',
+        contentType: 'application/json',
+        payload: body,
+        headers: { 'x-wvw-time': String(t), 'x-wvw-sig': sig },
+        muteHttpExceptions: true,
+        followRedirects: false,
+        timeoutSeconds: TIMEOUT_SECONDS
+      };
     });
     var code = sent && sent.getResponseCode ? sent.getResponseCode() : String(sent);
     if (code !== 200) throw new Error('push: ' + code);

@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { loadPage } from './harness.mjs';
+import { loadPage, matches } from './harness.mjs';
 
 const page = loadPage(0);
 const { objectives, sectors } = page.run('WVW_STATIC');
@@ -43,6 +43,34 @@ test('no two markers of a map overlap: the radii sum to less than the distance (
     }
   }
   assert.deepEqual(bad, [], `markers overlap: ${bad.join('; ')}`);
+});
+
+// The waypoint inside each spawn's sector, its id and place (/v2/continents/2/floors/3/regions/7/maps/<map>). The game
+// says whose a spawn is (the recorded matches) and its sector (the catalogue), never where it stands.
+const SPAWN_POINT = {
+  '38-124': [1019, 10562.3, 13020.3], '38-130': [1018, 11889.6, 15719.6], '38-131': [1020, 9081.58, 15652.5],
+  '95-103': [1246, 7810.08, 14728.8], '95-111': [1244, 6918.62, 12519], '95-112': [1242, 5982.5, 14787.3],
+  '96-103': [1240, 14978.1, 14088.8], '96-111': [1238, 14086.6, 11879], '96-112': [1236, 13150.5, 14147.3],
+  '1099-107': [2187, 12111.4, 11893.5], '1099-108': [2247, 9518.5, 11814.3], '1099-117': [2276, 10757.3, 9181.29],
+};
+test('each spawn waypoint sits on the game\'s own spot, in its team\'s spawn sector, clear of every marker (SPAWN_AT, js/maps.js)', () => {
+  const spawns = page.run('SPAWN_AT');
+  const r = page.run('SPAWN_SIZE');
+  const maps = matches.flatMap((m) => m.maps);
+  for (const id of [38, 95, 96, 1099]) {
+    const owners = maps.find((m) => m.id === id).objectives.filter((o) => o.type === 'Spawn');
+    assert.equal(spawns[id].length, 3, `map ${id}`);
+    for (const { id: spawn, owner } of owners) {
+      const [, x, y, point] = spawns[id].find(([team]) => team === owner.toLowerCase());
+      const [want, ...spot] = SPAWN_POINT[spawn];
+      assert.equal(point, want, `${owner}'s point on map ${id}`);
+      assert.ok(Math.hypot(x - spot[0], y - spot[1]) < 0.1, `${owner}'s on map ${id} off its spot`);
+      const { sector_id } = objectives.find((o) => o.id === spawn);
+      assert.ok(inside([x, y], sectors[id].find((s) => s.id === sector_id).bounds), `${owner}'s on map ${id} outside its sector`);
+      const hit = drawn.filter(({ o, at }) => o.map_id === id && Math.hypot(at[0] - x, at[1] - y) <= r + size[o.type]);
+      assert.equal(hit.map(({ o }) => o.id).join(), '', `under ${owner}'s spawn on map ${id}`);
+    }
+  }
 });
 
 const SEARED_MAPS = [1651, 1652, 1654];
