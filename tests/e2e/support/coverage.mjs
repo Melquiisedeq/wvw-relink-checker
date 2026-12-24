@@ -2,7 +2,7 @@
 // from the browser (every spec, through the `wvw` fixture) and from `node --test`
 // (the page's scripts in a node:vm, the /api Worker, the Supabase reader), joined by
 // monocart-coverage-reports into lines and branches per file: site/js,
-// worker/index.mjs and supabase/reader.mjs. The joined numbers are a report only.
+// worker/*.mjs and supabase/reader.mjs. The joined numbers are a report only.
 // The floor is on node --test's numbers alone: data/coverage.json holds them, and a
 // file that falls more than TOLERANCE points, in lines or branches, fails `check`.
 // The browser's share stays out of it: two runs of one commit differ there (a page
@@ -42,8 +42,8 @@ const options = (outputDir = OUT) => ({
   name: 'wvwrelink',
   outputDir,
   reports: [['json-summary', { file: 'summary.json' }], ['json', { file: 'istanbul.json' }]],
-  // Only the page's scripts and the Worker; every other file the runs touched stays out.
-  entryFilter: entry => /\/site\/js\/.+\.js$|\/(worker\/index|supabase\/reader)\.mjs$/.test(entry.url),
+  // Only the page's scripts, the Worker and the reader (tests/unit/worker/ is not the Worker); every other file the runs touched stays out.
+  entryFilter: entry => /^(?!.*\/tests\/).+\/(site\/js\/.+\.js|(worker\/\w+|supabase\/reader)\.mjs)$/.test(entry.url),
   sourceFilter: () => true,
   baseDir: ROOT,
   logging: 'error',
