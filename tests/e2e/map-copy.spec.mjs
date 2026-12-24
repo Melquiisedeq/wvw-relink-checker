@@ -83,6 +83,37 @@ test.describe('copying the waypoint link', () => {
     expect(await selected(page), 'no objective is picked').toEqual([]);
   });
 
+  test("a spawn's mark: an icon as wide as a keep's, a cyan ring under mouse or keyboard, a glow that takes no click", async ({ page, wvw }) => {
+    await boardOpen(page, wvw);
+    const pop = page.locator(POP);
+    const widths = what => pop.locator(what).evaluateAll(all => all.map(e => e.getBoundingClientRect().width.toFixed(1)));
+    await expect(pop.locator('.wvw-spawn image')).toHaveCount(3);
+    const spawns = await widths('.wvw-spawn image'), keeps = await widths('.wvw-wp image');
+    expect(keeps.length, 'waypoints on keeps').toBeGreaterThan(0);
+    expect(new Set([...spawns, ...keeps]).size, `spawns ${spawns}, keeps ${keeps}`).toBe(1);
+
+    const mark = name => pop.getByRole('button', { name: new RegExp(`^${name} spawn waypoint`) });
+    const ring = name => mark(name).locator('.disc');
+    const cyan = 'rgb(127, 232, 255)';
+    await expect(ring('Green')).toHaveCSS('stroke', 'rgba(0, 0, 0, 0)');
+    await mark('Green').hover();
+    await expect(ring('Green')).toHaveCSS('stroke', cyan);
+    await mark('Blue').focus();
+    await page.keyboard.press('Tab');
+    await expect(mark('Green')).toBeFocused();
+    await page.mouse.move(0, 0);
+    await expect(ring('Green')).toHaveCSS('stroke', cyan);
+
+    // Shares of the glow's radius, out from its centre: inside the disc, then past it.
+    const takes = share => mark('Green').locator('.glow').evaluate((glow, share) => {
+      const b = glow.getBoundingClientRect();
+      const hit = document.elementFromPoint(b.x + b.width / 2 * (1 + share), b.y + b.height / 2);
+      return Boolean(hit.closest('.wvw-spawn'));
+    }, share);
+    expect(await takes(.9), 'a click on the disc is the spawn\'s').toBe(true);
+    expect(await takes(0.95), 'a click on the rim of the glow is not').toBe(false);
+  });
+
   test('on a computer no control covers a spawn waypoint or the word it writes', async ({ page, wvw, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await boardOpen(page, wvw);
