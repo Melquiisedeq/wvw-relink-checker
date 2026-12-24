@@ -43,6 +43,15 @@ test.describe('a tier whose objective lists are blank', () => {
     expect([...new Set(seen)], 'owners drawn').toEqual(['neutral']);
     expect((await titles(page)).every(t => / · Neutral$/.test(t)), 'every marker names Neutral').toBe(true);
     await expect(page.locator(WAITING)).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 650 });
+    const under = await page.evaluate(sel => {
+      const line = document.createRange();
+      line.selectNodeContents(document.querySelector(sel));
+      const t = line.getBoundingClientRect();
+      return [...document.querySelectorAll('.info-popover .wvw-zoom button')].map(b => b.getBoundingClientRect())
+        .filter(b => b.left < t.right && b.right > t.left && b.top < t.bottom && b.bottom > t.top).length;
+    }, WAITING);
+    expect(under, 'zoom buttons over the line in a low window').toBe(0);
     await expect(page.locator(WAITING)).toHaveText(/Just after reset/);
   });
 

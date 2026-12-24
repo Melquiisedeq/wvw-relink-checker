@@ -396,7 +396,7 @@ test.describe('a map opened before the week turned', () => {
       await wvw.settle();
       await expect(page.locator('.info-popover .wvw-waiting:not([hidden])'), `no "just after reset" notice on ${type}`).toHaveCount(0);
       await expect(page.locator('.info-popover .wvw-scorebar'), `the score bar on ${type}`).toHaveCount(1);
-      const titles = await page.$$eval('.info-popover .wvw-plot g[role="button"] > title', t => t.map(e => e.textContent));
+      const titles = await page.$$eval('.info-popover .wvw-plot .wvw-marker > title', t => t.map(e => e.textContent));
       owned.push(...titles.filter(t => !t.includes('Neutral')));
     }
     expect(owned.length, 'owned markers on the tabs clicked after the read').toBeGreaterThan(0);
@@ -416,7 +416,7 @@ test.describe('a map opened before the week turned', () => {
     await expect.poll(async () => (await kept(tier.id)).start, 'the read brought the new week').not.toBe(old.start);
     const now = await kept(tier.id);
     expect(now.red, 'the relink moved the red team').not.toBe(old.red);
-    const marker = page.locator('.info-popover .wvw-plot g[role="button"].own-red').first();
+    const marker = page.locator('.info-popover .wvw-plot .wvw-marker.own-red').first();
     await expect(marker, 'a red marker on the open tab').toHaveCount(1);
     await expect.poll(() => marker.locator('title').textContent(), 'the title of the open tab').toMatch(new RegExp(' \u00b7 ' + now.red.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?: \u00b7 |$)'));
     await marker.click();
