@@ -156,7 +156,7 @@ the page fetches and every key it stores must be listed there.
 
 `page` also fails if the page goes over its budget (`tests/e2e/data/budget.json`)
 or a file's coverage under `node --test` falls (`tests/e2e/data/coverage.json`); the message says
-which measure and which file. The browser tests run on two machines, `e2e (1/2)` and `e2e (2/2)`. Another job,
+which measure and which file. The browser tests run on four machines, `e2e (1/4)` to `e2e (4/4)`. Another job,
 `warn`, is not required: it runs the tests tagged `@timing` (they count frames, which a busy runner
 moves) and `@quarantine` (one that fails for the machine, not the page, until it is fixed); red there
 blocks nothing, and its summary says what failed. `@advisory` is a test that only warns by design: the axe accessibility scan of five screens (`tests/e2e/axe.spec.mjs`), whose violations the summary lists; it becomes a blocking check only by the owner's decision, with its list at zero. The coverage job's summary has the table per
