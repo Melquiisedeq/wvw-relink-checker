@@ -772,6 +772,10 @@ async function peekLatest() {
   if (copied.size && mapAhead) mapAhead(copied);
   const behind = [...copied].some((id) => now - steadyClockLead - newestMatches.get(id).at >= PEEK_BEHIND_MS);
   const turned = summaryTurned('NA') || summaryTurned('EU');
+  // An open map holds the load below back: it takes the new week from the copy itself.
+  if (turned && mapAhead && [...newestMatches].some(([id, k]) => latestSummary.get(id)?.start > Date.parse(k.match.start_time))) {
+    offerLate(await startLatest());
+  }
   if (!inHand && !behind && !turned) return;
   if (activeTrigger || standingsInFlight || standingsFailed.length || now - peekLoadedAt < PEEK_BEHIND_MS) return;
   peekLoadedAt = now;
