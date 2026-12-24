@@ -58,7 +58,9 @@ CONTRIBUTING.md  SECURITY.md  LICENSE
 
 **The scripts are not modules.** They share one global scope, so the order in
 `index.html` decides everything: `config.js` and `dom.js` come first because
-everything reads them, and `boot.js` comes last because it starts the page. A
+everything reads them, and `boot.js` comes last because it starts the page.
+(`region.js` runs before them, in the `<head>`, to put the visitor's region on
+the left before the first paint; it can use nothing from the others.) A
 new file goes into that list at the right position, not at the end by default.
 Three files are outside it, so they run after all of them: `maps.js`, the map
 drawing, which `maps-early.js` asks for once the standings are drawn or a map is
@@ -165,6 +167,17 @@ runs only the node tests and rewrites that file with their numbers.
 
 ## Words used in the code
 
+From the game:
+
+- **reset**: the weekly end of every match, on a fixed day and hour per region (`RESET_SCHEDULE`, `js/relink.js`);
+  the scores start again and teams may change tier.
+- **relink**: the reset, about once a month, at which the game also puts the guilds into new teams. Every
+  relink is a reset; most resets are not one.
+- **lockout**: the moment, before a relink, after which a guild can no longer choose where it plays next.
+- **tier**: one match of three teams (red, blue, green); tier 1 is the top of its region.
+- **skirmish**: a two-hour round of the match, called a block in some texts; its places pay victory points (**VP**),
+  and VP decide the week.
+
 The comments in `site/js/` and `worker/` lean on a few words in a narrow sense of their own:
 
 - **copy**: the Worker's stored copy of each match's newest game data, served at `/api/latest`.
@@ -195,7 +208,9 @@ One concern each. A fix and a redesign on the same branch means neither can be
 taken without the other, and the small one ends up waiting on the big one.
 
 A change in what the page does brings its test in the same pull request: a
-rule in `tests/unit/`, or a browser test in `tests/e2e/`. A bug fix brings a test
+rule in `tests/unit/`, or a browser test in `tests/e2e/`. For a rule of the page,
+`tests/unit/page/harness.mjs` loads the scripts and stands in for the DOM and the
+clock; `tests/unit/page/panels.test.mjs` is a short example to start from. A bug fix brings a test
 that fails before the fix and passes after it.
 
 If a change is visible on the page, say what it looks like — a screenshot

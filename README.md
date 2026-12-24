@@ -55,11 +55,12 @@ Discord, read only when you click a shield icon.
 
 **The search runs in your browser. The guild names you type go
 only to the game's own API (ArenaNet's), to be looked up; the visits are
-counted, as the table below shows.** There is one small server of mine, at `wvwrelink.com/api`. It receives game
-data from this project's own three Apps Scripts (one reads the game's update notes on its wiki, not a spreadsheet) and two Supabase readers, each signed, and the page reads five things
-back from it — the kills history, whether the new teams are out (both fall
-back to the spreadsheets if it cannot answer), the newest match bodies, the
-history of each region's finished skirmishes and, after the standings are in and again when you come back to the tab after a while, the WvW lines of the game's update notes. While the tab is visible the page also keeps a connection open to it, to hear when newer match bodies are in; it sends only `ping`. Nothing you type goes near it.
+counted, as the table below shows.** There is one small server of mine, at
+`wvwrelink.com/api`, and nothing you type goes near it. It takes in game data
+from this project's own scripts, each message signed, and the page reads that
+data back; the table says what. While the tab is visible the page also keeps a
+connection open to it, to hear when newer match data is in; all it sends there
+is `ping`.
 
 | Host | What for |
 |---|---|
