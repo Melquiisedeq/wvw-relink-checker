@@ -79,17 +79,18 @@ jobs:
   # downloaded (the image's Google Chrome). The tests run the pull request's JavaScript in a browser:
   # throwaway machine, read-only token, no secret. The API and the sheets answer from a recording, so
   # a GW2 outage cannot turn a pull request red.
-  # Three machines, a third of the suite each (--shard); a red one does not cancel the others.
+  # Four machines, a quarter of the suite each (--shard): Playwright cuts by test count in file order, and three left
+  # one part far slower than the others. A red one does not cancel the rest.
   # The tests tagged @timing (they count frames, which a busy shared machine moves), @quarantine
   # and @advisory run in the warn job.
   e2e:
-    name: e2e (${{ matrix.shard }}/3)
+    name: e2e (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 17
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         working-directory: tests/e2e
@@ -114,7 +115,7 @@ jobs:
           token="$(openssl rand -hex 16)"
           echo "::stop-commands::$token"
           set +e
-          E2E_COVERAGE=1 E2E_RESUME="$token" npx playwright test --shard="$SHARD/3" --grep-invert '@timing|@quarantine|@advisory'
+          E2E_COVERAGE=1 E2E_RESUME="$token" npx playwright test --shard="$SHARD/4" --grep-invert '@timing|@quarantine|@advisory'
           code=$?
           echo "::$token::"
           exit "$code"
@@ -200,7 +201,7 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
-  # Coverage (support/coverage.mjs says how): the three parts' raw coverage joined with the node tests,
+  # Coverage (support/coverage.mjs says how): the four parts' raw coverage joined with the node tests,
   # run again here with V8 coverage on, so the rules job and page keep their names and rule. A file whose
   # node --test coverage falls more than 0.5 point fails this job, so `page`; the browser's share is reported,
   # never a floor.
@@ -226,12 +227,12 @@ jobs:
           pattern: coverage-shard-*
           path: tests/e2e/shards
 
-      # Exactly three folders: a missing part fails here by name, not later as a coverage drop.
+      # Exactly four folders: a missing part fails here by name, not later as a coverage drop.
       - name: Join the parts
         run: |
           count=$(ls -d shards/coverage-shard-* | wc -l)
-          if [ "$count" -ne 3 ]; then
-            echo "expected 3 coverage shards, found $count" >&2
+          if [ "$count" -ne 4 ]; then
+            echo "expected 4 coverage shards, found $count" >&2
             exit 1
           fi
           mkdir -p test-results/coverage/.cache
