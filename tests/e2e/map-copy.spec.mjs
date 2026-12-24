@@ -68,4 +68,75 @@ test.describe('copying the waypoint link', () => {
     expect(tried.text, 'the text the old way was asked to copy').toBe(want);
     await expect(note, 'the note leaves by itself').toHaveCount(0, { timeout: 5000 });
   });
+
+  test("a team's spawn waypoint copies its own link, by mouse and by keyboard", async ({ page, wvw, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await boardOpen(page, wvw);
+    const pop = page.locator(POP);
+    const copied = () => page.evaluate(() => navigator.clipboard.readText());
+    await expect(pop.getByRole('button', { name: /spawn waypoint/ })).toHaveCount(3);
+    await pop.getByRole('button', { name: /^Blue spawn waypoint/ }).click();
+    await expect(pop.getByText('copied')).toBeVisible();
+    expect(await copied(), "blue's").toBe(code(1018));
+    await pop.getByRole('button', { name: /^Red spawn waypoint/ }).press('Enter');
+    await expect.poll(copied, { message: "red's" }).toBe(code(1019));
+    expect(await selected(page), 'no objective is picked').toEqual([]);
+  });
+
+  test('on a computer no control covers a spawn waypoint or the word it writes', async ({ page, wvw, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await boardOpen(page, wvw);
+    const pop = page.locator(POP);
+    const covered = what => pop.evaluate((p, what) => {
+      const box = e => e.getBoundingClientRect();
+      const over = [...p.querySelectorAll('.wvw-zoom button, .wvw-scorebar, .wvw-hud')].map(box);
+      return [...p.querySelectorAll(what)].map(box).filter(d => {
+        // A disc by its circle, a word by its box.
+        const r = what === '.wvw-spawn .disc' ? d.width / 2 : 0, [l, t, R, b] = [d.left + r, d.top + r, d.right - r, d.bottom - r];
+        return over.some(o => Math.hypot(Math.max(o.left - R, 0, l - o.right), Math.max(o.top - b, 0, t - o.bottom)) <= r);
+      }).length;
+    }, what);
+    for (const tab of ['Red BL', 'Blue BL', 'Green BL', 'EBG']) {
+      await pop.getByRole('button', { name: tab, exact: true }).click();
+      await wvw.settle();
+      await expect(pop.locator('.wvw-spawn')).toHaveCount(3);
+      // Held back by a low window, and as wide as its box.
+      for (const height of [600, 1100]) {
+        await page.setViewportSize({ width: 1280, height });
+        await expect.poll(() => covered('.wvw-spawn .disc'), { message: `marks under a control on ${tab}, ${height} px high` }).toBe(0);
+      }
+    }
+    await pop.getByRole('button', { name: /^Red spawn waypoint/ }).click();
+    await expect(pop.getByText('copied')).toBeVisible();
+    expect(await covered('.wvw-wp-note'), "red's word under a control").toBe(0);
+  });
+
+  test('a code that could not be copied is whole inside the map, by its edge and zoomed, by keyboard; the mark grows like the markers', async ({ page, wvw }) => {
+    await boardOpen(page, wvw);
+    await rig(page, { write: 'absent', exec: 'no' });
+    const pop = page.locator(POP);
+    const whole = async (team, id) => {
+      const mark = pop.getByRole('button', { name: new RegExp(`^${team} spawn waypoint`) });
+      // Tab, not focus(): only a focus the keyboard gave brings the view along.
+      await page.keyboard.press('Tab');
+      await expect(mark).toBeFocused();
+      await page.keyboard.press('Enter');
+      const note = pop.getByText(code(id));
+      await expect(note).toBeVisible();
+      const [text, map, disc] = await Promise.all([note, pop.locator('.wvw-plot-wrap'), mark.locator('.disc')].map(l => l.boundingBox()));
+      expect(disc.x >= map.x && disc.x + disc.width <= map.x + map.width, `${team}'s mark is in sight`).toBe(true);
+      expect(text.x, `the start of ${team}'s code`).toBeGreaterThanOrEqual(map.x);
+      expect(text.x + text.width, `the end of ${team}'s code`).toBeLessThanOrEqual(map.x + map.width);
+      await expect(note).toHaveCount(0);
+    };
+    const share = () => pop.evaluate(p => p.querySelector('.wvw-spawn').getCTM().a / p.querySelector('.wvw-marker').getCTM().a);
+    await page.setViewportSize({ width: 1280, height: 1100 });
+    await pop.getByRole('button', { name: /^Blue spawn waypoint/ }).focus();
+    await whole('Green', 1020);
+    for (let i = 0; i < 3; i++) await pop.getByRole('button', { name: 'Zoom in' }).click();
+    await expect.poll(share, { message: 'the scale of a marker' }).toBeCloseTo(1, 3);
+    await pop.getByRole('button', { name: /^Red spawn waypoint/ }).focus();
+    await whole('Blue', 1018);
+    await whole('Green', 1020);
+  });
 });

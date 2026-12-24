@@ -66,7 +66,7 @@ test.describe('keyboard on the map', () => {
     for (const [what, tab] of tabs) {
       await pop.focus();
       const off = await snap(tab);
-      for (let i = 0; i < 40 && !(await tab.evaluate(t => t === document.activeElement)); i++) await page.keyboard.press('Tab');
+      for (let i = 0; i < 50 && !(await tab.evaluate(t => t === document.activeElement)); i++) await page.keyboard.press('Tab');
       await expect(tab, `Tab reaches ${what}`).toBeFocused();
       expect(await ringContrast(page, off, await snap(tab)), `the ring on ${what}`).toBeGreaterThanOrEqual(3);
     }
