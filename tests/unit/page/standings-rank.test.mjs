@@ -2,6 +2,7 @@
 // 2nd and 3rd, the arrow for the next reset, and the two number formats.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { loadPage } from './harness.mjs';
 
 const page = loadPage(0);
@@ -66,6 +67,13 @@ test('formatKd: two decimals, a dash with no deaths', () => {
   assert.equal(call('formatKd', 0, 5), '0.00');
   assert.equal(call('formatKd', 7, 0), '–');
   assert.equal(call('formatKd', 0, 0), '–');
+});
+
+test('no number is written in the browser\'s own language: 26,978 beside a K/D of 1.30, never 26.978', () => {
+  assert.equal(call('withCommas', 26978), '26,978');
+  const js = new URL('../../../site/js/', import.meta.url);
+  const own = readdirSync(js).filter((name) => /\.toLocaleString\(\s*\)|NumberFormat\(\s*\)/.test(readFileSync(new URL(name, js), 'utf8')));
+  assert.deepEqual(own, [], 'withCommas (js/panels.js) writes them');
 });
 
 test('formatCompact: thousands as k from 1,000, the plain number below', () => {

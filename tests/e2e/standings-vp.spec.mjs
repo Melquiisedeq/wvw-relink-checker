@@ -40,7 +40,7 @@ test.describe('a side\'s VP moves on a refresh', () => {
     const { off } = await compositorLookWith(page, ['value-flash', 'side-pulse']);
     expect(off, 'the flash and the pulse move only what the compositor runs alone').toEqual({});
     await expect(page.locator(`.standing-match[data-match-id="${FOCUS}"] .side-red .standing-vp .stat-value`),
-      'red VP after the refresh').toHaveText(mine.victory_points.red.toLocaleString('en-US'));
+      'red VP after the refresh').toHaveText(`${mine.victory_points.red}`);
     await expect.poll(() => page.evaluate(() => window.__pulsed), { message: 'the sides whose card pulsed after red VP moved' }).toEqual(['red']);
   });
 });
@@ -67,7 +67,7 @@ test.describe('two sides tie on VP on a refresh', () => {
     }, { contentType: 'application/json' });
     await loadNow(page, 'manual');
     await expect(match.locator(`.side-${second} .standing-vp .stat-value`), 'the second side tied on VP')
-      .toHaveText(mine.victory_points[first].toLocaleString('en-US'));
+      .toHaveText(`${mine.victory_points[first]}`);
     const [ahead, behind] = mine.scores[first] >= mine.scores[second] ? [first, second] : [second, first];
     const mark = (c) => match.locator(`.side-${c} .movement-indicator`);
     await expect(mark(ahead), 'the tied side ahead on score').toHaveAttribute('title', 'Already the top tier');
@@ -143,7 +143,7 @@ test.describe('a skirmish ends while the tab is away', () => {
     await wvw.settle();
     const vp = c => side(c).locator('.standing-vp .stat-value').textContent();
     for (const c of ['red', 'blue', 'green']) {
-      expect(await vp(c), `${c} VP after the return`).toBe(newest.victory_points[c].toLocaleString('en-US'));
+      expect(await vp(c), `${c} VP after the return`).toBe(`${newest.victory_points[c]}`);
     }
   });
 });

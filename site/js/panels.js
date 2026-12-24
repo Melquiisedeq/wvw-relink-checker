@@ -516,9 +516,15 @@ function formatKd(kills, deaths) {
   return '\u2013';
 }
 
-// 11,434 -> 11.4k; below 1,000 the normal separator.
+// The page is in English: 26,978 in any browser, never the 26.978 of a German one beside a K/D of 1.30.
+// VP go without it, four digits at most, as players write them: 1411.
+function withCommas(n) {
+  return n.toLocaleString('en-US');
+}
+
+// 11,434 -> 11.4k; below 1,000 the number as it is.
 function formatCompact(n) {
   if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
-  return n.toLocaleString();
+  return String(n);
 }
 
