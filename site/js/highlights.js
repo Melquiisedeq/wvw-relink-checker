@@ -5,7 +5,7 @@
 // the standings and each repaint of the map badges. Team names are strangers' text: textContent only.
 
 const HL_MIN = 60000;
-const hlNum = (n) => Math.round(Number(n) || 0).toLocaleString('en-US');
+const hlNum = (n) => withCommas(Math.round(Number(n) || 0));
 const hlRegionOf = (id) => (String(id).charAt(0) === '1' ? 'NA' : 'EU');
 const hlCap = (c) => c.charAt(0).toUpperCase() + c.slice(1);
 const hlHhmm = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -225,7 +225,7 @@ const hlTierNo = (id) => String(id).split('-')[1] || '?';
 const hlTierTag = (id) => `${hlRegionOf(id)} · T${hlTierNo(id)}`;
 function hlClosestSaid(c) {
   const f = hlFav(c);
-  const team = (x) => `${hlCap(x.color)}, ${x.name}, ${hlNum(x.vp)} VP`;
+  const team = (x) => `${hlCap(x.color)}, ${x.name}, ${x.vp} VP`;
   let s = `Closest match, ${hlTierTag(c.m.id)}: ${team(c.a)}; ${team(c.b)}; ${hlNum(c.gap)} apart this week.`;
   if (f.proj) {
     s += ` If this skirmish ended now, ${c.a.name} would take ${c.sk.vp[c.a.color]} VP and ${c.b.name} ${c.sk.vp[c.b.color]},`;
@@ -448,7 +448,7 @@ function hlWeekRows(c) {
     const row = hlEl('span', `hl-vprow side-${x.color}`);
     const name = hlEl('span', 'hl-team hl-cut');
     name.append(hlDot(x.color), hlEl('span', 'hl-cut-nm', x.name));
-    const vp = hlEl('span', 'hl-vp', hlNum(x.vp));
+    const vp = hlEl('span', 'hl-vp', String(x.vp));
     vp.appendChild(hlEl('span', 'stat-label', ' VP'));
     row.append(name, vp);
     rows.appendChild(row);
@@ -499,7 +499,7 @@ function hlClosestTile(c) {
     return hlTile({ key: 'close', cls: 'hl-close', icon: hlScales(0), label: 'Closest match', body: [hlFirstNumbers()] });
   }
   const f = hlFav(c);
-  const body = [hlBig(hlNum(c.gap), 'VP apart')];
+  const body = [hlBig(String(c.gap), 'VP apart')];
   if (c.sk) body.push(hlSkBar(c));
   body.push(hlWeekRows(c), hlFavFoot(c));
   return hlTile({ key: 'close', cls: 'hl-close', icon: hlScales(f.tied ? 0 : f.x === c.b ? 1 : -1), label: 'Closest match', chip: hlChip(c.m.id),
@@ -568,7 +568,7 @@ function hlLeaders() {
   };
   const list = [
     { label: 'Most kills', short: 'Kills', icon: () => hlImg('Event_Swords', 'hl-mk hl-mk-img', 16), r: top((r) => r.kills), val: (r) => r.kills, big: (r) => hlNum(r.kills), unit: 'kills' },
-    { label: 'Most VP', short: 'VP', icon: () => hlEl('span', 'hl-mk hl-mk-vp', 'VP'), r: top((r) => r.vp, undefined, nowVp), val: (r) => r.vp, big: (r) => hlNum(r.vp), unit: 'VP' },
+    { label: 'Most VP', short: 'VP', icon: () => hlEl('span', 'hl-mk hl-mk-vp', 'VP'), r: top((r) => r.vp, undefined, nowVp), val: (r) => r.vp, big: (r) => String(r.vp), unit: 'VP' },
     { label: 'Capture points', short: 'Captures', icon: () => hlImg('Event_Keep', 'hl-mk hl-mk-img', 16), r: top((r) => r.obj), val: (r) => r.obj, big: (r) => hlNum(r.obj),
       unit: 'points from captures, scaled by tier' },
     { label: 'Most active', short: 'Active', icon: () => hlSvg(HL_BOLT, 'hl-mk hl-mk-svg'), r: top((r) => r.kills + r.deaths), val: (r) => r.kills + r.deaths, big: (r) => hlNum(r.kills + r.deaths), unit: 'kills + deaths' },

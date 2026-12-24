@@ -135,7 +135,7 @@ function flashChanges() {
       if (rect.width === 0 && rect.height === 0) return; // never made it onto the page
       const tag = document.createElement('span');
       tag.className = delta > 0 ? 'delta delta-up' : 'delta delta-down';
-      tag.textContent = `${delta > 0 ? '+' : ''}${delta.toLocaleString()}`;
+      tag.textContent = `${delta > 0 ? '+' : ''}${withCommas(delta)}`;
       tag.style.left = `${rect.left + rect.width / 2}px`;
       tag.style.top = `${rect.top - 4}px`;
       document.body.appendChild(tag);
@@ -1021,7 +1021,7 @@ function renderStandingSide(match, color, rankByColor, leaders, leaderScore) {
   top.className = 'standing-side-top';
 
   const rank = rankByColor[color];
-  appendSideHead(top, match, color, rank, serverName, vpNum.toLocaleString());
+  appendSideHead(top, match, color, rank, serverName, String(vpNum));
 
   const statsLine = buildStandingStats(match, color,
     { kills, deaths, kd, skirmish, serverName, leaders });
@@ -1087,7 +1087,7 @@ function patchStandingSide(match, color, side, rankByColor, leaders, leaderScore
 
   const vpEl = side.querySelector('.standing-vp');
   const vpValue = vpEl.querySelector('.stat-value');
-  setText(vpValue, vpNum.toLocaleString());
+  setText(vpValue, String(vpNum));
   const [regionCode, tierNum] = match.id.split('-');
   const move = buildMovementIndicator(regionCode, tierNum, rank);
   const had = vpEl.querySelector('.movement-indicator');

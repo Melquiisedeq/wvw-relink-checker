@@ -46,8 +46,8 @@ function renderMapKdPopoverContent(popover, serverName, match, color) {
 
   const figures = document.createElement('div');
   figures.className = 'pop-figures pop-figures--three';
-  figures.appendChild(popFigure('Kills', kills.toLocaleString()));
-  figures.appendChild(popFigure('Deaths', deaths.toLocaleString()));
+  figures.appendChild(popFigure('Kills', withCommas(kills)));
+  figures.appendChild(popFigure('Deaths', withCommas(deaths)));
   figures.appendChild(popFigure('K/D', formatKd(kills, deaths),
     deaths === 0 || kills === deaths ? null : (kills > deaths ? 'good' : 'bad')));
   popover.appendChild(figures);
@@ -66,7 +66,7 @@ function renderMapKdPopoverContent(popover, serverName, match, color) {
     const track = document.createElement('span');
     track.className = 'pop-bar-track pop-bar-track--slim';
     track.title = fought
-      ? `${fought.toLocaleString()} kills and deaths here, `
+      ? `${withCommas(fought)} kills and deaths here, `
         + `${Math.round(share * 100)}% of this side's week`
       : 'No fighting here yet';
     const fill = document.createElement('span');
@@ -76,10 +76,10 @@ function renderMapKdPopoverContent(popover, serverName, match, color) {
 
     const killsEl = document.createElement('span');
     killsEl.className = 'pop-kd-kills';
-    killsEl.innerHTML = GLYPH_SWORD + r.kills.toLocaleString();
+    killsEl.innerHTML = GLYPH_SWORD + withCommas(r.kills);
     const deathsEl = document.createElement('span');
     deathsEl.className = 'pop-kd-deaths';
-    deathsEl.innerHTML = GLYPH_SKULL + r.deaths.toLocaleString();
+    deathsEl.innerHTML = GLYPH_SKULL + withCommas(r.deaths);
 
     const ratio = document.createElement('span');
     ratio.className = 'pop-bar-pct pop-kd-ratio';
@@ -202,18 +202,18 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
     const avg = Math.round(mine.done.reduce((a, b) => a + b, 0) / mine.done.length);
     const figures = document.createElement('div');
     figures.className = 'pop-figures pop-figures--three';
-    const fLast = popFigure('Last block', mine.done[mine.done.length - 1].toLocaleString());
+    const fLast = popFigure('Last block', withCommas(mine.done[mine.done.length - 1]));
     fLast.title = 'The most recent block that has finished — not the one being played now.';
     // With one finished block, average and peak would report the same score under labels
     // promising a comparison, so they hold a dash.
     const comparable = finished >= 2;
     const waiting = 'Needs two finished blocks to mean anything. There is one so far.';
-    const fAvg = popFigure('Average', comparable ? avg.toLocaleString() : '—');
+    const fAvg = popFigure('Average', comparable ? withCommas(avg) : '—');
     fAvg.title = comparable
       ? `Mean score across the ${finished} finished blocks this week.`
       : waiting;
     const fPeak = popFigure('Peak',
-      comparable ? Math.max(...mine.done).toLocaleString() : '—');
+      comparable ? withCommas(Math.max(...mine.done)) : '—');
     fPeak.title = comparable ? 'The best single block this week.' : waiting;
     figures.appendChild(fLast);
     figures.appendChild(fAvg);
@@ -253,7 +253,7 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
     for (const [value, y] of [[max, Y0], [Math.round((max + min) / 2), (Y0 + Y1) / 2], [min, Y1]]) {
       markup += `<line x1="${X0}" y1="${y}" x2="${X1}" y2="${y}" class="trend-grid"/>`
         + `<text x="${X0 - 7}" y="${(y + 3).toFixed(1)}" class="trend-scale" text-anchor="end">`
-        + `${value.toLocaleString()}</text>`;
+        + `${withCommas(value)}</text>`;
     }
     // A day is 12 blocks; day ticks let the eye place points in time.
     const BLOCKS_PER_DAY = 12;
@@ -299,7 +299,7 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
       const sideAvg = Math.round(side.done.reduce((a, b) => a + b, 0) / side.done.length);
       const val = document.createElement('b');
       val.className = 'trend-legend-val';
-      val.textContent = sideAvg.toLocaleString();
+      val.textContent = withCommas(sideAvg);
       item.appendChild(val);
       item.title = 'Average score per finished block this week';
       legend.appendChild(item);
@@ -339,10 +339,10 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
         : "ArenaNet hasn't published this block yet";
     } else if (dataFraction >= LIVE_PROJECT_AFTER) {
       // Two segments: the projection is read against the Average card; early in a week the pace stands alone.
-      body.innerHTML = `<b>${running.toLocaleString()}</b> ${when} · on pace for `
-        + `<b>${(told ? Math.round(running * 120 / minute) : Math.round(running / dataFraction)).toLocaleString()}</b>`;
+      body.innerHTML = `<b>${withCommas(running)}</b> ${when} · on pace for `
+        + `<b>${withCommas(told ? Math.round(running * 120 / minute) : Math.round(running / dataFraction))}</b>`;
     } else {
-      body.innerHTML = `<b>${running.toLocaleString()}</b> ${when} · too early to project`;
+      body.innerHTML = `<b>${withCommas(running)}</b> ${when} · too early to project`;
     }
     now.appendChild(head);
     now.appendChild(body);
@@ -365,10 +365,10 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
       [popCell('pop-bar-value', 'Points'), popCell('pop-bar-pct', 'Share')]));
     MAP_ORDER.forEach((type, i) => {
       popover.appendChild(popBarRow(MAP_LABELS[type], MAP_LABEL_CLASS[type],
-        values[i] / top, values[i].toLocaleString(),
+        values[i] / top, withCommas(values[i]),
         `${Math.round((values[i] / (sum || 1)) * 100)}%`, `own-${color}`));
     });
-    popover.appendChild(popBarTotal('Total', null, sum.toLocaleString()));
+    popover.appendChild(popBarTotal('Total', null, withCommas(sum)));
   }
 
   // The last sentence is about the chart, so it goes only where the chart went.
@@ -407,9 +407,9 @@ function renderActivityInfoPopoverContent(popover, serverName, match, color) {
 
   const figures = document.createElement('div');
   figures.className = 'pop-figures pop-figures--three';
-  figures.appendChild(popFigure('Kills', kills.toLocaleString()));
-  figures.appendChild(popFigure('Deaths', deaths.toLocaleString()));
-  figures.appendChild(popFigure('Activity', (kills + deaths).toLocaleString()));
+  figures.appendChild(popFigure('Kills', withCommas(kills)));
+  figures.appendChild(popFigure('Deaths', withCommas(deaths)));
+  figures.appendChild(popFigure('Activity', withCommas(kills + deaths)));
   popover.appendChild(figures);
 
   const sides = COLORS.map((c) => ({
@@ -424,14 +424,14 @@ function renderActivityInfoPopoverContent(popover, serverName, match, color) {
   for (const side of sides) {
     const teamId = matchTeamId(match, side.color);
     const row = popBarRow(teamId ? getTeamName(teamId) : side.color, 'pop-bar-label--wide',
-      side.total / top, side.total.toLocaleString(),
+      side.total / top, withCommas(side.total),
       `${Math.round((side.total / (all || 1)) * 100)}%`, `own-${side.color}`);
     if (side.color === color) row.classList.add('is-mine');
     popover.appendChild(row);
   }
   // "Tier total", not "Total": the cards above are one side's.
   popover.appendChild(popBarTotal('Tier total', 'pop-bar-label--wide',
-    all.toLocaleString()));
+    withCommas(all)));
 
   popover.appendChild(popNote('Activity is kills + deaths this week — how much fighting there '
     + 'was, not who won it; the K/D beside it says that.'));
