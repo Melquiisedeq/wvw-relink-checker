@@ -1,23 +1,14 @@
-# The page is checked two ways: the structure job and the syntax job aim at
-# mistakes that fail *silently* in production - a script missing from the
-# ordered list in index.html, a host missing from the Content Security Policy,
-# a syntax error in a file nothing parses until a browser, or health.yml's
-# schedule, does - and the e2e job (Playwright Test) opens it in a real Chrome
-# and fails on whatever the browser objects to. The rules job runs the unit
-# tests (tests/unit/), among them
-# the Worker behind /api, the page's own functions in a node:vm, and the three
-# Apps Scripts against fake Google services. Seven jobs, the
-# e2e one on two machines (a half of the suite each); four are required
-# (structure, syntax, rules, page), and page passes only if e2e and coverage did.
-# The seventh, warn, is not required and page does not wait for it: it runs what
-# depends on the machine's speed (@timing), is quarantined (@quarantine) or only advises (@advisory), and its red is read, never a block.
+# The structure and syntax jobs aim at mistakes that fail *silently* in production; the e2e job
+# opens the page in a real Chrome and fails on whatever the browser objects to; the rules job runs
+# the unit tests, the Worker behind /api and the Apps Scripts (against fake Google services) among them.
+# Four jobs are required (structure, syntax, rules, page), and page passes only if e2e and coverage did.
+# warn is not required and page does not wait for it: its red is read, never a block.
 name: Checks
 
 on:
   pull_request:
   push:
-    # main only. Without this, pushing to a pull request branch would run
-    # everything twice - once for the push, once for the pull request.
+    # main only: otherwise a push to a pull request branch would run everything twice.
     branches: [main]
 
 # A new push to a pull request cancels that pull request's older run; a push to
@@ -30,8 +21,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# The jobs only read the checked-out tree. Nothing here needs a token that
-# can write, so nothing here gets one.
+# The jobs only read the checked-out tree: nothing gets a token that can write.
 permissions:
   contents: read
 
@@ -56,12 +46,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # A syntax error in any of these files takes the whole page down, and
-      # says so nowhere except the browser console of whoever opened it.
-      # node --check parses a file without running a line of it. The Worker
-      # behind /api too, and the checks under scripts/: .mjs, so they parse as modules on any Node version.
-      # The Apps Scripts are .gs, which node does not know: each is checked
-      # as a temporary .js copy.
+      # A syntax error in a file of site/js takes the whole page down, and says so
+      # nowhere except the browser console of whoever opened it; one in the Worker, a
+      # check or an Apps Script shows only when it runs. node --check parses without
+      # running; node does not know .gs, hence the temporary .js copies.
       - name: Parse every script
         run: |
           set -euo pipefail
@@ -80,26 +68,20 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The runner's own Node, no setup step and nothing installed: node:test
-      # is built in, and node:sqlite (the fake D1) needs 22.13 or later, which
-      # the image carries (Node 22; the step prints the exact version).
-      # The page's own rules (tests/unit/page/: the scripts in a
-      # node:vm, no browser) and the three Apps Scripts ride along.
-      # The dot reporter keeps the log to the failures.
+      # The runner's own Node, nothing installed: node:sqlite (the fake D1) needs 22.13 or later,
+      # which the image carries. The dot reporter keeps the log to the failures.
       - name: The unit tests (tests/unit/**/*.test.mjs)
         run: |
           node --version
           node --test --test-reporter=dot "tests/unit/**/*.test.mjs"
 
-  # Playwright Test (tests/e2e): the repository's dependencies (with monocart-coverage-reports
-  # and @axe-core/playwright, below), for the tests only - the exact versions of the lockfile, no install scripts, no
-  # browser downloaded (the image's Google Chrome), no secret, the same
-  # read-only token. The API and the sheets answer from a recording, so a GW2
-  # outage cannot turn a pull request red; the tests run the pull request's
-  # JavaScript in a browser: throwaway machine, no secret.
+  # Playwright Test (tests/e2e): the exact versions of the lockfile, no install scripts, no browser
+  # downloaded (the image's Google Chrome). The tests run the pull request's JavaScript in a browser:
+  # throwaway machine, read-only token, no secret. The API and the sheets answer from a recording, so
+  # a GW2 outage cannot turn a pull request red.
   # Two machines, one half of the suite each (--shard); a red half does not cancel the other.
-  # Not run here: the tests tagged @timing (they count frames, which a busy shared machine
-  # moves), those tagged @quarantine and those tagged @advisory; the warn job runs them.
+  # The tests tagged @timing (they count frames, which a busy shared machine moves), @quarantine
+  # and @advisory run in the warn job.
   e2e:
     name: e2e (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
@@ -137,9 +119,8 @@ jobs:
           echo "::$token::"
           exit "$code"
 
-      # Every test's time in this half (support/summary.mjs), red runs too. Seven days: the
-      # main branch's runs are the ones read for the ceilings in data/time-budget.json,
-      # and a week of them holds a few merges; nothing else needs them.
+      # Every test's time in this half (support/summary.mjs), red runs too. Seven days: the main
+      # branch's runs are read for the ceilings in data/time-budget.json, and a week holds a few merges.
       - name: Keep this half's test times
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -160,7 +141,6 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-      # Traces of what failed, kept three days; nothing on a green run.
       - name: Keep the traces
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -170,10 +150,8 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
-  # What may fail without blocking: the tests tagged @timing, @quarantine and @advisory (the rule:
-  # CONTRIBUTING.md). Not in page's needs and not in the ruleset, so red here blocks
-  # nothing; the summary lists what failed. No coverage: the coverage job joins the e2e
-  # halves only.
+  # What may fail without blocking (the rule: CONTRIBUTING.md): not in page's needs and not in the
+  # ruleset. No coverage: the coverage job joins the e2e halves only.
   warn:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -190,7 +168,7 @@ jobs:
         run: |
           echo "Chrome: $(google-chrome --version)" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      # Same stop-commands guard as the e2e job. What failed goes to the summary.
+      # Same stop-commands guard as the e2e job.
       - name: The timing, quarantined and advisory tests in Playwright Test
         run: |
           token="$(openssl rand -hex 16)"
@@ -222,10 +200,9 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
-  # Coverage (support/coverage.mjs says how): the two halves' raw coverage joined with the
-  # node tests run again with V8 coverage on (so the `rules` job and `page` keep their
-  # names and rule) into the table per file; a file whose node --test coverage falls more
-  # than 0.5 point fails this job, so `page`. The browser's share is reported, never a floor.
+  # Coverage (support/coverage.mjs says how): the two halves' raw coverage joined with the node tests,
+  # run again here with V8 coverage on, so the rules job and page keep their names and rule. A file whose node --test coverage falls more than 0.5 point fails
+  # this job, so `page`; the browser's share is reported, never a floor.
   coverage:
     needs: [e2e]
     runs-on: ubuntu-latest
@@ -265,10 +242,9 @@ jobs:
           node support/coverage.mjs node
           node support/coverage.mjs check
 
-      # What the pull request added in site/js, worker and supabase that no test ran, in the
-      # summary. It lists and never fails: whether a new line asks for a test is judgement.
-      # HEAD^1 is the base the merge commit was made on, so the diff is the pull request's (a line changed
-      # inside a multi-line statement counts only where the statement starts). continue-on-error: it never fails the job.
+      # What the pull request added in site/js, worker and supabase that no test ran. It lists and never
+      # fails (continue-on-error): whether a new line asks for a test is judgement. HEAD^1 is the base the
+      # merge commit was made on; a line changed inside a multi-line statement counts only where it starts.
       - name: New code no test runs (summary only)
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         continue-on-error: true

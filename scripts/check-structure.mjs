@@ -93,8 +93,7 @@ export function checkHosts(problems, root = ROOT) {
       + 'or a namespace, add it to MENTIONED and leave the CSP alone.');
   }
 
-  // A header, not a <meta>: a <meta> policy holds back Chromium's preload
-  // scanner and the scripts load one after another (_headers says more).
+  // A <meta> policy holds back Chromium's preload scanner: the scripts load one after another (CONTRIBUTING.md says more).
   if (/<meta[^>]*http-equiv="Content-Security-Policy"/i.test(read(root, 'index.html'))) {
     problems.push('index.html has a Content-Security-Policy <meta> tag again. The '
       + 'policy lives in _headers; a <meta> copy slows every load and is '
@@ -128,9 +127,8 @@ export function checkHosts(problems, root = ROOT) {
     }
   }
 
-  // The page's own /api is reached by path, with no host for the loop above
-  // to find, and connect-src names hosts only: without 'self' there the
-  // browser blocks it and every read quietly falls back to the sheets.
+  // The page's own /api is reached by path, so the loop above never sees it, and connect-src
+  // names hosts only: without 'self' there every read quietly falls back to the sheets.
   const own = tree.filter((rel) => rel.startsWith('js/') && /'\/api\//.test(read(root, rel))).sort();
   const connect = /connect-src([^;]*)/.exec(policy);
   if (own.length && !(connect && connect[1].split(/\s+/).includes("'self'"))) {
@@ -173,10 +171,8 @@ export function checkScripts(problems, root = ROOT) {
     }
   }
 
-  // The scripts are not modules and share one global scope, so this order is
-  // load-bearing: config.js and dom.js are read by everything, and boot.js
-  // starts the page once the rest is defined. A script in <head> (js/region.js)
-  // runs before config.js and reads nothing from the others.
+  // The scripts are not modules and share one global scope, so this order is load-bearing. A script
+  // in <head> (js/region.js) runs before config.js and reads nothing from the others.
   const ordered = tags.filter((t) => t.src && !t.async && !t.head).map((t) => t.src);
   if (ordered[0] !== 'js/config.js' || ordered[1] !== 'js/dom.js') {
     problems.push(`The first two scripts in index.html are ${ordered.length ? list(ordered.slice(0, 2)) : 'missing'}. They have to be `
@@ -210,9 +206,7 @@ export function checkStyles(problems, root = ROOT) {
   }
 }
 
-// The banner demo hatch must never be committed: it makes the countdowns report
-// any time you ask for, so a crafted link would show a relink that is not
-// happening, with the real domain in the address bar.
+// The banner demo hatch must never be committed; the problem text below says why.
 export function checkDemoHatch(problems, root = ROOT) {
   for (const name of filesIn(root, 'js', '.js')) {
     const body = read(root, 'js/' + name);
@@ -224,10 +218,7 @@ export function checkDemoHatch(problems, root = ROOT) {
   }
 }
 
-// #teamsNotice has to be the first element in the body: it is a sticky bar, and
-// sticky measures from where an element really sits, so moved down it would not
-// be at the top of a freshly loaded page, and inside anything with overflow set
-// it would not pin at all. Both failures are silent.
+// #teamsNotice has to be the first element in the body; the problem text below says what breaks.
 export function checkNoticePosition(problems, root = ROOT) {
   const html = read(root, 'index.html');
   const body = /<body[^>]*>/i.exec(html);
@@ -237,8 +228,7 @@ export function checkNoticePosition(problems, root = ROOT) {
     return;
   }
 
-  // Comments and blank lines in front of it are fine. The first *element* is
-  // not, whatever it is.
+  // Comments in front of it are fine; another element, whatever it is, is not.
   let rest = html.slice(body.index + body[0].length).trimStart();
   while (rest.startsWith('<!--')) {
     const end = rest.indexOf('-->', 4);
@@ -296,9 +286,8 @@ function readmeTable(root, header) {
   return cells;
 }
 
-// Keys js/ passes to localStorage or sessionStorage, constants resolved. A key
-// that does not resolve to a fixed text is a problem of its own: the README
-// table could not be compared against it.
+// Keys js/ passes to localStorage or sessionStorage, constants resolved. One that does not resolve
+// to a fixed text is a problem of its own.
 function storageKeys(problems, root) {
   const bodies = Object.fromEntries(filesIn(root, 'js', '.js').map((n) => [n, read(root, 'js/' + n)]));
   const keys = { written: new Set(), read: new Set() };
@@ -365,8 +354,7 @@ export function checkReadme(problems, root = ROOT) {
   }
 }
 
-// What the sitemap says, for the summary: a check that prints nothing when it
-// is happy is one nobody can tell ran at all.
+// For the summary: a check that prints nothing when it is happy is one nobody can tell ran at all.
 function sitemapNote(root) {
   const found = /<lastmod>([^<]+)<\/lastmod>/.exec(read(root, 'sitemap.xml'));
   if (!found) return 'sitemap.xml carries no <lastmod>, which is allowed - the tag is optional.';
@@ -374,9 +362,8 @@ function sitemapNote(root) {
     + 'change to the content, the JSON-LD or the links.';
 }
 
-// The two Apps Script projects bound to a sheet pin the same two scopes: the annotation on the
-// first line and a manifest with oauthScopes; without them Apps Script scans
-// the source and may ask for every spreadsheet.
+// The two Apps Script projects bound to a sheet pin the same two scopes: the annotation on the first line and a
+// manifest with oauthScopes. Without them Apps Script scans the source and may ask for every spreadsheet.
 export function checkAppsScriptScopes(problems, root = ROOT) {
   const want = ['https://www.googleapis.com/auth/spreadsheets.currentonly',
     'https://www.googleapis.com/auth/script.external_request'];

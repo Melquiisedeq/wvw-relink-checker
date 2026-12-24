@@ -9,8 +9,7 @@ const MAP_PANEL_ORDER = ['Center', 'BlueHome', 'GreenHome', 'RedHome'];
 const MAP_TAB_NAME = Object.freeze({
   Center: 'EBG', RedHome: 'Red BL', BlueHome: 'Blue BL', GreenHome: 'Green BL',
 });
-// How often open tier maps re-read their own match. A copy that lags is
-// fetchMatches' job (js/api.js), not a reason to poll faster.
+// How often an open map re-reads its match. A copy that lags is fetchMatches' job, not a reason to poll faster.
 const MAP_REFRESH_MS = 30 * 1000;
 // Past this without a rising score the data is old: the map's corner marks it and no swords light. Not lower
 // without checking a quiet tier at night.
@@ -29,8 +28,8 @@ const FIGHT_MAX_SAMPLES = FIGHT_KEEP_MS / FIGHT_MIN_GAP_MS;
 // meaningless rate.
 const FIGHT_STALE_MS = 3 * 60 * 60 * 1000;
 
-// Player kills per map, and only those: deaths also count everyone who
-// died to a lord, a guard or a fall, which would lift an empty map.
+// Player kills per map, and only those: deaths also count everyone who died to a lord, a guard or a fall, which
+// would lift an empty map.
 function fightTotals(match) {
   const out = {};
   for (const m of (match && match.maps) || []) {
@@ -57,10 +56,9 @@ function readFightLog() {
   } catch { return {}; }
 }
 
-// The earliest logged reading of the match's week, under FIGHT_KEEP_MS old,
-// with more kills on some map than `match` (the body is from before it), or 0.
-// Lets fetchMatches catch a stale first body (js/api.js, matchesToReread).
-// The log is writable by anything on this origin: malformed counts as no reading.
+// The earliest logged reading of the match's week, under FIGHT_KEEP_MS old, with more kills on some map than `match`
+// (the body is from before it), or 0. Lets fetchMatches (js/api.js, loggedAheadAt) catch a stale first body. The log is writable
+// by anything on this origin: malformed counts as no reading.
 function fightLogAheadAt(match) {
   if (!match || typeof match.id !== 'string' || !matchIsLive(match)) return 0;
   const log = readFightLog();
@@ -130,8 +128,7 @@ function recordFightSamples(matches, asked) {
     }
     log[match.id] = kept.slice(-FIGHT_MAX_SAMPLES);
   }
-  // Unmentioned matches drop only once they age out: the maps popover records
-  // one match at a time.
+  // Unmentioned matches drop only once they age out: the maps popover records one match at a time.
   for (const id of Object.keys(log)) {
     if (seen.has(id)) continue;
     const kept = log[id].filter((s) => s && now - s.at <= FIGHT_KEEP_MS);
@@ -141,16 +138,14 @@ function recordFightSamples(matches, asked) {
 }
 
 
-// The shared half of the fight log, taken whether or not anyone was looking:
-// how a first-ever visitor learns which map is busy. Cached; asked again by an
-// open map counting from its own readings (js/maps.js, pullFresh) and by keepKillSheet.
+// The shared half of the fight log, taken whether or not anyone was looking: how a first-ever visitor learns which map
+// is busy. Asked again by an open map counting from its own readings (js/maps.js, pullFresh) and by keepKillSheet.
 let killSheet = null;
 let killSheetAt = 0;
 let killSheetInFlight = null;
 
-// A first-seen match is backdated to the history's newest line, only while the
-// history itself is alive (a general freeze and a stopped trigger look alike).
-// A body with fewer kills than that line is backdated either way.
+// A first-seen match is backdated to the history's newest line, only while the history itself is alive (a general freeze
+// and a stopped trigger look alike). A body with fewer kills than that line is backdated either way.
 const HISTORY_LIVE_MS = 10 * 60 * 1000;
 
 function ageFromHistory(byMatch) {
@@ -237,8 +232,8 @@ function addKillSample(by, at, id, counts, score) {
   by.get(id).push(sample);
 }
 
-// /api/kills carries no score sum; the sheet's eighth column does. A first-sight
-// body is dated by the oldest line of its week with the same sum.
+// /api/kills carries no score sum; the sheet's eighth column does. A first-sight body is dated by the oldest line of its
+// week with the same sum.
 function ageByScoreSum(byMatch) {
   for (const [id, kept] of newestMatches) {
     if (kept.rose) continue;
@@ -255,8 +250,7 @@ function sortKillSamples(by) {
   return by;
 }
 
-// Rows as [at, match, Center, RedHome, BlueHome, GreenHome], the sheet's
-// columns. An empty answer is a failure too, so the sheet is the fallback.
+// Rows as [at, match, Center, RedHome, BlueHome, GreenHome]. An empty answer is a failure too, so the sheet is the fallback.
 async function readOwnKills() {
   const data = await fetchOwnApi(OWN_KILLS_URL);
   const rows = data && data.rows;
@@ -271,8 +265,7 @@ async function readOwnKills() {
 }
 
 async function readKillSheet() {
-  // Without a deadline a silent connection leaves killSheetInFlight pending
-  // for every later caller.
+  // Without a deadline a silent connection leaves killSheetInFlight pending for every later caller.
   return fetchWithTimeout(KILLS_SHEET_URL, { cache: 'no-store' }, REQUEST_TIMEOUT_MS, async (res) => {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const by = new Map();
@@ -284,8 +277,8 @@ async function readKillSheet() {
   });
 }
 
-// Both halves as one sorted series, only the match's own week: kills restart
-// at the reset, so last week's line would read as no fight.
+// Both halves as one sorted series, only the match's own week: kills restart at the reset, so last week's line would
+// read as no fight.
 function fightReadings(match) {
   const id = match && match.id;
   const local = readFightLog()[id] || [];
@@ -356,17 +349,15 @@ const killCountingSince = new Map(); // match id -> when killView first found no
 
 // Silent past this, the corner says only how far the kill data goes.
 const KILLS_QUIET_MS = 5.5 * 60 * 1000;
-// A silence up to this long can still be one of the API's own kill steps plus
-// the delay before this page learns of the next (js/api.js, LATEST_QUIET_MS +
-// LATEST_GAP_MS). "Quiet map" and the late-kills warning (view.strange) start
-// only past it.
+// A silence up to this long can still be one of the API's own kill steps plus the delay before this page learns of the
+// next (LATEST_QUIET_MS + LATEST_GAP_MS, js/api.js). "Quiet map" and the late-kills warning (view.strange) start only
+// past it.
 const KILLS_STEP_MS = 9 * 60 * 1000;
-// "Quiet map" is claimed only when the API is known to be moving: this page
-// saw the match's score go up within this long. A stopped API looks like a
+// "Quiet map" is claimed only when this page saw the match's score go up within this long: a stopped API looks like a
 // quiet map from outside.
 const KILLS_ALIVE_MS = 3 * 60 * 1000;
-// Past KILLS_STEP_MS plus the time the match takes to make this many kills at
-// its own pace, silence means late kills, not a quiet map.
+// Past KILLS_STEP_MS plus the time the match takes to make this many kills at its own pace, silence means late kills,
+// not a quiet map.
 const KILLS_LATE_KILLS = 15;
 // A jump after more than this of still kills is the source catching up: when it happened is unknown, so no swords
 // while the window holds the jump...
@@ -380,8 +371,7 @@ function sumKills(n) {
   return t;
 }
 
-// Each map's kills at their highest in `body` and the readings: inside a week
-// kills only rise, so that is the newest count of each.
+// Each map's highest count in `body` and the readings: inside a week kills only rise, so that is the newest.
 function killHighs(body, list) {
   const out = {};
   for (const type in body) {
@@ -392,9 +382,9 @@ function killHighs(body, list) {
   return out;
 }
 
-// Which map is busy and how much the corner may say: the corner, the swords
-// and the badge all read this, so they cannot part. `types`: the maps to pick
-// from, in tie order. The window aims at 10 min back, within 8 to 15; the rates' span is it, or a longer stall.
+// Which map is busy and how much the corner may say: the corner, the swords and the badge all read this, so they cannot
+// part. `types`: the maps to pick from, in tie order. The window aims at 10 min back, within 8 to 15; the rates' span is
+// it, or a longer stall.
 const HOT_WANT_MS = 10 * 60 * 1000;
 const WINDOW_MIN_MS = 8 * 60 * 1000;
 const WINDOW_MAX_MS = 15 * 60 * 1000;
@@ -462,8 +452,7 @@ function killView(match, types, now = steadyNow()) {
     // Right after the reset or a relink there is nothing earlier to count from.
     if (Number.isFinite(start) && view.clock - start < WINDOW_MAX_MS + HOT_WANT_MS) view.noWindow = 'reset';
     else if (view.atLeast && list.length && list[list.length - 1].at - view.clock >= HOT_WANT_MS) {
-      // Every reading holds the newest total for 10 minutes or more: the last
-      // kill came before the oldest, when is unknown.
+      // Every reading holds the newest total: the last kill came before the oldest, when is unknown.
       killCountingSince.delete(match.id);
       view.still = true;
       view.upTo = list[list.length - 1].at;
@@ -507,9 +496,9 @@ function killView(match, types, now = steadyNow()) {
       view.gap = { from: base.at, to: next ? Math.min(next.at, view.clock) : view.clock };
       view.rates = { per, span };
       view.pace = moved / (span / 60000);
-      // A stall longer than the window made all its
-      // kills for as long as the window holds the jump that ended it: rates and span are from the stall's start,
-      // so the corner, the tab, the swords and the Hottest fight say one pace, and it does not jump with each step.
+      // A stall longer than the window made all its kills for as long as the window holds the jump that ended it: rates
+      // and span are from the stall's start, so the corner, the tabs, the swords and the Hottest fight say one pace, and
+      // it does not jump with each step.
       if (view.stall) {
         const since = view.clock - view.stallFrom;
         rawPer = per;
@@ -563,16 +552,13 @@ function hotMapOf(match, types) {
 
 
 // ---- what happened while the data was away -----------------------------
-// A summary tops the maps' right-hand column after a "pause" (no new body for
-// over MISSED_AWAY_MS while the page kept asking) or a "return" (tab hidden
-// that long): the body before the gap against the first after it, as chips and
-// kills (missedView). Every body passes through missedMatchOffered, called from
-// keepNewestMatch in api.js.
+// A summary tops the maps' right-hand column after a "pause" (no new body for over MISSED_AWAY_MS while the page kept
+// asking) or a "return" (tab hidden that long): the body before the gap against the first after it, as chips and kills
+// (missedView). Every body passes through missedMatchOffered, called from keepNewestMatch in api.js.
 const MISSED_SHOW_MS = 10 * 60 * 1000;      // the summary stays this long after the data came back
 const MISSED_RING_MS = 7 * 1000;            // four pulses of the ring (css/maps.css)
 const MISSED_ASLEEP_MS = 3 * 60 * 1000;     // no read for this long: the page was not asking (a laptop asleep)
-// The corner's own window: an absence no longer than it is what the corner
-// already counts, and a summary of it would read as a map without kills.
+// The corner already counts an absence no longer than its own window; a summary of it would read as a map without kills.
 const MISSED_AWAY_MS = HOT_WANT_MS;
 const MISSED_RETURN_WAIT_MS = 2 * 60 * 1000;
 // On a return to the tab, the open map's first read that gets nothing asks once more this much later
@@ -602,8 +588,8 @@ const missedMaps = (m) => (m && Array.isArray(m.maps) ? m.maps : []);
 const missedObjectives = (map) => (map && Array.isArray(map.objectives) ? map.objectives : []);
 const missedKillTotal = (m) => missedMaps(m).reduce((n, map) => n + colorSum(map && map.kills), 0);
 
-// The game stamps every objective of a map with the second the map opened, with
-// no capture; that stamp is the map's oldest last_flipped, shared by at least this many.
+// The game stamps every objective of a map with the second the map opened, with no capture; that stamp is the map's
+// oldest last_flipped, shared by at least this many.
 const OPENING_STAMP_MIN = 3;
 // The opening stamp of one map's objectives, or NaN.
 function openingStamp(map) {
@@ -668,8 +654,8 @@ function missedRingUntil(matchId, objId) {
 // when that total is exact, or the reading before it or the page's own time is close; else only an upper bound,
 // and the text says "since before". A listed flip (`changes`) older than that is the start, and sure: its
 // `last_flipped` is the game's own time. One that is not a number, or past `back`, is skipped.
-// The history's rows bound when a total first showed: within this of the
-// page's own reading, or this close to the row before it, the start is fixed.
+// The history's rows bound when a total first showed: within this of the page's own reading, or this close to the row
+// before it, the start is fixed.
 const MISSED_BOUND_MS = 3 * 60 * 1000;
 
 function missedPeriod(before, after, since, back, changes = [], prior = null) {
@@ -696,8 +682,7 @@ function missedPeriod(before, after, since, back, changes = [], prior = null) {
   return { start, sure };
 }
 
-// A summary over this long is born folded: a list of hours reads as the
-// map as it stands, so it opens only when asked.
+// A summary over this long is born folded: a list of hours reads as the map as it stands, so it opens only when asked.
 const MISSED_FOLD_MS = 2 * 60 * 60 * 1000;
 
 // From the summary's start to the return: over this (exactly this still shows) there is no summary, only the map as it stands.
@@ -713,8 +698,7 @@ function missedMakeNote(before, after, since, back, kind, endAt = back, prior = 
     return id ? getTeamName(id) : 'Neutral';
   };
   for (const c of listed) { c.toName = name(c.to); c.fromName = name(c.from); }
-  // The start is fixed here: the readings that prove it can age out of this
-  // browser's log moments later.
+  // The start is fixed here: the readings that prove it can age out of this browser's log moments later.
   const period = missedPeriod(before, after, since, endAt, listed, prior);
   if (back - period.start > MISSED_GONE_MS) { missedNotes.delete(after.id); return null; }
   const note = { kind, back, before, rawSince: since, after, endAt, listed, period,
@@ -732,10 +716,9 @@ function missedMakeNote(before, after, since, back, kind, endAt = back, prior = 
   return note;
 }
 
-// What the summary says now: the history moves under it without a new body.
-// The end is the map corner's own (killView's clock and per-map highs), so the
-// two count to the same point; only the start differs. The kills count from
-// each map's higher of the body before and the readings at or before the start.
+// What the summary says now: the history moves under it without a new body. The end is the map corner's own (killView's
+// clock and per-map highs), so the two count to the same point; only the start differs. The kills count from each map's
+// higher of the body before and the readings at or before the start.
 function missedView(note) {
   const { before, after, endAt, listed, period } = note;
   const kept = newestMatches.get(after.id);
@@ -758,10 +741,9 @@ function missedView(note) {
   return { since: start, end, sure: period.sure, changes: listed, perMap, kills };
 }
 
-// A newer body while the summary is up (the first answer after a gap may come
-// from the server group that is behind): the same body before, against this
-// one, so the kills and the end follow the newest data (a proven start stays). What the reader
-// opened or folded stays, and so does the time it goes away.
+// A newer body while the summary is up (the first answer after a gap may come from the server group that is behind): the
+// same body before, against this one, so the kills and the end follow the newest data (a proven start stays). What the
+// reader opened or folded stays, and so does the time it goes away.
 function missedRefreshNote(match, now) {
   const note = missedNoteFor(match.id);
   if (!note || !note.before || !missedBodyChanged(note.after, match)) return false;
@@ -822,18 +804,16 @@ function returnRetryTake() {
   return owed;
 }
 
-// A click on an objective of the map folds the summary on every width, so the
-// objective's tab has the room; it stays folded until the reader opens it.
+// A click on an objective of the map folds the summary on every width, so the objective's tab has the room; it stays
+// folded until the reader opens it.
 function missedFold(matchId) {
   const note = missedNotes.get(matchId);
   if (note) { note.open = false; note.wideOpen = false; }
 }
 
-// `note.held` (set by each paint of the box): the reader has the mouse over it
-// or the focus in it, so the ten minutes wait. A turned week never waits, its
-// summary would be wrong, and neither does one whose week has ended (the next
-// is not published yet). Every body offered asks too (missedRefreshNote), so
-// the flag lives on the note, not in the caller.
+// `note.held` (set by each paint of the box): the reader has the mouse over it or the focus in it, so the ten minutes
+// wait. A turned week never waits, its summary would be wrong, and neither does one whose week has ended (the next is not
+// published yet). Every body offered asks too (missedRefreshNote), so the flag lives on the note, not in the caller.
 function missedNoteFor(matchId) {
   const note = missedNotes.get(matchId);
   const kept = newestMatches.get(matchId);
@@ -844,9 +824,8 @@ function missedNoteFor(matchId) {
 }
 
 // ---- loading js/maps.js ---------------------------------------------------
-// One request, shared by the start after the standings and a click. A download that fails
-// is forgotten, so the next try asks again; a file that loaded is never
-// inserted twice (its top-level declarations would throw).
+// One request, shared by the start after the standings and a click. A failed download is forgotten, so the next try asks
+// again; a file that loaded is never inserted twice (its top-level declarations would throw).
 const MAPS_SCRIPT = 'js/maps.js';
 let mapsScriptLoad = null;
 
@@ -878,8 +857,7 @@ async function toggleTierMaps(match, regionName, tierNum, triggerEl) {
   const popover = openPopover(triggerEl, `${regionName} Tier ${tierNum} maps`, showMapsLoading, 'info-popover--maps');
   if (!popover) return; // it was already open; openPopover just closed it
 
-  // Four maps and a detail panel do not fit in an anchored popover, so
-  // this one opens the way the guild list looks once expanded.
+  // Four maps and a detail panel do not fit in an anchored popover: this one opens expanded.
   setPopoverExpanded(popover, triggerEl, true);
   await fillWhenLoaded(popover, match, regionName, tierNum, triggerEl);
 }
@@ -894,8 +872,7 @@ async function fillWhenLoaded(popover, match, regionName, tierNum, triggerEl) {
       popover.textContent = '';
       const msg = hintLine("Couldn't load the maps right now. ");
       msg.appendChild(buildRetryButton((e) => {
-        // Kept from the document's handler, which would take the detached
-        // button for a click outside and close the popover.
+        // The document's handler would take the detached button for a click outside and close the popover.
         e.stopPropagation();
         popover.textContent = '';
         showMapsLoading(popover);
@@ -904,23 +881,19 @@ async function fillWhenLoaded(popover, match, regionName, tierNum, triggerEl) {
       popover.appendChild(msg);
       return;
     }
-    // Closed while loading. The trigger is not enough: closed and opened
-    // again, the same button holds a new popover, and this one is gone.
+    // Closed while loading. The trigger is not enough: closed and opened again, the same button holds a new popover.
     if (activePopover !== popover) return;
   }
   await fillTierMaps(popover, match, regionName, tierNum, triggerEl);
 }
 
-// The match each tier button opens and paints its badge from: the one it
-// was built with, until a score written into its card in place
-// (patchStandingMatch) gives it the new one. A WeakMap: a board built again
-// drops the old buttons.
+// The match each tier button opens and paints its badge from: the one it was built with, until patchStandingMatch gives
+// it the new one. A WeakMap: a board built again drops the old buttons.
 const tierMapButtons = new WeakMap();
 let mapBadgesAsked = false;
 
-// The newest body the page holds for the match (keepNewestMatch). The badge
-// and the open map's tabs both judge this one, or they part: the button's
-// own body is up to five minutes older than the map's.
+// The newest body the page holds for the match. The badge and the open map's tabs both judge this one, or they part: the
+// button's own body is up to five minutes older than the map's.
 function newestBodyOf(match) {
   const kept = match && newestMatches.get(match.id);
   return kept ? kept.match : match;
@@ -949,8 +922,7 @@ function paintMapBadge(btn) {
   btn.appendChild(badge);
 }
 
-// Every tier button on the page, or only those of one match (a server card
-// carries one too).
+// Every tier button on the page, or only those of one match (a server card carries one too).
 function paintMapBadges(matchId) {
   for (const btn of document.querySelectorAll('.tier-map-btn')) {
     const info = tierMapButtons.get(btn);
@@ -981,10 +953,9 @@ function keepMapBadges() {
   if (read) read.then(() => paintMapBadges());
 }
 
-// The first map's terrain picture, asked for when the mouse reaches a map
-// button or it takes focus, so it is in the cache by the click. The same URL
-// fillTierMaps asks for, so the <image> finds it there. MAP_IMAGE lives in
-// js/maps.js: if that is not in yet, the picture waits for it.
+// The first map's terrain picture, asked for when the mouse reaches a map button or it takes focus, so it is in the cache
+// by the click: the same URL fillTierMaps asks for. MAP_IMAGE lives in js/maps.js: if that is not in yet, the picture
+// waits for it.
 const mapPicturesAsked = new Set();
 
 function askFirstMapPicture(btn) {

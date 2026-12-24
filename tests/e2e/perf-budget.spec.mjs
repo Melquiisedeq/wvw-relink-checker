@@ -1,25 +1,17 @@
-// Budget: counts, not times (a count needs no judgement). Two parts.
+// Budget: counts, not times. Two parts.
 //
-//   load    after the page opens on the recording: compressed bytes per type
-//           of what site/ served, requests to site/, blocking scripts, DOM
-//           nodes and event listeners (CDP Memory.getDOMCounters after a
-//           garbage collection). Each has a ceiling in data/budget.json, reviewed
-//           by hand: today's measure plus a margin (bytes +1 KB, rounded up
-//           to 100 B; requests and blocking scripts none; nodes and listeners +10 %).
-//   cycles  20 turns of: clock jumps, tab hidden and back, a map opened and
-//           closed. Nodes and listeners at the end of each cycle: the floor
-//           of cycles 16-20 may not pass the floor of cycles 2-6 by more than
-//           the tolerance (cycle 1 warms caches; a count that jumps for one
-//           cycle and comes back is not a leak).
+//   load    after the page opens on the recording: compressed bytes per type of what site/ served, requests to
+//           site/, blocking scripts, DOM nodes and event listeners (after a garbage collection). Each has a ceiling
+//           in data/budget.json, reviewed by hand; its _note gives the margins.
+//   cycles  20 turns of: clock jumps, tab hidden and back, a map opened and closed. The lowest node and listener
+//           counts of cycles 16-20 may not pass the lowest of cycles 2-6 by more than the tolerance (cycle 1 warms
+//           caches; a count that jumps for one cycle and comes back is not a leak).
 //
-// Bytes are brotli (Cloudflare serves brotli to browsers that ask), default
-// quality, computed here: the test server sends the files as they are. Only
-// answers from the test server count, never the recorded API. Requests are
-// site/'s only: the API's count depends on the recording.
+// Bytes are brotli (Cloudflare serves it to browsers that ask), computed here at Node's default quality: the test
+// server sends the files as they are. The recorded API never counts, in bytes or requests: that depends on the recording.
 //
-// Time is not asserted. The load's duration, Event Timing's longest event and
-// the long animation frames go to one "e2e budget: ..." line, and to
-// $GITHUB_STEP_SUMMARY on CI.
+// Time is not asserted: the load's duration, Event Timing's longest event and the long animation frames go to one
+// "e2e budget: ..." line, and to $GITHUB_STEP_SUMMARY on CI.
 import { appendFileSync, readFileSync } from 'node:fs';
 import { brotliCompressSync } from 'node:zlib';
 import { test, expect } from './support/fixtures.mjs';
@@ -29,9 +21,8 @@ import { mapsScriptIn } from './support/page.mjs';
 
 const budget = JSON.parse(readFileSync(new URL('./data/budget.json', import.meta.url), 'utf8'));
 const CYCLES = 20;
-// What the floor may rise between the two halves of the cycles.
-// Under 14, so that one node or listener left behind per cycle (14 cycles
-// between the floors) fails, and over what the floors may wander.
+// What the floor may rise between the two halves: under 14, so that one node or listener left behind per cycle (14
+// cycles between the floors) fails, and over what the floors may wander.
 const TOLERANCE = { nodes: 8, listeners: 8 };
 const RAISE = 'if the rise is on purpose, raise the ceiling in data/budget.json in the same PR';
 
@@ -141,8 +132,6 @@ test('the load stays inside the budget, and 20 cycles leak nothing', async ({ pa
     series.push(await counters(cdp));
   }
   console.log('e2e budget cycles: ' + series.map(s => `${s.nodes}/${s.listeners}`).join(' '));
-  // A count may jump for one cycle and come back; a leak raises the floor. So the
-  // lowest count of cycles 16-20 is held against the lowest of cycles 2-6.
   for (const k of ['nodes', 'listeners']) {
     const floor = (from, to) => Math.min(...series.slice(from - 1, to).map(s => s[k]));
     const early = floor(2, 6), late = floor(CYCLES - 4, CYCLES);

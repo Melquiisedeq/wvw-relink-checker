@@ -190,7 +190,6 @@ export function liveAhead(m, have) {
   return !have || m.start > have.start || (m.start === have.start && m.score > have.score);
 }
 
-// The history goes only when the Worker holds fewer finished skirmishes of the week.
 export function histAhead(m, have) {
   if (!m.hist) return false;
   if (!have) return true;

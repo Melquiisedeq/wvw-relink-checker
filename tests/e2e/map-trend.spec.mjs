@@ -1,9 +1,4 @@
 // The skirmish trend's match is served and its score's time is the page's clock when it rose (page.clock).
-//
-// Each test opens a new page and asks of the game only what the recording
-// holds: the tier's match (?id=), the lists, and the guild tactics, which the
-// recording answers one by one in any order (support/recordings.mjs). A read it
-// cannot answer fails the test, naming the address.
 import { test, expect } from './support/fixtures.mjs';
 import { answer } from './support/faults.mjs';
 import { recordedJson, load } from './support/steps.mjs';

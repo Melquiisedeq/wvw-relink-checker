@@ -1,16 +1,13 @@
-// Reads a test makes fail on purpose, over the fixture's recording: every GET
-// whose address matches answers `status` (with Retry-After: 1, as a busy API
-// would) until off(), then the recording answers again. The address matched is
-// the test's own constant pattern (a RegExp or an exact address), never a
-// request's. For a RegExp the browser's log of each refused read is declared
-// expected (wvw.allowLog); for an address the test does it. Anything else fails.
+// Reads a test makes fail on purpose, over the fixture's recording: every GET whose address matches answers
+// `status` (with Retry-After: 1, as a busy API would) until off(), then the recording answers again. The address
+// matched is the test's own constant pattern (a RegExp or an exact address), never a request's. For a RegExp the
+// browser's log of each refused read is declared expected (wvw.allowLog); for an address the test does it.
 //
 //   const down = fail(page, wvw, /^https:\/\/api\.guildwars2\.com\//);
 //   ... down.reads; down.off();
-// Options: retryAfter, the header's value (default '1', which a page on another
-// origin cannot read; given, the answer also exposes it, as a server that wants it
-// read would); first, how many reads of each address fail before the recording
-// answers (default: all, until off()).
+// Options: retryAfter, the header's value (the default '1' a page on another origin cannot read; given, the
+// answer also exposes it); first, how many reads of each address fail before the recording answers (default:
+// all, until off()).
 export async function fail(page, wvw, re, status = 503, { retryAfter, first = Infinity } = {}) {
   const state = { reads: 0, on: true, off() { state.on = false; } };
   const seen = new Map();

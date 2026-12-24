@@ -1,25 +1,12 @@
-// Time: one state per row, each from a new page, against the same invariants.
-//
-//   state                                  how
-//   API frozen 40 min, then back           frozen(40), the map opened four times
-//   two server groups alternating          twoPools(10, 30)
-//   reload, one group behind               copyBehindAll(10, 30) and twoPools(10, 30), reload()
-//   tab hidden 2 h, then back              missed(150, 6), hidden() / visible()
-//   map open while the API is down         apiDown(12), the map never closed
-//   the visitor's group down, copy current visitorDown(20), the map open, then closed
-//   our copy ahead of the visitor's, old   copyAheadOld(20), the map open
-//   kills in steps, the score rising       killSteps(7, 12, 21), the map open
-//
-// Invariants, at every look:
-//   stale    nothing says the data is current - the map's "data from" without
-//            its warning, the kills on one line, swords on a tab - when what
-//            the API gave is more than 6 min old (js/maps-early.js HUD_STALE_MS), plus
+// Time: the API frozen, down or alternating between server groups, our copy ahead or old, a tab hidden, a laptop
+// waking, kills in steps. Each state from a new page, against the same invariants, at every look:
+//   stale    nothing says the data is current - the map's "data from" without its warning, the kills on one line,
+//            swords on a tab - when what the API gave is more than 6 min old (js/maps-early.js HUD_STALE_MS), plus
 //            the time the page takes to read it again.
 //   same     the map's corner and the tab with the swords give the same count.
-//   forward  nothing goes back: VP, Activity and the skirmish score on the
-//            standings card, the "data from" time.
-// And on the row that hides the tab, "What you missed": it shows, its period
-// holds every flip, its count is the flips', its kills are the timeline's.
+//   forward  nothing goes back: VP, Activity and the skirmish score on the standings card, the "data from" time.
+// Where the tab hides, "What you missed" too: it shows, its period holds every flip, its count is the flips', its
+// kills are the timeline's.
 import { test, expect } from './support/fixtures.mjs';
 
 import { gw2 } from './support/gw2.mjs';
