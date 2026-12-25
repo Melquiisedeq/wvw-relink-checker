@@ -83,7 +83,7 @@ test.describe('copying the waypoint link', () => {
     expect(await selected(page), 'no objective is picked').toEqual([]);
   });
 
-  test("a spawn's mark: an icon as wide as a keep's, a cyan ring under mouse or keyboard, a glow that takes no click", async ({ page, wvw }) => {
+  test("a spawn's mark: an icon as wide as a keep's, a cyan ring under mouse or keyboard, a click taken past the disc", async ({ page, wvw }) => {
     await boardOpen(page, wvw);
     const pop = page.locator(POP);
     const widths = what => pop.locator(what).evaluateAll(all => all.map(e => e.getBoundingClientRect().width.toFixed(1)));
@@ -95,7 +95,7 @@ test.describe('copying the waypoint link', () => {
     const mark = name => pop.getByRole('button', { name: new RegExp(`^${name} spawn waypoint`) });
     const ring = name => mark(name).locator('.disc');
     const cyan = 'rgb(127, 232, 255)';
-    await expect(ring('Green')).toHaveCSS('stroke', 'rgba(0, 0, 0, 0)');
+    await expect(ring('Green')).toHaveCSS('stroke', 'none');
     await mark('Green').hover();
     await expect(ring('Green')).toHaveCSS('stroke', cyan);
     await mark('Blue').focus();
@@ -104,14 +104,13 @@ test.describe('copying the waypoint link', () => {
     await page.mouse.move(0, 0);
     await expect(ring('Green')).toHaveCSS('stroke', cyan);
 
-    // Shares of the glow's radius, out from its centre: inside the disc, then past it.
-    const takes = share => mark('Green').locator('.glow').evaluate((glow, share) => {
-      const b = glow.getBoundingClientRect();
-      const hit = document.elementFromPoint(b.x + b.width / 2 * (1 + share), b.y + b.height / 2);
-      return Boolean(hit.closest('.wvw-spawn'));
+    // Shares of the disc's radius, out from its centre: the click reaches 84 where the disc ends at 62.
+    const takes = share => mark('Green').locator('.disc').evaluate((disc, share) => {
+      const c = disc.getBoundingClientRect(), r = disc.r.baseVal.value * disc.getScreenCTM().a;
+      return Boolean(document.elementFromPoint(c.x + c.width / 2 + r * share, c.y + c.height / 2).closest('.wvw-spawn'));
     }, share);
-    expect(await takes(.9), 'a click on the disc is the spawn\'s').toBe(true);
-    expect(await takes(0.95), 'a click on the rim of the glow is not').toBe(false);
+    expect(await takes(1.3), 'a click just past the disc is the spawn\'s').toBe(true);
+    expect(await takes(1.42), 'a click farther out is not').toBe(false);
   });
 
   test('on a computer no control covers a spawn waypoint or the word it writes', async ({ page, wvw, context }) => {

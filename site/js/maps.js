@@ -611,10 +611,10 @@ const SPAWN_AT = Object.freeze({
   96: [['blue', 14086.6, 11879, 1238], ['red', 13150.5, 14147.3, 1236], ['green', 14978.1, 14088.8, 1240]],
   95: [['green', 6918.6, 12519, 1244], ['blue', 5982.5, 14787.3, 1242], ['red', 7810.1, 14728.8, 1246]],
 });
-// Map units: the waypoint icon's side, one for a keep's and a spawn's; a spawn's click radius and its glow's.
+// Map units: the waypoint icon's side, one for a keep's and a spawn's; the radius of a spawn's disc and of its click.
 const WAYPOINT_SIZE = 100;
-const SPAWN_SIZE = 78;
-const SPAWN_GLOW = 90;
+const SPAWN_DISC = 62;
+const SPAWN_REACH = 84;
 
 // No API field says whether an objective has a waypoint, and the upgrade catalogue is not the whole answer: a keep
 // held by its spawn team has one at any tier, tier 0 included. Any other keep, and Stonemist, has one once the
@@ -649,22 +649,21 @@ function copyAndSay(g, chat, x, y, size) {
   });
 }
 
-// A team's spawn waypoint: the waypoint on a glow of that team's colour, a click or a key copies its chat link.
-// `below` puts the word under it, where the score bar would cover it above. `glows` begins the gradients' ids.
-function spawnMark([team, , , poi], below, glows) {
-  const r = SPAWN_SIZE;
+// A team's spawn waypoint: the waypoint on that team's colour, a click or a key copies its chat link. `below`
+// puts the word under it, where the score bar would cover it above.
+function spawnMark([team, , , poi], below) {
+  const w = WAYPOINT_SIZE;
   const chat = waypointChat(poi);
   const g = svgEl('g', { class: `wvw-spawn own-${team}`, tabindex: '0', role: 'button' });
-  g.appendChild(svgEl('circle', { class: 'glow', r: SPAWN_GLOW, fill: `url(#${glows}-${team})` }));
-  g.appendChild(svgEl('circle', { class: 'disc', r }));
-  const w = WAYPOINT_SIZE;
+  g.appendChild(svgEl('circle', { class: 'reach', r: SPAWN_REACH }));
+  g.appendChild(svgEl('circle', { class: 'disc', r: SPAWN_DISC }));
   g.appendChild(svgImage({ href: 'assets/icons/Waypoint.webp', x: -w / 2, y: -w / 2, width: w, height: w }));
   const tip = svgEl('title', {});
   tip.textContent = `${team.charAt(0).toUpperCase()}${team.slice(1)} spawn waypoint \u2014 click to copy its chat link, then paste it in game`;
   g.appendChild(tip);
   const copy = (e) => {
     e.stopPropagation();
-    copyAndSay(g, chat, 0, below ? r * 1.95 : -r * 1.25, r * 0.9);
+    copyAndSay(g, chat, 0, below ? w * 1.52 : -w * 0.98, w * 0.7);
   };
   g.addEventListener('click', copy);
   g.addEventListener('keydown', (e) => {
@@ -1225,12 +1224,6 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
   const defs = svgEl('defs', {});
   svg.appendChild(defs);
   const emblemFilter = emblemFilterFactory(defs, `wvw-emblem-${++plotSerial}`);
-  const glows = `wvw-glow-${plotSerial}`;
-  for (const team of COLORS) {
-    const glow = svgEl('radialGradient', { id: `${glows}-${team}`, class: `wvw-glow-${team}` });
-    glow.append(svgEl('stop', { offset: 0.3, 'stop-opacity': 0.6 }), svgEl('stop', { offset: 1, 'stop-opacity': 0 }));
-    defs.appendChild(glow);
-  }
 
   const ownerBySector = new Map();
   for (const p of pts) {
@@ -1359,7 +1352,7 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
   // Apart from pts and nodes: a spawn is never picked, lit or repainted.
   const spawns = (SPAWN_AT[mapData.id] || []).map((spawn) => {
     const [, x, y] = spawn;
-    const g = spawnMark(spawn, y < minY + fullH / 2, glows);
+    const g = spawnMark(spawn, y < minY + fullH / 2);
     g.setAttribute('transform', `translate(${x} ${y})`);
     markers.appendChild(g);
     return { x, y, g };
