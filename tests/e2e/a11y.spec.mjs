@@ -230,3 +230,56 @@ test('in high contrast the chosen button has a border the others lack', async ({
   await page.emulateMedia({ forcedColors: 'active' });
   expect(await borders(), 'chosen / others').toEqual(Object.fromEntries(Object.keys(none).map(k => [k, '2px / 0px'])));
 });
+
+test('in high contrast the chosen, hovered and focused controls stay marked and the floating lists are backed', async ({ page, wvw }) => {
+  await page.addInitScript(() => localStorage.setItem('wvw-relink-checker:recent-guilds', '["Alpha Guild","Beta Guild"]'));
+  const note = { day: new Date(wvw.opensAt).toISOString().slice(0, 10), update: 'Update', section: 'World vs. World', sub: '', text: 'Fixed a gate.', type: 'bug', hotfix: false, page: 'https://wiki.guildwars2.com/wiki/Game_updates', link: null };
+  await page.route('**/api/notes', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ v: 'a'.repeat(16), wiki: 1, notes: [note] }) }));
+  await page.goto(wvw.url);
+  const filters = page.getByRole('group', { name: 'Show' }).getByRole('button');
+  await expect(filters).toHaveCount(3);
+  await wvw.settle();
+  const field = page.getByRole('combobox', { name: /^Guild name/ });
+  await field.click();
+  await field.press('ArrowDown');
+  const option = on => page.getByRole('option', { selected: on });
+  await expect(option(true)).toHaveText('Alpha Guild');
+  const css = (at, ...props) => at.evaluate((e, props) => props.map(p => getComputedStyle(e)[p]).join(' '), props);
+  const outline = at => css(at, 'outlineStyle', 'outlineWidth').then(o => o.startsWith('none') ? 'none' : o);
+  const bar = page.locator('.search-bar'), list = page.locator('.recent-guilds');
+  const pressed = page.getByRole('group', { name: 'Show' }).getByRole('button', { pressed: true });
+  const marks = async () => {
+    await option(false).hover();
+    const seen = {
+      filters: (await filters.evaluateAll(all => all.map(e => {
+        const s = getComputedStyle(e);
+        return `${e.getAttribute('aria-pressed')} ${s.borderTopWidth} ${s.outlineStyle === 'none' ? 'none' : `${s.outlineStyle} ${s.outlineWidth}`}`;
+      }))).sort(),
+      chosen: await outline(option(true)),
+      hovered: await outline(option(false)),
+      search: await outline(bar),
+      backed: (await css(list, 'backgroundColor')) !== 'rgba(0, 0, 0, 0)' && !(await css(list, 'backgroundColor')).endsWith(', 0)'),
+    };
+    await page.mouse.move(0, 0);
+    seen.unhovered = await outline(option(false));
+    return seen;
+  };
+  expect(await marks(), 'outside high contrast, as ever').toEqual({
+    filters: ['false 1px none', 'false 1px none', 'true 1px none'], chosen: 'none', hovered: 'none', search: 'none', backed: false, unhovered: 'none',
+  });
+  await page.emulateMedia({ forcedColors: 'active' });
+  expect(await marks()).toEqual({
+    filters: ['false 1px none', 'false 1px none', 'true 1px solid 2px'], chosen: 'solid 2px', hovered: 'solid 1px', search: 'solid 2px', backed: true, unhovered: 'none',
+  });
+  // The focus leaves the field: its mark goes. By keyboard onto the chosen filter: not the mark it had.
+  await field.press('Escape');
+  await pressed.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(pressed).toBeFocused();
+  expect(await outline(bar), 'the field left').toBe('none');
+  expect(await outline(pressed), 'the chosen filter, focused').toBe('solid 4px');
+  await page.locator('.tier-map-btn').first().click();
+  await expect(page.locator('.info-popover')).toBeVisible();
+  expect(await css(page.locator('.info-popover'), 'backgroundColor'), 'a popover is not seen through').toBe('rgb(255, 255, 255)');
+});

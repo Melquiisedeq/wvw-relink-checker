@@ -635,7 +635,8 @@ function hasWaypoint(ob, tierInfo) {
 }
 
 // Copies a chat link and says so at x, y for a moment; where copying fails, the link itself is shown, slid back
-// inside the map when the mark stands by its edge.
+// inside the map when the mark stands by its edge. The drawn text is not read out: only a copy that worked is said,
+// by the popover's live region.
 function copyAndSay(g, chat, x, y, size) {
   copyChatLink(chat).then((ok) => {
     if (!g.isConnected) return;
@@ -645,7 +646,17 @@ function copyAndSay(g, chat, x, y, size) {
     const says = note.getBoundingClientRect(), map = g.closest('.wvw-plot-wrap').getBoundingClientRect();
     const out = Math.max(map.left + 2 - says.left, 0) || Math.min(map.right - 2 - says.right, 0);
     if (out) note.setAttribute('x', x + out * note.getBBox().width / says.width);
+    const live = g.closest('.info-popover').querySelector(':scope > [role="status"]');
     setTimeout(() => note.remove(), 1400);
+    if (!ok) return;
+    // One timer a region, so an earlier copy's cannot empty a later one's word. Written a step after it is
+    // emptied: both at once are no change to a screen reader. A pick made meanwhile keeps its words.
+    clearTimeout(live.unsay);
+    live.textContent = '';
+    live.unsay = setTimeout(() => {
+      live.textContent = 'copied';
+      live.unsay = setTimeout(() => { if (live.textContent === 'copied') live.textContent = ''; }, 1400);
+    }, 100);
   });
 }
 
