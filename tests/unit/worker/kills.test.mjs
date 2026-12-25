@@ -520,7 +520,11 @@ test('a reader\'s rebuild that another rebuild overtook is made again from the t
     const real = w.env.DB.prepare;
     let overtaken = false;
     w.env.DB = { prepare: (q) => {
-      if (q.startsWith('UPDATE recent') && !overtaken) { overtaken = true; w.sql.prepare('UPDATE recent SET at = at + 1').run(); }
+      if (q.startsWith('UPDATE recent') && !overtaken) {
+        overtaken = true;
+        w.sql.prepare('UPDATE recent SET at = at + 1').run();
+        w.sql.prepare("INSERT INTO kills (match, at, center, red, blue, green, start) VALUES ('1-2', ?, 5, 5, 5, 5, ?)").run(w.now, start);
+      }
       return real(q);
     } };
     assert.equal(await w.post('latest-supa-us', reader(200), { key }), 200);
@@ -529,7 +533,7 @@ test('a reader\'s rebuild that another rebuild overtook is made again from the t
     console.log = log;
   }
   const got = JSON.parse((await w.get('/api/kills')).body).rows;
-  assert.equal(got.length, 2, 'the new line is in the body');
+  assert.deepEqual(got.map((r) => r[1]).sort(), ['1-1', '1-1', '1-2'], 'the new line, and the one that came with the other rebuild');
   assert.ok(w.ran.some((s) => s.q.startsWith('INSERT INTO recent') && s.args[0] >= w.now), 'made again');
 });
 

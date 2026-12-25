@@ -510,6 +510,18 @@ test('getRelinkState: /api/relink down, the sheet stands in and is read at most 
   assert.equal(n.up(), true, 'two ticks after /api/relink answers');
 });
 
+test('readOwnRelink and readRelinkSheet take the same numbers: up to twelve digits', async () => {
+  const p = relinkPage();
+  const read = async (n) => {
+    p.ctx.fetchOwnApi = async () => ({ window: n, published: n });
+    p.ctx.fetchWithTimeout = async (url, init, ms, body) => body({ ok: true, text: async () => `"${n}:${n}"\n` });
+    const took = (name) => p.run(`${name}()`).then((s) => s.window === n && s.published === n, () => false);
+    return [await took('readOwnRelink'), await took('readRelinkSheet')];
+  };
+  assert.deepEqual(await read(1e12 - 1), [true, true]);
+  assert.deepEqual(await read(1e12), [false, false]);
+});
+
 test('getRelinkState: both down, nothing is asked for RELINK_SHEET_RETRY_MS after the failure, the sheet once per failed ask', async () => {
   const n = noticePage();
   n.own.down = true;

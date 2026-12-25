@@ -98,7 +98,19 @@ test('a missing header says where the page falls back to, per name asked', async
   await red({ alli: [head(26, { 2: 'Guilds' }), ['x']] }, /Alliances tab no longer has a "World ID" or "World" column\. js\/sheet\.js falls back to index 22/);
   await red({ alli: [head(26, { 22: 'World ID' }), ['x']] }, /no longer has a "Guilds" column\. js\/sheet\.js falls back to index 2/);
   await red({ solo: [head(26, {}), ['x']] }, /"World" column[\s\S]*"API Mismatch" column/, 2);
-  await red({ solo: [head(26, { 21: 'world', 19: 'API Mismatch' }), ['x']] }, /no longer has a "World" column/);
+});
+
+test('a column the page still finds does not fail: other case, part of a longer name, exact before part', async () => {
+  for (const [tab, header, note] of [
+    ['solo', head(26, { 21: 'world', 19: 'API Mismatch' }), /^  World, read from "world" +column 21, SOLO_WORLD_FALLBACK agrees/],
+    ['solo', head(26, { 21: 'Home World', 19: 'API Mismatch' }), /^  World, read from "Home World" +column 21, SOLO_WORLD_FALLBACK agrees/],
+    ['solo', head(26, { 4: 'Home World', 21: 'World', 19: 'API Mismatch' }), /^  World +column 21, SOLO_WORLD_FALLBACK agrees/],
+    ['alli', head(26, { 5: 'Old World ID', 22: 'World', 2: 'Guilds' }), /^  World ID +column 22, ALLIANCE_WORLD_FALLBACK agrees/],
+  ]) {
+    const r = await run({ [tab]: [header, ['x']] });
+    assert.equal(r.code, 0, r.log);
+    assert.ok(r.out.some((l) => note.test(l)), r.log);
+  }
 });
 
 test('Alliances has World ID or World: either is enough, and the first name asked for wins', async () => {
@@ -128,7 +140,8 @@ test('the header is read as CSV, the names trimmed', async () => {
   assert.equal(padded.code, 0, padded.log);
   const nbsp = await run({ solo: [head(26, { 21: '\xa0World', 19: 'API Mismatch' }), ['x']] });
   assert.equal(nbsp.code, 0, nbsp.log);
-  await red({ solo: [head(26, { 21: 'World', 19: 'API Mismatch\ufeff' }), ['x']] }, /no longer has a "API Mismatch" column/);
+  const marked = await run({ solo: [head(26, { 21: 'World', 19: 'API Mismatch\ufeff' }), ['x']] });
+  assert.equal(marked.code, 0, marked.log);
   const quoted = await run({ solo: `${head(26, { 21: 'World', 19: 'API Mismatch', 3: 'a,"b"' }).map((c) => (/[",]/.test(c) ? `"${c.replaceAll('"', '""')}"` : c)).join(',')}\r\nx\r\n` });
   assert.equal(quoted.code, 0, quoted.log);
   assert.ok(quoted.out[0].includes('2 rows, 26 columns'), quoted.log);
