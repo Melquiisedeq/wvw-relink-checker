@@ -19,7 +19,7 @@ const SPOT_RING = 3;
 const SEARCH_NARROW = '(max-width: 1399px)';
 const searchAnswer = document.getElementById('searchAnswer');
 const recentGuildList = document.getElementById('recentGuildList');
-const found = { mark: null, markTimer: 0, watch: null, spot: null, hitTimer: 0, spotTimer: 0 };
+const found = { mark: null, markTimer: 0, watch: null, spot: null, hitTimer: 0, spotTimer: 0, arrow: null };
 let lastAsked = '';
 
 try { localStorage.removeItem(OLD_GUILDS_KEY); } catch { /* no storage: nothing kept either */ }
@@ -296,7 +296,21 @@ function answerCard(o) {
   const foot = el('div', 'search-card-foot');
   foot.append(rivals, go);
   card.appendChild(foot);
+  found.arrow = { o, go, close };
+  showArrow();
   return card;
+}
+
+// The arrow shows only while the board holds the team in the answer's tier on the live week: around the reset the game
+// names the new tier before the board turns. Hidden, it keeps its room, so nothing moves when it comes.
+function showArrow() {
+  if (!found.arrow) return;
+  const { o, go, close } = found.arrow;
+  const id = `${REGION_CODE[o.region]}-${o.tier}`;
+  const on = matchIsLive(matchDataCache.get(id)) && !!cardOfTeam(o.team, id);
+  // No scroll: whoever followed the arrow is reading the board.
+  if (!on && document.activeElement === go) close.focus({ preventScroll: true });
+  go.style.visibility = on ? '' : 'hidden';
 }
 
 // The sparks' flight (.btn-spark in css/search.css), from any box.
@@ -436,6 +450,7 @@ function markFound(teamName) {
   markAfterRepaint();
 }
 function markAfterRepaint() {
+  showArrow();
   const m = found.mark;
   if (!m) return;
   if (found.watch) { found.watch.disconnect(); found.watch = null; }
