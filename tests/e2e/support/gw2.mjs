@@ -316,7 +316,8 @@ class Timeline {
   }
 
   // The focus region's week ends: time jumps to the end and every match of the
-  // region starts the next one, counters at zero. `relink`: each red team moves to the next match of the region.
+  // region starts the next one, counters at zero. `relink`: each match takes the red team of the next one (the last
+  // takes the first's).
   newWeek({ relink = false } = {}) {
     const at = Math.max(this.#cursor, this.#weekEnd - recording().recordedAt);
     return this.#with([{ kind: 'week', at, region: this.#focus[0], relink }], at, this.#opensAt, this.#weekEnd + WEEK_MS);
