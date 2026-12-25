@@ -49,17 +49,22 @@ jobs:
       # A syntax error in a file of site/js takes the whole page down, and says so
       # nowhere except the browser console of whoever opened it. node --check parses
       # without running; node does not know .gs, hence the temporary .js copies.
+      # The page's files are classic scripts: vm.Script refuses the top-level export,
+      # import and await that node --check lets through.
       - name: Parse every script
         run: |
           set -euo pipefail
-          for f in site/js/*.js worker/*.mjs scripts/*.mjs; do
+          for f in site/js/*.js; do
+            node -e 'new (require("node:vm").Script)(require("node:fs").readFileSync(process.argv[1], "utf8"), { filename: process.argv[1] })' "$f"
+          done
+          for f in worker/*.mjs scripts/*.mjs supabase/*.mjs .github/scripts/*.mjs; do
             node --check "$f"
           done
           for f in apps-script/*/*.gs; do
             cp "$f" "$RUNNER_TEMP/$(basename "$f" .gs).js"
             node --check "$RUNNER_TEMP/$(basename "$f" .gs).js"
           done
-          echo "$(ls site/js/*.js worker/*.mjs scripts/*.mjs apps-script/*/*.gs | wc -l) scripts parse."
+          echo "$(ls site/js/*.js worker/*.mjs scripts/*.mjs supabase/*.mjs .github/scripts/*.mjs apps-script/*/*.gs | wc -l) scripts parse."
 
   rules:
     runs-on: ubuntu-latest
