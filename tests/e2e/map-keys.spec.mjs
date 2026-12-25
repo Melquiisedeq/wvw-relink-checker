@@ -60,8 +60,8 @@ test.describe('keyboard on the map', () => {
     const tabs = [
       ['the open map tab', pop.locator('button[aria-current="true"]')],
       ['a closed map tab', pop.getByRole('button', { name: /^(EBG|Red BL|Blue BL|Green BL)$/ }).and(pop.locator(':not([aria-current])')).first()],
-      ['the open pane tab', pop.getByRole('tab', { name: 'Board' })],
-      ['a closed pane tab', pop.getByRole('tab', { name: 'Captures' })],
+      ['the open pane tab', pop.getByRole('button', { name: 'Board' })],
+      ['a closed pane tab', pop.getByRole('button', { name: 'Captures' })],
     ];
     for (const [what, tab] of tabs) {
       await pop.focus();

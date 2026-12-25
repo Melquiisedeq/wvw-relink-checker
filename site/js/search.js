@@ -98,9 +98,16 @@ recentGuildList.addEventListener('click', (e) => {
   run();
 });
 let focusQuietly = false;
-guildInput.addEventListener('focus', () => { if (!focusQuietly) openRecentGuilds(); });
+// The window coming back focuses the field again: the list stays shut then, or it would cover the answer.
+let leftWithWindow = false;
+guildInput.addEventListener('focus', () => {
+  if (!focusQuietly && !(leftWithWindow && searchAnswer.firstChild)) openRecentGuilds();
+});
 guildInput.addEventListener('pointerdown', () => { if (!recentGuildsOpen) openRecentGuilds(); });
-guildInput.addEventListener('blur', closeRecentGuilds);
+guildInput.addEventListener('blur', () => {
+  leftWithWindow = document.activeElement === guildInput;
+  closeRecentGuilds();
+});
 // Bound before js/boot.js's Enter, so a marked name is in the field when the search reads it.
 guildInput.addEventListener('keydown', (e) => {
   if (e.isComposing) return;
@@ -167,8 +174,9 @@ async function run() {
   const typed = guildInput.value.trim();
   if (!typed) return;
   lastAsked = typed;
-  // The phone's keyboard closes, so the answer is in sight.
-  guildInput.blur();
+  // A phone's keyboard closes, so the answer is in sight; with a mouse there is none, and the typing goes on.
+  // A phone may claim to hover: the fine pointer tells the mouse apart.
+  if (!matchMedia('(hover: hover) and (pointer: fine)').matches) guildInput.blur();
   if (runBtn.disabled) return;   // the search under way takes it up when it ends
   dropMark();
   clearTimeout(found.hitTimer);

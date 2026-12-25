@@ -144,8 +144,8 @@ async function scoreBars(page, wvw) {
 
 // The Captures tab of the map open: what is listed and what is said to be left out are what the label counts.
 async function captureCount(page) {
-  await page.getByRole('tab', { name: /^Captures \(\d+\)$/ }).click();
-  const label = await page.getByRole('tab', { name: /^Captures \(\d+\)$/ }).textContent();
+  await page.getByRole('button', { name: /^Captures \(\d+\)$/ }).click();
+  const label = await page.getByRole('button', { name: /^Captures \(\d+\)$/ }).textContent();
   const total = num(/\((\d+)\)/.exec(label)[1]);
   const listed = await page.locator('.info-popover .wvw-caps .wvw-cap').count();
   const more = page.locator('.info-popover .wvw-caps-more');

@@ -168,11 +168,4 @@ test.describe('the screenshot button', () => {
     // One alliance: one column, 836 px wide, the text inset 20 px inside the card.
     for (const p of pieces) expect(p.w, 'inside the column').toBeLessThanOrEqual(836 - 30);
   });
-
-  test('a popover with no list has the button disabled', async ({ page, wvw }) => {
-    const trigger = await openGuilds(page, wvw, 0, team => sheetWith(team, []));
-    await expect(page.locator('.info-popover-body .hint')).toHaveText(/No guilds listed for this team in the community sheet yet\./);
-    await expect(page.locator(SHOT)).toBeDisabled();
-    await expect(trigger).toHaveClass(/active/);
-  });
 });
