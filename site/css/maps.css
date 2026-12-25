@@ -477,7 +477,12 @@
 .wvw-spawn.own-blue .disc{fill:rgba(31,120,216,.42);}
 .wvw-spawn.own-green .disc{fill:rgba(18,163,90,.42);}
 .wvw-spawn:hover .disc,
-.wvw-spawn:focus-visible .disc{stroke:#7fe8ff;}
+.wvw-spawn:focus-visible .disc,
+.wvw-wp-key:focus-visible .disc{stroke:#7fe8ff;}
+/* The keyboard's stop over a keep's badge (waypointKey): the pointer goes through it. */
+.wvw-wp-key{pointer-events:none;}
+.wvw-wp-key:focus{outline:none;}
+.wvw-wp-key .disc{fill:none;stroke-width:8;}
 
 /* Righteous Indignation: swords and a clock under a marker that just changed hands. */
 /* Hoverable for the clock's label; the marker's hit area stops at the icon's box (see .hit). */
@@ -520,7 +525,8 @@
 /* The focus (buildMapStage, paintFocus). The group's place is a transform attribute
    that a CSS transform would replace, so its parts grow round the marker's centre; the
    rest darkens by a filter, the ground by .wvw-focus-veil. */
-.wvw-plot.is-focused .wvw-marker.is-lit > *{transform:scale(1.25);}
+.wvw-plot.is-focused .wvw-marker.is-lit > *,
+.wvw-plot.is-focused .wvw-marker.is-lit + .wvw-wp-key > *{transform:scale(1.25);}
 .wvw-plot.is-focused .wvw-marker:not(.is-lit),
 .wvw-plot.is-focused .wvw-spawn{filter:brightness(.55);}
 .wvw-marker.own-red.is-lit:not(.is-selected) .pip{filter:drop-shadow(0 0 5px #ff8080) drop-shadow(0 0 2px #ff8080);}

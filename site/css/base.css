@@ -143,5 +143,10 @@ a:focus-visible{
   outline-offset:2px;
 }
 
+/* High contrast drops the fills and shadows that mark the one chosen: a border says it there. */
+@media (forced-colors:active){
+  .wvw-tab.is-active,.wvw-subtab.is-active,.hl-panel button.hl-step[aria-pressed="true"]{border:2px solid Highlight;}
+}
+
 /* On the root because the property inherits. */
 html{-webkit-tap-highlight-color:rgba(127,214,242,.18);}

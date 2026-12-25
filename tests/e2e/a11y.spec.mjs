@@ -1,10 +1,12 @@
 // What a screen reader gets from the standings, the notice and the result table:
 // no live region that rewrites itself between two good reads, one heading per
 // tier, the side and the arrow in words, and a table that keeps its roles on a phone.
+// What the keyboard reaches on the map and in the search, and high contrast.
 import { test, expect } from './support/fixtures.mjs';
 import { answer, fail } from './support/faults.mjs';
 import { MIN, awayAndBack } from './support/scenarios.mjs';
-import { check, load, phone } from './support/steps.mjs';
+import { boardOpen, check, later, load, phone } from './support/steps.mjs';
+import { keptMatch, waypointIdOf } from './support/page.mjs';
 
 const ALL = 'https://api.guildwars2.com/v2/wvw/matches?ids=all';
 const ALL_RE = /^https:\/\/api\.guildwars2\.com\/v2\/wvw\/matches\?ids=all$/;
@@ -74,4 +76,157 @@ test('one heading per tier, the map button saying Maps and named for its tier, t
   const arrows = await page.locator('.movement-indicator').evaluateAll(a => a.map(e => e.textContent));
   expect(arrows.length).toBeGreaterThan(0);
   for (const t of arrows) expect(t).toMatch(/Moves up next reset|Moves down next reset|Stays in this tier next reset|Already the (top|bottom) tier/);
+});
+
+// ---- The map by keyboard --------------------------------------------------------
+const POP = '.info-popover';
+const chatLink = id => `[&${Buffer.from([4, id & 255, (id >> 8) & 255, (id >> 16) & 255, (id >> 24) & 255]).toString('base64')}]`;
+
+test('Tab on the map: every stop has a name, and a keep\'s waypoint is one, ringed over its badge, that copies the link; it leaves with the waypoint', async ({ page, wvw, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const tier = await boardOpen(page, wvw);
+  const pop = page.locator(POP);
+  await pop.focus();
+  const stops = [];
+  for (let i = 0; i < 120; i++) {
+    await page.keyboard.press('Tab');
+    const at = await page.evaluate(() => {
+      const a = document.activeElement;
+      if (a.dataset.seen) return null;
+      a.dataset.seen = '1';
+      return { on: `${a.tagName}.${a.getAttribute('class')}`, name: a.getAttribute('aria-label') || a.textContent.trim() || a.title };
+    });
+    if (!at) break;
+    stops.push(at);
+  }
+  expect(stops.length, 'stops walked').toBeGreaterThan(20);
+  expect(stops.filter(s => !s.name || s.on.startsWith('svg')), 'stops with no name, or the whole drawing').toEqual([]);
+
+  const marker = pop.locator('.wvw-marker', { has: page.locator('.is-copyable') }).first();
+  const obj = await marker.getAttribute('data-obj');
+  const keys = pop.getByRole('button', { name: /waypoint/ }).and(page.locator(':not(.wvw-spawn)'));
+  const badges = pop.locator('.wvw-wp.is-copyable');
+  const before = await badges.count();
+  await expect(keys, 'one stop per badge').toHaveCount(before);
+
+  await marker.focus();
+  await page.keyboard.press('Tab');
+  const key = page.locator(':focus');
+  await expect(key, 'the stop after its marker').toHaveAttribute('aria-label', /waypoint — click to copy its chat link/);
+  const ring = key.locator('.disc');
+  await expect(ring, 'the spawn\'s ring').toHaveCSS('stroke', 'rgb(127, 232, 255)');
+  const mid = l => l.evaluate(e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  const [rx, ry] = await mid(ring), [bx, by] = await mid(marker.locator('.is-copyable image'));
+  expect(Math.hypot(rx - bx, ry - by), 'px from the ring to the badge').toBeLessThan(1);
+  await page.keyboard.press('Enter');
+  await expect(pop.locator('.wvw-wp-note')).toHaveText('copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(chatLink(await waypointIdOf(page, obj)));
+  await expect(pop.locator('.is-selected'), 'copying picks no objective').toHaveCount(0);
+  // A screen reader's click is an event of its own, with no key behind it.
+  await pop.locator('.wvw-board-row[data-focus-color] .wvw-board-team').first().press('Enter');
+  await expect(pop.locator('.wvw-plot')).toHaveClass(/is-focused/);
+  await keys.first().dispatchEvent('click');
+  await expect(pop.locator('.wvw-plot'), 'the team picked on the board stays so').toHaveClass(/is-focused/);
+
+  const body = await keptMatch(page, tier.id);
+  const keep = body.maps.flatMap(m => m.objectives).find(o => o.id === obj);
+  keep.owner = { Red: 'Blue', Blue: 'Green', Green: 'Red' }[keep.owner];
+  keep.yaks_delivered = 0;
+  body.scores.red += 1;
+  await answer(page, tier.url, body);
+  await keys.first().focus();
+  await later(page, wvw, 31000);
+  await expect(badges, 'the keep taken, its waypoint gone').toHaveCount(before - 1);
+  await expect(keys, 'and its stop').toHaveCount(before - 1);
+  await expect(pop.locator(`.wvw-marker[data-obj="${obj}"]`), 'the focus it had goes to its marker').toBeFocused();
+});
+
+test('an objective picked by keyboard is told and marked, once, and the pane\'s buttons say which is open', async ({ page, wvw }) => {
+  const tier = await boardOpen(page, wvw);
+  const pop = page.locator(POP);
+  const pressed = pop.locator('.wvw-marker[aria-pressed="true"]');
+  const pane = name => pop.getByRole('group', { name: 'Map details' }).getByRole('button', { name });
+  await expect(pane('Board')).toHaveAttribute('aria-pressed', 'true');
+  await expect(pressed).toHaveCount(0);
+  const second = pop.locator('.wvw-marker').nth(1);
+  await pop.locator('.wvw-marker').first().press('Enter');
+  await second.press('Enter');
+  await expect(pressed, 'only the last one picked').toHaveCount(1);
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
+  await expect(pane('Objective')).toHaveAttribute('aria-pressed', 'true');
+  await expect(pane('Board')).toHaveAttribute('aria-pressed', 'false');
+  const said = pop.getByRole('status').filter({ hasText: /: details under Objective$/ });
+  await expect(said).toHaveCount(1);
+
+  await said.evaluate(el => {
+    window.__said = 0;
+    new MutationObserver(() => { window.__said++; }).observe(el, { childList: true, characterData: true, subtree: true });
+  });
+  const body = await keptMatch(page, tier.id);
+  body.scores.red += 1000;
+  await answer(page, tier.url, body);
+  await later(page, wvw, 31000);
+  expect((await keptMatch(page, tier.id)).scores.red, 'the new body is on the page').toBe(body.scores.red);
+  await expect(second, 'still marked after an update').toHaveAttribute('aria-pressed', 'true');
+  await second.press('Enter');
+  expect(await page.evaluate(() => window.__said), 'times an update, or the same pick, told it again').toBe(0);
+  await pop.locator('.wvw-tab:not(.is-active)').first().click();
+  await expect(pop.locator('.wvw-detail-empty'), 'another map, nothing picked').toHaveCount(1);
+  await expect(said, 'and nothing said to be').toHaveCount(0);
+});
+
+// ---- The search by keyboard -------------------------------------------------------
+test('Enter with a mouse at hand keeps the focus in the field, its list shut, the window left and back too', async ({ page, wvw }) => {
+  await load(page, wvw);
+  const field = page.getByRole('combobox', { name: 'Guild name, exactly as in game' });
+  await field.fill(wvw.guilds[0]);
+  await field.press('Enter');
+  await expect(page.locator('#searchAnswer .search-card')).toBeVisible();
+  await expect(page.locator('#runBtn')).toBeEnabled();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAttribute('aria-expanded', 'false');
+  // The window left and back: the browser tells the field while it is still the active element.
+  await field.evaluate(el => { el.dispatchEvent(new FocusEvent('blur')); el.dispatchEvent(new FocusEvent('focus')); });
+  await expect(field, 'the window back: the answer stays in sight').toHaveAttribute('aria-expanded', 'false');
+  await field.press('Tab');
+  await field.focus();
+  await expect(field, 'the field reached again opens it').toHaveAttribute('aria-expanded', 'true');
+  await wvw.settle();
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 800 } });
+  for (const hovers of [false, true]) {
+    test(`Enter leaves the field, so the keyboard closes${hovers ? ', on a phone that claims to hover too' : ''}`, async ({ page, wvw }) => {
+      // Playwright has no switch for hover: that half of the query is answered yes, the pointer stays the phone's own.
+      if (hovers) await page.addInitScript(() => {
+        const real = window.matchMedia.bind(window);
+        window.matchMedia = q => real(q.replace('(hover: hover)', '(min-width: 0px)'));
+      });
+      await load(page, wvw);
+      expect(await page.evaluate(() => [matchMedia('(hover: hover)').matches, matchMedia('(pointer: coarse)').matches]),
+        'hovers, coarse').toEqual([hovers, true]);
+      const field = page.getByRole('combobox', { name: 'Guild name, exactly as in game' });
+      await field.fill(wvw.guilds[0]);
+      await field.press('Enter');
+      await expect(page.locator('#searchAnswer .search-card')).toBeVisible();
+      await expect(field).not.toBeFocused();
+      await wvw.settle();
+    });
+  }
+});
+
+// ---- High contrast ------------------------------------------------------------------
+test('in high contrast the chosen button has a border the others lack', async ({ page, wvw }) => {
+  await boardOpen(page, wvw);
+  const borders = () => page.evaluate(() => Object.fromEntries([['map tabs', '.wvw-tab'], ['pane', '.wvw-subtabs .wvw-subtab'],
+    ['region', '.hl-reg .wvw-subtab'], ['leaders', '.hl-step']].map(([what, all]) => {
+    const wide = [...document.querySelectorAll(all)].map(e => [e.matches('.is-active,[aria-pressed="true"]'), getComputedStyle(e).borderTopWidth]);
+    const of = on => [...new Set(wide.filter(([a]) => a === on).map(([, w]) => w))].join();
+    return [what, `${of(true)} / ${of(false)}`];
+  })));
+  const none = { 'map tabs': '0px / 0px', pane: '0px / 0px', region: '0px / 0px', leaders: '0px / 0px' };
+  expect(await borders(), 'outside high contrast, none').toEqual(none);
+  await page.emulateMedia({ forcedColors: 'active' });
+  expect(await borders(), 'chosen / others').toEqual(Object.fromEntries(Object.keys(none).map(k => [k, '2px / 0px'])));
 });
