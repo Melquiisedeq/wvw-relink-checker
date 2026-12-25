@@ -242,7 +242,7 @@ test('guildsShotCanvas: the picture holds every line of the popover once, whole,
     'alliances and solo guilds': [ALLIANCES.slice(0, 1), SOLO.slice(0, 1), ['ALLIANCES', '[AL] First Alliance', '[AA] Alpha (NA)', '[BB] Beta', 'SOLO GUILDS', '[DD] Delta (OCX)']],
     'alliances alone': [ALLIANCES.slice(1), [], ['ALLIANCES', 'Second Alliance', 'Gamma']],
     'solo guilds alone': [[], SOLO.slice(1), ['SOLO GUILDS', 'Epsilon']],
-    'many of each': [[...many, { tag: 'AL', name: 'Long', members: [long] }], [long, oneWord, ...many.flatMap((a) => a.members)], null],
+    'many of each': [[...many, { tag: 'AL', name: `Long ${word} Alliance`, members: [long, { tag: 'ZZ', name: 'After', region: null }] }], [long, oneWord, ...many.flatMap((a) => a.members)], null],
   };
   for (const [name, [alliances, solo, want]] of Object.entries(cases)) {
     const { w, h, texts, ground } = picture(alliances, solo);
