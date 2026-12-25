@@ -438,6 +438,8 @@
 }
 /* The basis is where the title takes its own line rather than break word by word beside the column words. */
 .pop-section-title{flex:1 1 4.5rem;min-width:0;}
+/* The column words wrap together, and stay at the right. */
+.pop-section-cols{flex:0 0 auto;margin-left:auto;display:flex;align-items:baseline;gap:11px;}
 /* The column words, a size down, each carrying its column's width so it sits over its
    own number. */
 .pop-section .pop-bar-value,.pop-section .pop-bar-pct,
