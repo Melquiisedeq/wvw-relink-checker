@@ -106,16 +106,19 @@ export const liveOf = (id, start = NA_WEEK, scores = [1000, 2000, 3000]) => ({
   scores: { red: scores[0], blue: scores[1], green: scores[2] }, maps: [], skirmishes: [{ id: 54 }]
 });
 
-// Each entry: {id, start?, scores?, kills?, board?, live? (object, or a string/Buffer sent as it is), hist? {n, body}, sha? (wrong on purpose)}.
+// Each entry: {id, start?, scores?, kills?, board?, live? (object, or a string/Buffer sent as it is; null: a history-only entry), hist? {n, body}, sha? (wrong on purpose)}.
 export function v2Body(entries) {
   const bytes = (x) => (Buffer.isBuffer(x) ? x : Buffer.from(typeof x === 'string' ? x : JSON.stringify(x)));
   const parts = [];
   const matches = entries.map((e) => {
     const start = e.start ?? NA_WEEK;
     const scores = e.scores || [1000, 2000, 3000];
-    const live = bytes(e.live ?? liveOf(e.id, start, scores));
-    const out = { id: e.id, start, scores, kills: e.kills || [1, 2, 3, 4], live: { bytes: live.length, sha256: e.sha || sha(live) }, ...e.board };
-    parts.push(live);
+    const out = { id: e.id, start };
+    if (e.live !== null) {
+      const live = bytes(e.live ?? liveOf(e.id, start, scores));
+      Object.assign(out, { scores, kills: e.kills || [1, 2, 3, 4], live: { bytes: live.length, sha256: e.sha || sha(live) }, ...e.board });
+      parts.push(live);
+    }
     if (e.hist) {
       const h = bytes(e.hist.body ?? skirmishList(e.hist.n));
       out.hist = { n: e.hist.n, bytes: h.length, sha256: sha(h) };

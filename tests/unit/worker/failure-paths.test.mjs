@@ -18,9 +18,10 @@ test('a body with maps and objectives out of shape, counts what is in shape and 
   w.advance(10e3);
   const maps = [
     null,
+    { id: 9 },
     { id: 'x', objectives: [camp('1-1', 'Red')] },
     { id: 7, objectives: 'none' },
-    { id: 38, objectives: [camp('38-1', 'Red', { points_capture: 'lots' }), camp('38-2', 'Blue', { points_capture: -5 }), camp('38-3', 'Green', { points_capture: 0 })] }
+    { id: 38, objectives: [null, camp(['38-6'], 'Red'), camp('38-1', 'Red', { points_capture: 'lots' }), camp('38-2', 'Blue', { points_capture: -5 }), camp('38-3', 'Green', { points_capture: 0 })] }
   ];
   assert.equal(await pushV2(w, 'latest-supa-us', [read(10, maps)]), 200);
   assert.equal(w.sql.prepare("SELECT score FROM latest WHERE id = '1-1'").get().score, 6010);
@@ -219,5 +220,14 @@ test('a cached answer without its own max-age is served at 5 seconds, and with n
     const hit = await w.call(new Request('https://wvwrelink.com/api/notes'));
     assert.equal(hit.headers.get('cache-control'), 'public, max-age=5');
     assert.equal(hit.headers.get('x-max-age'), null);
+    // With one, the copy waits there and never holds the answer.
+    caches.store.clear();
+    const waits = [];
+    let kept;
+    caches.default.put = () => new Promise((r) => { kept = r; });
+    assert.equal((await w.call(new Request('https://wvwrelink.com/api/notes'), { waitUntil: (p) => waits.push(p) })).status, 200);
+    assert.equal(waits.length, 1);
+    kept();
+    await waits[0];
   });
 });

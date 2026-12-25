@@ -37,6 +37,7 @@ export function defineSignatureTests(test, routes) {
         ['signed with another source\'s secret', () => w.post(r.source, good, { key: r.otherKey }), 401],
         // The right key and body, signed for another path: only the path in the signature can refuse it.
         ['signed for another path', () => w.post(r.source, good, { sigPath: r.otherPath }), 401],
+        ['a time that is not ten digits, signed as it is written', () => w.post(r.source, good, { t: t0 + '.0' }), 401],
         ['six minutes in the future', () => w.post(r.source, good, { t: t0 + 360 }), 401],
         ['six minutes old', () => w.post(r.source, good, { t: t0 - 360 }), 401]
       ];
