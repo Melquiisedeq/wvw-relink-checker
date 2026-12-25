@@ -83,6 +83,36 @@ test.describe('copying the waypoint link', () => {
     expect(await selected(page), 'no objective is picked').toEqual([]);
   });
 
+  test("a spawn's mark: an icon as wide as a keep's, a cyan ring under mouse or keyboard, a click taken past the disc", async ({ page, wvw }) => {
+    await boardOpen(page, wvw);
+    const pop = page.locator(POP);
+    const widths = what => pop.locator(what).evaluateAll(all => all.map(e => e.getBoundingClientRect().width.toFixed(1)));
+    await expect(pop.locator('.wvw-spawn image')).toHaveCount(3);
+    const spawns = await widths('.wvw-spawn image'), keeps = await widths('.wvw-wp image');
+    expect(keeps.length, 'waypoints on keeps').toBeGreaterThan(0);
+    expect(new Set([...spawns, ...keeps]).size, `spawns ${spawns}, keeps ${keeps}`).toBe(1);
+
+    const mark = name => pop.getByRole('button', { name: new RegExp(`^${name} spawn waypoint`) });
+    const ring = name => mark(name).locator('.disc');
+    const cyan = 'rgb(127, 232, 255)';
+    await expect(ring('Green')).toHaveCSS('stroke', 'none');
+    await mark('Green').hover();
+    await expect(ring('Green')).toHaveCSS('stroke', cyan);
+    await mark('Blue').focus();
+    await page.keyboard.press('Tab');
+    await expect(mark('Green')).toBeFocused();
+    await page.mouse.move(0, 0);
+    await expect(ring('Green')).toHaveCSS('stroke', cyan);
+
+    // Shares of the disc's radius, out from its centre: the click reaches 84 where the disc ends at 62.
+    const takes = share => mark('Green').locator('.disc').evaluate((disc, share) => {
+      const c = disc.getBoundingClientRect(), r = disc.r.baseVal.value * disc.getScreenCTM().a;
+      return Boolean(document.elementFromPoint(c.x + c.width / 2 + r * share, c.y + c.height / 2).closest('.wvw-spawn'));
+    }, share);
+    expect(await takes(1.3), 'a click just past the disc is the spawn\'s').toBe(true);
+    expect(await takes(1.42), 'a click farther out is not').toBe(false);
+  });
+
   test('on a computer no control covers a spawn waypoint or the word it writes', async ({ page, wvw, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await boardOpen(page, wvw);
@@ -92,7 +122,7 @@ test.describe('copying the waypoint link', () => {
       const over = [...p.querySelectorAll('.wvw-zoom button, .wvw-scorebar, .wvw-hud')].map(box);
       return [...p.querySelectorAll(what)].map(box).filter(d => {
         // A disc by its circle, a word by its box.
-        const r = what === '.wvw-spawn .disc' ? d.width / 2 : 0, [l, t, R, b] = [d.left + r, d.top + r, d.right - r, d.bottom - r];
+        const r = what === '.wvw-spawn .reach' ? d.width / 2 : 0, [l, t, R, b] = [d.left + r, d.top + r, d.right - r, d.bottom - r];
         return over.some(o => Math.hypot(Math.max(o.left - R, 0, l - o.right), Math.max(o.top - b, 0, t - o.bottom)) <= r);
       }).length;
     }, what);
@@ -103,7 +133,7 @@ test.describe('copying the waypoint link', () => {
       // Held back by a low window, and as wide as its box.
       for (const height of [600, 1100]) {
         await page.setViewportSize({ width: 1280, height });
-        await expect.poll(() => covered('.wvw-spawn .disc'), { message: `marks under a control on ${tab}, ${height} px high` }).toBe(0);
+        await expect.poll(() => covered('.wvw-spawn .reach'), { message: `marks under a control on ${tab}, ${height} px high` }).toBe(0);
       }
     }
     await pop.getByRole('button', { name: /^Red spawn waypoint/ }).click();

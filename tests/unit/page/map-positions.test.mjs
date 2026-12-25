@@ -55,7 +55,7 @@ const SPAWN_POINT = {
 };
 test('each spawn waypoint sits on the game\'s own spot, in its team\'s spawn sector, clear of every marker (SPAWN_AT, js/maps.js)', () => {
   const spawns = page.run('SPAWN_AT');
-  const r = page.run('SPAWN_SIZE');
+  const r = page.run('SPAWN_REACH');
   const maps = matches.flatMap((m) => m.maps);
   for (const id of [38, 95, 96, 1099]) {
     const owners = maps.find((m) => m.id === id).objectives.filter((o) => o.type === 'Spawn');
