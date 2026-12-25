@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
-import { readScript, loadScript, fakeProps, fakeLogger, fakeUtilities, httpResponse, fakeClock } from './harness.mjs';
+import { readScript, loadScript, fakeProps, fakeLogger, fakeUtilities, httpResponse, answered, fakeClock } from './harness.mjs';
 import { workerHarness } from '../worker/harness.mjs';
 
 const src = readScript('notes/notes.gs');
@@ -20,7 +20,7 @@ function load({ props = { ingest: KEY }, answer } = {}) {
   const clock = fakeClock(NOW);
   const logger = fakeLogger();
   const ctx = loadScript(src, {
-    UrlFetchApp: { fetch: (url, opt) => { calls.push({ url, opt }); return answer(url, opt, calls.length); } },
+    UrlFetchApp: { fetch: (url, opt) => { calls.push({ url, opt }); return answered(answer(url, opt, calls.length), opt); } },
     // A wait moves the clock, as a real one does.
     Utilities: { ...fakeUtilities(), sleep: (ms) => { sleeps.push(ms); clock.advance(ms); } }, Logger: logger, Date: clock.Date,
     PropertiesService: { getScriptProperties: () => fakeProps(props) }
@@ -71,13 +71,42 @@ test('each update\'s lead: the text under its heading before its first section, 
     ['Update - November 12, 2026', '', 1], ['Update - November 10, 2026', 'Note to users of third-party programs: a release.', 3]]);
 });
 
+test('what anyone can write on the page is read as text, bounded, and never stops the reading', () => {
+  const { ctx } = load({ answer: () => null });
+  const read = (html, before = '') => plain(ctx.out.notes('<a href="/wiki/Game_updates/2026-11-10">x</a>' + before + '<div class="mw-parser-output">' + html + '</div>'));
+  const h2 = '<h2>Update - November 10, 2026</h2>';
+  const lines = (html, before) => read(h2 + html, before)[0].lines;
+  const texts = (html, before) => lines(html, before).map((l) => l.text);
+  for (const [entity, text] of [['&amp;&lt;&quot;', '&<"'], ['&#65;&#x42;&#x1F600;&#x10FFFF;', 'AB\u{1F600}\u{10FFFF}'], ['&foo;&toString;', '&foo;&toString;'],
+    ['a&#0;b&#xD800;c&#xDFFF;d&#x110000;e', 'abcde'], ['&#xD7FF;&#xE000;', '\uD7FF\uE000']]) {
+    assert.deepEqual(texts('<ul><li>WvW ' + entity + '</li></ul>'), ['WvW ' + text], entity);
+  }
+  // Neither what is not the article's text nor what comes before or after the article is a line.
+  assert.deepEqual(texts('<ul><li>WvW<!-- hidden --> one<style>.x{}</style><script>if (a) "<li>WvW script</li>"</script></li></ul>' +
+    '<UL><LI>WvW two</LI></UL><!-- NewPP limit report --><ul><li>WvW after</li></ul>', h2 + '<ul><li>WvW before</li></ul>'), ['WvW one', 'WvW two']);
+  assert.deepEqual(texts('<ul><li>WvW ' + '\u{1F600}'.repeat(1996) + '</li><li>WvW ' + '\u{1F600}'.repeat(1997) + '</li></ul>'),
+    ['WvW ' + '\u{1F600}'.repeat(1996), 'WvW ' + '\u{1F600}'.repeat(1995) + '\u2026']);
+  assert.equal(texts('<li>WvW</li>'.repeat(61)).length, 60);
+  // The line's link is its first one to the wiki; one that does not decode is none.
+  const links = (html) => lines('<ul><li>WvW ' + html + '</li></ul>')[0];
+  assert.equal(links('<a href="https://example.com/">x</a><a href="/wiki/Siege_golem#Use">y</a><a href="/wiki/Dolyak">z</a>').link, 'Siege golem');
+  assert.equal(links('<a href="/wiki/%E0%A4%A">x</a>').link, null);
+  assert.deepEqual([links('x').link, links('<b>x</b>').icon, links('<img src="x">').icon], [null, false, true]);
+  assert.deepEqual(read('<a href="/wiki/Game_updates/2025-12-10">x</a><h2>Update - Smarch 10, 2026</h2><ul><li>WvW x</li></ul>'), []);
+  // An update up to three days from the page it sits on is that page's; one further has none.
+  assert.deepEqual(read('<h2>Update - November 13, 2026</h2><ul><li>WvW x</li></ul><h2>Update - November 14, 2026</h2><ul><li>WvW x</li></ul>')
+    .map((n) => [n.page, n.update]), [['2026-11-10', 'Update - November 13, 2026']]);
+  // A page cut short gives what it had.
+  for (const tail of ['text', '<!-- open', '<a href="', '<script>open']) assert.deepEqual(texts('<ul><li>WvW x</li></ul>' + tail), ['WvW x'], tail);
+});
+
 test('notesTick: one GET of the wiki\'s index with our User-Agent, then one signed push the Worker takes', async () => {
   const html = fixture('index-2026-11-24.html');
   const s = load({ answer: (url) => (url.endsWith('/api/ingest/notes') ? httpResponse(200, 'ok') : httpResponse(200, html)) });
   s.run();
   assert.deepEqual(s.calls.map((c) => c.url), ['https://wiki.guildwars2.com/wiki/Game_updates', 'https://wvwrelink.com/api/ingest/notes']);
   assert.equal(s.calls[0].opt.headers['User-Agent'], 'wvwrelink-notes (+https://wvwrelink.com)');
-  assert.equal(s.calls[0].opt.followRedirects, false);
+  assert.ok(s.calls.every((c) => c.opt.followRedirects === false));
   const w = workerHarness({ start: NOW, secrets: { INGEST_NOTES: KEY } });
   const push = s.calls[1];
   const r = await w.call(new Request(push.url, { method: 'POST', body: push.opt.payload, headers: push.opt.headers }));
@@ -128,6 +157,9 @@ test('a message over 60 KB loses its oldest pages, each whole', () => {
   assert.equal(got.body, JSON.stringify({ v: 1, notes: got.list }));
   const small = ctx.out.fit(list.slice(0, 1));
   assert.equal(small.list.length, 1);
+  // One page alone over the limit goes as it is, for the Worker to refuse aloud, never as an empty message.
+  const single = Array.from({ length: 4 }, (_, i) => note('2026-11-12', 'Update ' + (i + 2) + ' - November 12, 2026'));
+  assert.equal(ctx.out.fit(single).list.length, 4);
 });
 
 test('notesTick: a wiki answering 5xx is tried three times, waiting longer each time; a 403 throws and sends nothing', () => {
@@ -152,17 +184,27 @@ test('notesTick: a push the Worker refuses throws, so the trigger\'s e-mail says
   const none = load({ props: {}, answer: () => httpResponse(200, html) });
   none.run();
   assert.equal(none.calls.length, 0);
+  assert.match(none.logger.lines.join(), /run notesSecret\(\) first/);
+  const empty = load({ answer: () => httpResponse(200, '<html></html>') });
+  assert.throws(() => empty.run(), /no update found/);
+  assert.equal(empty.calls.length, 1);
 });
 
-test('notesSecret: 128 hex characters in the ingest property, made once', () => {
-  const props = {};
-  const fake = fakeProps(props);
-  const ctx = loadScript(src, { Utilities: fakeUtilities(), Logger: fakeLogger(), PropertiesService: { getScriptProperties: () => fake } }, 'Notes_');
+test('notesSecret: 128 hex characters in the ingest property, made once, logged once and not made of the clock', () => {
+  const clock = fakeClock(NOW);
+  const logger = fakeLogger();
+  const make = (fake) => loadScript(src, { Date: clock.Date, Utilities: fakeUtilities(), Logger: logger, PropertiesService: { getScriptProperties: () => fake } }, 'Notes_');
+  const fake = fakeProps();
+  const ctx = make(fake);
   ctx.notesSecret();
   const v = fake.getProperty('ingest');
   assert.match(v, /^[0-9a-f]{128}$/);
   ctx.notesSecret();
   assert.equal(fake.getProperty('ingest'), v);
+  assert.equal(logger.lines.filter((l) => l === v).length, 1);
+  const other = fakeProps();
+  make(other).notesSecret();
+  assert.notEqual(other.getProperty('ingest'), v);
 });
 
 // ---- notesSeed: the pages the wiki's index no longer lists --------------------------------
@@ -208,10 +250,11 @@ test('notesSeed: one signed push of the index\'s pages and the month pages\' upd
 });
 
 test('notesSeed: a month that ended before the window is not read, nor a name that is no month; a wiki that fails, or an index with no update, sends nothing', () => {
-  const index = fixture('index-2026-11-28.html').replace('<a href="/wiki/Game_updates/September_2026"', '<a href="/wiki/Game_updates/November_2026">n</a><a href="/wiki/Game_updates/August_2026">a</a><a href="/wiki/Game_updates/Smarch_2026">b</a>$&');
-  const s = seeded({ index });
+  const index = fixture('index-2026-11-28.html').replace('<a href="/wiki/Game_updates/September_2026"', '<a href="/wiki/Game_updates/November_2026">n</a><a href="/wiki/Game_updates/August_2026">a</a><a href="/wiki/Game_updates/Smarch_2026">b</a><a href="/wiki/Game_updates/January_2027">j</a>$&');
+  const s = seeded({ index, months: { [MONTHS_URL + 'January_2027']: '<html></html>' } });
   assert.ok(s.calls.every((c) => !/August|Smarch/.test(c.url)));
-  assert.equal(s.calls.length, 5);
+  assert.ok(s.calls.some((c) => c.url === MONTHS_URL + 'January_2027'), 'the first month of a year is one too');
+  assert.equal(s.calls.length, 6);
   const down = load({ answer: wiki({ months: { [MONTHS_URL + 'October_2026']: 503 } }) });
   down.clock.now = NOW_SEED;
   assert.throws(() => down.ctx.notesSeed(), /wiki: HTTP 503/);
@@ -233,6 +276,9 @@ test('notesSeed: a page the month page has newer than the index\'s newest still 
   // The index's own copy of the update, with its lead, not a second one.
   assert.equal(notes.filter((n) => n.update === 'Update - November 10, 2026').length, 1);
   assert.equal(notes.find((n) => n.update === 'Update - November 11, 2026').lines.length, 1);
+  // An update two month pages show goes once too.
+  const twice = sentNotes(seeded({ months: { [MONTHS_URL + 'October_2026']: fixture('month-2026-11.html') } }));
+  assert.equal(new Set(twice.map((n) => n.update)).size, twice.length);
 });
 
 test('a message of more than 20 notes loses its oldest page, whole', () => {
