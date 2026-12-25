@@ -90,6 +90,10 @@ the page's, its scripts loaded into a `node:vm`) need nothing installed:
 
     node --test "tests/unit/**/*.test.mjs"
 
+A script's rules may be tested in more than one file: `grep -rl <function> tests/unit/page`
+finds them. A value read out of the page goes through `clone` (`harness.mjs`) before a
+strict `deepEqual`, since it comes from another VM context.
+
 The browser tests open the page in a real Chrome, with Playwright Test pinned in
 `tests/e2e/package-lock.json`:
 
