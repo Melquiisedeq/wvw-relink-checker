@@ -28,7 +28,9 @@ function popSection(title, cells) {
   const el = document.createElement('div');
   el.className = 'pop-section';
   el.appendChild(popCell('pop-section-title', title));
-  for (const cell of cells) el.appendChild(cell);
+  const cols = popCell('pop-section-cols');
+  for (const cell of cells) cols.appendChild(cell);
+  el.appendChild(cols);
   return el;
 }
 
