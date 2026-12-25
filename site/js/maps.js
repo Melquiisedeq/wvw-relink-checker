@@ -672,6 +672,37 @@ function spawnMark([team, , , poi], below) {
   return g;
 }
 
+// The keyboard's way to a keep's waypoint badge. The badge is drawn inside the marker, itself a button, and a button
+// inside a button reaches no screen reader: this one follows the marker, clear but for its ring, and presses the badge.
+function waypointKey(marker, p) {
+  const g = svgEl('g', {
+    class: 'wvw-wp-key', tabindex: '0', role: 'button',
+    'aria-label': `${p.meta.name || p.ob.id} waypoint \u2014 click to copy its chat link, then paste it in game`,
+  });
+  const disc = svgEl('circle', { class: 'disc', r: SPAWN_DISC });
+  g.appendChild(disc);
+  const press = () => marker.querySelector('.is-copyable')?.dispatchEvent(new MouseEvent('click'));
+  // Past the marker, a click reaching the popover is a tap on its empty space and drops the pick.
+  g.addEventListener('click', (e) => { e.stopPropagation(); press(); });
+  g.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(); }
+  });
+  // Over the badge the marker has now; out of the Tab order while it has none.
+  const place = () => {
+    const im = marker.querySelector('.is-copyable image');
+    if (!im) {
+      // Hidden with the focus on it, the key would drop it to the page.
+      if (document.activeElement === g) marker.focus({ preventScroll: true });
+      g.setAttribute('display', 'none');
+      return;
+    }
+    g.removeAttribute('display');
+    disc.setAttribute('cx', Number(im.getAttribute('x')) + WAYPOINT_SIZE / 2);
+    disc.setAttribute('cy', Number(im.getAttribute('y')) + WAYPOINT_SIZE / 2);
+  };
+  return { g, place };
+}
+
 // Held off to the side, in the direction the waypoint really lies. Only the bearing is kept, not the
 // distance: drawn to scale the badge would land underneath the icon it belongs to.
 function waypointBadge(r, p) {
@@ -1217,6 +1248,8 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
     class: 'wvw-plot',
     viewBox: `${minX} ${minY} ${fullW} ${fullH}`,
     preserveAspectRatio: 'xMidYMid meet',
+    // Chromium puts a box that clips its content in the Tab order, a stop with no name.
+    tabindex: '-1',
   });
 
   // One flattening filter per colour on this map, built on first use. The alpha channel passes through,
@@ -1327,19 +1360,25 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
     g.appendChild(tip);
   };
 
+  // What copies a waypoint: moved with the markers, but apart from pts and nodes, the objectives a pick chooses among.
+  const copiers = [];
+  const keyOf = new Map();
   for (const p of pts) {
     const g = svgEl('g', {
       transform: `translate(${p.x} ${p.y})`,
       tabindex: '0',
       role: 'button',
+      'aria-pressed': 'false',
     });
     g.dataset.obj = p.meta.id;
     paintMarker(g, p);
 
     const pick = (e) => {
       e.stopPropagation();
-      for (const n of nodes) n.classList.remove('is-selected');
-      g.classList.add('is-selected');
+      for (const n of nodes) {
+        n.classList.toggle('is-selected', n === g);
+        n.setAttribute('aria-pressed', n === g ? 'true' : 'false');
+      }
       onSelect(p, match);
     };
     g.addEventListener('click', pick);
@@ -1348,15 +1387,22 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
     });
     markers.appendChild(g);
     nodes.push(g);
+    if (WAYPOINT_AT[p.meta.id]) {
+      const key = waypointKey(g, p);
+      key.g.setAttribute('transform', `translate(${p.x} ${p.y})`);
+      key.place();
+      markers.appendChild(key.g);
+      keyOf.set(g, key);
+      copiers.push({ x: p.x, y: p.y, g: key.g });
+    }
   }
-  // Apart from pts and nodes: a spawn is never picked, lit or repainted.
-  const spawns = (SPAWN_AT[mapData.id] || []).map((spawn) => {
+  for (const spawn of SPAWN_AT[mapData.id] || []) {
     const [, x, y] = spawn;
     const g = spawnMark(spawn, y < minY + fullH / 2);
     g.setAttribute('transform', `translate(${x} ${y})`);
     markers.appendChild(g);
-    return { x, y, g };
-  });
+    copiers.push({ x, y, g });
+  }
   svg.appendChild(markers);
   wrap.appendChild(svg);
 
@@ -1450,7 +1496,7 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
       const p = pts[i];
       nodes[i].setAttribute('transform', `translate(${p.x} ${p.y}) scale(${k})`);
     }
-    for (const { x, y, g } of spawns) g.setAttribute('transform', `translate(${x} ${y}) scale(${k})`);
+    for (const { x, y, g } of copiers) g.setAttribute('transform', `translate(${x} ${y}) scale(${k})`);
   };
   // Draws the view in place; a drag still going on slides again from this picture.
   const apply = () => {
@@ -1528,7 +1574,7 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
   let focused = null;
   svg.addEventListener('focusout', () => { if (document.hasFocus()) focused = null; });
   svg.addEventListener('focusin', (e) => {
-    const p = pts[nodes.indexOf(e.target)] || spawns.find(({ g }) => g === e.target);
+    const p = pts[nodes.indexOf(e.target)] || copiers.find(({ g }) => g === e.target);
     if (!p || e.target === focused || !e.target.matches(':focus-visible')) return;
     focused = e.target;
     // The browser scrolls the clipped wrapper to a focused marker on its own; the viewBox is the camera.
@@ -1703,7 +1749,10 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
       // Back to Neutral when an owner goes away, rather than keeping the last one seen: a blank list mid-relink
       // must not leave a map claiming an ownership nobody asserts.
       pts[i].ob = owners.get(pts[i].meta.id) || blank(pts[i].meta);
-      if (drawnFrom.get(nodes[i]) !== markerKey(pts[i])) paintMarker(nodes[i], pts[i]);
+      if (drawnFrom.get(nodes[i]) !== markerKey(pts[i])) {
+        paintMarker(nodes[i], pts[i]);
+        keyOf.get(nodes[i])?.place();
+      }
     }
     waiting.hidden = owners.size > 0;
     const ownerNow = new Map();
@@ -2504,7 +2553,7 @@ function paintMissedNow(view) {
 
   const sub = missedEl('p', 'wvw-missed-sub',
     away ? 'While this tab was in the background' : 'While the game sent no updates');
-  // One row per map that had a change or a kill, in the tabs' order: its name (a button to its tab), its kills,
+  // One row per map that had a change or a kill, in MAP_TAB_NAME's order: its name (a button to its tab), its kills,
   // then its chips. The open map's chips are normal, the others a little quieter.
   const kills = new Map(shown.perMap.map((m) => [m.type, m.n]));
   const rows = [];
@@ -2713,7 +2762,8 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
 
   const paneTabs = document.createElement('div');
   paneTabs.className = 'wvw-subtabs';
-  paneTabs.setAttribute('role', 'tablist');
+  paneTabs.setAttribute('role', 'group');
+  paneTabs.setAttribute('aria-label', 'Map details');
   side.appendChild(paneTabs);
 
   const pane = document.createElement('div');
@@ -2745,7 +2795,6 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     b.dataset.pane = key;
     b.textContent = text;
     b.title = tip;
-    b.setAttribute('role', 'tab');
     b.addEventListener('click', (e) => {
       e.stopPropagation();
       // Not in paintPane: the one-second repaint and a map change run it too, and would fold the summary each time.
@@ -2760,8 +2809,11 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   // stage that drew it, and switching tabs throws that stage away.
   let selected = null;
 
+  const PICK_SAID = ': details under Objective';
   const emptyDetail = () => {
     selected = null;
+    // Only the pick's own words: a team's pick that moves the map has just said which one it shows.
+    if (focusLive.textContent.endsWith(PICK_SAID)) focusLive.textContent = '';
     detail.textContent = '';
     delete detail.dataset.key;
     delete detail.dataset.showing;
@@ -2978,6 +3030,8 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
         detail.scrollTop = 0;
         if (!listPick) { missedFold(match.id); paintNote(); }
         showPane('objective');
+        const said = `${p.meta.name || p.ob.id}${PICK_SAID}`;
+        if (focusLive.textContent !== said) focusLive.textContent = said;
       })
       : null;
     if (plotWrap) {
@@ -3101,7 +3155,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     for (const [key, b] of paneTab) {
       const on = key === paneOn;
       b.classList.toggle('is-active', on);
-      b.setAttribute('aria-selected', on ? 'true' : 'false');
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
     paneTab.get('objective').disabled = !selected;
     const label = `Captures (${items.length})`;
