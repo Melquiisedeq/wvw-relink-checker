@@ -4,6 +4,7 @@
 import { test, expect } from './support/fixtures.mjs';
 import { seared } from './support/scenarios.mjs';
 import { load, firstTier, openMap } from './support/steps.mjs';
+import { recording } from './support/recordings.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 test.describe.configure({ timeout: 2 * 60 * 1000 });
@@ -22,6 +23,30 @@ const SETS = [
   ['tier-map-btn', '#standingsGridNA '], ['tier-map-btn', '#standingsGridEU '],
   ['server-guilds-btn', ''], ['map-kd-btn', ''], ['activity-btn', ''], ['activity-info-btn', ''],
 ];
+
+// A tab of the community sheet as recorded, read apart from the page's own parser: a row is { header: cell }.
+function sheetRows(tab) {
+  const [, e] = [...recording().entries].find(([u]) => u.endsWith(`&sheet=${tab}`));
+  const rows = [[]];
+  for (const [, cell, end] of Buffer.from(e[2], e[3] ? 'base64' : 'utf8').toString('utf8').matchAll(/"((?:[^"]|"")*)"(,|\r?\n|$)/g)) {
+    rows.at(-1).push(cell.replace(/""/g, '"'));
+    if (end !== ',') rows.push([]);
+  }
+  const [head, ...body] = rows.filter(r => r.length);
+  return body.map(r => Object.fromEntries(head.map((h, i) => [h, r[i]])));
+}
+// What the sheet lists for a team, a line each as the popover shows it: "[TAG] - Name (region)" without the dash.
+function listed(team) {
+  const shown = raw => raw.trim().replace(/^(\[[^\]]+\])\s*-?\s*/, '$1 ').replace(/\s+/g, ' ');
+  const alliances = sheetRows('Alliances').filter(r => r['World ID'].trim() === team);
+  const solo = sheetRows('SoloGuilds').filter(r => r.World.trim() === team && r['API Mismatch'] !== 'TRUE');
+  return [
+    ...(alliances.length ? ['ALLIANCES'] : []),
+    ...alliances.flatMap(r => [r['Alliance:'], ...r.Guilds.split('\n').filter(g => g.trim())].map(shown)),
+    ...(solo.length ? ['SOLO GUILDS'] : []),
+    ...solo.map(r => shown(r['Solo Guilds'])),
+  ];
+}
 
 for (const [kind, scope] of SETS) {
   test(`${kind}${scope ? ' in ' + scope.trim() : ''}: open, content, close`, async ({ page, wvw }) => {
@@ -42,6 +67,12 @@ for (const [kind, scope] of SETS) {
       await expect(page.locator(CONTENT[kind]).first(), `${name}: popover content`).toBeAttached();
       // The other popovers are drawn whole on the click: nothing to wait for.
       if (kind === 'tier-map-btn' || kind === 'server-guilds-btn') await wvw.settle();
+      if (kind === 'server-guilds-btn') {
+        const team = await button.locator('xpath=..').locator('.standing-side-name').textContent();
+        await expect(button, 'the button names its team').toHaveAccessibleName(`Show guilds on ${team}`);
+        const text = await page.locator(CONTENT[kind]).innerText();
+        expect(text.split('\n').map(l => l.trim()).filter(Boolean), `${team}: the sheet's own rows`).toEqual(listed(team));
+      }
       if (kind === 'tier-map-btn') {
         const types = await page.$$eval('.info-popover .wvw-tab', tabs => tabs.map(b => b.dataset.type));
         for (const type of types) {
