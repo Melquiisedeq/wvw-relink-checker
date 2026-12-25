@@ -60,13 +60,9 @@ test.describe('/api/latest hung', () => {
   });
 });
 
-// The peek (a read of /api/latest/summary while the tab is shown: every 30 s
-// until one has been read, then aligned to the marks the readers write)
-// does not arm its next turn for a tab that went to the background while the
-// read was out; the tab coming back arms it. The read is held here until the
-// tab is hidden, so the state is reached every time, not when a timer happens
-// to land there. What the tab leaves behind is watched at the source: no
-// peek timer set while it is hidden.
+// A peek (a read of /api/latest/summary) still out when the tab hides arms no next
+// turn. The read is held until the tab is hidden, so the state is reached every
+// time, not when a timer happens to land there.
 test.describe('the tab hides during a peek', () => {
   test.use({ timeline: playing(), clock: 'playwright' });
 

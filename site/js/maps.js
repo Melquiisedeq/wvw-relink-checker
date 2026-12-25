@@ -611,7 +611,10 @@ const SPAWN_AT = Object.freeze({
   96: [['blue', 14086.6, 11879, 1238], ['red', 13150.5, 14147.3, 1236], ['green', 14978.1, 14088.8, 1240]],
   95: [['green', 6918.6, 12519, 1244], ['blue', 5982.5, 14787.3, 1242], ['red', 7810.1, 14728.8, 1246]],
 });
-const SPAWN_SIZE = 78;
+// Map units: the waypoint icon's side, one for a keep's and a spawn's; the radius of a spawn's disc and of its click.
+const WAYPOINT_SIZE = 100;
+const SPAWN_DISC = 62;
+const SPAWN_REACH = 84;
 
 // No API field says whether an objective has a waypoint, and the upgrade catalogue is not the whole answer: a keep
 // held by its spawn team has one at any tier, tier 0 included. Any other keep, and Stonemist, has one once the
@@ -649,17 +652,18 @@ function copyAndSay(g, chat, x, y, size) {
 // A team's spawn waypoint: the waypoint on that team's colour, a click or a key copies its chat link. `below`
 // puts the word under it, where the score bar would cover it above.
 function spawnMark([team, , , poi], below) {
-  const r = SPAWN_SIZE;
+  const w = WAYPOINT_SIZE;
   const chat = waypointChat(poi);
   const g = svgEl('g', { class: `wvw-spawn own-${team}`, tabindex: '0', role: 'button' });
-  g.appendChild(svgEl('circle', { class: 'disc', r }));
-  g.appendChild(svgImage({ href: 'assets/icons/Waypoint.webp', x: -r * 0.8, y: -r * 0.8, width: r * 1.6, height: r * 1.6 }));
+  g.appendChild(svgEl('circle', { class: 'reach', r: SPAWN_REACH }));
+  g.appendChild(svgEl('circle', { class: 'disc', r: SPAWN_DISC }));
+  g.appendChild(svgImage({ href: 'assets/icons/Waypoint.webp', x: -w / 2, y: -w / 2, width: w, height: w }));
   const tip = svgEl('title', {});
   tip.textContent = `${team.charAt(0).toUpperCase()}${team.slice(1)} spawn waypoint \u2014 click to copy its chat link, then paste it in game`;
   g.appendChild(tip);
   const copy = (e) => {
     e.stopPropagation();
-    copyAndSay(g, chat, 0, below ? r * 1.95 : -r * 1.25, r * 0.9);
+    copyAndSay(g, chat, 0, below ? w * 1.52 : -w * 0.98, w * 0.7);
   };
   g.addEventListener('click', copy);
   g.addEventListener('keydown', (e) => {
@@ -671,7 +675,7 @@ function spawnMark([team, , , poi], below) {
 // Held off to the side, in the direction the waypoint really lies. Only the bearing is kept, not the
 // distance: drawn to scale the badge would land underneath the icon it belongs to.
 function waypointBadge(r, p) {
-  const w = r * 0.74;
+  const w = WAYPOINT_SIZE;
   const g = svgEl('g', { class: 'wvw-wp' });
   const chat = waypointChat((WAYPOINT_AT[p.meta.id] || [])[2]);
 
@@ -1221,7 +1225,6 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
   svg.appendChild(defs);
   const emblemFilter = emblemFilterFactory(defs, `wvw-emblem-${++plotSerial}`);
 
-  // Which side holds the objective inside each sector, so the ground itself can be tinted.
   const ownerBySector = new Map();
   for (const p of pts) {
     if (p.meta.sector_id) ownerBySector.set(p.meta.sector_id, p.ob.owner);
@@ -1999,7 +2002,6 @@ function paintMapBoard(board, match, isLive) {
   for (const type of types) {
     const h = document.createElement('span');
     h.textContent = type;
-    // A column picks that type on the map, whoever holds it.
     h.dataset.focusType = type;
     h.setAttribute('role', 'button');
     h.tabIndex = 0;
@@ -2018,7 +2020,6 @@ function paintMapBoard(board, match, isLive) {
   for (const r of rows) {
     const line = document.createElement('div');
     line.className = `wvw-board-row own-${r.color}`;
-    // Anywhere on the row picks the team; a cell, the team and that type.
     line.dataset.focusColor = r.color;
 
     const name = document.createElement('span');
