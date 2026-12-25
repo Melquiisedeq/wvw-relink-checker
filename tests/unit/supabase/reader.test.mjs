@@ -148,6 +148,56 @@ test('what the reader builds is accepted by the Worker, each region at its own d
   assert.equal(await buildBody([]), null);
 });
 
+test('the reader\'s limits are the Worker\'s: at the edge both take it, one step past both refuse', async (t) => {
+  const send = async (matches, at = NOW, part = 0) => {
+    const msg = (await buildMessages(matches))[part];
+    return door(at).push('us-east-1', msg.body);
+  };
+  const takes = async (matches, at, part) => {
+    const r = await send(matches, at, part);
+    assert.equal(r.status, 200, r.text);
+  };
+  // The Worker's answer says nothing; why it refused is in its log line.
+  const log = t.mock.method(console, 'log', () => {});
+  const refuses = async (why, matches, at, part) => {
+    const r = await send(matches, at, part);
+    assert.deepEqual([r.status, JSON.parse(log.mock.calls.at(-1).arguments[0]).why], [422, why]);
+  };
+
+  // A week that starts just ahead of the clock.
+  const early = Date.parse(NA_START) - 300e3;
+  const fresh = apiMatch('1-1', { scores: [0, 0, 0] });
+  await takes([checkMatch(fresh, early)], early);
+  assert.equal(checkMatch(fresh, early - 1), null);
+  await refuses('start', [checkMatch(fresh, early)], early - 1);
+
+  // A count.
+  const counted = (n) => {
+    const m = apiMatch('1-1');
+    m.maps[0].kills = { red: n, blue: 0, green: 0 };
+    return m;
+  };
+  const most = checkMatch(counted(1e7), NOW);
+  await takes([most]);
+  assert.equal(checkMatch(counted(1e7 + 1), NOW), null);
+  await refuses('counts', [{ ...most, kills: [1e7 + 1, ...most.kills.slice(1)] }]);
+
+  // The history's bytes: the finished skirmish padded to the size asked.
+  const sized = (bytes) => {
+    const s = { id: 1, scores: { red: 1, blue: 2, green: 3 }, pad: [] };
+    const short = () => bytes - JSON.stringify([s]).length;
+    while (short() > 140) s.pad.push('a'.repeat(64));
+    s.pad.push('a'.repeat(32));
+    s.pad.push('a'.repeat(short() - 3));
+    return apiMatch('1-1', { over: { skirmishes: [s, { id: 2, scores: s.scores }] } });
+  };
+  const full = checkMatch(sized(64 * 1024), NOW);
+  assert.equal(full.hist?.length, 64 * 1024);
+  await takes([full], NOW, 1);
+  assert.equal(checkMatch(sized(64 * 1024 + 1), NOW).hist, null);
+  await refuses('hist', [{ ...full, hist: full.hist.replace('"a', '"aa') }], NOW, 1);
+});
+
 test('a signature made with the other region\'s secret is refused', async () => {
   const built = await buildBody(checkRead([apiMatch('1-1')], NOW).matches);
   const t = Math.floor(NOW / 1000);

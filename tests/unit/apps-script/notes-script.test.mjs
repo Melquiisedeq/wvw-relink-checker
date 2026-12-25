@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { readScript, loadScript, fakeProps, fakeLogger, fakeUtilities, httpResponse, answered, fakeClock } from './harness.mjs';
 import { workerHarness } from '../worker/harness.mjs';
+import { checkNotes } from '../../../worker/notes.mjs';
 
 const src = readScript('notes/notes.gs');
 const fixture = (name) => zlib.gunzipSync(fs.readFileSync(new URL('../worker/fixtures/notes/' + name + '.gz', import.meta.url))).toString('utf8');
@@ -98,6 +99,26 @@ test('what anyone can write on the page is read as text, bounded, and never stop
     .map((n) => [n.page, n.update]), [['2026-11-10', 'Update - November 13, 2026']]);
   // A page cut short gives what it had.
   for (const tail of ['text', '<!-- open', '<a href="', '<script>open']) assert.deepEqual(texts('<ul><li>WvW x</li></ul>' + tail), ['WvW x'], tail);
+});
+
+test('the script\'s WvW words and the Worker\'s let the same lines through, word by word', () => {
+  const { ctx } = load({ answer: () => null });
+  const terms = (code, name) => new RegExp('const ' + name + ' = /(.*)/;|var ' + name + ' = /(.*)/;').exec(code).slice(1).find(Boolean).split('|');
+  const worker = fs.readFileSync(new URL('../../../worker/notes.mjs', import.meta.url), 'utf8');
+  // Every word of either list, with and without its optional letter.
+  const words = [...new Set([...terms(src, 'WVW_RE'), ...terms(worker, 'WVW_WORDS')].map((t) => t.replaceAll('\\b', ''))
+    .flatMap((t) => (t.includes('?') ? [t.replace(/.\?/, ''), t.replace('?', '')] : [t])))];
+  const script = (text) => ctx.out.notes('<a href="/wiki/Game_updates/2026-11-10">x</a><div class="mw-parser-output">' +
+    '<h2>Update - November 10, 2026</h2><ul><li>' + text + '</li></ul></div>')[0].lines.length === 1;
+  const door = (text) => checkNotes({ v: 1, notes: [{ page: '2026-11-10', update: 'Update - November 10, 2026', lead: '',
+    lines: [{ section: '', sub: '', text, link: null, icon: false }] }] }, NOW).notes[0].lines.length === 1;
+  for (const w of words) {
+    const text = 'About ' + w + ' here';
+    assert.deepEqual([script(text), door(text)], [true, true], text);
+    // 'WvW' is a whole word to the script only.
+    if (w === 'WvW') continue;
+    for (const glued of ['About x' + w + ' here', 'About ' + w + 'x here']) assert.equal(script(glued), door(glued), glued);
+  }
 });
 
 test('notesTick: one GET of the wiki\'s index with our User-Agent, then one signed push the Worker takes', async () => {
