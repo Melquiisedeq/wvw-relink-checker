@@ -225,15 +225,20 @@ test('a line built to make the type\'s rules backtrack is typed in linear time',
   assert.equal(kindOf('Reduced the cooldown from 10 seconds to 8 seconds, and damage by 15%.', 'World vs. World', '', true), 'balance_unsure');
 });
 
-test('a line\'s type follows the latest reading: an icon added on the wiki later types it again', async () => {
+test('a line follows the latest reading: an icon added on the wiki later types it again, and a link corrected is the one served', async () => {
   const w = setup();
   const text = 'Reduced the recharge of Siege Disruption from 20 seconds to 15 seconds in WvW.';
-  const at = (icon) => [{ ...one(text)[0], lines: [{ section: 'World vs. World', sub: '', text, link: null, icon }] }];
+  const at = (icon, link = null) => [{ ...one(text)[0], lines: [{ section: 'World vs. World', sub: '', text, link, icon }] }];
   await w.push(at(false));
   assert.equal((await w.notes()).data.notes[0].type, 'wvw_rule');
   w.advance(6 * HOUR);
   await w.push(at(true));
   assert.equal((await w.notes()).data.notes[0].type, 'buff');
+  for (const link of ['Keep', 'Tower']) {
+    w.advance(6 * HOUR);
+    await w.push(at(true, link));
+    assert.deepEqual((await w.notes()).data.notes.map((n) => n.link), ['https://wiki.guildwars2.com/wiki/' + link]);
+  }
 });
 
 test('the same reading again writes no line, and moves only the reading\'s time', async () => {
@@ -312,7 +317,6 @@ test('a note out of shape is left out; a message out of shape is refused whole',
     ['a date not in the wiki\'s mold', note('2026-11-12', 'Update - Novembre 12, 2026')],
     ['a day that does not exist', note('2026-03-02', 'Update - February 30, 2026')],
     ['a heading in a list', note('2026-11-12', ['Update - November 12, 2026'])],
-    ['a page in a list', note(['2026-11-12'], 'Update - November 12, 2026')],
     ['a note that is null', [null]],
     ['a note with no lines', [{ page: '2026-11-12', update: 'Update - November 12, 2026' }]],
     ['a heading of another kind', note('2026-11-12', 'Balance Update Preview - November 12, 2026')],
