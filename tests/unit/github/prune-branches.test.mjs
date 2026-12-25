@@ -90,7 +90,7 @@ let calls;
 let env;
 let logs;
 
-function fakeFetch({ failOn } = {}) {
+function fakeFetch({ failOn, moved = {} } = {}) {
   return async (url, opts = {}) => {
     const method = opts.method || 'GET';
     calls.push({ method, url, headers: opts.headers });
@@ -127,7 +127,9 @@ function fakeFetch({ failOn } = {}) {
       const b = BRANCHES[head !== null ? head.slice('owner:'.length) : base];
       return json((head ? b.head : b.base) ? [{ number: 7 }] : []);
     }
-    let m = u.pathname.match(new RegExp(`^/repos/${REPO}/compare/main\\.\\.\\.(.+)$`));
+    let m = u.pathname.match(new RegExp(`^/repos/${REPO}/git/ref/heads/(.+)$`));
+    if (m) return json({ object: { sha: moved[m[1]] ?? name(m[1]).sha } });
+    m = u.pathname.match(new RegExp(`^/repos/${REPO}/compare/main\\.\\.\\.(.+)$`));
     if (m) return json({ ahead_by: name(m[1]).ahead });
     m = u.pathname.match(new RegExp(`^/repos/${REPO}/commits/(.+)$`));
     if (m) {
@@ -208,6 +210,9 @@ test('DRY_RUN=false: exactly the three verdicts "delete" are requested, under re
     '/repos/owner/repo/git/refs/heads/claude/dir/nested.old',
   ]);
   for (const d of deletes()) assert.match(d, /^\/repos\/owner\/repo\/git\/refs\/heads\/claude\/[^.]/);
+  calls.forEach((c, i) => {
+    if (c.method === 'DELETE') assert.equal(calls[i - 1].url, c.url.replace('/git/refs/', '/git/ref/'));
+  });
   const summary = 'deleted 3 of 9';
   assert.deepEqual(logs, [...EXPECTED_LINES, summary]);
   assert.match(readFileSync(summaryFile(), 'utf8'), /deleted 3 of 9\n```\n$/);
@@ -223,6 +228,20 @@ test('pagination follows next inside api.github.com and never leaves it', async 
     assert.equal(c.headers.Authorization, 'Bearer tok');
   }
 });
+
+for (const [title, opts, line] of [
+  ['a branch pushed to since the listing', { moved: { 'claude/old': 'ff' } }, 'keep  moved  a1  claude/old'],
+  ['a branch whose reread fails', { failOn: (m, u) => u.endsWith('/git/ref/heads/claude/old') }, 'keep  reread-failed  a1  claude/old'],
+]) {
+  test(`${title} is kept and said so, the others still go`, async () => {
+    await run('false', opts);
+    assert.deepEqual(deletes(), [
+      '/repos/owner/repo/git/refs/heads/claude/merged',
+      '/repos/owner/repo/git/refs/heads/claude/dir/nested.old',
+    ]);
+    assert.deepEqual(logs, [line, ...EXPECTED_LINES.slice(1), 'deleted 2 of 9']);
+  });
+}
 
 test('an HTTP error in the middle stops the run: no later DELETE, no summary file', async () => {
   await assert.rejects(
