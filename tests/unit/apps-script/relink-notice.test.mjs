@@ -2,7 +2,7 @@
 // the state tab must come first, because the CSV export serves the first sheet when the named one is missing.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readScript, loadScript, fakeProps, fakeLogger, fakeUtilities, httpResponse, fakeClock, fakeLock, fakeSheet, fakeSpreadsheetApp, deliverer } from './harness.mjs';
+import { readScript, loadScript, fakeProps, fakeLogger, fakeUtilities, httpResponse, answered, fakeClock, fakeLock, fakeSheet, fakeSpreadsheetApp, deliverer } from './harness.mjs';
 
 import { RELINK_KEY, setup } from '../worker/harness.mjs';
 
@@ -28,6 +28,11 @@ test('setup() on a new spreadsheet renames the empty default tab to relink, in f
 
 test('setup() on a spreadsheet that already has relink leaves it where it is', () => {
   assert.deepEqual(tabsAfterSetup([fakeSheet('notes', { rows: [[1], [2], [3]] }), fakeSheet('relink', { rows: [[1]] })]), ['notes', 'relink', 'baseline-na', 'baseline-eu']);
+});
+
+test('setup() on a spreadsheet with other tabs and no relink adds it at the end and renames none of them', () => {
+  assert.deepEqual(tabsAfterSetup([fakeSheet('notes', { rows: [[1]] })]), ['notes', 'relink', 'baseline-na', 'baseline-eu']);
+  assert.deepEqual(tabsAfterSetup([fakeSheet('a'), fakeSheet('b')]), ['a', 'b', 'relink', 'baseline-na', 'baseline-eu']);
 });
 
 // relinkTick() whole: the lock, tick() and the push() in the finally, against a fake spreadsheet and a fake GW2 API,
@@ -63,18 +68,18 @@ function rig({ now = INSIDE, props = { ingest: RELINK_KEY }, lockFree = true, ba
     Date: clock.Date, Logger: log, Utilities: utils, PropertiesService: { getScriptProperties: () => p },
     LockService: lock, SpreadsheetApp: app,
     UrlFetchApp: {
-      fetchAll: (reqs) => reqs.map(({ url }) => {
+      fetchAll: (reqs) => reqs.map((q) => answered(((url) => {
         r.reads.push(url);
         const key = /lockout$/.test(url) ? 'lockout' : /teamAssignment$/.test(url) ? 'assign' : url.slice(-2);
         if (r.api.down.has(key)) return httpResponse(500, 'down');
         if (key in r.api.raw) return httpResponse(200, r.api.raw[key]);
         const v = r.api[key];
         return res(typeof v === 'number' ? JSON.stringify({ na: iso(v), eu: iso(v - 8 * 3600) }) : JSON.stringify(v));
-      }),
+      })(q.url), q)),
       fetch(url, opt) {
         r.pushes.push({ at: clock.now, url, opt, code: null });
         if (r.throwOnPush) throw r.throwOnPush;
-        return httpResponse(r.pushStatus ?? 200);
+        return answered(httpResponse(r.pushStatus ?? 200), opt);
       }
     }
   }, '({ relinkTick, relinkSetup, relinkSecret })');
@@ -87,6 +92,34 @@ function rig({ now = INSIDE, props = { ingest: RELINK_KEY }, lockFree = true, ba
   r.sent = (i = -1) => JSON.parse(r.pushes.at(i).opt.payload);
   return r;
 }
+
+test('relinkSetup() takes both baselines and writes the cell dark; with a read it cannot use it throws and leaves the cell alone', () => {
+  const live = guilds(150);
+  const r = rig({ base: null, live });
+  r.ctx.out.relinkSetup();
+  assert.equal(r.a1(), `${ASSIGN}:0`);
+  for (const region of ['na', 'eu']) assert.deepEqual(r.baseline(region), rowsOf(live, INSIDE), region);
+  for (const [key, error] of [['assign', /teamAssignment unreadable/], ['eu', /eu: unusable read/]]) {
+    const bad = rig({ base: null, state: 'x' });
+    bad.api.down.add(key);
+    assert.throws(() => bad.ctx.out.relinkSetup(), error);
+    assert.equal(bad.a1(), 'x', key);
+  }
+});
+
+test('relinkSecret() makes a 128-hex secret once, logged once and not made of the clock; a second run keeps the first', () => {
+  const r = rig({ props: {} });
+  r.ctx.out.relinkSecret();
+  const secret = r.props.getProperty('ingest');
+  assert.match(secret, /^[0-9a-f]{128}$/);
+  r.ctx.out.relinkSecret();
+  assert.equal(r.props.getProperty('ingest'), secret);
+  assert.equal(r.log.lines.filter((l) => l === secret).length, 1);
+  const other = rig({ props: {} });
+  other.ctx.out.relinkSecret();
+  assert.notEqual(other.props.getProperty('ingest'), secret);
+});
+
 const guildReads = (r) => r.reads.filter((u) => /guilds/.test(u)).length;
 
 test('the window opens when the lockout closes and shuts when NA lands: outside, only the two timers are read', () => {
@@ -114,8 +147,8 @@ test('in the window with nothing moved the cell goes dark once, and is not rewri
   r.tick();
   assert.equal(r.a1Writes(), 1, 'already dark: written only when it would change something');
   assert.equal(r.a2(), String(INSIDE + 300));
-  // Last month's cell is replaced, and a cell that is not two integers too.
-  for (const old of [`${ASSIGN - 30 * DAY}:${ASSIGN - 29 * DAY}`, 'not a state']) {
+  // Last month's cell is replaced, lit or dark, and a cell that is not two integers too.
+  for (const old of [`${ASSIGN - 30 * DAY}:0`, `${ASSIGN - 30 * DAY}:${ASSIGN - 29 * DAY}`, 'not a state']) {
     const o = rig({ state: old });
     o.tick();
     assert.equal(o.a1(), `${ASSIGN}:0`, old);
@@ -145,6 +178,24 @@ test('both regions moved: the notice goes on, the new tables become the baseline
   assert.equal(r.tabs.na.writes.length, 1, 'the baseline is not retaken');
   assert.deepEqual(await r.deliver(), [200]);
   assert.equal((await r.w.get('/api/relink')).body, JSON.stringify({ window: ASSIGN, published: INSIDE }));
+});
+
+test('the new baseline is the new table whole: a shorter one leaves no old row below it, a longer one grows the tab', () => {
+  for (const [live, tabRows] of [[guilds(250, 250), 1000], [guilds(1200, 300), 1301]]) {
+    const r = rig({ live });
+    r.tick();
+    assert.equal(r.a1(), `${ASSIGN}:${INSIDE}`);
+    for (const region of ['na', 'eu']) assert.deepEqual(r.baseline(region), rowsOf(live, INSIDE), region);
+    // What the table needs and the spare hundred, no more: a tab that doubled each relink would fill the book.
+    assert.deepEqual([r.tabs.na.maxRows, r.tabs.eu.maxRows], [tabRows, tabRows]);
+  }
+});
+
+test('timers served inside a list are read all the same', () => {
+  const r = rig({ live: guilds(300, 300) });
+  r.api.raw.lockout = JSON.stringify([{ na: iso(LOCKOUT) }]);
+  r.tick();
+  assert.equal(r.a1(), `${ASSIGN}:${INSIDE}`);
 });
 
 test('published for another window is compared again', () => {
@@ -212,15 +263,18 @@ test('a table that is not a table is never compared: the failure is counted and 
   down.tick();
   assert.equal(down.props.getProperty('fails'), '1');
   assert.deepEqual(down.utils.sleeps, [5000, 5000]);
+  assert.equal(guildReads(down), 4, 'only the one that failed is asked again');
   assert.equal(down.a1(), 'x');
 });
 
 test('timers that do not answer count a failure, read no table, and the twelfth tick throws and still pushes', async () => {
-  for (const [how, set] of [['down', (r) => r.api.down.add('assign')], ['not a date', (r) => { r.api.raw.lockout = '{"na":"soon"}'; }]]) {
-    const r = rig({ props: { ingest: RELINK_KEY, fails: '4' } });
+  for (const [how, set] of [['down', (r) => r.api.down.add('assign')], ['not a date', (r) => { r.api.raw.lockout = '{"na":"soon"}'; }],
+    ['the lockout is not JSON', (r) => { r.api.raw.lockout = '<html>'; }], ['the assignment is not JSON', (r) => { r.api.raw.assign = '<html>'; }]]) {
+    const r = rig({ props: { ingest: RELINK_KEY, fails: '4' }, live: guilds(300, 300) });
     set(r);
     r.tick();
     assert.equal(guildReads(r), 0, how);
+    assert.equal(r.a1(), '', how + ': no notice');
     assert.equal(r.props.getProperty('fails'), '5');
     assert.equal(r.a2(), String(INSIDE), 'the heartbeat is stamped even so');
     assert.equal(r.sent().fails, 5);
@@ -254,6 +308,21 @@ test('without a baseline one is taken and the cell stays dark', () => {
     assert.equal(r.log.lines.includes('eu: no baseline; taking one and staying dark'), missing.length === 2);
     if (missing.length === 1) assert.equal(r.baseline('eu')[0][1], INSIDE - 3600, 'the one that was there is left');
   }
+  // A damaged one counts as none, and is replaced.
+  const row = (r, value) => (rows) => { rows[r] = value; };
+  for (const [what, damage] of Object.entries({
+    'another header': row(0, ['taken', INSIDE - 3600]), 'no time': row(0, ['takenAt', '']), 'time zero': row(0, ['takenAt', 0]), 'a time in words': row(0, ['takenAt', 'soon']),
+    'a guild id that is not one': row(5, ['not-a-guid', '11005']), 'a team that is not one': row(5, [guid(4), 'x']), '99 guilds': (rows) => { rows.length = 100; }
+  })) {
+    const r = rig({ live: guilds(300, 300) });
+    damage(r.baseline('na'));
+    r.tick();
+    assert.equal(r.a1(), `${ASSIGN}:0`, what);
+    assert.deepEqual(r.baseline('na'), rowsOf(guilds(300, 300), INSIDE), what);
+  }
+  const least = rig({ base: guilds(100), live: guilds(100, 100) });
+  least.tick();
+  assert.equal(least.a1(), `${ASSIGN}:${INSIDE}`, '100 guilds are a table and a baseline');
 });
 
 test('a baseline older than 45 days is retaken, that tick stays dark and throws after repairing, and the push still goes', async () => {
