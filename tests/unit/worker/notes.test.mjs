@@ -106,7 +106,15 @@ test('the type of each line is the lab\'s but for an event or a reward of WvW, a
     ['Reward track boost items have been spread across the PvP Rush and WvW Rush Champion achievement tiers to reduce the amount gained in one tier.', 'Rewards', null],
     ['Fixed an issue that prevented skirmish rewards from being enabled in WvW.', 'World vs. World', 'bug'],
     ['Guards no longer give War Score during a War Score beta.', 'World vs. World', 'wvw_rule'],
-    ['Siege golems wear pumpkin heads in WvW until November 3.', 'Halloween', null]
+    ['Siege golems wear pumpkin heads in WvW until November 3.', 'Halloween', null],
+    // The words before a colon are a skill's name only on a line with an icon.
+    ['WvW: Fixed an issue with the keep lord.', 'Items', null],
+    ['Reduced the damage of this skill by 10% in WvW.', 'Ranger', 'nerf'],
+    ['Reduced the damage of this skill by 10% in WvW.', 'Profession Skills', 'nerf'],
+    ['The damage of this skill in WvW is unchanged.', 'Ranger', 'neutral'],
+    ['Increased the damage of this skill in WvW.', 'Ranger', null],
+    ['Increased the health threshold from 50 to 75 in WvW.', 'Ranger', null],
+    ['Increased the health threshold from 50 to 75 and increased damage from 5 to 10 in WvW.', 'Ranger', null]
   ]) assert.equal(labelOf(kindOf(text, section, '', false)), want, text);
 });
 
@@ -182,7 +190,7 @@ test('an update the wiki deletes leaves with the next reading; one on a page the
   // The index shows the five newest pages, so a page newer than the oldest one read cannot have aged out.
   await t.test('an update on a page the wiki deleted, newer than the oldest page read, leaves with it', async () => {
     const w = await read();
-    const PAGE = { page: '2026-11-14', update: 'Update - November 14, 2026', lead: NOTICE, lines: [WVW(0)] };
+    const PAGE = { page: '2026-04-20', update: 'Update - April 20, 2026', lead: NOTICE, lines: [WVW(0)] };
     w.advance(6 * HOUR);
     await w.push([...wikiNotes(), PAGE]);
     assert.ok((await updates(w)).has(PAGE.update));
@@ -256,9 +264,14 @@ test('what a line may carry: plain text, cut, a link only to a wiki page by a ch
       line('WvW section never seen', { section: 'Totally New Section' }),
       line('WvW event section with markup', { section: '<b>x</b> Bonus Event: Ascent' }),
       line('A line about raids only.', { section: 'Raids' }),
-      line('WvW', { icon: 'yes' })
+      line('WvW', { icon: 'yes' }),
+      null,
+      line('WvW section in a number', { section: 5 }),
+      line('WvW sub-heading in a number', { sub: 5 })
     ] },
-    { page: '2026-11-16', update: 'Update - November 16, 2026', lead: NOTICE, lines: many }
+    { page: '2026-11-16', update: 'Update - November 16, 2026', lead: NOTICE, lines: many },
+    // The same update twice: the first stands.
+    { page: '2026-11-16', update: 'Update - November 16, 2026', lead: NOTICE, lines: [line('WvW line of a second copy')] }
   ]);
   const rows = w.sql.prepare('SELECT body, link FROM note_line ORDER BY note, pos').all().map((r) => ({ ...r }));
   const of12 = rows.filter((r) => !r.body.startsWith('WvW line'));
@@ -268,6 +281,7 @@ test('what a line may carry: plain text, cut, a link only to a wiki page by a ch
   assert.ok(of12[1].body.endsWith('a…'));
   assert.equal(rows.filter((r) => r.body.startsWith('WvW line')).length, 60);
   assert.equal(plainText('a⁦b⁩c\ud800'), 'abc');
+  assert.deepEqual([plainText('WvW < keep'), plainText('WvW > keep')], [null, null]);
   const out = (await w.notes()).data.notes.filter((n) => n.day === '2026-11-12');
   assert.deepEqual(out.map((n) => n.link), [null, 'https://wiki.guildwars2.com/wiki/Stonemist_Castle', null, null]);
   // Over 2000 characters before the cut, it is not a note line.
@@ -296,7 +310,11 @@ test('a note out of shape is left out; a message out of shape is refused whole',
   const note = (page, update) => [{ page, update, lines: [{ section: 'World vs. World', sub: '', text: 'WvW rule.', link: null, icon: false }] }];
   for (const [name, notes] of [
     ['a date not in the wiki\'s mold', note('2026-11-12', 'Update - Novembre 12, 2026')],
-    ['a day that does not exist', note('2026-11-12', 'Update - February 30, 2026')],
+    ['a day that does not exist', note('2026-03-02', 'Update - February 30, 2026')],
+    ['a heading in a list', note('2026-11-12', ['Update - November 12, 2026'])],
+    ['a page in a list', note(['2026-11-12'], 'Update - November 12, 2026')],
+    ['a note that is null', [null]],
+    ['a note with no lines', [{ page: '2026-11-12', update: 'Update - November 12, 2026' }]],
     ['a heading of another kind', note('2026-11-12', 'Balance Update Preview - November 12, 2026')],
     ['a heading that only ends like one', note('2026-11-12', 'Not an Update - November 12, 2026')],
     ['a page far from its day', note('2026-11-20', 'Update - November 12, 2026')],
@@ -311,7 +329,7 @@ test('a note out of shape is left out; a message out of shape is refused whole',
       assert.equal(w.sql.prepare('SELECT count(*) n FROM note_group').get().n, 0);
     });
   }
-  for (const [name, body, want] of [['not JSON', '{', 400], ['another version', JSON.stringify({ v: 2, notes: note('2026-11-12', 'Update - November 12, 2026') }), 422],
+  for (const [name, body, want] of [['not JSON', '{', 400], ['null', 'null', 422], ['another version', JSON.stringify({ v: 2, notes: note('2026-11-12', 'Update - November 12, 2026') }), 422],
     ['no note', JSON.stringify({ v: 1, notes: [] }), 422], ['21 notes', JSON.stringify({ v: 1, notes: Array(21).fill(note('2026-11-12', 'Update - November 12, 2026')[0]) }), 422]]) {
     await t.test(name + ' is ' + want, async () => {
       const w = setup();

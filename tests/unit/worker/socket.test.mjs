@@ -272,7 +272,7 @@ test('the socket: the address is a hash of CF-Connecting-IP, one for an IPv6 /64
     assert.equal(t, tags[0], same[i]);
   }
   const all = [tags[0]];
-  for (const ip of ['2001:db8:0:2::1', '2001:db8:1:1::1', '::1', '203.0.113.7', '203.0.113.8', '']) all.push(await peer(ip));
+  for (const ip of ['2001:db8:0:2::1', '2002:db8:0:1::1', '2001:0:0:0:0:ffff:cb00:7107', '2001:db8:1:1::1', '::1', '203.0.113.7', '203.0.113.8', '']) all.push(await peer(ip));
   assert.equal(new Set(all).size, all.length, 'another /64, or another IPv4, is another address');
   // No address (only off Cloudflare): one tag for all, not the forwarded one.
   assert.equal(await peer('::'), await peer('0:0:0:0:ffff::1'), 'the /64 of ::1');
@@ -556,7 +556,7 @@ test('the matches of a push: without a version, D1 or a size the page takes, the
   for (const [name, { opts, fail, matches = [risen('1-1', 0)], why = [] }] of Object.entries({
     'no VERSION_KEY': { opts: { env: { VERSION_KEY: undefined } } },
     'D1 fails': { fail: () => { throw new Error('D1_ERROR'); }, why: [/D1_ERROR/] },
-    'past 64 KB closed': { matches: ['1-1', '1-2', '1-3', '1-4'].map((id) => risen(id, 0, 'Red', noise())), why: [/closed: \d+ bytes/] }
+    'past 64 KB closed': { matches: ['1-1', '1-2', '1-3'].map((id) => risen(id, 0, 'Red', noise())), why: [/closed: \d+ bytes/] }
   })) {
     await sub.test(name, () => pushing(async ({ w, tab, gate }) => {
       const ws = await tab();
