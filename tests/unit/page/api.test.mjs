@@ -422,6 +422,99 @@ test('getMatchForTeam: a first answer without the team is read again, and the an
   assert.ok(reads > 1, 'read again');
 });
 
+test('getMatchForTeam: a match in hand whose week is over gives way to the game\'s new one, which stays off the board (js/api.js)', async () => {
+  const p = fresh();
+  const live = naTiers()[0];
+  const team = p.call('matchTeamId', live, 'red');
+  const over = { ...clone(live), start_time: new Date(p.clock.now - 7 * 24 * 60 * MIN).toISOString(),
+    end_time: new Date(p.clock.now - MIN).toISOString() };
+  const next = { ...clone(live), id: '1-3' };
+  const held = p.call('keepNewestMatch', over);
+  p.run('matchDataCache').set(over.id, over);
+  let reads = 0;
+  p.ctx.__answer = () => { reads++; throw new TypeError('offline'); };
+  p.run('fetchJson = async () => __answer()');
+  assert.equal(await p.call('getMatchForTeam', team), over, 'no answer: the week that ended');
+  p.ctx.__answer = () => { reads++; return clone(over); };
+  assert.equal(await p.call('getMatchForTeam', team), over, 'still the old week: the same');
+  p.ctx.__answer = () => { reads++; return [naTiers()[1], next]; };
+  assert.equal(await p.call('getMatchForTeam', team), next, 'the new week, not another team\'s');
+  // Kept, one tier of the new week beside the old ones would mix two weeks on the board.
+  assert.deepEqual([...p.run('matchDataCache').values()], [over]);
+  assert.deepEqual([...p.run('newestMatches').values()].map((k) => k.match), [held]);
+
+  p.run('matchDataCache').set(live.id, live);
+  reads = 0;
+  assert.equal(await p.call('getMatchForTeam', team), live);
+  assert.equal(reads, 0, 'a live match in hand is not asked for');
+});
+
+// Each read is answered by `answers` in turn: a body, a status, or null, held until the page gives it up.
+function overInHand(answers) {
+  const p = fresh();
+  const next = naTiers()[0];
+  const over = { ...clone(next), start_time: new Date(p.clock.now - 7 * 24 * 60 * MIN).toISOString(),
+    end_time: new Date(p.clock.now - MIN).toISOString() };
+  p.run('matchDataCache').set(over.id, over);
+  const s = { p, over, next, reads: 0, got: undefined, timers: [], ms: 0 };
+  p.ctx.AbortController = AbortController;
+  p.ctx.setTimeout = (fn, ms) => s.timers.push({ fn, at: s.ms + ms });
+  p.ctx.clearTimeout = (id) => { if (id) s.timers[id - 1] = null; };
+  p.ctx.fetch = (url, { signal }) => {
+    const a = answers(s)[s.reads++];
+    if (typeof a === 'number') return Promise.resolve({ status: a, ok: false, headers: { get: () => null }, json: async () => ({}) });
+    if (a) return Promise.resolve({ status: 200, ok: true, headers: { get: () => null }, json: async () => a });
+    return new Promise((_, no) => signal.addEventListener('abort', () => no(new Error('aborted'))));
+  };
+  const settled = () => new Promise((r) => setImmediate(r));
+  s.until = async (ms) => {
+    s.ms = ms;
+    s.timers.forEach((t, i) => { if (t && t.at <= ms) { s.timers[i] = null; t.fn(); } });
+    await settled();
+  };
+  s.ask = async () => { p.call('getMatchForTeam', p.call('matchTeamId', next, 'red')).then((m) => { s.got = m; }); await settled(); };
+  return s;
+}
+
+test('getMatchForTeam: over in hand, the first read with the new week is enough, and with none the search waits 4 s at most (js/api.js)', async () => {
+  const one = overInHand((s) => [null, [s.next]]);
+  await one.ask();
+  assert.equal(one.got, one.next, 'the other read still out');
+  for (const first of [404, 'old']) {
+    const late = overInHand((s) => [first === 'old' ? [s.over] : first, [s.next]]);
+    await late.ask();
+    assert.equal(late.got, late.next, `${first} first`);
+  }
+
+  const none = overInHand(() => [null, null]);
+  await none.ask();
+  await none.until(3999);
+  assert.equal(none.got, undefined, 'still waiting');
+  await none.until(4000);
+  assert.equal(none.got, none.over, 'the week that ended, at 4 s');
+
+  const down = overInHand(() => [503, 429]);
+  await down.ask();
+  assert.equal(down.got, down.over, 'refused: not asked again');
+  assert.equal(down.reads, 2);
+});
+
+test('getMatchForTeam: the board turned while the search was reading: its new week answers and stays (js/api.js)', async () => {
+  const s = overInHand(() => [null, null]);
+  await s.ask();
+  s.p.run('matchDataCache').set(s.next.id, s.next);
+  await s.until(10000);
+  await s.until(20000);
+  assert.equal(s.got, s.next);
+  assert.deepEqual([...s.p.run('matchDataCache').values()], [s.next]);
+
+  const other = overInHand(() => [null, null]);
+  await other.ask();
+  other.p.run('matchDataCache').set(other.over.id, { ...naTiers()[1], id: other.over.id });
+  await other.until(4000);
+  assert.equal(other.got, other.over, 'the tier turned with other teams, this one nowhere yet: its week that ended');
+});
+
 test('fetchMatches: a whole region on one week is written to the memory even where it holds a later week (js/api.js)', async () => {
   const p = fresh();
   const list = naTiers();
