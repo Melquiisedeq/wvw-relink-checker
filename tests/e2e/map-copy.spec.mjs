@@ -122,7 +122,7 @@ test.describe('copying the waypoint link', () => {
       const over = [...p.querySelectorAll('.wvw-zoom button, .wvw-scorebar, .wvw-hud')].map(box);
       return [...p.querySelectorAll(what)].map(box).filter(d => {
         // A disc by its circle, a word by its box.
-        const r = what === '.wvw-spawn .disc' ? d.width / 2 : 0, [l, t, R, b] = [d.left + r, d.top + r, d.right - r, d.bottom - r];
+        const r = what === '.wvw-spawn .reach' ? d.width / 2 : 0, [l, t, R, b] = [d.left + r, d.top + r, d.right - r, d.bottom - r];
         return over.some(o => Math.hypot(Math.max(o.left - R, 0, l - o.right), Math.max(o.top - b, 0, t - o.bottom)) <= r);
       }).length;
     }, what);
@@ -133,7 +133,7 @@ test.describe('copying the waypoint link', () => {
       // Held back by a low window, and as wide as its box.
       for (const height of [600, 1100]) {
         await page.setViewportSize({ width: 1280, height });
-        await expect.poll(() => covered('.wvw-spawn .disc'), { message: `marks under a control on ${tab}, ${height} px high` }).toBe(0);
+        await expect.poll(() => covered('.wvw-spawn .reach'), { message: `marks under a control on ${tab}, ${height} px high` }).toBe(0);
       }
     }
     await pop.getByRole('button', { name: /^Red spawn waypoint/ }).click();
