@@ -49,6 +49,7 @@ function rig({ props = { ingest: KILLS_KEY }, sheet = fakeSheet('kills'), lockFr
         return reqs.map((q, k) => {
           const b = r.bodies.length > 1 ? r.bodies[k] : r.bodies[0];
           if (b instanceof Error) throw b;
+          if (b && b.code && !q.muteHttpExceptions) throw new Error('HTTP ' + b.code);
           if (b && b.code) return httpResponse(b.code, b.text ?? '');
           return httpResponse(200, b === undefined ? '[]' : b);
         });
@@ -165,6 +166,11 @@ test('of the two bodies read the newer wins, in either order: start, then score 
     r.tick([order[0]], [order[1]]);
     assert.equal(r.sheet.data[0][2], 11);
   }
+  const more = match('1-1', { kills: [7, 20, 30, 40] });
+  more.maps[0].deaths.red = 9;
+  const deaths = rig();
+  deaths.tick([few], [more]);
+  assert.equal(deaths.sheet.data[0][2], 7, 'deaths count: 3 kills fewer, 9 deaths more');
 });
 
 test('one failed read of the pair is not a failed tick; both failing is', () => {
@@ -172,8 +178,12 @@ test('one failed read of the pair is not a failed tick; both failing is', () => 
   r.tick({ code: 500 }, [match('1-1')]);
   assert.equal(r.sheet.data.length, 1);
   assert.equal(r.reads.length, 1);
+  // A 200 that is no list fails its own route only.
+  const o = rig();
+  o.tick({ text: 'maintenance' }, [match('1-1')]);
+  assert.equal(o.sheet.data.length, 1);
   const f = rig();
-  f.tick({ code: 503 });
+  f.tick({ code: 503, text: '{"text":"API not active"}' });
   assert.equal(f.sheet.data.length, 0);
   assert.equal(f.reads.length, 2, 'two rounds');
   assert.deepEqual(f.utils.sleeps, [2000]);
@@ -195,7 +205,9 @@ test('matches the script cannot trust are left out: no start, no maps, odd score
   const noMaps = match('1-2'); delete noMaps.maps;
   const oddScore = match('1-3'); oddScore.scores.red = 'x';
   const noScores = match('1-4'); delete noScores.scores;
-  r.tick([null, 7, noStart, noMaps, oddScore, noScores, { ...match('1-5'), id: 15 }, match('1-5', { kills: [1, 2, 3, 4] })]);
+  const nullScores = match('1-6'); nullScores.scores = null;
+  const textScore = match('1-7'); textScore.scores.red = '1000';
+  r.tick([null, 7, noStart, noMaps, oddScore, noScores, nullScores, textScore, { ...match('1-5'), id: 15 }, match('1-5', { kills: [1, 2, 3, 4] })]);
   assert.deepEqual(plain(r.sheet.data).map((x) => x[1]), ['1-5']);
   const none = rig();
   none.tick([noStart], { not: 'an array' });
@@ -218,6 +230,20 @@ test('a match with maps missing or odd gets no row, and the others do', () => {
   const r2 = rig();
   r2.tick([odd]);
   assert.deepEqual(plain(r2.sheet.data[0]).slice(2, 6), [10, 0, 30, 40]);
+  // A team absent from the kills counts as none too: the row carries no blank.
+  const absent = match('1-7'); delete absent.maps[0].kills.blue;
+  const r3 = rig();
+  r3.tick([absent]);
+  assert.deepEqual(plain(r3.sheet.data[0]).slice(2, 6), [10, 20, 30, 40]);
+});
+
+test('saved scores that are damaged do not stop the tick: every match counts as new, and they are written whole again', () => {
+  for (const scores of ['{bad', 'null', '[]', '7']) {
+    const r = rig({ props: { ingest: KILLS_KEY, scores } });
+    r.tick([match('1-1')]);
+    assert.equal(r.sheet.data.length, 1, scores);
+    assert.deepEqual(r.saved(), { '1-1': [6000, NA_WEEK] }, scores);
+  }
 });
 
 test('a drop in kills: small is a lagging node and the old number stays, a big one is the reset', () => {
