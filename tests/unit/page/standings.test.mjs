@@ -391,15 +391,16 @@ test('deduceLineup: one late tier whose count closes gives its line-up, alphabet
   }
 });
 
-// ---- The copy at the week's turn (js/standings.js, copyTurnsWeek and relinkReset) -------
+// ---- The copy at the week's turn (js/standings.js, copyTurnsTier and relinkReset) -------
 // A page holding NA on the week that ended, a minute past the reset; the copy's NA bodies on the new week,
 // teams moved between tiers within the region, each written `age` ago. The assignment timer names a reset
-// a week off unless a case says otherwise; no /api/relink window.
+// a week off unless a case says otherwise; no /api/relink window. turns(bodies, ages): the ids the copy may turn.
 function atTurn({ age = 30e3 } = {}) {
   const p = fresh();
   const turn = p.call('lastResetOf', 'NA', p.clock.now) + p.run('RELINK_WEEK_MS');
   p.clock.now = turn + MIN;
   p.set('assignNA', turn - p.run('RELINK_WEEK_MS'));
+  p.set('resetNA', turn - p.run('RELINK_WEEK_MS'));
   p.set('relinkState', null);
   const held = naTiers();
   for (const m of held) p.call('keepNewestMatch', m);
@@ -409,59 +410,48 @@ function atTurn({ age = 30e3 } = {}) {
     p.ctx.__b = bodies;
     p.run('__b.forEach((b) => latestBodyAt.delete(b))');
     bodies.forEach((b, i) => { p.run(`latestBodyAt.set(__b[${i}], ${p.clock.now - (ages[b.id] ?? age)})`); });
-    return p.call('copyTurnsWeek', 'NA', bodies);
+    return bodies.filter((b) => !p.call('copyWeekHeldBack', b, bodies)).map((b) => b.id).join(' ');
   };
   return { p, turn, copy, turns };
 }
 
-test('copyTurnsWeek: a plain reset turns NA when every tier is in the copy on the new week, the same teams, freshly written (js/standings.js)', () => {
-  const { turns } = atTurn();
-  assert.equal(turns(), true);
-});
-
-test('copyTurnsWeek: the copy short of the whole region holds the week that ended (js/standings.js)', () => {
-  const { copy, turns } = atTurn();
-  const with4 = (f) => copy.map((b) => (b.id === '1-4' ? f(clone(b)) : b));
-  assert.equal(turns(with4((b) => bodyAt(b, Date.parse(naTiers()[3].start_time)))), false, 'a tier on the week that ended');
-  assert.equal(turns(copy.filter((b) => b.id !== '1-4')), false, 'a tier missing from the copy');
-  assert.equal(turns(with4((b) => ({ ...b, all_worlds: { ...b.all_worlds, red: [12001] } }))), false, 'a team from outside the region');
-  assert.equal(turns(with4((b) => ({ ...b, all_worlds: { ...b.all_worlds, red: copy[0].all_worlds.red } }))), false, 'a team short (one team twice)');
-});
-
-test('copyTurnsWeek: every body written within LATEST_SUMMARY_FRESH_MS, on the servers\' clock (js/standings.js)', () => {
-  const { p, turns } = atTurn();
+test('copyWeekHeldBack: in the window each tier the copy has on the reset\'s week turns alone, the readers going on the servers\' clock (js/standings.js)', () => {
+  const { p, turn, copy, turns } = atTurn();
   const FRESH = p.run('LATEST_SUMMARY_FRESH_MS');
-  assert.equal(turns(undefined, { '1-3': FRESH }), true, 'one on it');
-  assert.equal(turns(undefined, { '1-3': FRESH + 1 }), false, 'one past it');
-  assert.equal(turns(undefined, { '1-1': 3 * MIN, '1-2': 3 * MIN, '1-3': 3 * MIN, '1-4': 3 * MIN }), false, 'a copy 3 min old');
+  assert.equal(turns(), '1-1 1-2 1-3 1-4');
+  assert.equal(turns([copy[1]]), '1-2', 'one tier of the four');
+  assert.equal(turns([bodyAt(copy[0], turn - MIN), copy[1], bodyAt(copy[2], turn + MIN)]), '1-2', 'a later week, but not this reset\'s');
+  const all = (ms) => Object.fromEntries(copy.map((b) => [b.id, ms]));
+  assert.equal(turns(copy, { ...all(3 * MIN), '1-3': FRESH }), '1-1 1-2 1-3 1-4', 'the newest on it');
+  assert.equal(turns(copy, { ...all(3 * MIN), '1-3': FRESH + 1 }), '', 'the newest past it');
   p.set('ownClockLead', 3 * MIN);   // the device 3 min ahead: the copy 1 min old by the servers' clock
-  assert.equal(turns(undefined, { '1-1': 4 * MIN, '1-2': 4 * MIN, '1-3': 4 * MIN, '1-4': 4 * MIN }), true, 'the device ahead');
+  assert.equal(turns(copy, all(4 * MIN)), '1-1 1-2 1-3 1-4', 'the device ahead');
 });
 
-test('relinkReset and copyTurnsWeek: a relink, named by the game\'s timer or by /api/relink, or a timer unread, is the game\'s to tell (js/standings.js)', () => {
+test('relinkReset and copyTurnsTier: a relink, named by the game\'s timer or by /api/relink, or a timer unread, is the game\'s to tell (js/standings.js)', () => {
   const { p, turn, turns } = atTurn();
   const RESET_ARRIVAL_MS = p.run('RESET_ARRIVAL_MS');
   assert.equal(p.call('relinkReset', 'NA', turn), false, 'control: the timer a week off');
   p.set('assignNA', turn + 2 * MIN);
   assert.equal(p.call('relinkReset', 'NA', turn), true, 'the timer on the reset');
-  assert.equal(turns(), false);
+  assert.equal(turns(), '');
   p.set('assignNA', turn + RESET_ARRIVAL_MS);
   assert.equal(p.call('relinkReset', 'NA', turn), false, 'the timer RESET_ARRIVAL_MS off');
   p.set('assignNA', turn - p.run('RELINK_WEEK_MS'));
   p.set('relinkState', { window: (turn - MIN) / 1000, published: 0 });
   assert.equal(p.call('relinkReset', 'NA', turn), true, '/api/relink names it');
-  assert.equal(turns(), false);
+  assert.equal(turns(), '');
   p.set('relinkState', null);
   p.set('assignNA', null);
   assert.equal(p.call('relinkReset', 'NA', turn), true, 'the timer unread');
-  assert.equal(turns(), false);
+  assert.equal(turns(), '');
   // EU reads its own timer; /api/relink is NA's.
   p.set('assignEU', turn + 7 * 24 * 60 * MIN);
   p.set('relinkState', { window: turn / 1000, published: 0 });
   assert.equal(p.call('relinkReset', 'EU', turn), false, 'EU: /api/relink not read');
 });
 
-// ---- A region the game's list leaves out after a reset (js/standings.js, fillAfterReset and copyTurnsTier) -------
+// ---- A region the game's list leaves out after a reset (js/standings.js, fillAfterReset) -------
 // atTurn's NA `after` ms past the reset. `zero`: a page opened then, holding nothing. The copy answers with `bodies`, each
 // written 30 s ago or `ages[id]`. fill(list): what the board takes, as "id" (new week) or "id-" (the week that ended).
 function leftOut({ after = 20 * MIN, zero = false } = {}) {
@@ -632,19 +622,6 @@ test('fillAfterReset: a failed read, a whole list and a region empty far from a 
   assert.equal(await fill([], old), '', 'past it');
   assert.equal(p.call('regionShort', 'NA'), false, 'past it, not known left out: the copy draws the cycles again');
   assert.equal(reads(), before);
-  // Whole again, NA answers to the reset window's rules: a copy that turned one tier is no longer enough.
-  const back = leftOut({ after: 5 * MIN });
-  const offer = (b) => {
-    back.p.ctx.__b = b;
-    back.p.run('__b.forEach((b) => latestBodyAt.set(b, Date.now() - 30000))');
-    return back.p.call('copyWeekHeldBack', b[1], b);
-  };
-  assert.equal(await back.fill([], back.old), '1-1- 1-2- 1-3- 1-4-');
-  const one = [back.old[0], back.copy[1], back.old[2], back.old[3]];
-  assert.equal(offer(one), false, 'left out: a tier turns alone');
-  await back.fill(back.old);
-  back.p.set('resetNA', back.turn - back.p.run('RELINK_WEEK_MS'));
-  assert.equal(offer(one), true, 'whole: held back');
 });
 
 test('fillAfterReset: a copy that does not answer holds the board LATEST_WAIT_MS, and the countdown reads the tiers it fills (js/standings.js)', async () => {
@@ -835,23 +812,50 @@ test('keepingPopover: the open popover moves to the button of its name on the ne
   assert.equal(closed, 1);
 });
 
-test('summaryTurned: of a region left out, one tier later in the summary asks for the copy, the readers going (js/standings.js)', async () => {
+test('summaryTurned: one tier later in the summary asks for the copy, the readers going, whatever the minute, or on a relink only while the region is left out (js/standings.js)', async () => {
   const { p, turn, old, fill } = leftOut();
   for (const m of old) p.run(`matchDataCache.set('${m.id}', ${JSON.stringify(m)})`);
   const summary = (turned, age = 30e3) => old.forEach((m) => p.run(`latestSummary.set('${m.id}',
     { start: ${turned.includes(m.id) ? turn : Date.parse(m.start_time)}, score: 0, at: ${p.clock.now - age} })`));
+  const plain = p.run('assignNA');
   summary(['1-2']);
-  assert.equal(p.call('summaryTurned', 'NA'), false, 'the region not known left out');
+  assert.equal(p.call('summaryTurned', 'NA'), true, 'the first tier only after the window');
+  for (const at of [turn, null]) {
+    p.set('assignNA', at);
+    assert.equal(p.call('summaryTurned', 'NA'), false, `after the window, ${at ? 'a relink' : 'the timer unread'}`);
+  }
+  p.set('assignNA', plain);
+  p.clock.now = turn + p.run('RESET_FILL_MS');
+  summary(['1-2']);
+  assert.equal(p.call('summaryTurned', 'NA'), false, 'a day after the reset');
+  p.clock.now = turn + p.run('RESET_ARRIVAL_MS') - 1;
+  summary(['1-2']);
+  for (const [drawn, what] of [[turn - p.run('RELINK_WEEK_MS'), 'none drawn'], [turn, 'one drawn']]) {
+    p.set('resetNA', drawn);
+    assert.equal(p.call('summaryTurned', 'NA'), true, `in the window, ${what}`);
+  }
+  p.run(`matchDataCache.set('2-1', { id: '2-1', start_time: new Date(${turn} - RELINK_WEEK_MS).toISOString() })`);
+  p.run(`latestSummary.set('2-1', { start: ${turn}, score: 0, at: ${p.clock.now} })`);
+  summary([]);
+  assert.equal(p.call('summaryTurned', 'NA'), false, 'only the other region later');
+  p.run("matchDataCache.delete('2-1')");
+  summary(['1-2']);
+  p.set('assignNA', turn);
+  assert.equal(p.call('summaryTurned', 'NA'), false, 'a relink');
+  p.clock.now = turn + 20 * MIN;
   await fill([], old);
   summary(['1-2']);
-  assert.equal(p.call('summaryTurned', 'NA'), true);
+  for (const at of [plain, turn]) {
+    p.set('assignNA', at);
+    assert.equal(p.call('summaryTurned', 'NA'), true, `left out, ${at === turn ? 'a relink past its first minutes' : 'a plain reset'}`);
+  }
   summary([]);
   assert.equal(p.call('summaryTurned', 'NA'), false, 'nothing later');
   summary(['1-2'], p.run('LATEST_SUMMARY_FRESH_MS') + 1);
   assert.equal(p.call('summaryTurned', 'NA'), false, 'an old summary');
 });
 
-test('offerLatest: at EU\'s reset, NA\'s week still running, the copy turns EU whole or not at all (js/api.js, js/standings.js)', () => {
+test('offerLatest: at EU\'s reset, NA\'s week still running, the copy turns each EU tier it has, NA untouched (js/api.js, js/standings.js)', () => {
   const p = fresh();
   const turn = p.call('lastResetOf', 'EU', p.clock.now) + p.run('RELINK_WEEK_MS');
   p.clock.now = turn + MIN;
@@ -868,13 +872,14 @@ test('offerLatest: at EU\'s reset, NA\'s week still running, the copy turns EU w
     return held.map((m) => Date.parse(p.run(`newestMatches.get('${m.id}').match.start_time`)) === turn);
   };
   const copy = held.map((m) => bodyAt(m, turn));
-  assert.deepEqual(offer(copy.slice(1)), held.map(() => false), 'a tier missing: EU stays');
-  assert.deepEqual(offer(copy), held.map(() => true), 'every tier: EU turns');
+  assert.deepEqual(offer(copy.slice(1)), held.map((m, i) => i > 0), 'a tier missing: the others turn');
+  assert.equal(p.run("newestMatches.get('1-1').match.start_time"), naTiers()[0].start_time, 'NA on its own week');
+  assert.deepEqual(offer(copy), held.map(() => true), 'every tier');
   p.set('resetEU', turn);
   assert.equal(p.call('regionResetting', 'EU', p.clock.now), false, 'EU drawn on its new week: its reset is over');
 });
 
-test('peekLatest: at the turn an open map takes the new week from our copy, asked until the region turns, then no more (js/standings.js)', async () => {
+test('peekLatest: at the turn an open map takes the new week from our copy, asked until every tier turns, then no more (js/standings.js)', async () => {
   const { p, turn, copy } = atTurn();
   const held = naTiers();
   for (const m of held) p.run(`matchDataCache.set('${m.id}', ${JSON.stringify(m)})`);
@@ -909,11 +914,11 @@ test('peekLatest: at the turn an open map takes the new week from our copy, aske
 
   openMap();
   assert.equal(await peek(), 1, 'the copy short of a tier');
-  assert.deepEqual([weeks(), mapTold], [held.map(() => false), []], 'the region holds the week that ended');
+  assert.deepEqual([weeks(), mapTold.sort()], [held.map((m, i) => i > 0), held.slice(1).map((m) => m.id)], 'the tiers it has turn');
   bodies = copy;
   assert.equal(await peek(), 1, 'asked again at the next peek');
   assert.deepEqual(weeks(), held.map(() => true));
-  assert.deepEqual([...mapTold].sort(), held.map((m) => m.id), 'the open map is told to read');
+  assert.deepEqual(mapTold, [held[0].id], 'the open map is told to read');
   assert.equal(await peek(), 0, 'in hand: not asked again, though the board under the map is still on the old week');
   assert.equal(loads, 0, 'no load under an open map');
 });

@@ -1246,8 +1246,8 @@ async function pushTake(ws, data) {
   // The notice came first and passed the clock's check: a version it did not name is no one's.
   if (!(at > latestHeldAt && at <= pushHeard)) return;
   if (!Number.isSafeInteger(msg.prev) || msg.prev < 0 || msg.prev > latestHeldAt) return;
-  // offerLatest drops a match this page has not read, and a week turning is judged over all of a region's matches
-  // (copyWeekHeldBack): both take the whole copy.
+  // offerLatest drops a match this page has not read, and whether a week may turn is judged by the newest body of the
+  // copy (copyTurnsTier): both take the whole copy.
   if (!msg.matches.length || !msg.matches.every((e) => newestMatches.has(e.id))) return;
   if (['NA', 'EU'].some((region) => regionResetting(region, steadyNow()))) return;
   const bodies = await latestBodies({ text, data: msg });
