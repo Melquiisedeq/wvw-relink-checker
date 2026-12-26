@@ -293,3 +293,28 @@ test('no team name is cut at 560, 640 and 720 px, in DejaVu Sans', async ({ page
     expect(names.filter(n => n.cut).map(n => n.name), `${width} px: names cut`).toEqual([]);
   }
 });
+
+// Beside the centre a tier is at its narrowest of a computer: the longest name fits whole beside a four-digit VP,
+// with room between its guilds key and the VP's box.
+test('the longest team name is whole and clear of a four-digit VP at 1400 and 1500 px, in Liberation Sans', async ({ page, wvw }) => {
+  await page.goto(wvw.url);
+  await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
+  await page.evaluate(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync("*, *::before, *::after { font-family: 'Liberation Sans' !important; }");
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  });
+  for (const width of [1400, 1500]) {
+    await page.setViewportSize({ width, height: 800 });
+    await wvw.settle();
+    const row = await page.locator('#standingsGridNA .standing-side').first().evaluate(side => {
+      const name = side.querySelector('.standing-side-name');
+      name.textContent = 'Lutgardis Conservatory';
+      side.querySelector('.standing-vp .stat-value').firstChild.textContent = '2888';
+      const left = side.querySelector('.standing-vp').getBoundingClientRect().left;
+      return { cut: name.scrollWidth - name.clientWidth, gap: left - side.querySelector('.server-guilds-btn').getBoundingClientRect().right };
+    });
+    expect(row.cut, `${width} px: the name, px cut`).toBe(0);
+    expect(row.gap, `${width} px: from the guilds key to the VP`).toBeGreaterThanOrEqual(10);
+  }
+});
