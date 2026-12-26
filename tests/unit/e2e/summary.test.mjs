@@ -41,11 +41,11 @@ test('the slowest tests come slowest first and are cut at 25', () => {
   assert.equal(slowestTests(many)[0].line, 29);
 });
 
-test('a test over its ceiling is over, one at the ceiling is not; the half the same', () => {
+test('a test over its ceiling is over, one at the ceiling is not; the part the same', () => {
   const list = durations([at('a', 1, 'expected', 1000), at('b', 2, 'expected', 1001)]);
-  const over = overBudget(list, 5000, { halfMs: 5000, testMs: 1000 });
+  const over = overBudget(list, 5000, { partMs: 5000, testMs: 1000 });
   assert.deepEqual(over.map(o => [o.what, o.test?.line]), [['test', 2]]);
-  assert.deepEqual(overBudget(list, 5001, { halfMs: 5000, testMs: 1001 }).map(o => o.what), ['half']);
+  assert.deepEqual(overBudget(list, 5001, { partMs: 5000, testMs: 1001 }).map(o => o.what), ['part']);
 });
 
 // The reporter whole, in a folder of its own.
@@ -72,14 +72,14 @@ function run(tests, budget, env, duration = 1000, status = 'passed', shard = { c
   }
   return { lines, returned, dir };
 }
-const roomy = { halfMs: 1e9, testMs: 1e9 };
+const roomy = { partMs: 1e9, testMs: 1e9 };
 
-test('the JSON keeps every test, the failed and the skipped too, with the half and its shard', () => {
+test('the JSON keeps every test, the failed and the skipped too, with the part and its shard', () => {
   const tests = [at('/x/a', 1, 'expected', 10), at('/x/b', 2, 'unexpected', 20), at('/x/c', 3, 'skipped'),
     ...Array.from({ length: 30 }, (_, i) => at('/x/d', 4 + i, 'expected', 1))];
   const { dir } = run(tests, roomy, {}, 777);
   const json = JSON.parse(readFileSync(join(dir, 'test-results/durations.json'), 'utf8'));
-  assert.equal(json.halfMs, 777);
+  assert.equal(json.partMs, 777);
   assert.equal(json.shard, 2);
   assert.equal(json.tests.length, 33);
   assert.equal(json.tests[0].file.startsWith('/'), false);
@@ -95,12 +95,12 @@ test('the log lists the slowest tests as SLOWTEST, 25 at most', () => {
   assert.match(slow[0], /\| 29\.0 s \| group > t30$/);
 });
 
-test('e2e OVER names a test or a half over its ceiling and none under it', () => {
+test('e2e OVER names a test or a part over its ceiling and none under it', () => {
   const tests = [at('/x/a', 1, 'expected', 2000)];
-  assert.equal(run(tests, { halfMs: 5000, testMs: 2000 }, {}, 5000).lines.some(l => l.startsWith('e2e OVER')), false);
-  const { lines } = run(tests, { halfMs: 900, testMs: 1999 }, {}, 1000);
+  assert.equal(run(tests, { partMs: 5000, testMs: 2000 }, {}, 5000).lines.some(l => l.startsWith('e2e OVER')), false);
+  const { lines } = run(tests, { partMs: 900, testMs: 1999 }, {}, 1000);
   assert.deepEqual(lines.filter(l => l.startsWith('e2e OVER')).map(l => l.replace(/ \S*a:1 /, ' a:1 ')), [
-    'e2e OVER the half took 1 s, over 1 s',
+    'e2e OVER the part took 1 s, over 1 s',
     'e2e OVER a:1 took 2.0 s, over 2 s: group > t1',
   ]);
 });
@@ -109,21 +109,21 @@ test('on GitHub the overs are ::warning:: after the resume token and a line in t
   const tests = [at('/x/a', 1, 'expected', 2000)];
   const dir = mkdtempSync(join(tmpdir(), 'gh-'));
   const summary = join(dir, 'summary.md');
-  const on = run(tests, { halfMs: 1e9, testMs: 1000 }, { GITHUB_ACTIONS: 'true', E2E_RESUME: 'tok', GITHUB_STEP_SUMMARY: summary });
+  const on = run(tests, { partMs: 1e9, testMs: 1000 }, { GITHUB_ACTIONS: 'true', E2E_RESUME: 'tok', GITHUB_STEP_SUMMARY: summary });
   const resume = on.lines.indexOf('::tok::');
   const warning = on.lines.findIndex(l => l.startsWith('::warning title=Over the time ceiling::'));
   assert.ok(resume >= 0 && warning > resume);
   const text = readFileSync(summary, 'utf8');
   assert.match(text, /Over the time ceiling: .*took 2\.0 s/);
-  assert.match(text, /Slowest tests, half 2/);
-  const off = run(tests, { halfMs: 1e9, testMs: 1000 }, { E2E_RESUME: 'tok', GITHUB_STEP_SUMMARY: summary });
+  assert.match(text, /Slowest tests, part 2/);
+  const off = run(tests, { partMs: 1e9, testMs: 1000 }, { E2E_RESUME: 'tok', GITHUB_STEP_SUMMARY: summary });
   assert.equal(off.lines.some(l => l.startsWith('::')), false);
   assert.equal(existsSync(summary), true);
   assert.equal(readFileSync(summary, 'utf8'), text);
 });
 
 test('time never fails the run: a green run over every ceiling returns no status', () => {
-  const r = run([at('/x/a', 1, 'expected', 9000)], { halfMs: 1, testMs: 1 }, { GITHUB_ACTIONS: 'true' }, 9000);
+  const r = run([at('/x/a', 1, 'expected', 9000)], { partMs: 1, testMs: 1 }, { GITHUB_ACTIONS: 'true' }, 9000);
   assert.equal(r.returned, undefined);
 });
 
@@ -140,7 +140,7 @@ test('a title with a pipe and a backtick stays one row of two cells in the GitHu
 test('a run with no shard (the warn job) gets no table, no OVER and no warning; the JSON is still written', () => {
   const dir = mkdtempSync(join(tmpdir(), 'gh-'));
   const summary = join(dir, 'summary.md');
-  const r = run([at('/x/a', 1, 'expected', 9000)], { halfMs: 1, testMs: 1 },
+  const r = run([at('/x/a', 1, 'expected', 9000)], { partMs: 1, testMs: 1 },
     { GITHUB_ACTIONS: 'true', E2E_RESUME: 'tok', GITHUB_STEP_SUMMARY: summary }, 9000, 'passed', null);
   assert.equal(r.lines.some(l => l.startsWith('e2e OVER') || l.startsWith('::warning')), false);
   assert.equal(existsSync(summary), false);
@@ -148,9 +148,9 @@ test('a run with no shard (the warn job) gets no table, no OVER and no warning; 
 });
 
 test('a ceiling file that lacks a key says so, warns of nothing, and does not fail the run', () => {
-  for (const budget of [{ halfMs: 1 }, { testMs: 1 }, { halfMs: '1', testMs: 1 }]) {
+  for (const budget of [{ partMs: 1 }, { testMs: 1 }, { partMs: '1', testMs: 1 }]) {
     const r = run([at('/x/a', 1, 'expected', 9000)], budget, {}, 9000);
-    assert.equal(r.lines.includes('e2e: time-budget.json lacks halfMs/testMs'), true);
+    assert.equal(r.lines.includes('e2e: time-budget.json lacks partMs/testMs'), true);
     assert.equal(r.lines.some(l => l.startsWith('e2e OVER')), false);
     assert.equal(r.returned, undefined);
   }

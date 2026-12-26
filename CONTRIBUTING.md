@@ -85,6 +85,15 @@ Policy does not behave the same on a `file://` URL:
 
 Then open `http://localhost:8000`. No API key, no account, nothing to set up.
 
+To run the Worker too (needs `npx`, no Cloudflare account), build its local database once and start it:
+
+    cd worker
+    for f in schema.sql schema-*.sql; do npx wrangler@4 d1 execute wvwrelink --local --file "$f"; done
+    npx wrangler@4 dev
+
+It answers at `http://localhost:8787/api/health`. The database starts empty, so
+`/api/latest` and `/api/kills` answer 503.
+
 Node 22.18 or later runs all the tests. The rules (the Worker's, the scripts' and
 the page's, its scripts loaded into a `node:vm`) need nothing installed:
 
@@ -136,7 +145,7 @@ A pull request needs four checks to pass (`.github/workflows/checks.yml`):
 - `syntax`: every script outside `tests/` parses; the step in `checks.yml` runs as it is
   in a shell.
 - `rules`: the `node --test` command above.
-- `page`: the browser tests, on two machines (`e2e (1/2)` and `e2e (2/2)`). It also
+- `page`: the browser tests, on four machines (`e2e (1/4)` to `e2e (4/4)`). It also
   fails if the page goes over its budget (`tests/e2e/data/budget.json`) or a file's
   coverage under `node --test` falls (`tests/e2e/data/coverage.json`); the message
   says which. The browser's own coverage is only reported: it moves a little between
