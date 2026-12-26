@@ -421,6 +421,8 @@ let standingsInFlight = false;
 let standingsExtraUsed = 0;        // extra tries spent since the last cycle load
 let standingsFailed = [];          // { el, label, region } of what the last load left unloaded
 let standingsRetry = null;         // { timer, tick } while an extra try is waiting
+// A failed region keeps the peek off the board, but not one short after its reset: our copy may turn a tier of it at any moment.
+const boardFailed = () => standingsFailed.some((f) => !regionShort(f.region));
 
 function cancelStandingsRetry() {
   if (!standingsRetry) return;
@@ -505,7 +507,7 @@ function planStandingsRetry() {
   standingsRetry = {
     // A load takes an open popover's anchor down, so the try waits, uncounted.
     timer: setTimeout(function fire() {
-      if (activeTrigger) standingsRetry.timer = setTimeout(fire, 5000);
+      if (activeTrigger || standingsInFlight) standingsRetry.timer = setTimeout(fire, 5000);
       else retryStandingsNow();
     }, ms),
     tick: setInterval(() => { if (left > 1) { left--; show(); } }, 1000),
@@ -662,11 +664,14 @@ async function loadStandings(origin = 'cycle') {
   if (standingsInFlight) return;
   standingsInFlight = true;
   const failed = [];
-  cancelStandingsRetry();
+  // A peek's load reads our copy alone: the extra try of the game that is waiting stays.
+  if (origin !== 'peek') {
+    cancelStandingsRetry();
+    for (const f of standingsFailed) paintRetryStatus(f.el, 'Trying again.', 'Trying again…', true,
+      f.region && regionResetting(f.region, steadyNow()));
+  }
   if (origin === 'cycle') standingsExtraUsed = 0;
   else if (origin === 'retry') standingsExtraUsed++;
-  for (const f of standingsFailed) paintRetryStatus(f.el, 'Trying again.', 'Trying again…', true,
-    f.region && regionResetting(f.region, steadyNow()));
   // A refresh has the old table to fall back on; the first load does not.
   const timeoutMs = standingsEverLoaded ? REQUEST_TIMEOUT_MS : SLOW_REQUEST_TIMEOUT_MS;
   try {
@@ -771,8 +776,10 @@ async function loadStandings(origin = 'cycle') {
     standingsInFlight = false;
   }
   standingsFailed = failed;
-  if (failed.length) planStandingsRetry();
-  else standingsExtraUsed = 0;
+  if (!failed.length) {
+    cancelStandingsRetry();
+    standingsExtraUsed = 0;
+  } else if (!standingsRetry) planStandingsRetry();
   if (standingsSkipped) setTimeout(readOwed, 0);
 }
 
@@ -890,7 +897,7 @@ function peekLearn(sum) {
 }
 
 async function peekLatest() {
-  if (standingsInFlight || document.visibilityState === 'hidden' || standingsFailed.length) return;
+  if (standingsInFlight || document.visibilityState === 'hidden' || boardFailed()) return;
   peekAt = Date.now();
   peekStill = false;
   let sum;
@@ -911,7 +918,7 @@ async function peekLatest() {
     offerLate(await startLatest());
   }
   if (!inHand && !behind && !turned) return;
-  if (activeTrigger || standingsInFlight || standingsFailed.length || now - peekLoadedAt < PEEK_BEHIND_MS) return;
+  if (activeTrigger || standingsInFlight || boardFailed() || now - peekLoadedAt < PEEK_BEHIND_MS) return;
   peekLoadedAt = now;
   peekCopy = behind || turned;
   await loadStandings('peek');
@@ -929,7 +936,7 @@ function handAhead() {
 
 // The list takes what is in hand as a peek's load would, without reading. True when it loads.
 function boardFromHand() {
-  if (activeTrigger || standingsInFlight || standingsFailed.length || document.visibilityState === 'hidden' || !handAhead()) return false;
+  if (activeTrigger || standingsInFlight || boardFailed() || document.visibilityState === 'hidden' || !handAhead()) return false;
   peekCopy = false;
   loadStandings('peek');
   return true;

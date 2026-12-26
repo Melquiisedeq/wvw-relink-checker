@@ -506,6 +506,37 @@ test('fillAfterReset: a region left out keeps every tier, and each one the copy 
   }
 });
 
+test('peekLatest: a region left out with no tier turned yet does not stop the peek, and the try of the game that is waiting stays (js/standings.js)', async () => {
+  const { p, turn, old, fill } = leftOut({ after: 6 * MIN });
+  assert.equal(await fill([], old), '1-1- 1-2- 1-3- 1-4-', 'control: nothing turned');
+  for (const m of old) p.run(`matchDataCache.set('${m.id}', newestMatches.get('${m.id}').match)`);
+  p.set('fetchOwnApi', async () => Object.fromEntries(old.map((m) => [m.id, {
+    start: m.id === '1-2' ? turn : Date.parse(m.start_time), score: 0, at: (p.clock.now - p.run('ownClockLead') - 20e3) / 1000 }])));
+  p.run('__load = loadStandings; __loads = []; loadStandings = async (origin) => { __loads.push(origin); }');
+  const peek = async (failed) => {
+    p.run(`__loads.length = 0; peekLoadedAt = 0; standingsFailed = ${JSON.stringify(failed.map((region) => ({ region })))}`);
+    await p.call('peekLatest');
+    return clone(p.run('__loads'));
+  };
+  assert.deepEqual(await peek(['NA']), ['peek'], 'the region left out');
+  assert.deepEqual(await peek(['NA', 'EU']), [], 'the other one failed for good');
+  // The try waiting: one timer, whose `__fire` finds a load under way first, and the words painted once.
+  p.run(`__tries = 0; __painted = 0; setTimeout = (f) => { __fire = f; return ++__tries; }; setInterval = clearInterval = clearTimeout = queueMicrotask = () => {};
+    paintRetryStatus = () => { __painted++; }; peekCopy = false; __loads.length = 0; standingsExtraUsed = 0;
+    standingsFailed = [{ region: 'NA' }]; planStandingsRetry(); __first = standingsRetry`);
+  const state = () => clone(p.run('[standingsRetry === __first, __tries, __painted]'));
+  assert.deepEqual(state(), [true, 1, 1], 'control');
+  await p.run("__load('peek')");
+  assert.deepEqual(state(), [true, 1, 1], 'nothing further along: the load gives up');
+  p.run("latestBoard = async () => [...matchDataCache.values()]; showRegion = (grid, el, list, region, at, failed) => { if (region === 'NA') failed.push({ region }); }");
+  await p.run("__load('peek')");
+  assert.deepEqual(state(), [true, 1, 1], 'drawn, the region still with no tier turned');
+  p.run('standingsInFlight = true; __fire()');
+  assert.deepEqual([state(), clone(p.run('__loads'))], [[true, 2, 1], []], 'due during a load: armed again');
+  p.run('standingsInFlight = false; __fire()');
+  assert.deepEqual(clone(p.run('__loads')), ['retry']);
+});
+
 test('fillAfterReset: a copy the readers stopped writing shows the week that ended, never a live one, on the servers\' clock (js/standings.js)', async () => {
   for (const zero of [false, true]) {
     const { p, copy, old, fill } = leftOut({ zero });
