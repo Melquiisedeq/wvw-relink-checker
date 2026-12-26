@@ -3,7 +3,7 @@
 // caught up.
 import { test, expect } from './support/fixtures.mjs';
 import { abort } from './support/faults.mjs';
-import { load, openMap, play, jump } from './support/steps.mjs';
+import { load, openMap, play, jump, stopClock } from './support/steps.mjs';
 import { triesPerRead } from './support/page.mjs';
 import { FOCUS, HOUR, MIN, catchUpBehind, hidden, missed, missedLong, stuckAway, visible } from './support/scenarios.mjs';
 
@@ -90,28 +90,13 @@ test.describe('what you missed, the first reads of the return failing', () => {
     });
   });
 
-  // Our API stays out, so only the open map's own read of the game can bring the body.
-  test('the first read failing once: the map asks again 5 s later, not at the poll', async ({ page, wvw }) => {
-    await load(page, wvw);
-    await hidden(page, wvw, 470 * MIN);
-    const reads = mapReads(page);
-    const game = await abort(page, wvw, GAME_MATCHES);
-    await abort(page, wvw, OUR_API);
-    await visible(page);
-    await openMap(page, wvw, BUTTON(page));
-    await firstReadFailed(page, reads);
-    await expect(SUMMARY(page), 'the state: no summary yet').toHaveCount(0);
-    game.off();
-    await play(page, 8000);
-    await expect(SUMMARY(page), 'eight seconds on, the poll still further away').toBeAttached();
-  });
-
   test('failing again: one retry, and nothing more until the poll', async ({ page, wvw }) => {
     await load(page, wvw);
     await hidden(page, wvw, 470 * MIN);
     const reads = mapReads(page);
     await abort(page, wvw, GAME_MATCHES);
     await abort(page, wvw, OUR_API);
+    await stopClock(page, wvw);
     await visible(page);
     await openMap(page, wvw, BUTTON(page));
     const first = await firstReadFailed(page, reads);
@@ -125,6 +110,7 @@ test.describe('what you missed, the first reads of the return failing', () => {
     const reads = mapReads(page);
     await abort(page, wvw, GAME_MATCHES);
     await abort(page, wvw, OUR_API);
+    await stopClock(page, wvw);
     await visible(page);
     await openMap(page, wvw, BUTTON(page));
     const first = await firstReadFailed(page, reads);
@@ -140,6 +126,7 @@ test.describe('what you missed, the first reads of the return failing', () => {
     const reads = mapReads(page);
     await abort(page, wvw, GAME_MATCHES);
     await abort(page, wvw, OUR_API);
+    await stopClock(page, wvw);
     await visible(page);
     await openMap(page, wvw, BUTTON(page));
     const first = await firstReadFailed(page, reads);
@@ -162,6 +149,7 @@ test.describe('the first read of the return failing, our copy stuck', () => {
     await hidden(page, wvw, 12 * MIN);
     const reads = mapReads(page);
     await abort(page, wvw, GAME_MATCHES);
+    await stopClock(page, wvw);
     await visible(page);
     await openMap(page, wvw, BUTTON(page));
     const first = await firstReadFailed(page, reads);

@@ -1329,11 +1329,15 @@ function keptMatchWithTeam(teamId) {
   return best;
 }
 
+const NEXT_WEEK_TIMEOUT_MS = 4000;
+
 // The current match for a team ID, cached by team and match ID so guilds sharing a team never trigger duplicate
 // requests. Only a match that holds the team is returned or remembered: ?world= has answered with another team's match
 // during a relink. Order: the cached pair, bodies already in hand, then ?world= (read again, in parallel, when the first
 // answer lacks the team). A body behind the week this browser remembers for the team does not count; when nothing else
 // does, the remembered line-up is returned, uncached (weekLineup). Otherwise it throws and keeps nothing.
+// A body in hand whose week is over gives way to the game's new one, and neither is kept: one would put two weeks on the
+// board, the other last week back on a board that turned during the read.
 async function getMatchForTeam(teamId) {
   let match = null;
   if (teamToMatchId.has(teamId)) {
@@ -1346,9 +1350,18 @@ async function getMatchForTeam(teamId) {
   const line = weekLineupOfTeam(teamId);
   const lineStart = line ? Date.parse(line.start_time) : NaN;
   const fits = (m) => matchHasTeam(m, teamId) && !(Date.parse(m.start_time) < lineStart);
-  if (!match || !fits(match)) {
+  const url = `${API_BASE}/wvw/matches?world=${encodeURIComponent(teamId)}`;
+  if (match && fits(match)) {
+    if (!matchIsLive(match)) {
+      // MAX_RETRIES as the attempt: a refused read is not asked again.
+      const nextWeek = async () => {
+        const next = asList(await fetchJson(url, MAX_RETRIES, 'no-store', NEXT_WEEK_TIMEOUT_MS)).find((m) => fits(m) && matchIsLive(m));
+        return next || Promise.reject(new Error('Still the old week'));
+      };
+      return Promise.any(Array.from({ length: MATCH_REREADS }, nextWeek)).catch(() => keptMatchWithTeam(teamId) || match);
+    }
+  } else {
     match = null;
-    const url = `${API_BASE}/wvw/matches?world=${encodeURIComponent(teamId)}`;
     const firstWith = (raw) => asList(raw).find(fits);
     try {
       match = firstWith(await fetchMatches(url));

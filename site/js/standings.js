@@ -513,8 +513,8 @@ function copyWeekHeldBack(body, bodies) {
 }
 
 // For the peek: a region inside its reset window, outside a relink, whose summary holds every
-// tier on show on a later week, written within LATEST_SUMMARY_FRESH_MS. The load it asks reads
-// the copy, which copyWeekHeldBack still judges.
+// tier on show on a later week, written within LATEST_SUMMARY_FRESH_MS. The read it asks for is
+// of the copy, which copyWeekHeldBack still judges.
 function summaryTurned(region) {
   const now = steadyNow();
   if (!regionResetting(region, now) || relinkReset(region, lastResetOf(region, now))) return false;
@@ -538,7 +538,6 @@ function regionsInHand() {
 
 // Loads every active match (NA + EU) and draws the standings. Cached, so a later guild check reuses them.
 async function loadStandings(origin = 'cycle') {
-  // One load at a time, whoever asks.
   if (standingsInFlight) return;
   standingsInFlight = true;
   const failed = [];
@@ -747,7 +746,6 @@ function peekNext(delay, now, began = now) {
   return peekWait(delay, now, gap, began);
 }
 
-// What a summary teaches: the newest `at`, and whether it moved.
 function peekLearn(sum) {
   const newest = summaryAt(sum);
   if (!newest) return;
@@ -772,6 +770,10 @@ async function peekLatest() {
   if (copied.size && mapAhead) mapAhead(copied);
   const behind = [...copied].some((id) => now - steadyClockLead - newestMatches.get(id).at >= PEEK_BEHIND_MS);
   const turned = summaryTurned('NA') || summaryTurned('EU');
+  // An open map holds the load below back: it takes the new week from the copy itself.
+  if (turned && mapAhead && [...newestMatches].some(([id, k]) => latestSummary.get(id)?.start > Date.parse(k.match.start_time))) {
+    offerLate(await startLatest());
+  }
   if (!inHand && !behind && !turned) return;
   if (activeTrigger || standingsInFlight || standingsFailed.length || now - peekLoadedAt < PEEK_BEHIND_MS) return;
   peekLoadedAt = now;
@@ -901,7 +903,6 @@ function appendStatKey(value, key) {
   value.parentNode.classList.add('has-key');
 }
 
-// The Skirmish, Activity and K/D cells of a rail card.
 function buildStandingStats(match, color, stats) {
   const { kills, deaths, kd, skirmish, serverName, leaders } = stats;
 

@@ -1,7 +1,7 @@
 // The board (worker/index.mjs): each match's skirmishes, from the readers' summaries.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, SUPA_ENV, pushV2, quiet, fakeLive, pinned } from './harness.mjs';
+import { NA_WEEK, setup, SUPA_ENV, pushV2, quiet, fakeLive, pinned } from './harness.mjs';
 
 const latestScore = (w) => w.sql.prepare("SELECT score FROM latest WHERE id = '1-1'").get();
 
@@ -14,6 +14,7 @@ test('board: a skirmish is written once it has finished, once, whichever reader 
   assert.equal(await pushV2(w, 'latest-supa-us', [{ id: '1-1', scores: [1000, 2000, 3000], board: board(54, [500, 400, 300]) }]), 200);
   const first = boardRows(w);
   assert.deepEqual(first.map((r) => [r.match, r.skirmish, r.red, r.blue, r.green, r.vp_red]), [['1-1', 53, 100, 200, 300, 500]]);
+  assert.equal(w.sql.prepare('SELECT start FROM board').get().start, NA_WEEK);
   // The other reader, the same score, a minute later; then a higher score: no new row, nothing rewritten.
   w.advance(60e3);
   assert.equal(await pushV2(w, 'latest-supa-eu', [{ id: '1-1', scores: [1000, 2000, 3000], board: board(54, [500, 400, 300]) }]), 200);
@@ -69,7 +70,9 @@ test('board: readers with and without the fields are taken at once; without, onl
   assert.equal(await pushV2(w, 'latest-supa-us', [
     { id: '1-1' }, { id: '1-2', board: { vp, skirmishes: [[53, 1, 2, 3], [54, 0, 0, 0]] } }
   ]), 200);
+  const ran = w.ran.length;
   assert.equal(await pushV2(w, 'latest-supa-eu', [{ id: '1-3' }]), 200);
+  assert.ok(!w.ran.slice(ran).some((s) => /^INSERT INTO (board|history)/.test(s.q)), 'nothing of theirs, no statement');
   assert.deepEqual(w.sql.prepare('SELECT id FROM latest ORDER BY id').all().map((r) => r.id), ['1-1', '1-2', '1-3']);
   assert.deepEqual(boardRows(w).map((r) => [r.match, r.skirmish]), [['1-2', 53]]);
   // Skirmish 1 running: nothing has finished yet.
@@ -96,7 +99,9 @@ test('board: fields out of shape leave the board out, the rest goes in', async (
     'skirmish 0': { vp: [1, 2, 3], skirmishes: [[0, 1, 1, 1]] },
     'skirmish 85': { vp: [1, 2, 3], skirmishes: [[84, 1, 1, 1], [85, 1, 1, 1]] },
     'a skirmish that has not begun': { vp: [1, 2, 3], skirmishes: [[54, 1, 1, 1], [55, 1, 1, 1]] },
-    'a skirmish past 1000 a minute': { vp: [1, 2, 3], skirmishes: s([122001, 0, 0], [1, 1, 1]) }
+    'a skirmish past 1000 a minute': { vp: [1, 2, 3], skirmishes: s([122001, 0, 0], [1, 1, 1]) },
+    'a skirmish past 1000 a minute, the second team': { vp: [1, 2, 3], skirmishes: s([0, 122001, 0], [1, 1, 1]) },
+    'a skirmish past 1000 a minute, the third team': { vp: [1, 2, 3], skirmishes: s([0, 0, 122001], [1, 1, 1]) }
   };
   let score = 1000;
   const log = console.log;
@@ -129,6 +134,10 @@ test('board: fields out of shape leave the board out, the rest goes in', async (
   w.advance(1000);
   await early();
   assert.deepEqual(boardRows(w).map((r) => [r.skirmish, r.vp_red]), [[53, 3240], [54, 3300]]);
+  // A week starts at most 8 days back: past its seventh day the clock allows an 85th, the week does not.
+  w.advance(NA_WEEK + 7 * 86400e3 + 3 * 3600e3 - w.now);
+  await send({ vp: [1, 2, 3], skirmishes: [[84, 1, 1, 1], [85, 1, 1, 1]] });
+  assert.equal(boardRows(w).length, 2);
 });
 
 test('board: 18 matches are one statement, and without the table the message still goes in', async () => {

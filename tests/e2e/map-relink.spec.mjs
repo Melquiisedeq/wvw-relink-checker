@@ -1,9 +1,5 @@
 // The maps over a tier that has just turned over or is being relinked, and over a
-// page whose written-out copy (js/wvw-static.js) did not arrive. What a player
-// sees: every objective drawn, none with an owner (Neutral), the line that says
-// the colours are late; and, when the static copy is missing, the same map drawn
-// from the API, or the plain sentence when the read of /v2/wvw/objectives fails too (503). With the copy present the
-// map asks the game for neither list.
+// page whose written-out copy (js/wvw-static.js) did not arrive.
 import { test, expect } from './support/fixtures.mjs';
 import { answer, fail } from './support/faults.mjs';
 import { firstTier, later, load, openMap, recordedJson, serveList } from './support/steps.mjs';
@@ -43,6 +39,15 @@ test.describe('a tier whose objective lists are blank', () => {
     expect([...new Set(seen)], 'owners drawn').toEqual(['neutral']);
     expect((await titles(page)).every(t => / · Neutral$/.test(t)), 'every marker names Neutral').toBe(true);
     await expect(page.locator(WAITING)).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 650 });
+    const under = await page.evaluate(sel => {
+      const line = document.createRange();
+      line.selectNodeContents(document.querySelector(sel));
+      const t = line.getBoundingClientRect();
+      return [...document.querySelectorAll('.info-popover .wvw-zoom button')].map(b => b.getBoundingClientRect())
+        .filter(b => b.left < t.right && b.right > t.left && b.top < t.bottom && b.bottom > t.top).length;
+    }, WAITING);
+    expect(under, 'zoom buttons over the line in a low window').toBe(0);
     await expect(page.locator(WAITING)).toHaveText(/Just after reset/);
   });
 

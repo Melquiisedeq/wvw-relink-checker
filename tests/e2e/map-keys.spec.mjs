@@ -60,13 +60,13 @@ test.describe('keyboard on the map', () => {
     const tabs = [
       ['the open map tab', pop.locator('button[aria-current="true"]')],
       ['a closed map tab', pop.getByRole('button', { name: /^(EBG|Red BL|Blue BL|Green BL)$/ }).and(pop.locator(':not([aria-current])')).first()],
-      ['the open pane tab', pop.getByRole('tab', { name: 'Board' })],
-      ['a closed pane tab', pop.getByRole('tab', { name: 'Captures' })],
+      ['the open pane tab', pop.getByRole('button', { name: 'Board' })],
+      ['a closed pane tab', pop.getByRole('button', { name: 'Captures' })],
     ];
     for (const [what, tab] of tabs) {
       await pop.focus();
       const off = await snap(tab);
-      for (let i = 0; i < 40 && !(await tab.evaluate(t => t === document.activeElement)); i++) await page.keyboard.press('Tab');
+      for (let i = 0; i < 50 && !(await tab.evaluate(t => t === document.activeElement)); i++) await page.keyboard.press('Tab');
       await expect(tab, `Tab reaches ${what}`).toBeFocused();
       expect(await ringContrast(page, off, await snap(tab)), `the ring on ${what}`).toBeGreaterThanOrEqual(3);
     }

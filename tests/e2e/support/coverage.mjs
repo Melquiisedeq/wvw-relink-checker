@@ -3,8 +3,8 @@
 // per file. The joined numbers are a report only: the floor is on node --test's numbers alone. A file that falls
 // more than TOLERANCE points below data/coverage.json, in lines or in branches, fails `check`. The browser stays
 // out because two runs of one commit differ there (a page timer fires before a test ends or does not); node's
-// are the same every run. There is no absolute target on purpose:
-// a number to reach is met with a test that asserts nothing.
+// are the same every run. There is no absolute target on purpose: a number to reach is met with a test that
+// asserts nothing.
 //
 //   npm run coverage                  everything, locally (the browser, then node), prints the table
 //   npm run coverage:write            node --test, then rewrites data/coverage.json with its numbers (no browser run)

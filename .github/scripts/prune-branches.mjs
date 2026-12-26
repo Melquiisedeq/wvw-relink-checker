@@ -42,6 +42,17 @@ async function call(url, method = 'GET') {
   return res;
 }
 
+// The listing is old by the time of the DELETE: a branch pushed to in between, or one that
+// cannot be read again, stays. Returns why it stays, or null.
+async function keptOnReread(repo, path, sha) {
+  try {
+    const now = await (await call(`${API}/repos/${repo}/git/ref/heads/${path}`)).json();
+    return now.object.sha === sha ? null : 'moved';
+  } catch {
+    return 'reread-failed';
+  }
+}
+
 async function listRefs(repo) {
   const refs = [];
   let url = `${API}/repos/${repo}/git/matching-refs/heads/claude?per_page=100`;
@@ -75,12 +86,16 @@ export async function main() {
     const asBase = await (await call(`${API}/repos/${repo}/pulls?state=open&base=${encodeURIComponent(name)}`)).json();
     const compare = await (await call(`${API}/repos/${repo}/compare/main...${path}`)).json();
     const commit = await (await call(`${API}/repos/${repo}/commits/${encodeURIComponent(ref.object.sha)}`)).json();
-    const verdict = decide({
+    let verdict = decide({
       openPulls: Array.isArray(asHead) && Array.isArray(asBase) ? asHead.length + asBase.length : NaN,
       aheadBy: compare.ahead_by,
       lastCommitDate: commit.commit && commit.commit.committer && commit.commit.committer.date,
       now,
     });
+    if (verdict.action === 'delete' && !dryRun) {
+      const reason = await keptOnReread(repo, path, ref.object.sha);
+      if (reason) verdict = { action: 'keep', reason };
+    }
     const line = `${verdict.action}  ${verdict.reason}  ${ref.object.sha}  ${name}`;
     console.log(line);
     lines.push(line);

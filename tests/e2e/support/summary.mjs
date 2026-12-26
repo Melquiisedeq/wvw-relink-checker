@@ -1,7 +1,7 @@
 // A Playwright reporter that says, in as few lines as it can, what the run needs from whoever reads it: one line
 // per failed test, per skipped test (which fails the run: a skip or fixme left in is a test nobody runs), per
 // test that passed only on its retry and per test among the 25 slowest. The dot reporter beside it keeps the
-// full errors. Every test's time goes to test-results/durations.json, and a half or a test over the ceilings in
+// full errors. Every test's time goes to test-results/durations.json, and a part or a test over the ceilings in
 // data/time-budget.json is an "e2e OVER" line: time varies with the machine, so it never changes the run's status.
 //
 // On GitHub Actions a test that passed on its retry is also a ::warning:: and a line in $GITHUB_STEP_SUMMARY.
@@ -62,10 +62,10 @@ export function slowestTests(list, max = 25) {
   return [...list].sort((a, b) => b.ms - a.ms).slice(0, max);
 }
 
-// The ceilings that are passed: the half's wall clock and each test's time. Both only warn.
-export function overBudget(list, halfMs, budget) {
+// The ceilings that are passed: the part's wall clock and each test's time. Both only warn.
+export function overBudget(list, partMs, budget) {
   const over = [];
-  if (halfMs > budget.halfMs) over.push({ what: 'half', ms: halfMs, ceilingMs: budget.halfMs });
+  if (partMs > budget.partMs) over.push({ what: 'part', ms: partMs, ceilingMs: budget.partMs });
   for (const t of list) {
     if (t.ms > budget.testMs) over.push({ what: 'test', ms: t.ms, ceilingMs: budget.testMs, test: t });
   }
@@ -123,15 +123,15 @@ export default class Summary {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'durations.json'), JSON.stringify({
       shard: this.shard,
-      halfMs: result.duration,
+      partMs: result.duration,
       tests: all.map(t => ({ ...t, file: relative(this.root || process.cwd(), t.file) })),
     }) + '\n');
-    // Only a half (--shard) is held to the ceilings and tabled: the warn job runs this reporter too.
-    const budgetOk = Number.isFinite(this.budget.halfMs) && Number.isFinite(this.budget.testMs);
-    if (this.shard != null && !budgetOk) console.log('e2e: time-budget.json lacks halfMs/testMs');
+    // Only a part (--shard) is held to the ceilings and tabled: the warn job runs this reporter too.
+    const budgetOk = Number.isFinite(this.budget.partMs) && Number.isFinite(this.budget.testMs);
+    if (this.shard != null && !budgetOk) console.log('e2e: time-budget.json lacks partMs/testMs');
     const over = this.shard != null && budgetOk ? overBudget(all, result.duration, this.budget) : [];
-    const overText = o => o.what === 'half'
-      ? `the half took ${(o.ms / 1000).toFixed(0)} s, over ${(o.ceilingMs / 1000).toFixed(0)} s`
+    const overText = o => o.what === 'part'
+      ? `the part took ${(o.ms / 1000).toFixed(0)} s, over ${(o.ceilingMs / 1000).toFixed(0)} s`
       : `${rel(o.test)} took ${(o.ms / 1000).toFixed(1)} s, over ${(o.ceilingMs / 1000).toFixed(0)} s: ${one(o.test.title)}`;
     for (const o of over) console.log(`e2e OVER ${overText(o)}`);
     if (notRun.length) console.log(`e2e: ${notRun.length} did not run (run ${result.status})`);
@@ -154,7 +154,7 @@ export default class Summary {
       for (const o of over) console.log(`::warning title=${prop('Over the time ceiling')}::${data(overText(o))}`);
     }
     if (process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_STEP_SUMMARY && this.shard != null) {
-      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n#### Slowest tests, half ${this.shard}\n\n| Test | s |\n|---|---|\n`
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n#### Slowest tests, part ${this.shard}\n\n| Test | s |\n|---|---|\n`
         + slow.map(t => `| \`${rel(t)}\` ${one(t.title).replace(/[`|]/g, "'")} | ${(t.ms / 1000).toFixed(1)} |\n`).join(''));
     }
 

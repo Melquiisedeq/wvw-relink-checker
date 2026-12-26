@@ -130,7 +130,7 @@
 .skel-row{height:97.5px;margin:0 0 6px;border-radius:8px;}
 .skel-row:last-child{margin-bottom:0;}
 @container tier (max-width:240px){.skel-row{height:123.8px;}}
-@container tier (min-width:460px){.skel-row{height:71.5px;}}
+@container tier (min-width:645px){.skel-row{height:71.5px;}}
 /* A team on a tier between weeks: a name and its guild list, none of the furniture of a
    standing, since the finishing order is not known. */
 .standing-stale{

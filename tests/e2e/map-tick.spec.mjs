@@ -20,12 +20,10 @@ const realMs = ms => new Promise(done => setTimeout(done, ms));
 const POP = '.info-popover';
 
 // ---- the one-second tick of an open map ---------------------------------------
-// While a map is open a tick every second judges its corners again as the data
-// ages. Before the swords are marked (the map's first read has not landed and
-// 2.5 s have not passed) it repaints the corners alone; once marked it judges
-// the swords, the badge and the corners together. The clock is paused so that
-// the state is held for as long as the test needs, and its date is jumped past
-// the 6 minutes after which the data is called stale, then one tick is run.
+// While a map is open a tick every second judges it again as the data ages: the
+// corners alone until the swords are marked, then the swords, the badge and the
+// corners together. To reach an age the clock's date is jumped, past HUD_STALE_MS
+// for stale data, and one tick run.
 const swords = page => page.locator(`${POP} .wvw-tab-swords`);
 const corner = page => page.locator(`${POP} .wvw-hud-r`);
 const ago = page => page.locator(`${POP} .wvw-hud-ago`);
