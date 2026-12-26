@@ -8,7 +8,7 @@ const HL_MIN = 60000;
 const hlNum = (n) => withCommas(Math.round(Number(n) || 0));
 const hlRegionOf = (id) => (String(id).charAt(0) === '1' ? 'NA' : 'EU');
 const hlCap = (c) => c.charAt(0).toUpperCase() + c.slice(1);
-const hlHhmm = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const hlHhmm = hourText;
 const hlSpan = (ms) => {
   const m = Math.max(1, Math.round(ms / HL_MIN));
   return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
