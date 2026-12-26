@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { loadPage } from './harness.mjs';
+import { loadPage, fresh, stubDom, stubEl } from './harness.mjs';
 
 const page = loadPage(0);
 const call = (name, ...args) => {
@@ -67,6 +67,48 @@ test('formatKd: two decimals, a dash with no deaths', () => {
   assert.equal(call('formatKd', 0, 5), '0.00');
   assert.equal(call('formatKd', 7, 0), '–');
   assert.equal(call('formatKd', 0, 0), '–');
+});
+
+test('kdTone: the colour of the K/D as written, so a 1.00 has none', () => {
+  for (const [kills, deaths, written, tone] of [
+    [497, 500, '0.99', 'bad'],
+    [199, 200, '0.99', 'bad'], // 0.995, which toFixed writes down
+    [999, 1000, '1.00', null],
+    [1000, 1000, '1.00', null],
+    [251, 250, '1.00', null],
+    [201, 200, '1.00', null], // 1.005, which toFixed writes down
+    [503, 500, '1.01', 'good'],
+    [7, 0, '–', null],
+    [0, 0, '–', null],
+  ]) {
+    assert.equal(call('formatKd', kills, deaths), written, `${kills}/${deaths}`);
+    assert.equal(call('kdTone', kills, deaths), tone, `${kills}/${deaths}`);
+  }
+});
+
+test('a side\'s K/D written 1.00 has no colour, on the card as built and after a repaint takes the old one off', () => {
+  const p = fresh();
+  stubDom(p);
+  p.run('appendStatKey = () => {}');
+  const built = (kills, deaths) => p.call('buildStandingStats', { id: '1-1' }, 'red',
+    { kills, deaths, kd: p.call('formatKd', kills, deaths), skirmish: null, serverName: 'Server', leaders: {} })
+    .querySelectorAll('.stat-value')[1].className;
+  assert.equal(built(999, 1000), 'stat-value');
+  assert.equal(built(1001, 999), 'stat-value', '1.00 above one');
+  assert.equal(built(900, 1000), 'stat-value kd-bad', 'control');
+
+  const values = ['Activity', 'K/D'].map((text) => Object.assign(stubEl('span'), { textContent: text }));
+  const vp = stubEl('span');
+  const side = { querySelector: (sel) => (sel === '.standing-vp' ? vp : stubEl('span')), querySelectorAll: () => values };
+  vp.appendChild(Object.assign(stubEl('span'), { className: 'stat-value' }));
+  const painted = (kills, deaths) => {
+    p.call('patchStandingSide', { id: '1-1', kills: { red: kills }, deaths: { red: deaths } }, 'red', side, { red: 1 }, {}, null, false);
+    return values[1].className;
+  };
+  assert.equal(painted(1200, 1000), 'kd-good', 'control');
+  assert.equal(painted(1001, 1000), '');
+  assert.equal(painted(800, 1000), 'kd-bad', 'control');
+  assert.equal(painted(999, 1000), '');
 });
 
 test('no number is written in the browser\'s own language: 26,978 beside a K/D of 1.30, never 26.978', () => {

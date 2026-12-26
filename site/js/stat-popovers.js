@@ -48,8 +48,7 @@ function renderMapKdPopoverContent(popover, serverName, match, color) {
   figures.className = 'pop-figures pop-figures--three';
   figures.appendChild(popFigure('Kills', withCommas(kills)));
   figures.appendChild(popFigure('Deaths', withCommas(deaths)));
-  figures.appendChild(popFigure('K/D', formatKd(kills, deaths),
-    deaths === 0 || kills === deaths ? null : (kills > deaths ? 'good' : 'bad')));
+  figures.appendChild(popFigure('K/D', formatKd(kills, deaths), kdTone(kills, deaths)));
   popover.appendChild(figures);
 
   // One row per map: the bar says where the fighting was, the numbers how it went
@@ -84,7 +83,8 @@ function renderMapKdPopoverContent(popover, serverName, match, color) {
     const ratio = document.createElement('span');
     ratio.className = 'pop-bar-pct pop-kd-ratio';
     ratio.textContent = formatKd(r.kills, r.deaths);
-    if (r.deaths > 0 && r.kills !== r.deaths) ratio.classList.add(r.kills > r.deaths ? 'kd-good' : 'kd-bad');
+    const tone = kdTone(r.kills, r.deaths);
+    if (tone) ratio.classList.add(`kd-${tone}`);
 
     // Own group, so the bar takes the slack.
     const nums = document.createElement('span');

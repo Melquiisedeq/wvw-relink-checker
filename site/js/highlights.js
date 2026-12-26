@@ -686,11 +686,12 @@ function hlCountUp(el, x) {
 hlReducedMq.addEventListener('change', () => hlRotSync());
 document.addEventListener('visibilitychange', () => hlRotHold());
 
-// K/D as the card writes it: "K/D" before the number, green above 1 and red below.
+// K/D as the card writes it: "K/D" before the number, coloured as written (kdTone).
 function hlKdBig(x) {
   const big = hlEl('span', 'hl-big hl-kd');
   const n = hlEl('span', 'hl-num', x.big(x.r));
-  if (x.r.kills !== x.r.deaths) n.classList.add(x.r.kills > x.r.deaths ? 'kd-good' : 'kd-bad');
+  const tone = kdTone(x.r.kills, x.r.deaths);
+  if (tone) n.classList.add(`kd-${tone}`);
   big.append(hlEl('span', 'stat-label', 'K/D'), n);
   return big;
 }

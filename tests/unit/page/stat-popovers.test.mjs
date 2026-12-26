@@ -179,7 +179,7 @@ test('the notes: the skirmish score\'s, with the chart sentence only beside a ch
     ['Activity is kills + deaths this week — how much fighting there was, not who won it; the K/D beside it says that.']);
 });
 
-test('the K/D by map: each map\'s kills, their total, and the K/D coloured by who is ahead (js/stat-popovers.js)', () => {
+test('the K/D by map: each map\'s kills, their total, and the K/D coloured as written (js/stat-popovers.js)', () => {
   const p = fresh();
   stubDom(p);
   const shown = (kills, deaths) => {
@@ -192,12 +192,17 @@ test('the K/D by map: each map\'s kills, their total, and the K/D coloured by wh
       total: total.querySelector('.pop-figure-value').textContent,
       tone: kd.className.replace('pop-figure', '').trim(),
       maps: pop.querySelectorAll('.pop-kd-row').map((r) => r.querySelector('.pop-kd-kills').innerHTML.replace(/^.*>/s, '')),
+      ratios: pop.querySelectorAll('.pop-kd-row').map((r) => r.querySelector('.pop-kd-ratio').className.replace('pop-bar-pct ', '')),
     };
   };
-  assert.deepEqual(shown([40, 30, 20, 10], [10, 10, 10, 10]), { total: '100', tone: 'pop-figure--good', maps: ['40', '30', '20', '10'] });
+  const { ratios: _, ...ahead } = shown([40, 30, 20, 10], [10, 10, 10, 10]);
+  assert.deepEqual(ahead, { total: '100', tone: 'pop-figure--good', maps: ['40', '30', '20', '10'] });
   assert.equal(shown([10, 10, 10, 10], [40, 30, 20, 10]).tone, 'pop-figure--bad');
   assert.equal(shown([10, 20, 30, 40], [40, 30, 20, 10]).tone, '', 'level');
   assert.equal(shown([1, 2, 3, 4], [0, 0, 0, 0]).tone, '', 'no deaths, no ratio');
+  const near = shown([999, 1001, 900, 1100], [1000, 1000, 1000, 1000]);
+  assert.deepEqual(near.ratios, ['pop-kd-ratio', 'pop-kd-ratio', 'pop-kd-ratio kd-bad', 'pop-kd-ratio kd-good'], 'a map written 1.00');
+  assert.equal(shown([999, 0, 0, 0], [1000, 0, 0, 0]).tone, '', 'a total written 1.00');
 });
 
 test('the skirmish trend\'s legend names each side by its team (js/stat-popovers.js)', () => {
