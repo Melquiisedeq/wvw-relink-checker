@@ -673,6 +673,9 @@ function matchesToReread(list, regions) {
   return { need: [...need].sort(byId), holes, logged, behind };
 }
 
+// The ids of a region's last list that this page put there itself, the game having left them out.
+const filledIn = new Set();
+
 // A single body behind the kept one from an earlier week: the URL is read MATCH_REREADS times more at once and the
 // furthest along wins. A list: only the ids matchesToReread names are read again, and the answer is the union by id,
 // the newest body of each, in id order; a gap still missing gets the last body seen, if any.
@@ -714,6 +717,7 @@ async function fetchMatches(url, timeoutMs = REQUEST_TIMEOUT_MS, regions = []) {
     return kept;
   }
   const { need, holes, logged, behind } = matchesToReread(raw, regions);
+  for (const id of [...filledIn]) if (regions.includes(id[0])) filledIn.delete(id);
   const reading = early || (logged.length ? latestGap()
     : behind.length && latestWanted(behind, true) ? startLatest() : null);
   let list;
@@ -723,7 +727,11 @@ async function fetchMatches(url, timeoutMs = REQUEST_TIMEOUT_MS, regions = []) {
       `${API_BASE}/wvw/matches?ids=${need.map(encodeURIComponent).join(',')}`, timeoutMs);
     const out = new Map();
     for (const m of [...raw, ...again]) if (isMatchBody(m)) out.set(m.id, keepNewestMatch(m));
-    for (const id of holes) if (!out.has(id) && newestMatches.has(id)) out.set(id, newestMatches.get(id).match);
+    for (const id of holes) {
+      if (out.has(id) || !newestMatches.has(id)) continue;
+      out.set(id, newestMatches.get(id).match);
+      filledIn.add(id);
+    }
     list = [...out.values()].sort((a, b) => byId(a.id, b.id));
   }
   if (regions.length || reading) list = await mergeLatest(list, reading);
@@ -788,6 +796,9 @@ let latestHeldAt = 0;   // s: the newest `at` of a copy read, or of a push's mat
 // The read of /api/latest by no version still in the air: `held` resolves once latestHeldAt has its `at`
 // or it failed, `bodies` as latestRead does.
 let latestPlain = null;
+// The bodies of the last whole copy read. A match whose week is over comes without its finished skirmishes, enough for
+// its line-up (fillAfterReset, js/standings.js).
+let latestWhole = [];
 // The last summary read: id -> { start, score, at } (ms, the score sum, ms), and when.
 let latestSummary = new Map();
 let latestSummaryAt = 0;
@@ -814,7 +825,11 @@ async function latestFetch(url) {
 // Resolves, never rejects, to the bodies that passed every check.
 function latestRead(url = LATEST_URL) {
   const answer = latestFetch(url);
-  const bodies = latestBodies(answer);
+  const ended = [];
+  const bodies = latestBodies(answer, ended).then((list) => {
+    latestWhole = [...list, ...ended];
+    return list;
+  });
   if (url === LATEST_URL) {
     const own = { bodies, held: answer.then(() => {}, () => {}) };
     latestPlain = own;
@@ -823,7 +838,8 @@ function latestRead(url = LATEST_URL) {
   return bodies;
 }
 
-async function latestBodies(answer) {
+// `ended`: filled with the bodies whose week is over, which latestJoin leaves out.
+async function latestBodies(answer, ended = []) {
   try {
     const { text, data } = await answer;
     floorClock();
@@ -841,6 +857,7 @@ async function latestBodies(answer) {
         out.push(body);
       } catch { /* this match has no data */ }
     }
+    ended.push(...out.filter((b) => !matchIsLive(b)));
     return await latestJoin(out);
   } catch {
     return [];
