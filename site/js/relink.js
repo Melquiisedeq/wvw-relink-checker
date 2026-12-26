@@ -191,7 +191,15 @@ async function readTimer(url) {
   return fetchJson(`${url}?fresh=${Date.now()}`).catch(() => first);   // an old copy beats none
 }
 
+// Unread, the assignment timer makes any reset a relink (relinkReset, js/standings.js), which holds the tiers our copy
+// turned: owed while a region is inside its reset window.
+const ASSIGN_RETRY_MS = 60 * 1000;
+let assignRetry = 0;
+const assignOwed = () => (assignNA === null && regionResetting('NA', steadyNow()))
+  || (assignEU === null && regionResetting('EU', steadyNow()));
+
 async function fetchTimers() {
+  const owed = assignOwed();
   // Both reads start together; each settles on its own, so one failing must not cost the other its figures.
   const [lockoutRead, assignRead] = await Promise.allSettled([
     readTimer(`${API_BASE}/wvw/timers/lockout`),
@@ -212,6 +220,10 @@ async function fetchTimers() {
   }
   bannerMayDraw = true;
   updateRelinkBanner();
+  clearTimeout(assignRetry);
+  if (assignOwed()) assignRetry = setTimeout(fetchTimers, ASSIGN_RETRY_MS);
+  // No peek runs after a failed load (peekLatest), so the board is asked for here.
+  else if (owed && standingsFailed.length) refreshStandings();
 }
 
 // Tiers publish the new week one at a time, so the one furthest ahead has seen the reset.

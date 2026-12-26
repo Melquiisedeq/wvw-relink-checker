@@ -700,6 +700,42 @@ test('fetchTimers: both clocks are asked before either answers, and one failing 
   assert.equal(page.run('assignNA'), Date.UTC(2026, 11, 2));
 });
 
+test('fetchTimers: at a reset, an assignment timer that failed is asked again each minute, and its answer loads a board the failure held (js/relink.js)', async () => {
+  for (const region of ['NA', 'EU']) {
+    const p = fresh();
+    p.clock.now = p.call('lastResetOf', region, p.clock.now) + p.run('RELINK_WEEK_MS') + 5 * MIN;
+    const later = new Date(p.clock.now + 60 * 24 * 60 * MIN).toISOString();
+    let up = false, timers = [], loads = 0, id = 0;
+    p.set('setTimeout', (fn, ms) => { timers.push([fn, ms, ++id]); return id; });
+    p.set('clearTimeout', (gone) => { timers = timers.filter((t) => t[2] !== gone); });
+    p.set('readTimer', async (url) => { if (!up && url.endsWith('teamAssignment')) throw new Error('502'); return { na: later, eu: later }; });
+    p.set('refreshStandings', async () => { loads++; });
+    p.run("standingsFailed = [{}]");
+    for (let i = 0; i < 2; i++) {
+      await p.run('fetchTimers()');
+      assert.deepEqual(timers.map(([fn, ms]) => [fn === p.run('fetchTimers'), ms]), [[true, MIN]], 'one more try, a minute on');
+    }
+    assert.equal(loads, 0, 'nothing learnt, nothing loaded');
+    up = true;
+    await timers[0][0]();
+    assert.deepEqual([timers.length, loads], [0, 1], 'the answer ends the tries and loads the board');
+    await p.run('fetchTimers()');
+    assert.equal(loads, 1, 'a timer already known loads nothing');
+
+    up = false;
+    p.run('assignNA = assignEU = null; standingsFailed = []');
+    await p.run('fetchTimers()');
+    up = true;
+    await p.run('fetchTimers()');
+    assert.equal(loads, 1, 'the board loaded: the peek is running');
+    up = false;
+    p.run('assignNA = assignEU = null');
+    p.clock.now += 11 * MIN;
+    await p.run('fetchTimers()');
+    assert.equal(timers.length, 0, 'past the window the ten-minute read is enough');
+  }
+});
+
 test('timerAnswerAgeMs: now minus (Expires minus max-age); null without either (js/relink.js)', () => {
   const page = fresh();
   const h = (o) => ({ get: (k) => o[k] ?? null });
