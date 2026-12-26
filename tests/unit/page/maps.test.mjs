@@ -13,7 +13,9 @@ test('missedSpan: a suffix shared by both times is written once, different ones 
     const page = fresh();
     page.run(`Intl.DateTimeFormat = class { format(d) {
       const m = Math.floor(d.getTime() / 60000) % 1440, h = Math.floor(m / 60), mm = String(m % 60).padStart(2, '0');
-      if (${JSON.stringify(kind)} === '24') return String(h).padStart(2, '0') + ':' + mm;
+      const day = String(h).padStart(2, '0') + ':' + mm;
+      if (${JSON.stringify(kind)} === '24') return day;
+      if (${JSON.stringify(kind)} === 'fa') return day.replace(/[0-9]/g, (n) => String.fromCharCode(0x6F0 + Number(n)));
       return String(h % 12 || 12).padStart(2, '0') + ':' + mm + (h < 12 ? ' AM' : ' PM');
     } }`);
     return (a, b) => page.call('missedSpan', a, b);
@@ -25,6 +27,7 @@ test('missedSpan: a suffix shared by both times is written once, different ones 
   assert.equal(span(at(11, 50), at(12, 10)), '11:50 AM–12:10 PM', 'AM to PM');
   assert.equal(span(at(23, 50), at(0, 10)), '11:50 PM–12:10 AM', 'PM to AM');
   assert.equal(face('24')(at(17, 3), at(17, 33)), '17:03–17:33', '24 h, no suffix');
+  assert.equal(face('fa')(at(14, 3), at(15, 3)), '۱۴:۰۳–۱۵:۰۳', 'equal minutes in Persian digits are not a suffix');
 });
 
 test('hourText: one formatter is kept until the offset from UTC changes with the page open; no date is no hour (js/dom.js)', () => {
