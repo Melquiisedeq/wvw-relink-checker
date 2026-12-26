@@ -293,12 +293,11 @@ function newsSpan(ms) {
 }
 const newsPillText = (lead) => `${lead.kind === 'event' ? 'Event' : 'Beta'} ends in ${newsSpan(lead.until - Date.now())}`;
 const NEWS_LEAD_LABEL = { map: 'New map', event: 'Event', rule: 'Rule change' };
-// "Update ↗", the link to the day's notes; with a day before it, the whole label is the link (a 44 px target by css).
-function newsDayLink(at, page, dayText) {
-  const a = newsLink(dayText ? 'news-dt news-dl' : 'news-dl', '', page);
-  if (dayText) a.append(`${dayText} · `);
+// "10 Nov · Update ↗", the whole label the link to the day's notes (a 44 px target by css); the lead's says its kind too.
+function newsDayLink(at, page, dayText, kind = '') {
+  const a = newsLink('news-dt news-dl', `${dayText} · ${kind && `${kind} · `}`, page);
   a.appendChild(newsEl('span', 'news-dl-go', 'Update ↗'));
-  a.setAttribute('aria-label', `${newsFullDay(at)}, game update notes`);
+  a.setAttribute('aria-label', `${newsFullDay(at)}, ${kind && `${kind.toLowerCase()}, `}game update notes`);
   return a;
 }
 // The days of the timeline, newest first, each a list of lines; and the page of a day's notes, if any line has it.
@@ -321,15 +320,18 @@ function newsLead(lead, page) {
   const box = newsEl('div', `news-lead news-lead-${lead.kind}`);
   box.appendChild(newsEl('div', 'news-lead-ic')).appendChild(newsIcon(NEWS_ICONS[lead.kind], ''));
   const body = newsEl('div', 'news-lead-body');
-  const dt = body.appendChild(newsEl('span', page ? 'news-dt news-dt-link' : 'news-dt', `${newsDay(lead.at)} · ${NEWS_LEAD_LABEL[lead.kind]}`));
-  if (page) dt.append(' · ', newsDayLink(lead.at, page, ''));
+  const [day, kind] = [newsDay(lead.at), NEWS_LEAD_LABEL[lead.kind]];
+  const dt = body.appendChild(page ? newsDayLink(lead.at, page, day, kind) : newsEl('span', 'news-dt', `${day} · ${kind}`));
   const sentences = lead.text.split(/(?<=[.!])\s+/);
   const titleText = lead.name ? `${lead.name}: ${lead.desc || `${lead.before} → ${lead.after}`}` : sentences[0].replace(/[.!]$/, '');
   body.appendChild(lead.link ? newsLink('news-lead-title', titleText, lead.link) : newsEl('span', 'news-lead-title', titleText));
   if (!lead.name && sentences[1]) body.appendChild(newsEl('p', 'news-lead-line', sentences[1]));
   if (newsLive(lead)) body.appendChild(newsEl('span', 'news-pill', newsPillText(lead)));
   box.appendChild(body);
-  if (newsUnseen(lead)) newsMarkNew(box, dt, lead);
+  if (newsUnseen(lead)) {
+    newsMarkNew(box, dt, lead);
+    if (page) dt.setAttribute('aria-label', `New, ${dt.getAttribute('aria-label')}`); // the label hides the badge's own word
+  }
   return box;
 }
 
