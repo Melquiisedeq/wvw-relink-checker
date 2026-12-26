@@ -68,8 +68,13 @@ function deduceLineup(matches, allTeams, tierCount) {
   }
   const left = [...allTeams].filter((id) => !taken.has(id));
   if (left.length !== 3) return null;
-  // Three teams left over may have no tier at all: a relink can end the last one.
-  if (late[0].id.endsWith(`-${tierCount}`) && tiersFilled.has(late[0].id)) return null;
+  // A relink can end the last tier, its teams left with none. A plain reset keeps two of them there and moves one up.
+  if (late[0].id.endsWith(`-${tierCount}`) && tiersFilled.has(late[0].id)) {
+    const above = live.find((m) => m.id.endsWith(`-${tierCount - 1}`));
+    const was = COLORS.map((color) => matchTeamId(late[0], color));
+    if (!above || was.filter((id) => left.includes(id)).length !== 2
+      || !COLORS.some((color) => was.includes(matchTeamId(above, color)))) return null;
+  }
   left.sort((a, b) => getTeamName(a).localeCompare(getTeamName(b)));
   const [red, blue, green] = left.map((id) => [Number(id)]);
   return { id: late[0].id, lineupOnly: true, all_worlds: { red, blue, green } };

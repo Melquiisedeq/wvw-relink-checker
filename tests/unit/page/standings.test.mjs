@@ -630,7 +630,7 @@ test('fillAfterReset: a copy that does not answer holds the board LATEST_WAIT_MS
 
 // A relink that ends EU's last tier, the game's timer already naming the next one: the game gives the four tiers left, the
 // copy still holds the fifth on the week that ended.
-test('fillAfterReset: a tier missing from a list the game gave in part is last week\'s only for TIER_FILL_MS, and the last tier never gets a deduced line-up (js/standings.js)', async () => {
+test('fillAfterReset: a tier missing from a list the game gave in part is last week\'s only for TIER_FILL_MS, and a last tier the relink ended gets no deduced line-up (js/standings.js)', async () => {
   for (const zero of [false, true]) {
     for (const [after, want] of [[20 * MIN, '2-1 2-2 2-3 2-4 2-5-'], [3 * 60 * MIN, '2-1 2-2 2-3 2-4'], [23 * 60 * MIN, '2-1 2-2 2-3 2-4']]) {
       const p = fresh();
@@ -658,9 +658,12 @@ test('fillAfterReset: a tier missing from a list the game gave in part is last w
   }
 });
 
-test('deduceLineup: a tier left out keeps its line-up unless it is the last, which the game giving it brings back (js/standings.js)', async () => {
+test('deduceLineup: a tier left out keeps its line-up; the last only as a plain reset moves teams, one up and two staying, or on the game giving it (js/standings.js)', async () => {
+  const p0 = fresh();
   const eu = clone(matches.filter((m) => m.id[0] === '2'));
-  const page = (late) => {
+  // Team `a` of the ended week and team `b` trade places in the new one.
+  const trade = (list, [a, b]) => JSON.parse(JSON.stringify(list).replaceAll(a, 'x').replaceAll(b, a).replaceAll('x', b));
+  const page = (late, trades = []) => {
     const p = fresh();
     const WEEK = p.run('RELINK_WEEK_MS');
     const turn = p.call('lastResetOf', 'EU', p.clock.now) + WEEK;
@@ -668,7 +671,7 @@ test('deduceLineup: a tier left out keeps its line-up unless it is the last, whi
     p.set('assignEU', turn + 4 * WEEK);
     p.set('latestFetch', async () => ({ text: '', data: {} }));
     const old = eu.map((m) => bodyAt(m, turn - WEEK));
-    const now = eu.map((m) => bodyAt(m, turn)).filter((m) => m.id !== late);
+    const now = trades.reduce(trade, eu.map((m) => bodyAt(m, turn))).filter((m) => m.id !== late);
     for (const m of [...old, ...now]) p.call('keepNewestMatch', m);
     const teams = new Set(eu.flatMap((m) => ['red', 'blue', 'green'].map((c) => p.call('matchTeamId', m, c))));
     return async (given) => {
@@ -678,8 +681,13 @@ test('deduceLineup: a tier left out keeps its line-up unless it is the last, whi
     };
   };
   assert.equal(await page('2-3')([]), '2-3', 'left out, the tier after it given: the tiers are still five');
+  const team = (id, color) => p0.call('matchTeamId', eu.find((m) => m.id === id), color);
+  const plain = [[team('2-4', 'green'), team('2-5', 'red')]];
+  assert.equal(await page('2-5', plain)([]), '2-5', 'the last left out, one of its teams a tier up');
+  assert.equal(await page('2-5', [[team('2-3', 'green'), team('2-5', 'red')]])([]), undefined, 'one of its teams two tiers up: a relink');
+  assert.equal(await page('2-5', [...plain, [team('2-4', 'blue'), team('2-5', 'blue')]])([]), undefined, 'two of its teams up: a relink');
   const last = page('2-5');
-  assert.equal(await last([]), undefined, 'the last left out');
+  assert.equal(await last([]), undefined, 'none of its teams anywhere else: a relink that ended it');
   assert.equal(await last(['2-5']), '2-5', 'the last given again, on the week that ended');
 });
 
