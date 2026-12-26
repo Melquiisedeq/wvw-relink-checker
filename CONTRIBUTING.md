@@ -85,6 +85,15 @@ Policy does not behave the same on a `file://` URL:
 
 Then open `http://localhost:8000`. No API key, no account, nothing to set up.
 
+To run the Worker too (needs `npx`, no Cloudflare account), build its local database once and start it:
+
+    cd worker
+    for f in schema.sql schema-*.sql; do npx wrangler@4 d1 execute wvwrelink --local --file "$f"; done
+    npx wrangler@4 dev
+
+It answers at `http://localhost:8787/api/health`. The database starts empty, so
+`/api/latest` and `/api/kills` answer 503.
+
 Node 22.18 or later runs all the tests. The rules (the Worker's, the scripts' and
 the page's, its scripts loaded into a `node:vm`) need nothing installed:
 
