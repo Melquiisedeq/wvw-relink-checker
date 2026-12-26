@@ -2390,8 +2390,8 @@ function missedSpan(a, b) {
   const x = missedHhmm(a);
   const y = missedHhmm(b);
   if (day) return `${x}${day}\u2013${y}`;
-  const sx = /\s?[^\d:\s]+$/.exec(x);
-  const sy = /\s?[^\d:\s]+$/.exec(y);
+  const sx = /\s?[^\p{Nd}:\s]+$/u.exec(x);
+  const sy = /\s?[^\p{Nd}:\s]+$/u.exec(y);
   if (sx && sy && sx[0] === sy[0]) return `${x.slice(0, -sx[0].length)}\u2013${y}`;
   return `${x}\u2013${y}`;
 }
