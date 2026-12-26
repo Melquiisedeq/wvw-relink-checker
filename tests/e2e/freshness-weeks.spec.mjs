@@ -499,9 +499,8 @@ test.describe('a map open when the week turns its borderlands', () => {
 
 // ---- our copy ahead at the turn ---------------------------------------------
 // The NA week turns; every read of the visitor's lands on a group 10 min behind, still on the week that ended, and
-// our copy holds the new week of every tier (copyAheadAtTurn). Inside the reset window the board takes the copy's
-// week only for the whole region: every tier on the reset's own start, outside a relink the same teams, each body
-// written within LATEST_SUMMARY_FRESH_MS. Otherwise it stays on what the game gives: last week's line-up, waiting.
+// our copy holds the new week of every tier (copyAheadAtTurn). Outside a relink each tier turns as soon as the copy
+// has it on the reset's own start; another keeps last week's line-up, waiting.
 test.describe('our copy ahead at the turn', () => {
   // Reduced motion: the board is what is read here, not the decoration.
   test.use({ clock: 'playwright', timeline: copyAheadAtTurn(), reducedMotion: 'reduce' });
@@ -558,18 +557,29 @@ test.describe('our copy ahead at the turn', () => {
     expect((await matchForTeam(page, String(team))).id, "a moved team's match").toBe('1-2');
   });
 
-  // Which copies turn the region (a tier on the old week, a team from outside or short, a relink, a copy 3 min
-  // old): tests/unit/page/standings.test.mjs. Here the page that gets none: no load fails, the board stays.
-  test('a tier missing from the copy: the board stays on what the game gives', async ({ page, wvw }) => {
+  // Which copies turn a tier (its week, a relink, a copy 3 min old): tests/unit/page/standings.test.mjs.
+  test('tiers missing from the copy: the others turn, and stay turned', async ({ page, wvw }) => {
     await plainReset(page);
     await copyAltered(page, wvw, (data, now) => {
-      if (now >= turnOf(wvw)) data.matches = data.matches.filter(m => m.id !== '1-4');
+      if (now >= turnOf(wvw)) data.matches = data.matches.filter(m => !['1-3', '1-4'].includes(m.id));
       return data;
     });
     // A load that fails is tried again within seconds: each failure is counted as it is planned.
     const failedLoads = await countFailedLoads(page);
     await pastTurn(page, wvw, 45 * 1000);
-    expect(await shown(page), 'the NA board').toEqual(await lastWeek(page, wvw));
+    const now = await wvw.now();
+    const [fresh, was] = [await namesAt(page, wvw, now), await lastWeek(page, wvw)];
+    const want = Object.fromEntries(NA_IDS.map(id => [id, ['1-1', '1-2'].includes(id)
+      ? { names: fresh[id], vp: ['0', '0', '0'], waiting: 0 } : { names: was[id].names, vp: [], waiting: 1 }]));
+    expect(await naBoard(page), 'the NA board, 60 s past the reset').toEqual(want);
+    // The game lists every tier on the week that ended.
+    await loadNow(page);
+    await loadSettled(page);
+    await wvw.settle();
+    await using(page, wvw, 60 * 1000);
+    expect(await naBoard(page), 'the NA board after a read of the game').toEqual(want);
+    const team = wvw.timeline.body('1-2', now - wvw.recordedAt).all_worlds.red.find(n => n >= 10000);
+    expect((await matchForTeam(page, String(team))).id, "a moved team's match").toBe('1-2');
     expect(await failedLoads(), 'failed loads').toBe(0);
   });
 
@@ -643,7 +653,7 @@ const said = page => page.evaluate(() => [...document.querySelectorAll('body, bo
 const oldNumbers = async page => (await said(page)).filter(t => OLD_SHOWN.test(t));
 
 for (const [opens, name, steps] of [
-  [null, 'a tab open since before the reset', { 6: '', 9: '2', 14: '2', 17: '2', 24: '2', 32: '2 3 4', 42: '1 2 3 4', 46: '1 2 3 4', 54: '1 2 3 4', 61: '1 2 3 4' }],
+  [null, 'a tab open since before the reset', { 6: '', 9: '2', 14: '2', 19: '2', 24: '2', 32: '2 3 4', 42: '1 2 3 4', 46: '1 2 3 4', 54: '1 2 3 4', 61: '1 2 3 4' }],
   [23, 'a page opened 23 min past the reset', { 24: '2', 28: '2', 32: '2 3 4', 42: '1 2 3 4', 46: '1 2 3 4', 54: '1 2 3 4', 61: '1 2 3 4' }],
   [45, 'a page opened with the game refusing this visitor every read', { 46: '1 2 3 4', 54: '1 2 3 4', 61: '1 2 3 4' }],
 ]) {
@@ -698,7 +708,7 @@ for (const [opens, name, steps] of [
         // Until a tier turns the region says that its reset is on, the button hidden.
         await expect(page.locator(`.standings-alert .retry-btn${live.length ? '' : ':visible'}`)).toHaveCount(0);
         await expect(page.locator('#relinkBanner')).not.toContainText('unknown');
-        if (turned === '2' && min >= 17) {
+        if (turned === '2' && min >= 19) {
           // Ten minutes into the one live tier, the Highlights count it, never the week that ended on the others.
           const tiles = page.getByRole('region', { name: 'Highlights, NA' });
           await expect.poll(async () => [...new Set(await tiles.locator('.hl-grid .hl-tier').allTextContents())],

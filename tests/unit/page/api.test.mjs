@@ -1373,12 +1373,12 @@ for (const lead of [5 * MIN, -5 * MIN]) {
     keep(p, body(server), server);
     const nows = resettingNows(p);
     p.call('copyWeekHeldBack', body(server), []);
-    p.call('summaryTurned', 'NA');
-    assert.deepEqual(nows, [server, server]);
+    assert.deepEqual(nows, [server]);
     const resets = [];
     p.set('lastResetOf', (region, now) => { resets.push(now); return 0; });
-    p.call('copyTurnsWeek', 'NA', []);
-    assert.equal(resets[0], server);
+    p.call('summaryTurned', 'NA');
+    p.call('copyTurnsTier', 'NA', []);
+    assert.deepEqual([...new Set(resets)], [server]);
   });
 
   test(`clock ${side} by 5 min: a body of the week that ended is told by the server's time (js/api.js latestNeeds)`, () => {
