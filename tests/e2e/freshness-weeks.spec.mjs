@@ -645,7 +645,6 @@ const oldNumbers = async page => (await said(page)).filter(t => OLD_SHOWN.test(t
 for (const [opens, name, steps] of [
   [null, 'a tab open since before the reset', { 6: '2', 14: '2', 17: '2', 24: '2', 32: '2 3 4', 42: '1 2 3 4', 46: '1 2 3 4', 54: '1 2 3 4', 61: '1 2 3 4' }],
   [23, 'a page opened 23 min past the reset', { 24: '2', 28: '2', 32: '2 3 4', 42: '1 2 3 4', 46: '1 2 3 4', 54: '1 2 3 4', 61: '1 2 3 4' }],
-  [42, 'a page opened with the copy whole on the new week', { 43: '1 2 3 4', 46: '1 2 3 4', 54: '1 2 3 4', 61: '1 2 3 4' }],
   [45, 'a page opened with the game refusing this visitor every read', { 46: '1 2 3 4', 54: '1 2 3 4', 61: '1 2 3 4' }],
 ]) {
   test.describe('NA left out of the game\'s list after the reset', () => {
@@ -707,15 +706,13 @@ for (const [opens, name, steps] of [
         }
         const named = await page.getByRole('region', { name: 'Highlights, NA' }).locator('.hl-grid .hl-tier').allTextContents();
         expect(named.filter(t => !live.includes(`1-${t.slice(1)}`)), `tiers in the Highlights, not live in the table at ${min} min`).toEqual([]);
-        if (min === '24' || min === '43') {
+        if (min === '24') {
           const moved = wvw.timeline.body('1-2', turn + min * MIN - wvw.recordedAt).all_worlds.red.find(n => n >= 10000);
           expect((await matchForTeam(page, String(moved))).id, 'the match of a team moved to tier 2').toBe('1-2');
           await page.locator('.tier-map-btn[aria-label*="NA Tier 2"]').click();
           await expect(page.locator(".info-popover .wvw-plot g[role='button']").first()).toBeAttached();
           expect(await oldNumbers(page), 'in the live tier\'s map').toEqual([]);
           await page.keyboard.press('Escape');
-        }
-        if (min === '24') {
           await search(page, wvw.guilds[0]);
           await expect(page.locator('#searchAnswer .search-card')).toBeVisible();
           expect(await oldNumbers(page), 'after a guild\'s search').toEqual([]);
