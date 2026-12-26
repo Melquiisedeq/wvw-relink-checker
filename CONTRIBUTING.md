@@ -12,11 +12,11 @@ issue first and say what for. The one script from elsewhere is Cloudflare's visi
 counter, and the page works without it.
 
 `worker/`, `supabase/` and `apps-script/` run outside the browser. The Worker
-has no dependencies either, and no local setup: `tests/unit/` runs it under Node
-against a stand-in for its database (`tests/worker-fakes/`). Merging into `main`
-deploys its code; a schema file is run by hand. Only the browser tests in
-`tests/e2e/` have dependencies, and nothing in `site/` or `worker/` may import
-from there.
+has no dependencies either: `tests/unit/` runs it under Node against a stand-in for
+its database (`tests/worker-fakes/`), and "Running it" below starts the real one on
+your machine. Merging into `main` deploys its code; a schema file is run by hand.
+Only the browser tests in `tests/e2e/` have dependencies, and nothing in `site/` or
+`worker/` may import from there.
 
 ```
 site/          everything the browser downloads; Cloudflare serves it as it is
@@ -92,7 +92,9 @@ To run the Worker too (needs `npx`, no Cloudflare account), build its local data
     npx wrangler@4 dev
 
 It answers at `http://localhost:8787/api/health`. The database starts empty, so
-`/api/latest` and `/api/kills` answer 503.
+`/api/latest` and `/api/kills` answer 503. The page on port 8000 does not reach it:
+it asks `/api` on its own address, gets a 404 and falls back to the game's API and
+the spreadsheets.
 
 Node 22.18 or later runs all the tests. The rules (the Worker's, the scripts' and
 the page's, its scripts loaded into a `node:vm`) need nothing installed:
@@ -153,6 +155,9 @@ A pull request needs four checks to pass (`.github/workflows/checks.yml`):
 
 In `tests/e2e`, `npm run coverage` runs both suites and compares; `npm run
 coverage:write` runs only the node tests and rewrites `data/coverage.json`.
+
+GitHub also asks for a branch up to date with `main` and a CodeQL scan that raises
+no alert of medium severity or higher.
 
 Another job, `warn`, blocks nothing; its summary says what failed. It runs the tests
 tagged `@timing` (they count frames, which a busy runner moves), `@quarantine` (one
