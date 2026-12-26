@@ -169,6 +169,10 @@ export async function jump(page, wvw, ms, { times = 1 } = {}) {
   }
 }
 
+// The page's clock stopped, so only the steps move it: left running between them, a slow machine adds its own time to
+// what the test counts. 30 s ahead: pausing at an instant already gone by throws.
+export const stopClock = async (page, wvw) => page.clock.pauseAt(await wvw.now() + 30 * 1000);
+
 // A real pause after a clock step, for what `wvw.settle` cannot wait on: a request held on purpose (`stall`), or
 // the absence of a read that would come late.
 export const quiet = () => new Promise(r => setTimeout(r, 300));

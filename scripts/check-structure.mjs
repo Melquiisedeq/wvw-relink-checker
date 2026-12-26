@@ -50,13 +50,28 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // Quoted, so a line break inside a value cannot leave the annotation line.
 const list = (a) => a.map((x) => JSON.stringify(x)).join(', ');
 
-// Every <script> tag: its src, whether it is async, whether in <head>. Parsed,
+// The HTML the browser reads tags from: without its comments, one left open taking the rest with it.
+function uncommented(html) {
+  let out = '';
+  let at = 0;
+  for (let open = html.indexOf('<!--'); open >= 0; open = html.indexOf('<!--', at)) {
+    out += html.slice(at, open);
+    const end = html.indexOf('-->', open + 4);
+    if (end < 0) return out;
+    at = end + 3;
+  }
+  return out + html.slice(at);
+}
+
+// Every <script> tag: its src, whether it is async, deferred or a module, whether in <head>. Parsed,
 // not grepped: the JSON-LD block has no src at all.
-function scriptTags(html) {
+function scriptTags(source) {
+  const html = uncommented(source);
   const body = html.toLowerCase().indexOf('<body');
   return [...html.matchAll(/<script\b[^>]*>/gi)].map((m) => {
     const src = /\bsrc="([^"]+)"/i.exec(m[0]);
-    return { src: src ? src[1] : null, async: /\basync\b/i.test(m[0]), head: m.index < body };
+    const late = /\s(?:async|defer)(?=[\s=/>])|\stype\s*=\s*["']?module\b/i.test(m[0]);
+    return { src: src ? src[1] : null, late, head: m.index < body };
   });
 }
 
@@ -150,6 +165,18 @@ export function checkScripts(problems, root = ROOT) {
     }
   }
 
+  for (const t of tags) {
+    if (!t.src || t.src.startsWith('https://')) continue;
+    if (t.late) {
+      problems.push(`index.html loads ${t.src} with defer, async or type="module", so it no longer runs in the `
+        + 'order written, and the scripts after it cannot count on it.');
+    }
+    if (t.head && t.src !== 'js/region.js') {
+      problems.push(`index.html loads ${t.src} in <head>, where it runs before config.js and dom.js. Only `
+        + 'js/region.js belongs there.');
+    }
+  }
+
   // A script loaded later by another one (js/maps.js, by js/maps-early.js) is
   // named there as a quoted path; it runs after everything in index.html.
   const late = new Set();
@@ -173,7 +200,7 @@ export function checkScripts(problems, root = ROOT) {
 
   // The scripts are not modules and share one global scope, so this order is load-bearing. A script
   // in <head> (js/region.js) runs before config.js and reads nothing from the others.
-  const ordered = tags.filter((t) => t.src && !t.async && !t.head).map((t) => t.src);
+  const ordered = tags.filter((t) => t.src && !t.late && !t.head).map((t) => t.src);
   if (ordered[0] !== 'js/config.js' || ordered[1] !== 'js/dom.js') {
     problems.push(`The first two scripts in index.html are ${ordered.length ? list(ordered.slice(0, 2)) : 'missing'}. They have to be `
       + 'js/config.js then js/dom.js - everything else reads them at load.');
@@ -186,7 +213,7 @@ export function checkScripts(problems, root = ROOT) {
 }
 
 export function checkStyles(problems, root = ROOT) {
-  const referenced = [...read(root, 'index.html').matchAll(/<link\b[^>]*href="([^"]+\.css)"/gi)].map((m) => m[1]);
+  const referenced = [...uncommented(read(root, 'index.html')).matchAll(/<link\b[^>]*href="([^"]+\.css)"/gi)].map((m) => m[1]);
   // A sheet a script adds later (css/highlights.css, css/news.css) is named in it as a quoted path.
   const added = [];
   for (const name of filesIn(root, 'js', '.js')) {

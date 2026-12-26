@@ -1,7 +1,7 @@
 // Nothing past the screen's edge: the page at 320, 360 and 390 px, in four fonts, at rest, after a guild search, with
 // a tier's map open, and with the teams notice up; and at 360 px (and 320 in DejaVu Sans) with the text at 130 %, and
 // then each popover and the relink bar's bubble open inside the screen. At 320 and 360 px each team's stats also stay
-// on one line.
+// on one line. At 560, 640 and 720 px no team name is cut.
 //
 // The text at 130 % is what a phone's browser does with it: the page zoom grows, so the viewport shrinks to width and
 // height / 1.3 CSS px, and innerWidth, vw and the popover placement follow. That is a mobile viewport of that size
@@ -271,4 +271,25 @@ test('every stat key takes a touch on a 263 px screen, with wide numbers in Deja
   // A repaint of the rows would have wiped the wide text and let the narrow limit pass.
   const text = await page.locator('.standing-side-stats .stat-value').allTextContents();
   expect(text.some(t => t.includes('199.9k')) && text.some(t => t.includes('10.25')), 'the wide numbers still on the page').toBe(true);
+});
+
+// Between a phone and the column's full width a tier is too narrow for a row's one-line arrangement: a long team
+// name would get only what the numbers leave.
+test('no team name is cut at 560, 640 and 720 px, in DejaVu Sans', async ({ page, wvw }) => {
+  await page.goto(wvw.url);
+  await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
+  await expect(page.locator('#standingsGridEU > .standing-match')).toHaveCount(wvw.tiers.EU);
+  await page.evaluate(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync("*, *::before, *::after { font-family: 'DejaVu Sans' !important; }");
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  });
+  for (const width of [560, 640, 720]) {
+    await page.setViewportSize({ width, height: 800 });
+    await wvw.settle();
+    const names = await page.locator('.standing-side-name').evaluateAll(all =>
+      all.map(e => ({ name: e.textContent, shown: e.clientWidth > 0, cut: e.scrollWidth > e.clientWidth })));
+    expect(names.filter(n => n.shown).length, `${width} px: the names on screen`).toBe(3 * (wvw.tiers.NA + wvw.tiers.EU));
+    expect(names.filter(n => n.cut).map(n => n.name), `${width} px: names cut`).toEqual([]);
+  }
 });

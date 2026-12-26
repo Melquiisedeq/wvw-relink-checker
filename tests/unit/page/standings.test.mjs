@@ -484,6 +484,50 @@ test('offerLatest: at EU\'s reset, NA\'s week still running, the copy turns EU w
   assert.equal(p.call('regionResetting', 'EU', p.clock.now), false, 'EU drawn on its new week: its reset is over');
 });
 
+test('peekLatest: at the turn an open map takes the new week from our copy, asked until the region turns, then no more (js/standings.js)', async () => {
+  const { p, turn, copy } = atTurn();
+  const held = naTiers();
+  for (const m of held) p.run(`matchDataCache.set('${m.id}', ${JSON.stringify(m)})`);
+  p.set('resetNA', turn - p.run('RELINK_WEEK_MS'));
+  // The other region, in hand on the week it still plays: it does not hold this one back.
+  const other = bodyAt(matches.find((m) => m.id === '2-1'), turn - 24 * 60 * MIN);
+  p.call('keepNewestMatch', other);
+  const row = (start) => ({ start, score: 0, at: (p.clock.now - p.run('ownClockLead') - 20e3) / 1000 });
+  const summary = (start) => ({ ...Object.fromEntries(held.map((m) => [m.id, row(start)])), '2-1': row(Date.parse(other.start_time)) });
+  let sum = summary(turn), bodies = copy.slice(1), reads = 0, loads = 0, mapTold = [];
+  p.set('fetchOwnApi', async () => sum);
+  p.set('latestRead', async () => {
+    reads++;
+    p.ctx.__b = clone(bodies);
+    p.run('__b.forEach((b) => latestBodyAt.set(b, Date.now() - 30000))');
+    return p.ctx.__b;
+  });
+  p.set('loadStandings', async () => { loads++; });
+  const weeks = () => held.map((m) => Date.parse(p.run(`newestMatches.get('${m.id}').match.start_time`)) === turn);
+  const peek = async () => { reads = 0; mapTold = []; await p.call('peekLatest'); return reads; };
+  const openMap = () => { p.set('activeTrigger', {}); p.set('mapAhead', (ids) => mapTold.push(...ids)); };
+
+  openMap();
+  sum = summary(turn - p.run('RELINK_WEEK_MS'));
+  assert.equal(await peek(), 0, 'the summary still on the week that ended');
+  sum = summary(turn);
+  p.set('assignNA', turn);
+  assert.equal(await peek(), 0, 'a relink: the game\'s to tell');
+  p.set('assignNA', turn - p.run('RELINK_WEEK_MS'));
+  p.set('mapAhead', null);
+  assert.equal(await peek(), 0, 'no map open: the load reads the copy, the peek does not on its own');
+
+  openMap();
+  assert.equal(await peek(), 1, 'the copy short of a tier');
+  assert.deepEqual([weeks(), mapTold], [held.map(() => false), []], 'the region holds the week that ended');
+  bodies = copy;
+  assert.equal(await peek(), 1, 'asked again at the next peek');
+  assert.deepEqual(weeks(), held.map(() => true));
+  assert.deepEqual([...mapTold].sort(), held.map((m) => m.id), 'the open map is told to read');
+  assert.equal(await peek(), 0, 'in hand: not asked again, though the board under the map is still on the old week');
+  assert.equal(loads, 0, 'no load under an open map');
+});
+
 test('regionsInHand: a region answered with five tiers is in hand only with all five; a lone search match is not (js/standings.js)', () => {
   const p = fresh();
   const hold = (ids) => p.run(`matchDataCache.clear(); for (const id of ${JSON.stringify(ids)}) matchDataCache.set(id, {})`);

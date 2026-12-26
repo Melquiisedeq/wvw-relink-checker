@@ -438,6 +438,8 @@
 }
 /* The basis is where the title takes its own line rather than break word by word beside the column words. */
 .pop-section-title{flex:1 1 4.5rem;min-width:0;}
+/* The column words wrap together, and stay at the right. */
+.pop-section-cols{flex:0 0 auto;margin-left:auto;display:flex;align-items:baseline;gap:11px;}
 /* The column words, a size down, each carrying its column's width so it sits over its
    own number. */
 .pop-section .pop-bar-value,.pop-section .pop-bar-pct,
@@ -567,8 +569,9 @@
 @container tier (max-width:210px){
   .standing-side-stats{grid-template-columns:repeat(2,minmax(min-content,1fr));row-gap:2px;}
 }
-/* A wide tier (stacked under the centre): the name, the stats and the VP on one line, the bar under them. */
-@container tier (min-width:460px){
+/* A wide tier (stacked under the centre): the name, the stats and the VP on one line, the bar under them.
+   Narrower than this limit (the same in facets.css) the name gets only what the numbers leave, and is cut. */
+@container tier (min-width:645px){
   .standing-side{--vp-last:1;grid-template-columns:auto auto minmax(0,max-content) auto minmax(0,1fr) minmax(240px,280px) auto;column-gap:8px;}
   .standing-side-stats{grid-column:6;grid-row:1;padding:0;}
   .standing-vp{grid-column:7;margin-left:6px;}

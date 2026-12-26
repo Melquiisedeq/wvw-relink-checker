@@ -3,7 +3,7 @@
 // between two Checks, and the list of guilds shown under the field.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fresh, loadPage, recordedAt, openMatch, clone } from './harness.mjs';
+import { fresh, loadPage, recordedAt, openMatch, clone, dummy, stubDom, stubEl } from './harness.mjs';
 
 const GAME = 'https://api.guildwars2.com/v2/';
 const ID = '11111111-2222-3333-4444-555555555555';
@@ -128,6 +128,56 @@ test('lookUp: a week the page only remembers, or one that ended, says the team a
     assert.equal(out.tier, '', name);
     assert.deepEqual(out.opp, [], name);
   }
+});
+
+// ---- The answer's arrow to the tier ----------------------------------------------
+test('the arrow shows only while the board holds the team in the answer\'s tier, on the live week (js/search.js)', () => {
+  const answer = stubEl('div'), any = dummy();
+  const p = loadPage(recordedAt, { document: new Proxy(any, {
+    get: (t, k) => (k === 'getElementById' ? (id) => (id === 'searchAnswer' ? answer : any) : any[k]) }) });
+  p.call = (name, ...args) => { p.ctx.__args = args; return p.run(`${name}(...__args)`); };
+  const doc = stubDom(p);
+  p.ctx.matchMedia = () => ({ matches: true });
+  const color = p.call('colorForTeam', openMatch, team);
+  const o = { ok: true, guild: NAME, teamId: team, team: p.call('getTeamName', team), region: 'NA', color, tier: openMatch.id.split('-')[1], opp: [] };
+  const over = { ...clone(openMatch), start_time: new Date(recordedAt - 8 * 86400000).toISOString(), end_time: new Date(recordedAt - 60000).toISOString() };
+  let drawnIn = [];
+  p.ctx.cardOfTeam = (name, id) => (name === o.team && drawnIn.includes(id) ? {} : null);
+  // What the cache holds, and the tiers whose cards name the team.
+  const board = (kept, ids = [openMatch.id]) => {
+    p.run('matchDataCache').set(openMatch.id, kept);
+    drawnIn = ids;
+    p.call('markAfterRepaint');
+  };
+  const go = () => answer.querySelector('.search-go');
+  const shown = () => go().style.visibility !== 'hidden';
+
+  p.call('paintAnswer', o);
+  assert.equal(shown(), false, 'no board yet');
+  board(over);
+  assert.equal(shown(), false, 'the week that ended, still drawn');
+  board(openMatch, ['1-9']);
+  assert.equal(shown(), false, 'the team in another tier');
+  board(openMatch);
+  assert.equal(shown(), true, 'the board turned');
+  p.call('paintAnswer', o);
+  assert.equal(shown(), true, 'a new answer on the turned board');
+
+  let focused = null;
+  answer.querySelector('.search-close').focus = (how) => { focused = how; };
+  board(over);
+  assert.equal(focused, null, 'the focus elsewhere stays');
+  board(openMatch);
+  assert.equal(focused, null, 'coming back takes no focus');
+  doc.activeElement = go();
+  board(openMatch);
+  assert.equal(focused, null, 'a repaint that keeps the arrow keeps the focus on it');
+  board(over);
+  assert.equal(focused?.preventScroll, true, 'the focus on an arrow that goes moves to the close button, the page stays');
+
+  p.call('paintAnswer', { ...o, tier: '' });
+  p.call('markAfterRepaint');
+  assert.equal(go(), null, 'no tier, no arrow');
 });
 
 // ---- The guilds listed under the field -----------------------------------------

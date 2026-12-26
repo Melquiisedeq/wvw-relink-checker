@@ -123,7 +123,7 @@ function polarity(t) {
   return p === '?' ? null : p;
 }
 
-// The type of a line, as the wiki's lab rules give it ('bug', 'buff', 'nerf', 'wvw_rule'...).
+// The type of a line ('bug', 'buff', 'nerf', 'wvw_rule'...), guessed by these rules from its words, headings and icon.
 export function kindOf(text, section, sub, icon) {
   const body = icon ? text.replace(/^[^:]{1,60}: /, '') : text;
   const prof = PROF.has(section) || section === 'Profession Skills' || PROF.has(sub);

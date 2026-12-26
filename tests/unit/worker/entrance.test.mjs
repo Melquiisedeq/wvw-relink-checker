@@ -9,7 +9,9 @@ import { defineSignatureTests } from '../../worker-fakes/signed.mjs';
 test('the entrance takes a signed message from each source', async () => {
   const w = setup();
   assert.equal(await w.post('kills', { rows: w.rows(w.now) }), 200);
+  const ran = w.ran.length;
   assert.equal(await w.post('relink', w.relink()), 200);
+  assert.ok(!w.ran.slice(ran).some((s) => /\b(recent|kills)\b/.test(s.q)), 'a relink rebuilds no kills');
   assert.equal(w.sql.prepare('SELECT count(*) n FROM kills').get().n, 9);
   assert.deepEqual({ ...w.sql.prepare('SELECT window_at, published FROM relink').get() },
     { window_at: 1790992800, published: 0 });
@@ -86,10 +88,20 @@ test('kills: a row no real week can hold is refused and says why, and the match 
   assert.deepEqual(served.map((r) => r[2]), [100, 101, 102, 103]);
 });
 
-test('a chunked body with no length is cut off, not held', async () => {
+test('a chunked body with no length is put together whole; past the cap it is cut off, not held', async () => {
   const w = setup();
+  const good = JSON.stringify({ rows: w.rows(w.now) });
+  const pieces = new ReadableStream({
+    start(c) { for (let i = 0; i < good.length; i += 100) c.enqueue(Buffer.from(good.slice(i, i + 100))); c.close(); }
+  });
+  assert.equal((await w.call(new Request('https://wvwrelink.com/api/ingest/kills', {
+    method: 'POST', body: pieces, duplex: 'half', headers: w.signed('/api/ingest/kills', good)
+  }))).status, 200);
+  assert.equal(w.sql.prepare('SELECT count(*) n FROM kills').get().n, 9);
+  let cancelled = false;
   const big = new ReadableStream({
-    start(c) { for (let i = 0; i < 80; i++) c.enqueue(new Uint8Array(65536)); c.close(); }
+    start(c) { for (let i = 0; i < 80; i++) c.enqueue(new Uint8Array(65536)); c.close(); },
+    cancel() { cancelled = true; }
   });
   const req = new Request('https://wvwrelink.com/api/ingest/kills', {
     method: 'POST', body: big, duplex: 'half',
@@ -99,6 +111,7 @@ test('a chunked body with no length is cut off, not held', async () => {
   Date.now = () => w.now;
   try {
     assert.equal((await worker.fetch(req, w.env)).status, 413);
+    assert.ok(cancelled, 'the rest is not read');
   } finally {
     Date.now = real;
   }

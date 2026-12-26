@@ -210,9 +210,13 @@ test('replay: what a Worker that guards in D1 took meanwhile is refused, though 
 test('the claim is copied to D1 with the first message and again only 10 minutes on, never by one refused', async () => {
   const w = setup();
   const start = Math.floor(w.now / 1000);
+  const guardReads = [];
   const send = async (at, t) => {
     w.advance((start + at) * 1000 - w.now);
+    const ran = w.ran.length;
     const status = await w.post(US, body([match('1-1')]), t === undefined ? {} : { t: start + t });
+    // Only the first message, and one past the 5 minutes a signature lasts, ask D1 for the guard.
+    guardReads.push(w.ran.slice(ran).filter((s) => /^SELECT t, received FROM source/.test(s.q)).length);
     const row = copyOf(w, US);
     return [status, row.t - start, row.received - start];
   };
@@ -225,6 +229,7 @@ test('the claim is copied to D1 with the first message and again only 10 minutes
   assert.equal(w.live.got, asked, 'the object is not needed for it');
   assert.deepEqual(await send(600, 611), [200, 611, 600]);
   assert.deepEqual(await send(1199), [200, 611, 600]);
+  assert.deepEqual(guardReads, [1, 0, 1, 0, 0, 1]);
 });
 
 test('the copy to D1 holds no answer, and failing it only logs', async () => {
@@ -278,9 +283,11 @@ test('a bad summary refuses the whole message, and not even the claim is written
   const cases = [
     ['not JSON', () => Buffer.concat([Buffer.from('{nope\n'), good.gz]), 400],
     ['no newline', () => Buffer.from('{"v":2}'), 400],
+    ['no newline, JSON but for its last byte', () => Buffer.from('{"v":2}x'), 400],
     ['the version as a string', () => body([good], { v: '2' }), 422],
     ['no version', () => body([good], { v: undefined }), 422],
     ['no matches', () => body([], {}), 422],
+    ['matches with a length, not a list', () => body([], { matches: { length: 1 } }), 422],
     ['id 9-9', () => bad({ id: '9-9' }), 422],
     ['markup as an id', () => bad({ id: '<b>' }), 422],
     ['a repeated id', () => body([m('1-1'), m('1-1')]), 422],
