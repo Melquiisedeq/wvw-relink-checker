@@ -47,6 +47,60 @@ const rig = (page, { write, exec }) => page.evaluate(({ write, exec }) => {
   };
 }, { write, exec });
 
+// The page's timers move only by runFor: the word's 1.4 s is stepped through, not waited for.
+test.describe('what a screen reader is told of a copy', () => {
+  test.use({ clock: 'playwright' });
+
+  test("'copied', from a keep and from a spawn, by mouse and by keyboard, again while the word is still up", async ({ page, wvw, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const { target, obj } = await badge(page, wvw);
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000);
+    const pop = page.locator(POP);
+    const region = pop.locator(':scope > [role="status"]'), words = pop.locator('.wvw-wp-note');
+    const spawn = pop.getByRole('button', { name: /^Blue spawn waypoint/ });
+    for (const [what, copy] of [
+      ['a keep, mouse', () => target.click()],
+      ['a keep, keyboard', () => pop.locator(`[data-obj="${obj}"] + .wvw-wp-key`).press('Enter')],
+      ['a spawn, mouse', () => spawn.click()],
+      ['a spawn, keyboard', () => spawn.press(' ')],
+    ]) {
+      await copy();
+      await expect(words, what).toHaveCount(1);
+      await page.clock.runFor(100);
+      await expect(region, what).toHaveText('copied');
+      // Emptied with the word on the map.
+      await page.clock.runFor(1400);
+      await expect(region, `${what}: then emptied`).toHaveText('');
+      await expect(words, what).toHaveCount(0);
+    }
+    // Every change of the region's text, as a screen reader would be handed it.
+    await region.evaluate(el => {
+      window.__said = [];
+      new MutationObserver(() => window.__said.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true });
+    });
+    const said = () => page.evaluate(() => window.__said);
+    await spawn.click();
+    await expect(words).toHaveCount(1);
+    await page.clock.runFor(800);
+    await spawn.click();
+    await expect(words).toHaveCount(2);
+    await page.clock.runFor(800);
+    expect(await said(), "past the first copy's 1.4 s, the second is still said").toEqual(['copied', '', 'copied']);
+    await page.clock.runFor(800);
+    expect(await said(), 'and leaves by its own').toEqual(['copied', '', 'copied', '']);
+    // A pick made while the word is still up.
+    await spawn.click();
+    await expect(words).toHaveCount(1);
+    await page.clock.runFor(100);
+    await expect(region).toHaveText('copied');
+    await pop.locator(`[data-obj="${obj}"]`).press('Enter');
+    await expect(region).toHaveText(/details under Objective$/);
+    await page.clock.runFor(1500);
+    await expect(words).toHaveCount(0);
+    await expect(region, "the pick's words stay").toHaveText(/details under Objective$/);
+  });
+});
+
 test.describe('copying the waypoint link', () => {
   test('clipboard allowed: exactly the [&...] code is copied and the badge says so', async ({ page, wvw, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -76,7 +130,7 @@ test.describe('copying the waypoint link', () => {
     const copied = () => page.evaluate(() => navigator.clipboard.readText());
     await expect(pop.getByRole('button', { name: /spawn waypoint/ })).toHaveCount(3);
     await pop.getByRole('button', { name: /^Blue spawn waypoint/ }).click();
-    await expect(pop.getByText('copied')).toBeVisible();
+    await expect(pop.locator('.wvw-wp-note', { hasText: 'copied' })).toBeVisible();
     expect(await copied(), "blue's").toBe(code(1018));
     await pop.getByRole('button', { name: /^Red spawn waypoint/ }).press('Enter');
     await expect.poll(copied, { message: "red's" }).toBe(code(1019));
@@ -137,7 +191,7 @@ test.describe('copying the waypoint link', () => {
       }
     }
     await pop.getByRole('button', { name: /^Red spawn waypoint/ }).click();
-    await expect(pop.getByText('copied')).toBeVisible();
+    await expect(pop.locator('.wvw-wp-note', { hasText: 'copied' })).toBeVisible();
     expect(await covered('.wvw-wp-note'), "red's word under a control").toBe(0);
   });
 
