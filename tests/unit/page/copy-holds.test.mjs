@@ -43,6 +43,14 @@ test('copyHolds: a match whose own `at` is past LATEST_SUMMARY_FRESH_MS is left 
   assert.deepEqual(holding(Object.fromEntries(IDS.map((id, i) => [id, i === IDS.length - 1 ? 10e3 : 5 * MIN]))).holds(), ['2-5']);
 });
 
+test('copyHolds: a tier of the week on show that the board lacks is the game\'s to list; last week\'s, a relink\'s ended one, is not (js/api.js)', () => {
+  const { p } = holding({});
+  const without = (id) => { const h = p.call('copyHolds', shown.filter((m) => m.id !== id)); return h && [...h]; };
+  assert.equal(without('1-3'), null, 'the game listed the region without tier 3');
+  p.call('latestSummaryLearn', { '2-5': { start: Date.parse('2026-10-31T02:00:00Z'), score: 7, at: p.clock.now / 1000 - 10 } }, true);
+  assert.deepEqual(without('2-5'), IDS.filter((id) => id !== '2-5'), 'tier 5 ended with last week');
+});
+
 test('copyHolds: the age is on the servers\' clock, a device behind or ahead of it (js/api.js)', () => {
   const every = (age) => Object.fromEntries(IDS.map((id) => [id, age]));
   // The device 3 min behind: by its own clock a copy 2 min old would read as written in the future.
