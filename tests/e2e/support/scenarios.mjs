@@ -127,12 +127,13 @@ export const copyAheadAtTurn = ({ lag = 10, min = 6 } = {}) =>
   gw2.match(FOCUS).resetOnTime().advance(12).pageOpens().newWeek({ relink: true }).olderPool(lag, { every: true }).advance(min);
 
 // The NA week turns and the game's list leaves the region out from 5 min past the reset to 55, its every answer a 404
-// from 44 to 47, our copy turning the tiers one by one: 2 at the reset, 3 and 4 at 30 min, 1 at 40. The teams move as
+// from 44 to 47, our copy turning the tiers one by one: 2 at 7 min, 3 and 4 at 30 min, 1 at 40. The teams move as
 // in copyAheadAtTurn. The page opens `opens` min past the reset (23 or 45), or before it.
 export const leftOutAtTurn = ({ opens = null } = {}) => {
   const from = (tl, min) => (min === opens ? tl.pageOpens() : tl);
-  const at23 = from(gw2.match('1-2').resetOnTime().advance(12), null).latestHeld(true, { ids: ['1-1', '1-3', '1-4'] })
-    .newWeek({ relink: true }).olderPool(10, { every: true }).advance(5).olderPool(0).regionGone('1').advance(18);
+  const at23 = from(gw2.match('1-2').resetOnTime().advance(12), null).latestHeld(true, { ids: ['1-1', '1-2', '1-3', '1-4'] })
+    .newWeek({ relink: true }).olderPool(10, { every: true }).advance(5).olderPool(0).regionGone('1').advance(2)
+    .latestHeld(false, { ids: ['1-2'] }).advance(16);
   const at45 = from(at23, 23).advance(7).latestHeld(false, { ids: ['1-3', '1-4'] }).advance(10).latestHeld(false, { ids: ['1-1'] })
     .advance(4).status(404, { visitor: true }).advance(1);
   return from(at45, 45).advance(2).status(null).advance(8).regionGone(null).advance(7);

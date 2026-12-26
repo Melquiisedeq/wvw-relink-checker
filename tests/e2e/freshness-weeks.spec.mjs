@@ -643,7 +643,7 @@ const said = page => page.evaluate(() => [...document.querySelectorAll('body, bo
 const oldNumbers = async page => (await said(page)).filter(t => OLD_SHOWN.test(t));
 
 for (const [opens, name, steps] of [
-  [null, 'a tab open since before the reset', { 6: '2', 14: '2', 17: '2', 24: '2', 32: '2 3 4', 42: '1 2 3 4', 46: '1 2 3 4', 54: '1 2 3 4', 61: '1 2 3 4' }],
+  [null, 'a tab open since before the reset', { 6: '', 9: '2', 14: '2', 17: '2', 24: '2', 32: '2 3 4', 42: '1 2 3 4', 46: '1 2 3 4', 54: '1 2 3 4', 61: '1 2 3 4' }],
   [23, 'a page opened 23 min past the reset', { 24: '2', 28: '2', 32: '2 3 4', 42: '1 2 3 4', 46: '1 2 3 4', 54: '1 2 3 4', 61: '1 2 3 4' }],
   [45, 'a page opened with the game refusing this visitor every read', { 46: '1 2 3 4', 54: '1 2 3 4', 61: '1 2 3 4' }],
 ]) {
@@ -685,7 +685,7 @@ for (const [opens, name, steps] of [
         const body = async (id, at) => (await names(page, wvw.timeline.body(id, at - wvw.recordedAt))).sort();
         const teams = await page.evaluate(sel => Object.fromEntries([...document.querySelectorAll(sel)].map(b => [b.dataset.matchId,
           [...b.querySelectorAll('.standing-side-name')].map(e => e.textContent).sort()])), NA);
-        const live = turned.split(' ').map(t => `1-${t}`);
+        const live = turned.split(' ').filter(Boolean).map(t => `1-${t}`);
         expect(ids(board), `the cards, ${min} min past the reset`).toBe('1-1 1-2 1-3 1-4');
         await expect(page.locator('#standingsGridEU > .standing-match'), 'the other region').toHaveCount(5);
         expect(board.filter(c => !c.stale && !c.waiting.length).map(c => c.id), `the live tiers at ${min} min`).toEqual(live);
@@ -695,10 +695,11 @@ for (const [opens, name, steps] of [
           expect(teams[id], `the teams of ${id} at ${min} min`).toEqual(await body(id, told.includes(id) ? turn + min * MIN : turn - MIN));
           expect(stale, `the sides of ${id} not live at ${min} min`).toBe(live.includes(id) ? 0 : 3);
         }
-        await expect(page.locator('.standings-alert .retry-btn')).toHaveCount(0);
+        // Until a tier turns the region says that its reset is on, the button hidden.
+        await expect(page.locator(`.standings-alert .retry-btn${live.length ? '' : ':visible'}`)).toHaveCount(0);
         await expect(page.locator('#relinkBanner')).not.toContainText('unknown');
-        if (turned === '2' && min >= 14) {
-          // The Highlights count the one live tier, never the week that ended on the others.
+        if (turned === '2' && min >= 17) {
+          // Ten minutes into the one live tier, the Highlights count it, never the week that ended on the others.
           const tiles = page.getByRole('region', { name: 'Highlights, NA' });
           await expect.poll(async () => [...new Set(await tiles.locator('.hl-grid .hl-tier').allTextContents())],
             { message: `the tiers in the Highlights at ${min} min` }).toEqual(['T2']);
