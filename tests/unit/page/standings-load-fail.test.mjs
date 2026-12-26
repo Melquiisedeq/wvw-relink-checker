@@ -140,6 +140,17 @@ test('showRegion: right after the region\'s reset, an empty answer leaves the ta
   assert.deepEqual(region(p, one), { drawn: ids(one), said: 'synced', again: [] });
 });
 
+test('showRegion: right after the reset, a region left out and filled with nothing but the week that ended is drawn, not said synced, and asked again (js/standings.js)', () => {
+  const p = fresh();
+  const na = matches.filter((m) => m.id[0] === '1');
+  p.clock.now = p.call('lastResetOf', 'NA', p.clock.now) + 7 * 24 * 60 * MIN + 3 * MIN;
+  p.run("shortSince.set('NA', lastResetOf('NA', Date.now()))");
+  assert.ok(na.every((m) => !p.call('matchIsLive', m)), 'the week ended');
+  assert.deepEqual(region(p, na, 'NA'), { drawn: ids(na), said: null, again: ['NA standings'] });
+  const turned = { ...na[0], end_time: new Date(p.clock.now + MIN).toISOString() };
+  assert.deepEqual(region(p, [turned, ...na.slice(1)], 'NA'), { drawn: ids(na), said: 'synced', again: [] }, 'one tier of it live');
+});
+
 // The extra tries after a failed load (js/standings.js planStandingsRetry), read off what each failed board says.
 function retrying(used) {
   const p = fresh();

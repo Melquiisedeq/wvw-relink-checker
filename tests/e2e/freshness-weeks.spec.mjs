@@ -646,6 +646,7 @@ for (const [opens, name, steps] of [
   [null, 'a tab open since before the reset', { 6: '2', 14: '2', 17: '2', 24: '2', 32: '2 3 4', 42: '1 2 3 4', 46: '1 2 3 4', 54: '1 2 3 4', 61: '1 2 3 4' }],
   [23, 'a page opened 23 min past the reset', { 24: '2', 28: '2', 32: '2 3 4', 42: '1 2 3 4', 46: '1 2 3 4', 54: '1 2 3 4', 61: '1 2 3 4' }],
   [42, 'a page opened with the copy whole on the new week', { 43: '1 2 3 4', 46: '1 2 3 4', 54: '1 2 3 4', 61: '1 2 3 4' }],
+  [45, 'a page opened with the game refusing this visitor every read', { 46: '1 2 3 4', 54: '1 2 3 4', 61: '1 2 3 4' }],
 ]) {
   test.describe('NA left out of the game\'s list after the reset', () => {
     test.use({ clock: 'playwright', timeline: leftOutAtTurn({ opens }), reducedMotion: 'reduce' });
@@ -657,7 +658,22 @@ for (const [opens, name, steps] of [
       if (opens === null) {
         await load(page, wvw);
         await expect.poll(async () => (await oldNumbers(page)).length, { message: 'the marked week on show before the reset' }).toBeGreaterThan(20);
-        await page.clock.setSystemTime(turn + 5000);
+        // The week's end_time comes 2 min before the reset. Over it on the page's own timers, a map open: the map
+        // stays, and nothing waits for the next load.
+        await page.clock.setSystemTime(turn - 2 * MIN - 40000);
+        await jump(page, wvw, 30000);
+        await openMap(page, wvw, page.locator('.tier-map-btn[aria-label*="NA Tier 1"]'));
+        expect((await oldNumbers(page)).length, 'the marked week on show to its end').toBeGreaterThan(20);
+        const held = page.locator('.info-popover').getByText(/objectives held/i);
+        await expect(held, 'the open map counting the objectives held').toBeVisible();
+        await jump(page, wvw, 20000);
+        expect(await oldNumbers(page), 'numbers of the week 10 s past its end, in the open map and on the board').toEqual([]);
+        await expect(held, 'the week over, in the open map').toHaveCount(0);
+        await expect(page.locator(".info-popover .wvw-plot g[role='button']").first(), 'the open map').toBeAttached();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.info-popover')).toHaveCount(0);
+        await expect(page.locator('.tier-map-btn[aria-label*="NA Tier 1"]'), 'its button, on the board drawn under it').toBeFocused();
+        await page.clock.setSystemTime(turn + MIN);
       } else {
         await page.goto(wvw.url);
         await wvw.settle();
@@ -672,6 +688,7 @@ for (const [opens, name, steps] of [
           [...b.querySelectorAll('.standing-side-name')].map(e => e.textContent).sort()])), NA);
         const live = turned.split(' ').map(t => `1-${t}`);
         expect(ids(board), `the cards, ${min} min past the reset`).toBe('1-1 1-2 1-3 1-4');
+        await expect(page.locator('#standingsGridEU > .standing-match'), 'the other region').toHaveCount(5);
         expect(board.filter(c => !c.stale && !c.waiting.length).map(c => c.id), `the live tiers at ${min} min`).toEqual(live);
         // A single tier left is told by the teams the others leave (deduceLineup), its scores waiting.
         const told = live.length < 3 ? live : ids(board).split(' ');

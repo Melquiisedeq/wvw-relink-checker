@@ -3239,6 +3239,28 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   let liveMatch = match;
   let hotFresh = false;
 
+  // The open tab from liveMatch. Live or not is asked at every paint, never kept from the opening: a tier can turn over
+  // while the maps are open.
+  let paintedLive = matchIsLive(match);
+  const paintLive = () => {
+    const now = byType.get(current);
+    const live = matchIsLive(liveMatch);
+    paintedLive = live;
+    paintBoard(liveMatch, live);
+    if (plotWrap && plotWrap.applyLive && now) plotWrap.applyLive(now, live, liveMatch);
+    // The panel was born from a click and then stood still: the marker beside it can change hands, tier or
+    // guild meanwhile. applyLive rewrites the point in place, so repainting is all it takes.
+    if (selected) renderObjectiveDetail(detail, selected, liveMatch);
+    if (plotWrap) {
+      const old = plotWrap.querySelector('.wvw-scorebar');
+      const sb = buildScoreBar(now, live);
+      if (old) old.remove();
+      if (sb) plotWrap.appendChild(sb);
+    }
+    paintCorners();
+    paintNote();
+  };
+
   // One fetch of this tier's match and the repaint when it lands, on opening and then on the poll. Stamped when
   // asked, not when answered, so a catch-up and the poll do not both fire for the same gap. The sequence number
   // keeps a slow answer from painting over a newer one that overtook it, unless the older answer is a body of the
@@ -3297,23 +3319,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     hotFresh = true;
     recordFightSamples([fresh], asked);
     markHotTab(liveMatch);
-    const now = byType.get(current);
-    // Asked of the answer that just arrived, not of the match this popover opened with: a tier can turn over
-    // while the maps are open.
-    const live = matchIsLive(fresh);
-    paintBoard(fresh, live);
-    if (plotWrap && plotWrap.applyLive && now) plotWrap.applyLive(now, live, fresh);
-    // The panel was born from a click and then stood still: the marker beside it can change hands, tier or
-    // guild meanwhile. applyLive rewrites the point in place, so repainting is all it takes.
-    if (selected) renderObjectiveDetail(detail, selected, fresh);
-    if (plotWrap) {
-      const old = plotWrap.querySelector('.wvw-scorebar');
-      const sb = buildScoreBar(now, live);
-      if (old) old.remove();
-      if (sb) plotWrap.appendChild(sb);
-    }
-    paintCorners();
-    paintNote();
+    paintLive();
     // A rise after a gap is dated by the history, unread here since the gap began: once, then killSheetAt passes gapFrom.
     const gapFrom = (newestMatches.get(match.id) || {}).gapFrom;
     if (gapFrom && killSheetAt < gapFrom) {
@@ -3346,6 +3352,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   clearInterval(mapTickTimer);
   mapTickTimer = setInterval(() => {
     tickRi(stage);
+    if (matchIsLive(liveMatch) !== paintedLive) paintLive();   // the week ended under the open map
     // The kills' silence grows by the second as the score's age does: swords, badge and corner are judged together.
     if (hotMarked) markHotTab(liveMatch); else paintCorners();
     paintNote();

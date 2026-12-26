@@ -608,9 +608,9 @@ const byId = (a, b) => {
 };
 
 const asList = (v) => (Array.isArray(v) ? v : [v]);
-const rereadSettled = (url, timeoutMs) => Promise.allSettled(
-  Array.from({ length: MATCH_REREADS }, () => fetchJson(url, 0, 'no-store', timeoutMs)));
-const rereadMatches = async (url, timeoutMs) => (await rereadSettled(url, timeoutMs))
+const rereadSettled = (url, timeoutMs, times = MATCH_REREADS) => Promise.allSettled(
+  Array.from({ length: times }, () => fetchJson(url, 0, 'no-store', timeoutMs)));
+const rereadMatches = async (url, timeoutMs, times) => (await rereadSettled(url, timeoutMs, times))
   .flatMap((r) => (r.status !== 'fulfilled' ? [] : asList(r.value)));
 
 // The time of this browser's fight log reading a body is behind (js/maps-early.js,
@@ -723,8 +723,10 @@ async function fetchMatches(url, timeoutMs = REQUEST_TIMEOUT_MS, regions = []) {
   let list;
   if (need.length === 0) list = raw.map(keepNewestMatch);
   else {
+    // Of a region the whole list left out, known short (js/standings.js), one read says whether the ids answer.
+    const gone = (id) => regionShort(id[0] === '1' ? 'NA' : 'EU') && !raw.some((m) => isMatchBody(m) && m.id[0] === id[0]);
     const again = await rereadMatches(
-      `${API_BASE}/wvw/matches?ids=${need.map(encodeURIComponent).join(',')}`, timeoutMs);
+      `${API_BASE}/wvw/matches?ids=${need.map(encodeURIComponent).join(',')}`, timeoutMs, need.every(gone) ? 1 : undefined);
     const out = new Map();
     for (const m of [...raw, ...again]) if (isMatchBody(m)) out.set(m.id, keepNewestMatch(m));
     for (const id of holes) {
