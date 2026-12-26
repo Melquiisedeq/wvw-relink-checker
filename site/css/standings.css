@@ -55,6 +55,11 @@
 }
 .leaderboard-link svg{display:block;}
 .standings-grid{display:flex;flex-direction:column;gap:10px;}
+/* Beside the centre the tiers take part of the column's padding: the longest team name fits whole, clear of a
+   four-digit VP. */
+@media (min-width:1400px){
+  .standings-grid{margin-inline:-13px;}
+}
 .standing-match{border:1px solid rgba(255,255,255,.05);padding:9px 10px;container:tier / inline-size;}
 /* The name on the left, the buttons (.tier-action) on the right; the ones that do not fit wrap to a line of their own. */
 .standing-match-title{
