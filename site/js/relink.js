@@ -191,7 +191,22 @@ async function readTimer(url) {
   return fetchJson(`${url}?fresh=${Date.now()}`).catch(() => first);   // an old copy beats none
 }
 
+// Unread, the assignment timer makes any reset a relink (relinkReset, js/standings.js), which holds the tiers our copy
+// turned for RESET_ARRIVAL_MS: that long it is owed, and asked each minute.
+const ASSIGN_RETRY_MS = 60 * 1000;
+let assignRetry = 0;
+const assignOwed = () => (assignNA === null && sinceReset('NA') < RESET_ARRIVAL_MS)
+  || (assignEU === null && sinceReset('EU') < RESET_ARRIVAL_MS);
+
+// The timer just read: a board drawn without it may lack tiers the peek does not see (peekLatest), so it is loaded
+// again, after the load under way and an open popover.
+function loadForAssign() {
+  if (activeTrigger || standingsInFlight) assignRetry = setTimeout(loadForAssign, 5000);
+  else if (standingsFailed.length || regionShort('NA') || regionShort('EU')) loadStandings();
+}
+
 async function fetchTimers() {
+  const owed = assignOwed();
   // Both reads start together; each settles on its own, so one failing must not cost the other its figures.
   const [lockoutRead, assignRead] = await Promise.allSettled([
     readTimer(`${API_BASE}/wvw/timers/lockout`),
@@ -212,6 +227,10 @@ async function fetchTimers() {
   }
   bannerMayDraw = true;
   updateRelinkBanner();
+  if (!owed) return;
+  clearTimeout(assignRetry);
+  if (assignOwed()) assignRetry = setTimeout(fetchTimers, ASSIGN_RETRY_MS);
+  else loadForAssign();
 }
 
 // Tiers publish the new week one at a time, so the one furthest ahead has seen the reset.

@@ -700,6 +700,63 @@ test('fetchTimers: both clocks are asked before either answers, and one failing 
   assert.equal(page.run('assignNA'), Date.UTC(2026, 11, 2));
 });
 
+test('fetchTimers: at a reset, an assignment timer that failed is asked again each minute, and its answer loads a board drawn without it (js/relink.js)', async () => {
+  for (const region of ['NA', 'EU']) {
+    const p = fresh();
+    const turn = p.call('lastResetOf', region, p.clock.now) + p.run('RELINK_WEEK_MS');
+    p.clock.now = turn + 5 * MIN;
+    // A tier of the region already on the new week: the copy's others are held all the same.
+    p.set(`reset${region}`, turn + p.run('RELINK_WEEK_MS'));
+    const later = new Date(p.clock.now + 60 * DAY).toISOString();
+    let up = false, timers = [], loads = 0, id = 0;
+    p.set('setTimeout', (fn, ms) => { timers.push([fn, ms, ++id]); return id; });
+    p.set('clearTimeout', (gone) => { timers = timers.filter((t) => t[2] !== gone); });
+    p.set('readTimer', async (url) => { if (!up && url.endsWith('teamAssignment')) throw new Error('502'); return { na: later, eu: later }; });
+    p.set('loadStandings', async () => { loads++; });
+    const due = () => timers.map(([fn, ms]) => [fn.name, ms]);
+    const read = async (answers) => { up = answers; await p.run('fetchTimers()'); };
+    const fire = () => timers.shift()[0]();
+
+    p.run('standingsFailed = [{}]');
+    for (let i = 0; i < 2; i++) {
+      await read(false);
+      assert.deepEqual(due(), [['fetchTimers', MIN]], 'one more try, a minute on');
+    }
+    assert.equal(loads, 0, 'nothing learnt, nothing loaded');
+    up = true;
+    await fire();
+    assert.deepEqual([due(), loads], [[], 1], 'the answer ends the tries and loads the board');
+    await read(true);
+    assert.equal(loads, 1, 'a timer already known loads nothing');
+
+    const forget = () => p.run('assignNA = assignEU = null');
+    p.run('standingsFailed = []');
+    forget();
+    await read(true);
+    assert.equal(loads, 1, 'a whole board needs no load');
+    p.run(`shortSince.set('${region}', ${turn})`);
+    forget();
+    await read(true);
+    assert.equal(loads, 2, 'a region the game gave in part');
+
+    for (const busy of ['standingsInFlight = true', 'activeTrigger = {}']) {
+      const was = loads;
+      p.run(busy);
+      forget();
+      await read(true);
+      assert.deepEqual([due(), loads], [[['loadForAssign', 5000]], was], `held by ${busy}`);
+      p.run('standingsInFlight = false; activeTrigger = null');
+      fire();
+      assert.deepEqual([due(), loads], [[], was + 1], `and loaded after ${busy}`);
+    }
+
+    forget();
+    p.clock.now = turn + 16 * MIN;
+    await read(false);
+    assert.deepEqual(due(), [], 'past the window the ten-minute read is enough');
+  }
+});
+
 test('timerAnswerAgeMs: now minus (Expires minus max-age); null without either (js/relink.js)', () => {
   const page = fresh();
   const h = (o) => ({ get: (k) => o[k] ?? null });
