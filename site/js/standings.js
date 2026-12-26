@@ -753,7 +753,7 @@ async function loadStandings(origin = 'cycle') {
     if (euMatches) standingsRegions.add('2');
     for (const [code, list] of fromCopy ? [] : [['1', naMatches], ['2', euMatches]]) {
       const tiers = (list || []).length;
-      // A short region's tiers are this page's and the copy's: counted, they would keep the game from being asked again.
+      // A short region's tiers are this page's and the copy's: counted, the game would not be asked for the rest.
       if (tiers && !regionShort(code === '1' ? 'NA' : 'EU')) standingsTiers.set(code, tiers);
     }
     showRegion(standingsGridNA, standingsStatusNA, naMatches, 'NA', syncedAt, failed);

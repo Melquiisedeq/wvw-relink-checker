@@ -985,6 +985,10 @@ function copyHolds(shown) {
     newest = Math.max(newest, e.at || 0);
     if (e.at > 0 && now - e.at <= LATEST_SUMMARY_FRESH_MS) held.push(m.id);
   }
+  // A tier the board lacks, on a week it shows of that region.
+  for (const [id, e] of latestSummary) {
+    if (!shown.some((m) => m.id === id) && shown.some((m) => m.id[0] === id[0] && e.start === Date.parse(m.start_time))) return null;
+  }
   return newest > 0 && now - newest <= LATEST_SUMMARY_FRESH_MS ? held : null;
 }
 
