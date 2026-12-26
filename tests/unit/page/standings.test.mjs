@@ -1,7 +1,7 @@
 // The page's rules in js/standings.js, fed bodies from the e2e recording.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MIN, fresh, naTiers, teamsOf, bodyAt, clone, matches } from './harness.mjs';
+import { MIN, fresh, naTiers, teamsOf, bodyAt, clone, matches, timers } from './harness.mjs';
 
 test('deduceLineup: a tier that ended in the week of the others is the late one, and its line-up is deduced (js/standings.js)', () => {
   const p = fresh();
@@ -186,7 +186,7 @@ test('copyBoard: a body of the copy is drawn up to 6 min after its `at` by the s
   const lead = 7 * MIN;
   const at = p.clock.now;
   p.ctx.__body = { id: '1-1' };
-  p.run(`latestBodyAt.set(__body, ${at}); readCopyBodies = async () => [__body]`);
+  p.run(`matchDataCache.set('1-1', __body); latestBodyAt.set(__body, ${at}); readCopyBodies = async () => [__body]`);
   p.run(`ownClockLead = ${lead}`);
   const tryAt = async (ms) => {
     p.clock.now = at + lead + ms;
@@ -207,7 +207,7 @@ test('copyBoard: one body of the copy within 6 min draws the list, the others ol
   const p = fresh();
   const at = p.clock.now;
   p.ctx.__bodies = [{ id: '1-1' }, { id: '1-2' }];
-  p.run(`latestBodyAt.set(__bodies[0], ${at - 20 * MIN}); latestBodyAt.set(__bodies[1], ${at - MIN}); readCopyBodies = async () => __bodies; ownClockLead = 0`);
+  p.run(`matchDataCache.set('1-1', __bodies[0]); latestBodyAt.set(__bodies[0], ${at - 20 * MIN}); latestBodyAt.set(__bodies[1], ${at - MIN}); readCopyBodies = async () => __bodies; ownClockLead = 0`);
   await p.run("copyBoard(new Error('refused'))");
   p.run(`latestBodyAt.set(__bodies[1], ${at - 7 * MIN})`);
   await assert.rejects(p.run("copyBoard(new Error('refused'))"), /refused/, 'every body older');
@@ -218,7 +218,7 @@ test('copyBoard: the servers\' clock is read from the whole-second Date of an an
   p.ctx.AbortController = AbortController;
   const S = Math.floor(p.clock.now / 1000) * 1000, lead = 7 * MIN;
   p.ctx.__body = { id: '1-1' };
-  p.run(`latestBodyAt.set(__body, ${S}); readCopyBodies = async () => [__body]`);
+  p.run(`matchDataCache.set('1-1', __body); latestBodyAt.set(__body, ${S}); readCopyBodies = async () => [__body]`);
   // An answer sent 6 min and 999 ms after the body's `at` on the servers' clock; its Date says the whole second.
   p.clock.now = S + 6 * MIN + 999 + lead;
   p.set('fetch', async () => ({ ok: true, headers: { get: (h) => (h === 'Date' ? new Date(S + 6 * MIN).toUTCString() : null) }, json: async () => ({}) }));
@@ -459,6 +459,365 @@ test('relinkReset and copyTurnsWeek: a relink, named by the game\'s timer or by 
   p.set('assignEU', turn + 7 * 24 * 60 * MIN);
   p.set('relinkState', { window: turn / 1000, published: 0 });
   assert.equal(p.call('relinkReset', 'EU', turn), false, 'EU: /api/relink not read');
+});
+
+// ---- A region the game's list leaves out after a reset (js/standings.js, fillAfterReset and copyTurnsTier) -------
+// atTurn's NA `after` ms past the reset. `zero`: a page opened then, holding nothing. The copy answers with `bodies`, each
+// written 30 s ago or `ages[id]`. fill(list): what the board takes, as "id" (new week) or "id-" (the week that ended).
+function leftOut({ after = 20 * MIN, zero = false } = {}) {
+  const { p, turn, copy } = atTurn();
+  p.clock.now = turn + after;
+  if (zero) p.run('newestMatches.clear()');
+  const old = naTiers();
+  let bodies = [], ages = {}, reads = 0;
+  p.set('latestFetch', async () => {
+    reads++;
+    return { text: '', data: { at: (p.clock.now - 30e3) / 1000 } };
+  });
+  p.set('latestBodies', async (answer, ended = []) => {
+    await answer;
+    p.ctx.__b = clone(bodies);
+    p.ctx.__at = p.ctx.__b.map((b) => p.clock.now - p.run('ownClockLead') - (ages[b.id] ?? 30e3));
+    p.run('__b.forEach((b, i) => latestBodyAt.set(b, __at[i]))');
+    ended.push(...p.ctx.__b.filter((b) => !p.call('matchIsLive', b)));
+    return p.ctx.__b.filter((b) => p.call('matchIsLive', b));
+  });
+  const show = (list) => list && list.map((m) => m.id + (Date.parse(m.start_time) === turn ? '' : '-')).join(' ');
+  const fill = async (list, copyBodies = bodies, copyAges = {}) => {
+    bodies = copyBodies;
+    ages = copyAges;
+    p.clock.now += MIN;
+    for (const m of list || []) p.call('keepNewestMatch', m);   // as the read of the list does
+    return show(await p.call('fillAfterReset', 'NA', list));
+  };
+  return { p, turn, copy, old, fill, reads: () => reads };
+}
+
+test('fillAfterReset: a region left out keeps every tier, and each one the copy turned is on the new week for good (js/standings.js)', async () => {
+  for (const zero of [false, true]) {
+    for (const after of [6 * MIN, 20 * MIN]) {
+      const { copy, old, fill } = leftOut({ after, zero });
+      const what = `${zero ? 'opened from zero' : 'open since before'}, ${after / MIN} min`;
+      assert.equal(await fill([], [old[0], copy[1], old[2], old[3]]), '1-1- 1-2 1-3- 1-4-', what);
+      assert.equal(await fill([], copy), '1-1 1-2 1-3 1-4', `${what}: the copy whole`);
+      assert.equal(await fill([], old), '1-1 1-2 1-3 1-4', `${what}: the copy back on the old week`);
+      assert.equal(await fill([old[1]], old), '1-1 1-2 1-3 1-4', `${what}: the game back on the old week`);
+    }
+  }
+});
+
+test('fillAfterReset: a copy the readers stopped writing shows the week that ended, never a live one, on the servers\' clock (js/standings.js)', async () => {
+  for (const zero of [false, true]) {
+    const { p, copy, old, fill } = leftOut({ zero });
+    const age = (ms) => Object.fromEntries(copy.map((b) => [b.id, ms]));
+    const FRESH = p.run('LATEST_SUMMARY_FRESH_MS');
+    const half = [old[0], copy[1], old[2], old[3]];
+    const want = zero ? '1-1- 1-3- 1-4-' : '1-1- 1-2- 1-3- 1-4-';
+    assert.equal(await fill([], half, age(FRESH + 1)), want, 'one past the limit');
+    assert.equal(await fill([], half, { ...age(FRESH + 1), '1-4': FRESH }), '1-1- 1-2 1-3- 1-4-', 'one body on it: the readers are going');
+  }
+  const ahead = leftOut();
+  ahead.p.set('ownClockLead', 10 * MIN);
+  assert.equal(await ahead.fill([], ahead.copy), '1-1 1-2 1-3 1-4', 'the device ahead');
+});
+
+test('fillAfterReset: a live tier of the copy is of the week of the reset just past, by its start, never by when the copy was written (js/standings.js)', async () => {
+  for (const zero of [false, true]) {
+    const { p, turn, copy, old, fill } = leftOut({ zero });
+    const of = (b, start, end) => Object.assign(clone(b), { start_time: new Date(start).toISOString(), end_time: new Date(end).toISOString() });
+    const WEEK = p.run('RELINK_WEEK_MS');
+    const others = [old[0], old[2], old[3]];
+    const rest = zero ? '1-1- 1-3- 1-4-' : '1-1- 1-2- 1-3- 1-4-';
+    assert.equal(await fill([], [...others, of(copy[1], turn - 60 * MIN, turn + WEEK)]), rest, 'an hour before it, its end ahead, written now');
+    assert.equal(await fill([], [...others, of(copy[1], turn + MIN, turn + WEEK)]), rest, 'a minute after it');
+    assert.equal(await fill([], [...others, copy[1]]), '1-1- 1-2 1-3- 1-4-', 'of it');
+    assert.equal(await fill([], old), '1-1- 1-2 1-3- 1-4-', 'the week that ended again, written now');
+  }
+});
+
+test('fillAfterReset: a relink\'s first minutes are the game\'s to tell, and a tier it leaves out of a list is not last week\'s (js/standings.js)', async () => {
+  const relink = (o) => { const x = leftOut(o); x.p.set('assignNA', x.turn); return x; };
+  const inside = relink({ after: 5 * MIN });
+  assert.equal(await inside.fill([], inside.copy), '1-1- 1-2- 1-3- 1-4-', 'inside the window');
+  const past = relink();
+  assert.equal(await past.fill([], past.copy), '1-1 1-2 1-3 1-4', 'past it');
+  const fewer = relink();
+  assert.equal(await fewer.fill(fewer.copy.slice(0, 3), fewer.old), '1-1 1-2 1-3', 'one tier fewer');
+  const plain = leftOut();
+  assert.equal(await plain.fill(plain.copy.slice(0, 3), plain.old), '1-1 1-2 1-3 1-4-', 'control: a plain reset');
+});
+
+test('fillAfterReset: a tier the page itself put back in the list is not the game\'s word on a relink (js/api.js, js/standings.js)', async () => {
+  const { p, turn, copy, old, fill } = leftOut();
+  p.set('assignNA', turn);
+  const turned = [old[0], copy[1], old[2], old[3]];
+  assert.equal(await fill([], turned), '1-1- 1-2 1-3- 1-4-');
+  p.run('weekStoreRead().clear()');
+  p.call('weekStoreRead').set('1-2', { s: turn });
+  let game = [];
+  p.set('fetchJson', async () => clone(game));
+  const list = () => p.call('fetchMatches', 'https://api.guildwars2.com/v2/wvw/matches?ids=all', 1000, ['1', '2']);
+  const put = await list();
+  assert.equal(put.map((m) => m.id).join(), '1-2', 'put back by the page');
+  assert.equal(await fill(put), '1-1- 1-2 1-3- 1-4-');
+  for (const { id } of old) p.call('weekStoreRead').set(id, { s: turn });
+  assert.equal(await fill(await list()), '1-1- 1-2 1-3- 1-4-');
+  assert.equal(p.call('regionShort', 'NA'), true, 'all four put back by the page: still short');
+  p.run('weekStoreRead().clear()');
+  game = [copy[1]];
+  assert.equal(await fill(await list()), '1-1- 1-2', 'the game\'s own again: the hole above it stays, a tier below it is not last week\'s');
+});
+
+test('loadStandings: a short region\'s tiers are not the count the game gave, so the next cycle asks the game again though the copy is fresh (js/standings.js)', async () => {
+  const { p, turn, copy, fill } = leftOut({ zero: true });
+  await fill([], [copy[1]]);
+  p.run('newestMatches.clear()');
+  p.ctx.queueMicrotask = () => {};
+  const eu = clone(matches.filter((m) => m.id[0] === '2'))
+    .map((m) => ({ ...m, start_time: new Date(turn - 20 * MIN).toISOString(), end_time: new Date(turn + 6 * 24 * 60 * MIN).toISOString() }));
+  let asked = 0;
+  p.set('fetchJson', async (url) => { if (url.endsWith('?ids=all')) asked++; return clone(eu); });
+  const drawn = [];
+  p.set('showRegion', (grid, status, list, region) => { if (region === 'NA') drawn.push((list || []).map((m) => m.id).join(' ')); });
+  await p.call('loadStandings', 'first');
+  assert.equal(drawn.at(-1), '1-2', 'the one tier the copy has');
+  p.call('latestSummaryLearn', Object.fromEntries([copy[1], ...eu].map((m) => [m.id, { start: Date.parse(m.start_time),
+    score: ['red', 'blue', 'green'].reduce((n, c) => n + m.scores[c], 0), at: (p.clock.now - 10e3) / 1000 }])));
+  p.set('fetchOwnApi', async () => { throw new Error('the summary is in hand'); });
+  asked = 0;
+  await p.call('loadStandings', 'cycle');
+  assert.equal(asked, 1, 'the game, asked again');
+});
+
+test('fillAfterReset: a failed read, a whole list and a region empty far from a reset stay as the game gave them, the copy unread (js/standings.js)', async () => {
+  const { p, turn, copy, old, fill, reads } = leftOut();
+  assert.equal(await fill(null, copy), null, 'a failed read');
+  assert.equal(await fill(old, copy), '1-1- 1-2- 1-3- 1-4-', 'a whole list on the week that ended');
+  assert.equal(reads(), 0);
+  p.clock.now = turn + p.run('RESET_FILL_MS') - 2 * MIN;
+  assert.equal(await fill([], old), '1-1- 1-2- 1-3- 1-4-', 'the last minute');
+  p.clock.now = turn + p.run('RESET_FILL_MS');
+  const before = reads();
+  assert.equal(await fill([], old), '', 'past it');
+  assert.equal(p.call('regionShort', 'NA'), false, 'past it, not known left out: the copy draws the cycles again');
+  assert.equal(reads(), before);
+  // Whole again, NA answers to the reset window's rules: a copy that turned one tier is no longer enough.
+  const back = leftOut({ after: 5 * MIN });
+  const offer = (b) => {
+    back.p.ctx.__b = b;
+    back.p.run('__b.forEach((b) => latestBodyAt.set(b, Date.now() - 30000))');
+    return back.p.call('copyWeekHeldBack', b[1], b);
+  };
+  assert.equal(await back.fill([], back.old), '1-1- 1-2- 1-3- 1-4-');
+  const one = [back.old[0], back.copy[1], back.old[2], back.old[3]];
+  assert.equal(offer(one), false, 'left out: a tier turns alone');
+  await back.fill(back.old);
+  back.p.set('resetNA', back.turn - back.p.run('RELINK_WEEK_MS'));
+  assert.equal(offer(one), true, 'whole: held back');
+});
+
+test('fillAfterReset: a copy that does not answer holds the board LATEST_WAIT_MS, and the countdown reads the tiers it fills (js/standings.js)', async () => {
+  const { p, old } = leftOut();
+  p.set('latestFetch', () => new Promise(() => {}));
+  const clock = timers(p);
+  const filling = p.call('fillAfterReset', 'NA', []);
+  clock.run(p.run('LATEST_WAIT_MS'));
+  const list = await filling;
+  assert.equal(list.map((m) => m.id).join(' '), '1-1 1-2 1-3 1-4');
+  p.call('updateRelinkFromMatches', list, []);
+  assert.equal(p.run('relinkNA'), Math.max(...old.map((m) => Date.parse(m.end_time))), 'the end of the tiers on show');
+});
+
+// A relink that ends EU's last tier, the game's timer already naming the next one: the game gives the four tiers left, the
+// copy still holds the fifth on the week that ended.
+test('fillAfterReset: a tier missing from a list the game gave in part is last week\'s only for TIER_FILL_MS, and a last tier the relink ended gets no deduced line-up (js/standings.js)', async () => {
+  for (const zero of [false, true]) {
+    for (const [after, want] of [[20 * MIN, '2-1 2-2 2-3 2-4 2-5-'], [3 * 60 * MIN, '2-1 2-2 2-3 2-4'], [23 * 60 * MIN, '2-1 2-2 2-3 2-4']]) {
+      const p = fresh();
+      const WEEK = p.run('RELINK_WEEK_MS');
+      const turn = p.call('lastResetOf', 'EU', p.clock.now) + WEEK;
+      p.clock.now = turn + after;
+      p.set('assignEU', turn + 4 * WEEK);
+      const eu = clone(matches.filter((m) => m.id[0] === '2'));
+      assert.equal(eu.length, 5);
+      const old = eu.map((m) => bodyAt(m, turn - WEEK)), now = eu.slice(0, 4).map((m) => bodyAt(m, turn));
+      if (!zero) for (const m of old) p.call('keepNewestMatch', m);
+      for (const m of now) p.call('keepNewestMatch', m);
+      p.ctx.__copy = [...clone(now), old[4]];
+      p.run('__copy.forEach((b) => latestBodyAt.set(b, Date.now() - 30000))');
+      p.set('latestFetch', async () => ({ text: '', data: {} }));
+      p.set('latestBodies', async (answer, ended) => { ended.push(old[4]); return p.ctx.__copy.slice(0, 4); });
+      await p.call('startLatest');
+      const what = `${zero ? 'opened from zero' : 'open since before'}, ${after / MIN} min`;
+      const list = await p.call('fillAfterReset', 'EU', clone(now));
+      assert.equal(list.map((m) => m.id + (Date.parse(m.start_time) === turn ? '' : '-')).join(' '), want, what);
+      for (const m of list) p.run(`matchDataCache.set('${m.id}', ${JSON.stringify(m)})`);
+      p.run("standingsRegions.add('2')");
+      assert.deepEqual([...p.call('standingsBoard', list)].filter((m) => m.lineupOnly || m.waitingId), [], `${what}: no line-up made up for it`);
+    }
+  }
+});
+
+test('deduceLineup: a tier left out keeps its line-up; the last only as a plain reset moves teams, one up and two staying, or on the game giving it (js/standings.js)', async () => {
+  const p0 = fresh();
+  const eu = clone(matches.filter((m) => m.id[0] === '2'));
+  // Team `a` of the ended week and team `b` trade places in the new one.
+  const trade = (list, [a, b]) => JSON.parse(JSON.stringify(list).replaceAll(a, 'x').replaceAll(b, a).replaceAll('x', b));
+  const page = (late, trades = []) => {
+    const p = fresh();
+    const WEEK = p.run('RELINK_WEEK_MS');
+    const turn = p.call('lastResetOf', 'EU', p.clock.now) + WEEK;
+    p.clock.now = turn + 20 * MIN;
+    p.set('assignEU', turn + 4 * WEEK);
+    p.set('latestFetch', async () => ({ text: '', data: {} }));
+    const old = eu.map((m) => bodyAt(m, turn - WEEK));
+    const now = trades.reduce(trade, eu.map((m) => bodyAt(m, turn))).filter((m) => m.id !== late);
+    for (const m of [...old, ...now]) p.call('keepNewestMatch', m);
+    const teams = new Set(eu.flatMap((m) => ['red', 'blue', 'green'].map((c) => p.call('matchTeamId', m, c))));
+    return async (given) => {
+      const list = await p.call('fillAfterReset', 'EU', clone([...now, ...old.filter((m) => given.includes(m.id))]));
+      assert.equal(list.length, 5);
+      return p.call('deduceLineup', list, teams, 5)?.id;
+    };
+  };
+  assert.equal(await page('2-3')([]), '2-3', 'left out, the tier after it given: the tiers are still five');
+  const team = (id, color) => p0.call('matchTeamId', eu.find((m) => m.id === id), color);
+  const plain = [[team('2-4', 'green'), team('2-5', 'red')]];
+  assert.equal(await page('2-5', plain)([]), '2-5', 'the last left out, one of its teams a tier up');
+  assert.equal(await page('2-5', [[team('2-3', 'green'), team('2-5', 'red')]])([]), undefined, 'one of its teams two tiers up: a relink');
+  assert.equal(await page('2-5', [...plain, [team('2-4', 'blue'), team('2-5', 'blue')]])([]), undefined, 'two of its teams up: a relink');
+  const last = page('2-5');
+  assert.equal(await last([]), undefined, 'none of its teams anywhere else: a relink that ended it');
+  assert.equal(await last(['2-5']), '2-5', 'the last given again, on the week that ended');
+});
+
+test('copyBoard: a region with nothing on show is drawn from the copy, on the rules of a region left out (js/standings.js)', async () => {
+  const DAY = 24 * 60 * MIN;
+  const board = async (x, copyBodies, ages) => {
+    await x.fill(null, copyBodies, ages);
+    const list = await x.p.call('copyBoard', new Error('refused')).catch((e) => e.message);
+    return typeof list === 'string' ? list : list.map((m) => m.id + (Date.parse(m.start_time) === x.turn ? '' : '-')).join(' ');
+  };
+  const half = ({ old, copy }) => [old[0], copy[1], old[2], old[3]];
+  const zero = (o) => leftOut({ zero: true, ...o });
+  const night = zero();
+  assert.equal(await board(night, half(night)), '1-1- 1-2 1-3- 1-4-', '20 min past the reset');
+  const relink = zero({ after: 5 * MIN });
+  relink.p.set('assignNA', relink.turn);
+  assert.equal(await board(relink, half(relink)), '1-1- 1-3- 1-4-', 'a relink\'s first minutes: no teams told');
+  const mid = zero({ after: 3 * DAY });
+  assert.equal(await board(mid, mid.copy), '1-1 1-2 1-3 1-4', 'three days in');
+  const late = zero({ after: 3 * DAY });
+  assert.equal(await board(late, half(late)), '1-2', 'three days in, a tier still on the week that ended');
+  const FRESH = mid.p.run('LATEST_SUMMARY_FRESH_MS');
+  const all = (ms) => Object.fromEntries(mid.copy.map((m) => [m.id, ms]));
+  const stopped = zero({ after: 3 * DAY });
+  assert.equal(await board(stopped, stopped.copy, all(FRESH + 1)), 'refused', 'the readers stopped');
+  // A region on show stays as it is, whatever the copy has of its other tiers.
+  const shown = zero({ after: 3 * DAY });
+  shown.p.run(`matchDataCache.set('1-2', ${JSON.stringify(shown.copy[1])})`);
+  assert.equal(await board(shown, shown.copy), '1-2', 'the region on show');
+});
+
+test('fetchMatches: of a region known left out, the ids it lacks are asked for once a load, not twice (js/api.js)', async () => {
+  const { p, turn, copy, old, fill } = leftOut();
+  for (const { id } of old) p.call('weekStoreRead').set(id, { s: turn });
+  let game = [], byId = 0;
+  p.set('fetchJson', async (url) => { if (url.includes('ids=1-')) { byId++; return []; } return clone(game); });
+  const asked = async () => { byId = 0; await p.call('fetchMatches', 'https://api.guildwars2.com/v2/wvw/matches?ids=all', 1000, ['1', '2']); return byId; };
+  const twice = p.run('MATCH_REREADS');
+  assert.equal(await asked(), twice, 'not known left out');
+  await fill([], old);
+  assert.equal(await asked(), 1);
+  game = [copy[0]];
+  assert.equal(await asked(), twice, 'a tier of it given: the others may be an answer away');
+});
+
+// ---- The board at the end of the week it shows (js/standings.js, watchWeekEnd) -------
+// NA drawn before its reset, a tier of it on the week before, on the page's own timers. `drew`: the draws since, as the live tiers in each.
+function weekEnding() {
+  const p = fresh();
+  const list = naTiers();
+  const end = Date.parse(list[0].end_time);
+  assert.ok(list.every((m) => Date.parse(m.end_time) === end));
+  list[3] = bodyAt(list[3], Date.parse(list[3].start_time) - p.run('RELINK_WEEK_MS'));
+  p.clock.now = end - 10 * MIN - 7000;
+  const heard = {};
+  p.ctx.document = { visibilityState: 'visible', addEventListener: (type, fn) => { heard[type] = fn; } };
+  const drew = [], after = [];
+  p.set('renderStandingsRegion', (grid, l) => { drew.push(l.filter((m) => p.call('matchIsLive', m)).length); });
+  for (const f of ['paintGuildFound', 'markAfterRepaint', 'setStandingsStatus']) p.set(f, () => {});
+  for (const f of ['paintMapBadges', 'showArrow', 'updateRelinkBanner']) p.set(f, () => { after.push(f); });
+  p.set('fetchJson', () => { throw new Error('a read'); });
+  p.set('fetchOwnApi', () => { throw new Error('a read'); });
+  for (const m of list) p.run(`matchDataCache.set('${m.id}', ${JSON.stringify(m)})`);
+  const clock = timers(p);
+  const armed = [];
+  const set = p.ctx.setTimeout;
+  p.ctx.setTimeout = (fn, ms) => { armed.push(ms); return set(fn, ms); };
+  p.run('bannerMayDraw = true');
+  p.ctx.__list = list;
+  p.run("showRegion({}, {}, __list, 'NA', 0, [])");
+  return { p, end, clock, drew, after, armed, heard };
+}
+
+test('watchWeekEnd: the instant the week on show ends, the board is drawn again as ended, once and reading nothing (js/standings.js)', () => {
+  const { p, end, clock, drew, after } = weekEnding();
+  assert.deepEqual(drew, [3], 'control: drawn live');
+  clock.run(end - 1 - p.clock.now);
+  assert.deepEqual(drew, [3], 'a moment before the end');
+  clock.run(1);
+  assert.deepEqual(drew, [3, 0]);
+  assert.deepEqual(after.sort(), ['paintMapBadges', 'showArrow', 'updateRelinkBanner'], 'what else shows the week');
+  clock.run(30 * MIN);
+  assert.deepEqual(drew, [3, 0], 'nothing left to end');
+});
+
+test('watchWeekEnd: a computer or a tab asleep over the end finds the board out within WEEK_END_LOOK_MS, or on showing the tab (js/standings.js)', () => {
+  const { p, end, drew, armed, heard } = weekEnding();
+  assert.equal(armed.at(-1), p.run('WEEK_END_LOOK_MS'), 'a timer counts only the time awake');
+  p.set('peekSoon', () => {});
+  p.call('startPeeking');
+  p.clock.now = end + MIN;
+  heard.visibilitychange();
+  assert.deepEqual(drew, [3, 0]);
+});
+
+test('keepingPopover: the open popover moves to the button of its name on the new board, and closes with none (js/standings.js)', () => {
+  const p = fresh();
+  let closed = 0;
+  p.set('closePopover', () => { closed++; });
+  const button = (name) => ({ getAttribute: () => name, replaceWith(b) { board[board.indexOf(this)] = b; } });
+  let board = [];
+  const grid = { contains: (b) => board.includes(b), querySelectorAll: () => board };
+  const redraw = (name) => {
+    const held = button('NA Tier 1 maps \u2014 on now');
+    board = [held];
+    p.ctx.__held = held;
+    p.run('activeTrigger = __held');
+    p.call('keepingPopover', grid, () => { board = [button(null), button(name)]; });
+    return board[1] === held;
+  };
+  assert.equal(redraw('NA Tier 1 maps \u2014 ended'), true);
+  assert.equal(closed, 0);
+  assert.equal(redraw('NA Tier 2 maps'), false);
+  assert.equal(closed, 1);
+});
+
+test('summaryTurned: of a region left out, one tier later in the summary asks for the copy, the readers going (js/standings.js)', async () => {
+  const { p, turn, old, fill } = leftOut();
+  for (const m of old) p.run(`matchDataCache.set('${m.id}', ${JSON.stringify(m)})`);
+  const summary = (turned, age = 30e3) => old.forEach((m) => p.run(`latestSummary.set('${m.id}',
+    { start: ${turned.includes(m.id) ? turn : Date.parse(m.start_time)}, score: 0, at: ${p.clock.now - age} })`));
+  summary(['1-2']);
+  assert.equal(p.call('summaryTurned', 'NA'), false, 'the region not known left out');
+  await fill([], old);
+  summary(['1-2']);
+  assert.equal(p.call('summaryTurned', 'NA'), true);
+  summary([]);
+  assert.equal(p.call('summaryTurned', 'NA'), false, 'nothing later');
+  summary(['1-2'], p.run('LATEST_SUMMARY_FRESH_MS') + 1);
+  assert.equal(p.call('summaryTurned', 'NA'), false, 'an old summary');
 });
 
 test('offerLatest: at EU\'s reset, NA\'s week still running, the copy turns EU whole or not at all (js/api.js, js/standings.js)', () => {

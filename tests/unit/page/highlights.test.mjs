@@ -214,6 +214,30 @@ test('the Busiest map drops the stamp a map opens with, 3 min 41 s after the wee
   assert.equal(p.run('hlNewest.objective'), 'Tower');
 });
 
+test('one tier on the new week, the others kept on the week that ended: every highlight is the live tier\'s (js/highlights.js)', () => {
+  const p = fresh();
+  const list = naTiers();
+  const live = list[1];
+  // Last week's hold more kills, closer VP and later takes.
+  const old = list.filter((m) => m !== live).map((m) => {
+    const o = clone(m);
+    o.end_time = new Date(p.clock.now - MIN).toISOString();
+    o.kills = { red: 9e6, blue: 8e6, green: 7e6 };
+    o.victory_points = { red: 2000, blue: 1999, green: 1998 };
+    for (const x of o.maps) for (const b of x.objectives) b.last_flipped = new Date(p.clock.now - 5000).toISOString();
+    return o;
+  });
+  p.set('hotMapOf', (m) => ({ rates: { per: new Map([['Center', m === live ? 1 : 99]]) }, hot: 'Center', view: {} }));
+  keep(p, [...old, live]);
+  assert.equal(p.call('hlHot').m.id, live.id, 'the Hottest fight');
+  assert.equal(p.call('hlClosest').m.id, live.id, 'the Closest match');
+  const flips = p.call('hlFlips').map((f) => f.m.id);
+  assert.ok(flips.length && flips.every((id) => id === live.id), `the Busiest map: ${flips}`);
+  const leaders = p.call('hlLeaders').filter((x) => !x.wait);
+  assert.ok(leaders.length >= 3);
+  assert.ok(leaders.every((x) => x.r.m.id === live.id), 'the Leaders');
+});
+
 test('the Closest match: the fewest VP apart, a new week on 0 VP, the skirmish if it ended now', () => {
   const p = fresh();
   const list = naTiers();

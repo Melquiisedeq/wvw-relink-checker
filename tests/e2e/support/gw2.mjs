@@ -254,8 +254,8 @@ class Timeline {
   }
 
   // From here on the game's list (the id list, ids=all, a read by ids) leaves out the matches of region
-  // `code` ('1' NA, '2' EU), as it does while a relink settles; the bodies kept by our readers go on;
-  // null ends it.
+  // `code` ('1' NA, '2' EU), as it does while a relink settles, and a read of one of them, by its id or by a team,
+  // is a 404; the bodies kept by our readers go on; null ends it.
   regionGone(code) {
     if (code !== null && code !== '1' && code !== '2') throw new Error(`gw2: regionGone ${code}`);
     return this.#with([{ kind: 'gone', at: this.#cursor, code }]);
@@ -289,8 +289,10 @@ class Timeline {
   // From here on our readers push nothing (each stuck on a group that stands
   // still): /api/latest and its summary keep the bodies of this moment, with
   // the time each last rose, and /api/kills gets no rows; false ends it.
-  latestHeld(held) {
-    return this.#with([{ kind: 'held', at: this.#cursor, held: !!held }]);
+  // `ids`: only those matches, the others going on.
+  latestHeld(held, { ids = null } = {}) {
+    if (ids && !ids.every(id => ID_RE.test(id))) throw new Error(`gw2: latestHeld ${ids}`);
+    return this.#with([{ kind: 'held', at: this.#cursor, held: !!held, ids }]);
   }
 
   // Every match plays its three borderlands as the Seared Borderlands (1652,
@@ -456,10 +458,11 @@ class Timeline {
 
   // The time /api/latest's bodies are of at t: the start of a latestHeld that
   // holds at t, else t.
-  heldAt(t) {
+  heldAt(t, id) {
     let from = t;
     for (const w of this.#compile().held) {
       if (w.at > t) break;
+      if (w.ids && !w.ids.includes(id)) continue;
       if (!w.held) from = t;
       else if (from === t) from = w.at;
     }
@@ -474,9 +477,9 @@ class Timeline {
 
   // The time our readers' bodies are of at t: what they last read before the API
   // went down, the copy held, or the stall's start when they are stuck in it.
-  readersUp(t) {
+  readersUp(t, id) {
     const s = this.stallAt(t);
-    return Math.min(this.lastUp(t), this.heldAt(t), s && !s.visitor ? s.from : t);
+    return Math.min(this.lastUp(t), this.heldAt(t, id), s && !s.visitor ? s.from : t);
   }
 
   // Whether /api/kills takes rows at t.
@@ -791,10 +794,10 @@ class Server {
         }
         return json(200, want.filter(id => id[0] !== gone).map(get));
       }
-      if (q.has('id') && ID_RE.test(q.get('id')) && ids.includes(q.get('id'))) return json(200, get(q.get('id')));
+      if (q.has('id') && ID_RE.test(q.get('id')) && listed.includes(q.get('id'))) return json(200, get(q.get('id')));
       if (q.has('world') && /^\d{4,5}$/.test(q.get('world'))) {
         const team = Number(q.get('world'));
-        const id = ids.find(i => Object.values(get(i).all_worlds).some(l => l.includes(team)));
+        const id = listed.find(i => Object.values(get(i).all_worlds).some(l => l.includes(team)));
         if (id) return json(200, get(id));
       }
       this.#planted.add(url);
@@ -813,10 +816,10 @@ class Server {
         this.#planted.add(url);
         return { ...json(down, { error: 'down' }), date: pageNow };
       }
-      const up = this.#tl.readersUp(t);
+      const up = id => this.#tl.readersUp(t, id);
       // `at`, in seconds as the Worker gives it: when the body's score last rose.
-      const at = id => Math.floor(this.#tl.changedAt(id, up) / 1000);
-      const bodies = ids.map(id => this.#body(id, up, anchor + up, false));
+      const at = id => Math.floor(this.#tl.changedAt(id, up(id)) / 1000);
+      const bodies = ids.map(id => this.#body(id, up(id), anchor + up(id), false));
       if (history) {
         // The matches of the region at the version asked; a 404 when none is, as the Worker answers.
         const v = Number(new URL(url).searchParams.get('v'));
@@ -856,8 +859,8 @@ class Server {
     const { anchor, ids } = Timeline.compiled(this.#tl);
     const t = pageNow - anchor;
     if (this.#tl.latestStatusAt(t)) return null;
-    const up = this.#tl.readersUp(t);
     const matches = ids.map(id => {
+      const up = this.#tl.readersUp(t, id);
       const b = this.#body(id, up, anchor + up, false);
       return { id, start: Date.parse(b.start_time), score: sum(b.scores), at: Math.floor(this.#tl.changedAt(id, up) / 1000) };
     });
@@ -870,9 +873,9 @@ class Server {
     const msg = this.told(pageNow);
     if (!msg) return null;
     const { anchor } = Timeline.compiled(this.#tl);
-    const up = this.#tl.readersUp(pageNow - anchor);
+    const up = id => this.#tl.readersUp(pageNow - anchor, id);
     const at = Math.max(...msg.matches.map(m => m.at));
-    const moved = msg.matches.filter(m => m.at === at).map(m => copyEntry(this.#body(m.id, up, anchor + up, false), at));
+    const moved = msg.matches.filter(m => m.at === at).map(m => copyEntry(this.#body(m.id, up(m.id), anchor + up(m.id), false), at));
     const prev = Math.max(0, ...msg.matches.filter(m => m.at !== at).map(m => m.at));
     return gzipSync(JSON.stringify({ version: msg.version, prev, matches: moved }));
   }
@@ -887,7 +890,7 @@ class Server {
     for (const id of ids) {
       for (const f of frames.get(id)) {
         if (!(f.at > from && f.at <= t) || this.#tl.readersStatusAt(f.at) !== null || !this.#tl.historyAt(f.at)
-          || this.#tl.heldAt(f.at) !== f.at || this.#tl.readersUp(f.at) !== f.at) continue;
+          || this.#tl.heldAt(f.at, id) !== f.at || this.#tl.readersUp(f.at, id) !== f.at) continue;
         const k = this.#tl.killsByMap(id, f.at);
         rows.push([anchor + f.at, id, ...MAPS.map(type => k[type] || 0)]);
       }

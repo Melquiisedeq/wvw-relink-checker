@@ -68,6 +68,13 @@ function deduceLineup(matches, allTeams, tierCount) {
   }
   const left = [...allTeams].filter((id) => !taken.has(id));
   if (left.length !== 3) return null;
+  // A relink can end the last tier, its teams left with none. A plain reset keeps two of them there and moves one up.
+  if (late[0].id.endsWith(`-${tierCount}`) && tiersFilled.has(late[0].id)) {
+    const above = live.find((m) => m.id.endsWith(`-${tierCount - 1}`));
+    const was = COLORS.map((color) => matchTeamId(late[0], color));
+    if (!above || was.filter((id) => left.includes(id)).length !== 2
+      || !COLORS.some((color) => was.includes(matchTeamId(above, color)))) return null;
+  }
   left.sort((a, b) => getTeamName(a).localeCompare(getTeamName(b)));
   const [red, blue, green] = left.map((id) => [Number(id)]);
   return { id: late[0].id, lineupOnly: true, all_worlds: { red, blue, green } };
@@ -219,16 +226,59 @@ function clearSkeleton(gridEl) {
   if (gridEl.querySelector('.skel-match')) gridEl.textContent = '';
 }
 
+// region -> { gridEl, matches, live }: the board drawn, and its matches whose week was running then.
+const liveBoards = new Map();
+let weekEndTimer = null;
+const WEEK_END_LOOK_MS = 30 * 1000;   // the longest wait: a timer set before a computer slept runs late by the sleep
+
+function drawRegion(gridEl, matches, label) {
+  liveBoards.set(label, { gridEl, matches, live: matches.filter(matchIsLive) });
+  renderStandingsRegion(gridEl, matches);
+  paintGuildFound(gridEl, false);
+  markAfterRepaint();
+}
+
+// The instant a match on show ends, its region is drawn again from the bodies in hand, reading nothing: until the next
+// load the ended week's numbers would pass for live ones.
+function watchWeekEnd() {
+  clearTimeout(weekEndTimer);
+  let ended = false;
+  for (const [label, { gridEl, matches, live }] of [...liveBoards]) {
+    if (live.every(matchIsLive)) continue;
+    ended = true;
+    keepingPopover(gridEl, () => drawRegion(gridEl, matches.map((m) => matchDataCache.get(m.id) || m), label));
+  }
+  if (ended) {
+    paintMapBadges();   // and the Highlights
+    showArrow();
+    if (bannerMayDraw) updateRelinkBanner();
+  }
+  const ends = [...liveBoards.values()].flatMap((b) => b.live.map((m) => Date.parse(m.end_time)));
+  if (ends.length) weekEndTimer = setTimeout(watchWeekEnd, Math.min(Math.max(0, Math.min(...ends) - steadyNow()), WEEK_END_LOOK_MS));
+}
+
+// Draws a grid again under an open popover: its button takes the place of the new one of the same name. With none, what
+// it explains is gone from the board, and it closes.
+function keepingPopover(gridEl, draw) {
+  const held = activeTrigger && gridEl.contains(activeTrigger) ? activeTrigger : null;
+  draw();
+  if (!held || gridEl.contains(held)) return;
+  const nameOf = (b) => (b.getAttribute('aria-label') || '').split(' \u2014 ')[0];
+  const twin = [...gridEl.querySelectorAll('button')].find((b) => nameOf(b) && nameOf(b) === nameOf(held));
+  if (!twin) { closePopover(); return; }
+  twin.replaceWith(held);
+}
+
 // One region onto the page. A failed region keeps what it last rendered, except at the first load, when only the
 // skeleton is up.
 function showRegion(gridEl, statusEl, matches, label, syncedAt, failed) {
   const resetting = regionResetting(label, steadyNow());
   if (matches && (matches.length || !resetting)) {
-    renderStandingsRegion(gridEl, matches);
-    paintGuildFound(gridEl, false);
-    markAfterRepaint();
+    drawRegion(gridEl, matches, label);
+    watchWeekEnd();
   } else clearSkeleton(gridEl);
-  const ok = !!matches && matches.length > 0;
+  // A region filled with nothing but the week that ended (fillAfterReset) is still an empty answer.
+  const ok = !!matches && matches.length > 0 && !(resetting && regionShort(label) && !matches.some(matchIsLive));
   if (ok) return setStandingsStatus(statusEl, true, syncedAt);
   // null is a failed request, asked again; [] is an empty answer. Right after the region's reset both are asked again and
   // leave the table up.
@@ -472,7 +522,8 @@ function retryStandingsNow() {
 // ---- Our copy inside the reset window ---------------------------------
 // The game serves partial lists, both weeks' tiers and, on a relink, a new week published then
 // taken back; our copy keeps a newer week once written. A copy body of a later week than the one
-// kept turns a region inside its window only with the whole region (copyTurnsWeek).
+// kept turns a region inside its window only with the whole region (copyTurnsWeek), and a region
+// the game left out tier by tier (copyTurnsTier).
 const REGION_CODE = { NA: '1', EU: '2' };
 
 // The reset that began at `last` rebuilds the teams: the game's assignment timer, or for NA the
@@ -503,23 +554,93 @@ function copyTurnsWeek(region, bodies) {
   return turned.every((b) => now - (latestBodyAt.get(b) || 0) <= LATEST_SUMMARY_FRESH_MS);
 }
 
-// For offerLatest (js/api.js): a copy body of a later week than the one kept, its region inside
-// the reset window, is held back unless copyTurnsWeek lets the region turn.
+// A region the game's list leaves out, or gives short of a tier, after a reset: region -> that reset (ms). Until a list
+// gives it whole, the copy turns its tiers one by one, and the tiers left out stay on show (fillAfterReset). Past
+// RESET_FILL_MS of the reset a missing region is an empty answer.
+const shortSince = new Map();
+const RESET_FILL_MS = 24 * 60 * 60 * 1000;
+const sinceReset = (region) => steadyNow() - lastResetOf(region, steadyNow());
+const regionShort = (region) => shortSince.get(region) === lastResetOf(region, steadyNow()) && sinceReset(region) < RESET_FILL_MS;
+// Of a region the game gives in part, how long last week's body stands for a tier it left out: the assignment timer may
+// already name the next relink, so a tier this one ended looks like one still to come.
+const TIER_FILL_MS = 2 * 60 * 60 * 1000;
+// The ids on the board that fillAfterReset put there, the game's list having left them out.
+const tiersFilled = new Set();
+
+// For a short region: the readers are going (the newest of `ats`, ms, on the servers' clock), and it is not a relink's
+// first minutes, whose teams are the game's to tell.
+function copyTurnsTier(region, ats) {
+  const now = steadyNow();
+  const last = lastResetOf(region, now);
+  if (now - last < RESET_ARRIVAL_MS && relinkReset(region, last)) return false;
+  return Date.now() - ownClockLead - Math.max(0, ...ats) <= LATEST_SUMMARY_FRESH_MS;
+}
+const bodyAts = (bodies) => bodies.map((b) => latestBodyAt.get(b) || 0);
+
+// For offerLatest (js/api.js): a copy body of a later week than the one kept is held back while its region is short
+// unless it is the week of that reset and copyTurnsTier, and inside the reset window unless copyTurnsWeek lets the region turn.
 function copyWeekHeldBack(body, bodies) {
   const region = body.id[0] === '1' ? 'NA' : 'EU';
   const kept = newestMatches.get(body.id);
-  return !!kept && regionResetting(region, steadyNow())
-    && Date.parse(body.start_time) > Date.parse(kept.match.start_time) && !copyTurnsWeek(region, bodies);
+  const short = regionShort(region);
+  const start = Date.parse(body.start_time);
+  return !!kept && (short || regionResetting(region, steadyNow()))
+    && start > Date.parse(kept.match.start_time)
+    && !(short ? start === shortSince.get(region) && copyTurnsTier(region, bodyAts(bodies)) : copyTurnsWeek(region, bodies));
+}
+
+// The region's `list` as the game gave it, whole again after a reset: each tier left out comes from the copy or from
+// this page, on the new week or, still to turn, on the one that ended. A relink may end a tier, so there last week's
+// fill only a list the game gave none of (`told`); after any reset, one it gave in part only for TIER_FILL_MS. Null (a
+// failed read) stays null.
+async function fillAfterReset(region, list) {
+  const last = lastResetOf(region, steadyNow());
+  if (!list) return list;
+  const inRegion = (id) => id[0] === REGION_CODE[region];
+  for (const id of [...tiersFilled]) if (inRegion(id)) tiersFilled.delete(id);
+  if (sinceReset(region) >= RESET_FILL_MS) return list;
+  const listed = new Set(list.map((m) => m.id));
+  const told = list.some((m) => !filledIn.has(m.id));
+  const from = told && (relinkReset(region, last) || sinceReset(region) >= TIER_FILL_MS) ? last : last - RELINK_WEEK_MS;
+  const leftOut = (bodies) => bodies.filter((m) => inRegion(m.id) && !listed.has(m.id) && Date.parse(m.start_time) >= from);
+  const kept = () => [...newestMatches.values()].map((k) => k.match);
+  if (told && !leftOut([...kept(), ...latestWhole]).length) {
+    shortSince.delete(region);
+    return list;
+  }
+  shortSince.set(region, last);
+  const reading = latestPlain ? latestPlain.bodies : latestGapOver(Date.now()) ? startLatest() : null;
+  if (reading) await Promise.race([reading, sleep(LATEST_WAIT_MS)]);
+  keepFirstSights(region);
+  offerLatest(latestWhole);
+  const filled = leftOut(kept());
+  for (const m of filled) tiersFilled.add(m.id);
+  return [...newestBoard(list), ...filled].sort((a, b) => byId(a.id, b.id));
+}
+
+// The copy's tiers of `region` this page has never held: one on the week of the last reset when copyTurnsTier, one of a
+// week before only as ended.
+function keepFirstSights(region) {
+  const last = lastResetOf(region, steadyNow());
+  for (const b of latestWhole) {
+    if (b.id[0] !== REGION_CODE[region] || newestMatches.has(b.id)) continue;
+    const start = Date.parse(b.start_time);
+    if (start < last ? !matchIsLive(b) : start === last && copyTurnsTier(region, bodyAts(latestWhole))) keepNewestMatch(b);
+  }
 }
 
 // For the peek: a region inside its reset window, outside a relink, whose summary holds every
-// tier on show on a later week, written within LATEST_SUMMARY_FRESH_MS. The read it asks for is
-// of the copy, which copyWeekHeldBack still judges.
+// tier on show on a later week, written within LATEST_SUMMARY_FRESH_MS; of a short region, any tier. The read it asks
+// for is of the copy, which copyWeekHeldBack still judges.
 function summaryTurned(region) {
   const now = steadyNow();
+  const shown = [...matchDataCache.values()].filter((m) => m.id[0] === REGION_CODE[region]);
+  if (regionShort(region)) {
+    return shown.some((m) => latestSummary.get(m.id)?.start > Date.parse(m.start_time))
+      && copyTurnsTier(region, [...latestSummary.values()].map((e) => e.at || 0));
+  }
   if (!regionResetting(region, now) || relinkReset(region, lastResetOf(region, now))) return false;
   const served = Date.now() - ownClockLead;
-  const shown = [...matchDataCache.values()].filter((m) => m.id[0] === REGION_CODE[region]);
   return shown.length > 0 && shown.every((m) => {
     const e = latestSummary.get(m.id);
     return !!e && e.start > Date.parse(m.start_time) && served - (e.at || 0) <= LATEST_SUMMARY_FRESH_MS;
@@ -596,6 +717,7 @@ async function loadStandings(origin = 'cycle') {
       naMatches = all.filter((m) => m.id.startsWith('1-'));
       euMatches = all.filter((m) => m.id.startsWith('2-'));
     }
+    if (!fromCopy) [naMatches, euMatches] = await Promise.all([fillAfterReset('NA', naMatches), fillAfterReset('EU', euMatches)]);
     const answered = [...(naMatches || []), ...(euMatches || [])];
 
     // The fight log in js/maps-early.js takes only bodies whose score rose, each at its own time.
@@ -631,7 +753,8 @@ async function loadStandings(origin = 'cycle') {
     if (euMatches) standingsRegions.add('2');
     for (const [code, list] of fromCopy ? [] : [['1', naMatches], ['2', euMatches]]) {
       const tiers = (list || []).length;
-      if (tiers) standingsTiers.set(code, tiers);
+      // A short region's tiers are this page's and the copy's: counted, they would keep the game from being asked again.
+      if (tiers && !regionShort(code === '1' ? 'NA' : 'EU')) standingsTiers.set(code, tiers);
     }
     showRegion(standingsGridNA, standingsStatusNA, naMatches, 'NA', syncedAt, failed);
     showRegion(standingsGridEU, standingsStatusEU, euMatches, 'EU', syncedAt, failed);
@@ -685,9 +808,9 @@ let inputAt = Date.now();
 const peekFloor = () => (pushLive() ? PEEK_IDLE_MAX_MS
   : navigator.connection?.saveData === true ? PEEK_SAVE_MS : PEEK_MS);
 
-// What /api/latest gives for the bodies on show (none when `ask` is off or nothing is shown), offered to the page's copy.
-async function readCopyBodies(shown, ask) {
-  const reading = ask && shown.length ? startLatest() : null;
+// What /api/latest gives (none when `ask` is off), offered to the page's copy.
+async function readCopyBodies(ask) {
+  const reading = ask ? startLatest() : null;
   const bodies = reading ? await reading : [];
   offerLatest(bodies);
   return bodies;
@@ -699,20 +822,33 @@ const newestBoard = (shown) => shown.map((m) => (newestMatches.has(m.id) ? newes
 // `copy` asks for it. Null when the copy gave nothing and nothing in hand is further along.
 async function latestBoard(copy) {
   const shown = [...matchDataCache.values()];
-  const bodies = await readCopyBodies(shown, copy);
+  const bodies = await readCopyBodies(copy && shown.length > 0);
   const board = newestBoard(shown);
   if (!bodies.length && board.every((m, i) => m === shown[i])) return null;
   return board.sort((a, b) => byId(a.id, b.id));
 }
 
 // The game's reads failed: our copy draws the board when one of its bodies rose within HUD_STALE_MS by its own `at`, on
-// the server clock (ownClockLead), so a clock ahead does not age it. Otherwise it throws `err`.
+// the server clock (ownClockLead), so a clock ahead does not age it. Otherwise it throws `err`. A region with nothing on
+// show is the copy's (copyRegion).
 async function copyBoard(err) {
   const shown = [...matchDataCache.values()];
-  const bodies = await readCopyBodies(shown, true);
+  const bodies = await readCopyBodies(true);
   const now = Date.now() - ownClockLead;
   if (!bodies.some((b) => now - (latestBodyAt.get(b) || 0) <= HUD_STALE_MS)) throw err;
-  return newestBoard(shown).sort((a, b) => byId(a.id, b.id));
+  const board = newestBoard(shown);
+  for (const region of Object.keys(REGION_CODE)) {
+    if (!shown.some((m) => m.id[0] === REGION_CODE[region])) board.push(...await copyRegion(region));
+  }
+  if (!board.length) throw err;
+  return board.sort((a, b) => byId(a.id, b.id));
+}
+
+// A region from the copy alone: within RESET_FILL_MS of its reset as one the game left out, later only its live tiers.
+async function copyRegion(region) {
+  if (sinceReset(region) < RESET_FILL_MS) return fillAfterReset(region, []);
+  keepFirstSights(region);
+  return [...newestMatches.values()].map((k) => k.match).filter((m) => m.id[0] === REGION_CODE[region] && matchIsLive(m));
 }
 
 // The newest `at` of a summary in ms, 0 when none is a number.
@@ -839,6 +975,7 @@ function startPeeking() {
   peekTimer = setTimeout(runPeek, PEEK_MS);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') { clearTimeout(peekTimer); peekTimer = null; return; }
+    watchWeekEnd();
     peekDelay = peekFloor();
     peekSoon();
   });

@@ -6,9 +6,9 @@
 import { test, expect } from './support/fixtures.mjs';
 import { answer } from './support/faults.mjs';
 import { gw2 } from './support/gw2.mjs';
-import { check, firstTier, iso, jump, later, load, openMap, recordedJson, matchReads, serveList } from './support/steps.mjs';
+import { check, firstTier, iso, jump, later, load, openMap, recordedJson, matchReads, search, serveList } from './support/steps.mjs';
 import { keptWeekAndRed, loadNow, loadSettled, matchForTeam, mapHandlers, countFailedLoads, teamMatchKept, teamMatchRemembered, teamName, teamNames, weekOf } from './support/page.mjs';
-import { MIN, FOCUS, copyAheadAtTurn, copyAltered, hidden, plainReset, searedWeekTurn, visible } from './support/scenarios.mjs';
+import { MIN, FOCUS, copyAheadAtTurn, copyAltered, hidden, leftOutAtTurn, plainReset, searedWeekTurn, visible } from './support/scenarios.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 }, timezoneId: 'UTC', locale: 'en-US' });
 
@@ -591,3 +591,136 @@ test.describe('our copy ahead at the turn', () => {
   });
 });
 
+// ---- the region left out of the game's list -------------------------------
+// After a plain reset the game's list leaves NA out for 50 min while our copy turns its tiers one by one
+// (leftOutAtTurn): a turned tier is live, another keeps last week's line-up. Which copies turn a tier, and which lists
+// are filled: tests/unit/page/standings.test.mjs.
+// Every number the copy gives of the week that ended is one of these, and no week on show here comes near them.
+const OLD = [77777, 77778, 77779], OLD_VP = [777, 778, 779];
+const OLD_SHOWN = /(?<![\d.,])(77[789]|77[.,]?77[789]|77\.8k)(?![\d])/i;
+function markOld(m) {
+  const rank = ['red', 'blue', 'green'].sort((a, b) => m.victory_points[a] - m.victory_points[b]);
+  const as = values => Object.fromEntries(rank.map((c, i) => [c, values[i]]));
+  const count = o => Object.assign(o, { scores: as(OLD) }, o.kills && { kills: as(OLD), deaths: as([1, 1, 1]) });
+  count(m).victory_points = as(OLD_VP);
+  for (const map of m.maps) count(map);
+  for (const s of m.skirmishes) {
+    s.scores = as(OLD);
+    for (const map of s.map_scores || []) map.scores = as(OLD);
+  }
+  return m;
+}
+// The copy and the kills log with the ended week marked. From `back` to `back` + 3 min past the reset, tier 2, which has
+// turned, is given on its old week again, written now.
+async function markedOldWeek(page, wvw, turn, back) {
+  const rel = min => turn + min * MIN - wvw.recordedAt;
+  await copyAltered(page, wvw, (data, now) => {
+    for (const e of data.matches) {
+      if (e.id === '1-2' && now >= turn + back * MIN && now < turn + (back + 3) * MIN) {
+        e.body = JSON.parse(JSON.stringify(wvw.timeline.body('1-2', rel(-1))));
+        e.start = Date.parse(e.body.start_time);
+      }
+      if (e.id[0] !== '1' || e.start >= turn) continue;
+      markOld(e.body);
+      e.score = OLD[0] + OLD[1] + OLD[2];
+    }
+    return data;
+  });
+  const own = wvw.timeline.serve();
+  await page.route(/\/api\/kills(\?|$)/, async route => {
+    const hit = own.answer(route.request().url(), await wvw.now());
+    if (!hit || hit === 'hang' || hit.status !== 200) return route.fallback();
+    const log = JSON.parse(hit.body.toString('utf8'));
+    log.rows = log.rows.map(([at, id, ...n]) => [at, id, ...(id[0] === '1' && at < turn ? n.map(() => OLD[0]) : n)]);
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(log) });
+  });
+}
+// Everything the page says: its text, and what is said of an element without being text.
+const said = page => page.evaluate(() => [...document.querySelectorAll('body, body *')].filter(e => !e.closest('script, style')).flatMap(e => [
+  ...[...e.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.data),
+  ...['aria-label', 'title', 'aria-valuetext'].map(a => e.getAttribute(a)),
+]).filter(t => t && t.trim()));
+const oldNumbers = async page => (await said(page)).filter(t => OLD_SHOWN.test(t));
+
+for (const [opens, name, steps] of [
+  [null, 'a tab open since before the reset', { 6: '2', 14: '2', 17: '2', 24: '2', 32: '2 3 4', 42: '1 2 3 4', 46: '1 2 3 4', 54: '1 2 3 4', 61: '1 2 3 4' }],
+  [23, 'a page opened 23 min past the reset', { 24: '2', 28: '2', 32: '2 3 4', 42: '1 2 3 4', 46: '1 2 3 4', 54: '1 2 3 4', 61: '1 2 3 4' }],
+  [42, 'a page opened with the copy whole on the new week', { 43: '1 2 3 4', 46: '1 2 3 4', 54: '1 2 3 4', 61: '1 2 3 4' }],
+  [45, 'a page opened with the game refusing this visitor every read', { 46: '1 2 3 4', 54: '1 2 3 4', 61: '1 2 3 4' }],
+]) {
+  test.describe('NA left out of the game\'s list after the reset', () => {
+    test.use({ clock: 'playwright', timeline: leftOutAtTurn({ opens }), reducedMotion: 'reduce' });
+    test(name, async ({ page, wvw }) => {
+      test.slow();
+      await plainReset(page);
+      const turn = wvw.recordedAt + wvw.timeline.end - 62 * MIN;
+      await markedOldWeek(page, wvw, turn, opens === null ? 15 : 26);
+      if (opens === null) {
+        await load(page, wvw);
+        await expect.poll(async () => (await oldNumbers(page)).length, { message: 'the marked week on show before the reset' }).toBeGreaterThan(20);
+        // The week's end_time comes 2 min before the reset. Over it on the page's own timers, a map open: the map
+        // stays, and nothing waits for the next load.
+        await page.clock.setSystemTime(turn - 2 * MIN - 40000);
+        await jump(page, wvw, 30000);
+        await openMap(page, wvw, page.locator('.tier-map-btn[aria-label*="NA Tier 1"]'));
+        expect((await oldNumbers(page)).length, 'the marked week on show to its end').toBeGreaterThan(20);
+        const held = page.locator('.info-popover').getByText(/objectives held/i);
+        await expect(held, 'the open map counting the objectives held').toBeVisible();
+        await jump(page, wvw, 20000);
+        expect(await oldNumbers(page), 'numbers of the week 10 s past its end, in the open map and on the board').toEqual([]);
+        await expect(held, 'the week over, in the open map').toHaveCount(0);
+        await expect(page.locator(".info-popover .wvw-plot g[role='button']").first(), 'the open map').toBeAttached();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.info-popover')).toHaveCount(0);
+        await expect(page.locator('.tier-map-btn[aria-label*="NA Tier 1"]'), 'its button, on the board drawn under it').toBeFocused();
+        await page.clock.setSystemTime(turn + MIN);
+      } else {
+        await page.goto(wvw.url);
+        await wvw.settle();
+      }
+      for (const [min, turned] of Object.entries(steps)) {
+        const left = turn + min * MIN - await wvw.now();
+        await jump(page, wvw, left, { times: Math.ceil(left / 30000) });
+        expect(await oldNumbers(page), `numbers of the week that ended, ${min} min past the reset`).toEqual([]);
+        const board = await cards(page);
+        const body = async (id, at) => (await names(page, wvw.timeline.body(id, at - wvw.recordedAt))).sort();
+        const teams = await page.evaluate(sel => Object.fromEntries([...document.querySelectorAll(sel)].map(b => [b.dataset.matchId,
+          [...b.querySelectorAll('.standing-side-name')].map(e => e.textContent).sort()])), NA);
+        const live = turned.split(' ').map(t => `1-${t}`);
+        expect(ids(board), `the cards, ${min} min past the reset`).toBe('1-1 1-2 1-3 1-4');
+        await expect(page.locator('#standingsGridEU > .standing-match'), 'the other region').toHaveCount(5);
+        expect(board.filter(c => !c.stale && !c.waiting.length).map(c => c.id), `the live tiers at ${min} min`).toEqual(live);
+        // A single tier left is told by the teams the others leave (deduceLineup), its scores waiting.
+        const told = live.length < 3 ? live : ids(board).split(' ');
+        for (const { id, stale } of board) {
+          expect(teams[id], `the teams of ${id} at ${min} min`).toEqual(await body(id, told.includes(id) ? turn + min * MIN : turn - MIN));
+          expect(stale, `the sides of ${id} not live at ${min} min`).toBe(live.includes(id) ? 0 : 3);
+        }
+        await expect(page.locator('.standings-alert .retry-btn')).toHaveCount(0);
+        await expect(page.locator('#relinkBanner')).not.toContainText('unknown');
+        if (turned === '2' && min >= 14) {
+          // The Highlights count the one live tier, never the week that ended on the others.
+          const tiles = page.getByRole('region', { name: 'Highlights, NA' });
+          await expect.poll(async () => [...new Set(await tiles.locator('.hl-grid .hl-tier').allTextContents())],
+            { message: `the tiers in the Highlights at ${min} min` }).toEqual(['T2']);
+          await expect(tiles.getByText('Waiting on the game')).toHaveCount(0);
+        }
+        const named = await page.getByRole('region', { name: 'Highlights, NA' }).locator('.hl-grid .hl-tier').allTextContents();
+        expect(named.filter(t => !live.includes(`1-${t.slice(1)}`)), `tiers in the Highlights, not live in the table at ${min} min`).toEqual([]);
+        if (min === '24' || min === '43') {
+          const moved = wvw.timeline.body('1-2', turn + min * MIN - wvw.recordedAt).all_worlds.red.find(n => n >= 10000);
+          expect((await matchForTeam(page, String(moved))).id, 'the match of a team moved to tier 2').toBe('1-2');
+          await page.locator('.tier-map-btn[aria-label*="NA Tier 2"]').click();
+          await expect(page.locator(".info-popover .wvw-plot g[role='button']").first()).toBeAttached();
+          expect(await oldNumbers(page), 'in the live tier\'s map').toEqual([]);
+          await page.keyboard.press('Escape');
+        }
+        if (min === '24') {
+          await search(page, wvw.guilds[0]);
+          await expect(page.locator('#searchAnswer .search-card')).toBeVisible();
+          expect(await oldNumbers(page), 'after a guild\'s search').toEqual([]);
+        }
+      }
+    });
+  });
+}
