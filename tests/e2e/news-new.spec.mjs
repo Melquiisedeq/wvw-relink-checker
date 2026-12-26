@@ -4,7 +4,7 @@
 // rule's variants are in tests/unit/page/news-new.test.mjs. Every answer here is served by the spec, shaped as the
 // Worker serves it (worker/notes.mjs, publish).
 import { test, expect } from './support/fixtures.mjs';
-import { iso } from './support/steps.mjs';
+import { iso, stopClock } from './support/steps.mjs';
 import { hidden, visible } from './support/scenarios.mjs';
 import { countSheens } from './support/page.mjs';
 
@@ -79,6 +79,7 @@ test.describe('at 1280 px', () => {
     await expect(badge(p)).toHaveCount(0);
 
     // A glimpse in All, under 2 s, then Fixes: the line is still new there, with its dot and the bell.
+    await stopClock(page, wvw);
     await p.getByRole('button', { name: 'All (new)' }).click();
     const row = p.locator('.news-r').filter({ hasText: FIX });
     await expect(badge(row)).toBeVisible();
@@ -89,6 +90,7 @@ test.describe('at 1280 px', () => {
     await expect(p.getByRole('button', { name: 'All (new)' })).toBeVisible();
     await expect(bell(page)).toHaveCount(1);
 
+    await page.clock.resume();
     await seenAfter(page, row, badge(p));
     await expect(p.getByRole('button', { name: 'All', exact: true })).toBeVisible();
     await expect(p.getByText('(new)')).toHaveCount(0);

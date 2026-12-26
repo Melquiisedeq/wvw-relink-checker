@@ -160,3 +160,18 @@ test('planStandingsRetry: each window\'s try is timed at its start with the rand
   assert.deepEqual(retrying(1), { said: ["Couldn't load standings. Trying again in 15 s…"], due: [15000] });
   assert.deepEqual(retrying(2), { said: ["Couldn't load NA standings. It will try again in a few minutes."], due: [] });
 });
+
+// A relink's mixed list: last week's ended tier and this week's both hold the team, and the game asked again still
+// gives last week's.
+test('loadStandings: a team in an ended match and in a running one is found in the running one (js/standings.js)', async () => {
+  const running = clone(matches.find((m) => m.id === '1-1'));
+  for (const newerFirst of [true, false]) {
+    const { p } = served();
+    const ended = { ...clone(running), id: '1-2', end_time: new Date(p.clock.now - MIN).toISOString(),
+      start_time: new Date(Date.parse(running.start_time) - 7 * 24 * 60 * MIN).toISOString() };
+    p.ctx.__serve = async () => clone(newerFirst ? [running, ended] : [ended, running]);
+    p.set('showRegion', () => {});
+    await p.call('loadStandings', 'first');
+    assert.equal(p.run('teamToMatchId').get(p.call('matchTeamId', running, 'red')), '1-1', `newer first: ${newerFirst}`);
+  }
+});

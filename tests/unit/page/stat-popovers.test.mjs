@@ -178,3 +178,47 @@ test('the notes: the skirmish score\'s, with the chart sentence only beside a ch
   assert.deepEqual(note('renderActivityInfoPopoverContent', clone(matches[0])),
     ['Activity is kills + deaths this week — how much fighting there was, not who won it; the K/D beside it says that.']);
 });
+
+test('the K/D by map: each map\'s kills, their total, and the K/D coloured by who is ahead (js/stat-popovers.js)', () => {
+  const p = fresh();
+  stubDom(p);
+  const shown = (kills, deaths) => {
+    const match = { ...clone(matches[0]), maps: ['Center', 'GreenHome', 'BlueHome', 'RedHome']
+      .map((type, i) => ({ type, kills: { red: kills[i] }, deaths: { red: deaths[i] } })) };
+    const pop = stubEl('div');
+    p.call('renderMapKdPopoverContent', pop, 'Server', match, 'red');
+    const [total, , kd] = pop.querySelectorAll('.pop-figure');
+    return {
+      total: total.querySelector('.pop-figure-value').textContent,
+      tone: kd.className.replace('pop-figure', '').trim(),
+      maps: pop.querySelectorAll('.pop-kd-row').map((r) => r.querySelector('.pop-kd-kills').innerHTML.replace(/^.*>/s, '')),
+    };
+  };
+  assert.deepEqual(shown([40, 30, 20, 10], [10, 10, 10, 10]), { total: '100', tone: 'pop-figure--good', maps: ['40', '30', '20', '10'] });
+  assert.equal(shown([10, 10, 10, 10], [40, 30, 20, 10]).tone, 'pop-figure--bad');
+  assert.equal(shown([10, 20, 30, 40], [40, 30, 20, 10]).tone, '', 'level');
+  assert.equal(shown([1, 2, 3, 4], [0, 0, 0, 0]).tone, '', 'no deaths, no ratio');
+});
+
+test('the skirmish trend\'s legend names each side by its team (js/stat-popovers.js)', () => {
+  const p = fresh();
+  stubDom(p);
+  const match = clone(matches[0]);
+  const pop = stubEl('div');
+  p.call('renderSkirmishTrendPopoverContent', pop, 'Server', match, 'red');
+  const items = pop.querySelectorAll('.trend-legend-item');
+  assert.equal(items.length, 3);
+  for (const [i, color] of ['red', 'blue', 'green'].entries()) {
+    const name = p.call('getTeamName', p.call('matchTeamId', match, color));
+    assert.ok(items[i].textContent.startsWith(name), `${color}: ${items[i].textContent}`);
+  }
+});
+
+test('Activity against the tier: each bar is the side\'s share of the busiest one (js/stat-popovers.js, js/popover-parts.js)', () => {
+  const p = fresh();
+  stubDom(p);
+  const pop = stubEl('div');
+  const match = { ...clone(matches[0]), kills: { red: 20, blue: 5, green: 0 }, deaths: { red: 10, blue: 10, green: 0 } };
+  p.call('renderActivityInfoPopoverContent', pop, 'Server', match, 'red');
+  assert.deepEqual(pop.querySelectorAll('.pop-bar-fill').map((n) => n.style.width), ['100%', '50%', '0%']);
+});

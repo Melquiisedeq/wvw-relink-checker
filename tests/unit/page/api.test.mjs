@@ -1662,3 +1662,16 @@ test('schedulePeriodicRefresh: a skipped run hands back both clocks, or the one 
   assert.equal(await perf.back(), 1, 'performance.now() past the interval, the work skipped');
   assert.equal(await perf.back(), 2, 'tried again at once: the performance.now() stamp went back');
 });
+
+test('getMatchForTeam: a remembered match that no longer holds the team gives way to the one in hand that does (js/api.js)', async () => {
+  const p = fresh();
+  const [other, mine] = naTiers();
+  const team = p.call('matchTeamId', mine, 'red');
+  p.run('matchDataCache').set(other.id, other);
+  p.run('matchDataCache').set(mine.id, mine);
+  p.run('teamToMatchId').set(team, other.id);
+  p.ctx.URL = URL;
+  p.ctx.fetch = () => Promise.reject(new TypeError('offline'));
+  p.run('fetchJson = async () => { throw new TypeError("offline"); }');
+  assert.equal((await p.call('getMatchForTeam', team)).id, mine.id);
+});

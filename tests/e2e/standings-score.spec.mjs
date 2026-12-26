@@ -198,6 +198,10 @@ test.describe('the skirmish bar percentage', () => {
     const expected = { red: '100.0%', blue: '99.9%', green: '55.8%' };
     await expect.poll(() => byColor(page, FOCUS), 'patched').toEqual(expected);
     await expect.poll(() => trackWidths(page, FOCUS), 'the three tracks of a card are as wide as each other').toHaveLength(1);
+    // The patched bars are the shares of the leader's, not only the labels.
+    const fills = await Promise.all(['red', 'blue', 'green'].map(c => page
+      .locator(`.standing-match[data-match-id="${FOCUS}"] .side-${c} .skirmish-bar-fill`).evaluate(el => parseFloat(el.style.width))));
+    [1789, 1788, 1000].forEach((n, i) => expect(fills[i], 'patched bar').toBeCloseTo((n / 1789) * 100, 2));
     // A board of another shape is built again.
     const focus = list.find(m => m.id === FOCUS);
     for (const key of ['all_worlds', 'worlds']) [focus[key].red, focus[key].blue] = [focus[key].blue, focus[key].red];
