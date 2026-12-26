@@ -2716,20 +2716,28 @@ function captureNameCut(name) {
   r.selectNodeContents(name);
   return r.getBoundingClientRect().width > name.getBoundingClientRect().width + 0.01;
 }
-function fitCaptureRow(row) {
-  const chip = row.querySelector('.wvw-cap-map');
-  const name = row.querySelector('.wvw-cap-name');
-  row.classList.remove('cap-short', 'cap-no-chip', 'cap-no-type');
-  chip.textContent = chip.dataset.full;
-  for (const step of ['cap-short', 'cap-no-chip', 'cap-no-type']) {
-    if (!captureNameCut(name)) break;
-    row.classList.add(step);
-    if (step === 'cap-short') chip.textContent = chip.dataset.short;
-  }
-}
+// Every row takes a step before any is measured: a read after each write would lay the list out once a row.
 // No step changes a row's height (the chip's margin keeps it under the text's) or the list's width, so the
 // observer's own work never resizes the list: no loop.
-const fitCapturesBox = (box) => { if (box.clientWidth) box.querySelectorAll('.wvw-cap').forEach(fitCaptureRow); };
+function fitCapturesBox(box) {
+  if (!box.clientWidth) return;
+  let cut = [...box.querySelectorAll('.wvw-cap')];
+  const chipSays = (row, form) => {
+    const chip = row.querySelector('.wvw-cap-map');
+    chip.textContent = chip.dataset[form];
+  };
+  for (const row of cut) {
+    row.classList.remove('cap-short', 'cap-no-chip', 'cap-no-type');
+    chipSays(row, 'full');
+  }
+  for (const step of ['cap-short', 'cap-no-chip', 'cap-no-type']) {
+    cut = cut.filter((row) => captureNameCut(row.querySelector('.wvw-cap-name')));
+    for (const row of cut) {
+      row.classList.add(step);
+      if (step === 'cap-short') chipSays(row, 'short');
+    }
+  }
+}
 const capturesWatched = new WeakSet();
 function watchCaptureFit(box) {
   if (!capturesWatched.has(box) && window.ResizeObserver) {
