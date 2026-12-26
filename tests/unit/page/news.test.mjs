@@ -367,18 +367,17 @@ test('newsBuild: when the lead and the timeline start on one day, the lead carri
     dated(q, 1, 'Fixed a bug with the gates.', 'bug'), dated(q, 4, 'A match reward.', 'reward')];
   const p = timelinePage(notes);
   const box = p.call('newsBuild');
-  const lead = box.querySelectorAll('.news-dt-link');
+  const lead = box.querySelector('.news-lead').querySelectorAll('.news-dl');
   assert.equal(lead.length, 1);
-  assert.equal(lead[0].querySelectorAll('.news-dl')[0].textContent, 'Update ↗');
-  assert.equal(lead[0].querySelectorAll('.news-dl')[0].getAttribute('aria-label'), `${new Date(p.clock.now - DAY).getUTCDate()} ${MONTH_NAMES[new Date(p.clock.now - DAY).getUTCMonth()]}, game update notes`);
-  assert.match(lead[0].textContent, / · Rule change · Update ↗$/);
+  assert.equal(lead[0].textContent, `${p.call('newsDay', p.clock.now - DAY)} · Rule change · Update ↗`, 'the whole line is the link');
+  assert.equal(lead[0].getAttribute('aria-label'), `${new Date(p.clock.now - DAY).getUTCDate()} ${MONTH_NAMES[new Date(p.clock.now - DAY).getUTCMonth()]}, rule change, game update notes`);
   assert.equal(box.querySelectorAll('.news-dl').length, 2, 'the lead\'s and the older day\'s, the lead\'s day not twice');
   assert.deepEqual(box.querySelectorAll('.news-d').map((d) => d.textContent), [`${p.call('newsDay', p.clock.now - 4 * DAY)} · Update ↗`]);
   assert.match(said(box)[0], /Gates now hold longer/, 'the lead\'s day lines follow the lead');
   // A filter whose first day is another one: nothing joins.
   const other = timelinePage((q) => [dated(q, 1, 'Keep waypoints now stay open.', 'wvw_rule'), dated(q, 1, 'Gates now hold longer.', 'wvw_rule'), dated(q, 4, 'Fixed a bug with the gates.', 'bug')], 'fix');
   const apart = other.call('newsBuild');
-  assert.equal(apart.querySelectorAll('.news-dt-link').length, 0);
+  assert.equal(apart.querySelector('.news-lead').querySelectorAll('.news-dl').length, 0);
   assert.equal(apart.querySelectorAll('.news-d').length, 1);
   // A first day with the lead's day but no page: the lead says nothing.
   const bare = timelinePage((q) => [dated(q, 1, 'Keep waypoints now stay open.', 'wvw_rule', { page: null }), dated(q, 1, 'Gates now hold longer.', 'wvw_rule', { page: null })]);
