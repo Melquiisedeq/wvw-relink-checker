@@ -27,7 +27,7 @@ test.describe('the board previews on a mouse', () => {
     await expect(page.locator(LIT).first()).toBeAttached();
     await expect(page.locator(`${WRAP}[data-focus-team="${color}"]`)).toHaveCount(1);
     expect(await page.locator(LIT).evaluateAll((gs, c) => gs.map(g => g.classList.contains(`own-${c}`)), color)).not.toContain(false);
-    await expect(page.locator(`${POP} .is-picked, ${POP} [aria-pressed="true"]`), 'the pick is untouched').toHaveCount(0);
+    await expect(page.locator(`${POP} .is-picked, ${POP} .wvw-board [aria-pressed="true"]`), 'the pick is untouched').toHaveCount(0);
     await page.mouse.move(5, 5);
     await expect(page.locator(PLOT)).not.toHaveClass(/is-focused/);
     await expect(page.locator(LIT)).toHaveCount(0);

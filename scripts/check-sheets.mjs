@@ -106,6 +106,20 @@ export function fallbacksInCode(root = ROOT) {
 
 const left = (text, width) => String(text).padEnd(width);
 
+// The rule of findColumn in js/sheet.js, without the fallback: exact name first, then part of a longer one,
+// case and outer blanks aside. null when the page would fall back to the index.
+function columnOf(header, names) {
+  const norm = (s) => s.trim().toLowerCase();
+  const cells = header.map(norm);
+  for (const same of [(cell, name) => cell === name, (cell, name) => cell.includes(name)]) {
+    for (const name of names) {
+      const i = cells.findIndex((cell) => same(cell, norm(name)));
+      if (i !== -1) return i;
+    }
+  }
+  return null;
+}
+
 export async function main({ fetchFn = fetch, sleep, now = () => Date.now(), root = ROOT } = {}) {
   const fetchText = makeFetchText({ fetchFn, sleep, userAgent: 'wvwrelink-health-check' });
 
@@ -152,12 +166,11 @@ export async function main({ fetchFn = fetch, sleep, now = () => Date.now(), roo
         continue;
       }
 
-      const header = rows[0].map(strip);
+      const header = rows[0];
       notes.push(`${left(tab, 22)} ${rows.length} rows, ${header.length} columns`);
 
       for (const [names, constant] of wanted) {
-        const name = names.find((n) => header.includes(n));
-        const index = name === undefined ? null : header.indexOf(name);
+        const index = columnOf(header, names);
         if (index === null) {
           problems.push(`The ${tab} tab no longer has a ${names.map((n) => `"${n}"`).join(' or ')} column. js/sheet.js falls back to index `
             + `${fallbacks[constant] ?? '?'}, so nothing will error - the page will read whatever sits in that position and place guilds on `
@@ -165,14 +178,16 @@ export async function main({ fetchFn = fetch, sleep, now = () => Date.now(), roo
           continue;
         }
 
+        const text = header[index].trim();
+        const found = left(names.includes(text) ? names[0] : `${names[0]}, read from "${text}"`, 30);
         const expected = fallbacks[constant];
         if (expected === undefined) {
-          notes.push(`  ${left(names[0], 30)} column ${index} (${constant} not found in js/sheet.js)`);
+          notes.push(`  ${found} column ${index} (${constant} not found in js/sheet.js)`);
         } else if (index === expected) {
-          notes.push(`  ${left(names[0], 30)} column ${index}, ${constant} agrees`);
+          notes.push(`  ${found} column ${index}, ${constant} agrees`);
         } else {
           // Not a failure: the page finds the column by name.
-          notes.push(`  ${left(names[0], 30)} column ${index}, but ${constant} says ${expected} - the fallback is stale, harmless while the header is there`);
+          notes.push(`  ${found} column ${index}, but ${constant} says ${expected} - the fallback is stale, harmless while the header is there`);
         }
       }
     }

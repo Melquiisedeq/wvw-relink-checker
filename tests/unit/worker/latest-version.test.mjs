@@ -18,6 +18,7 @@ test('/api/latest?v=: a version the ingest did not mint is a short 404 that read
     const n = countQueries(w);
     for (const v of [String(at), vname(at, 'another key'), (at + 1) + '.' + good, at + '.' + good.toUpperCase(), at + '.' + good.slice(1),
       at + '.' + good + '00', at + '.' + good.slice(0, 31) + (good[31] === '0' ? '1' : '0'),
+      at + '.' + (good[0] === '0' ? '1' : '0') + good.slice(1),
       vname(at) + '&x=1', '0' + vname(at), 'abc', '']) {
       const r = await w.get('/api/latest?v=' + v);
       assert.equal(r.status, 404, v);
@@ -88,6 +89,7 @@ test('/api/latest?v=: D1 failing is a 503, logged, never a thrown request', asyn
   const w = setup({ env: VKEY_ENV });
   assert.equal(await pushV2(w, 'latest-supa-us', [{ id: '1-1' }]), 200);
   const at = Math.floor(w.now / 1000);
+  const real = w.env.DB;
   w.env.DB = { prepare: () => { throw new Error('d1 down'); } };
   const logged = [];
   const log = console.log;
@@ -96,6 +98,9 @@ test('/api/latest?v=: D1 failing is a 503, logged, never a thrown request', asyn
     const r = await w.get('/api/latest?v=' + vname(at));
     assert.equal(r.status, 503);
     assert.equal(r.body.trim(), 'unavailable');
+    // Back at once: the answer is still the 503, never the plain copy under a version's address.
+    w.env.DB = { prepare: () => { w.env.DB = real; throw new Error('d1 down'); } };
+    assert.equal((await w.get('/api/latest?v=' + vname(at))).status, 503);
   } finally {
     console.log = log;
   }

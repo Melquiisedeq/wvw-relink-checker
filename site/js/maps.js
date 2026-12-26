@@ -9,7 +9,7 @@ const MAP_PANEL_NAME = Object.freeze({
   BlueHome: 'Blue Borderlands',
   GreenHome: 'Green Borderlands',
 });
-// Spawns never change hands, so they are not drawn.
+// Spawns are not objectives here: they never change hands. Their waypoints are drawn apart (SPAWN_AT).
 const MAP_SKIP_TYPES = new Set(['Spawn']);
 // Drawn biggest first, so the smaller shape stays on top.
 const OBJ_DRAW_ORDER = ['Castle', 'Keep', 'Tower', 'Mercenary', 'Camp', 'Ruins'];
@@ -548,6 +548,7 @@ function waypointChat(poiId) {
 
 // navigator.clipboard may be missing or refused; execCommand('copy') is the fallback.
 function legacyCopy(text) {
+  const had = document.activeElement?.matches(':focus-visible') ? document.activeElement : null;
   const ta = document.createElement('textarea');
   ta.value = text;
   ta.setAttribute('readonly', '');
@@ -559,6 +560,8 @@ function legacyCopy(text) {
   let ok = false;
   try { ok = document.execCommand('copy'); } catch { ok = false; }
   ta.remove();
+  // Selecting the text took the focus: a keyboard user keeps their place on the map.
+  had?.focus({ preventScroll: true });
   return ok;
 }
 
@@ -599,6 +602,20 @@ const KEEP_SPAWN_TEAM = Object.freeze({
   '1651-37': 'green', '1651-33': 'blue', '1651-32': 'red',
 });
 
+// Each team's spawn waypoint, by map: the team, x, y and the point's id. /v2/wvw/objectives gives a spawn's
+// sector but no position; the point is the one permanent waypoint inside that sector.
+// The Seared Borderlands have none: the API no longer serves those maps to check a point against.
+const SPAWN_AT = Object.freeze({
+  38: [['red', 10562.3, 13020.3, 1019], ['blue', 11889.6, 15719.6, 1018], ['green', 9081.6, 15652.5, 1020]],
+  1099: [['red', 10757.3, 9181.3, 2276], ['blue', 12111.4, 11893.5, 2187], ['green', 9518.5, 11814.3, 2247]],
+  96: [['blue', 14086.6, 11879, 1238], ['red', 13150.5, 14147.3, 1236], ['green', 14978.1, 14088.8, 1240]],
+  95: [['green', 6918.6, 12519, 1244], ['blue', 5982.5, 14787.3, 1242], ['red', 7810.1, 14728.8, 1246]],
+});
+// Map units: the waypoint icon's side, one for a keep's and a spawn's; the radius of a spawn's disc and of its click.
+const WAYPOINT_SIZE = 100;
+const SPAWN_DISC = 62;
+const SPAWN_REACH = 84;
+
 // No API field says whether an objective has a waypoint, and the upgrade catalogue is not the whole answer: a keep
 // held by its spawn team has one at any tier, tier 0 included. Any other keep, and Stonemist, has one once the
 // catalogue's waypoint upgrade is built. It says the waypoint EXISTS, not that it is usable.
@@ -617,10 +634,90 @@ function hasWaypoint(ob, tierInfo) {
   return false;
 }
 
+// Copies a chat link and says so at x, y for a moment; where copying fails, the link itself is shown, slid back
+// inside the map when the mark stands by its edge. The drawn text is not read out: only a copy that worked is said,
+// by the popover's live region.
+function copyAndSay(g, chat, x, y, size) {
+  copyChatLink(chat).then((ok) => {
+    if (!g.isConnected) return;
+    const note = svgEl('text', { class: 'wvw-wp-note', x, y, 'font-size': size, 'text-anchor': 'middle' });
+    note.textContent = ok ? 'copied' : chat;
+    g.appendChild(note);
+    const says = note.getBoundingClientRect(), map = g.closest('.wvw-plot-wrap').getBoundingClientRect();
+    const out = Math.max(map.left + 2 - says.left, 0) || Math.min(map.right - 2 - says.right, 0);
+    if (out) note.setAttribute('x', x + out * note.getBBox().width / says.width);
+    const live = g.closest('.info-popover').querySelector(':scope > [role="status"]');
+    setTimeout(() => note.remove(), 1400);
+    if (!ok) return;
+    // One timer a region, so an earlier copy's cannot empty a later one's word. Written a step after it is
+    // emptied: both at once are no change to a screen reader. A pick made meanwhile keeps its words.
+    clearTimeout(live.unsay);
+    live.textContent = '';
+    live.unsay = setTimeout(() => {
+      live.textContent = 'copied';
+      live.unsay = setTimeout(() => { if (live.textContent === 'copied') live.textContent = ''; }, 1400);
+    }, 100);
+  });
+}
+
+// A team's spawn waypoint: the waypoint on that team's colour, a click or a key copies its chat link. `below`
+// puts the word under it, where the score bar would cover it above.
+function spawnMark([team, , , poi], below) {
+  const w = WAYPOINT_SIZE;
+  const chat = waypointChat(poi);
+  const g = svgEl('g', { class: `wvw-spawn own-${team}`, tabindex: '0', role: 'button' });
+  g.appendChild(svgEl('circle', { class: 'reach', r: SPAWN_REACH }));
+  g.appendChild(svgEl('circle', { class: 'disc', r: SPAWN_DISC }));
+  g.appendChild(svgImage({ href: 'assets/icons/Waypoint.webp', x: -w / 2, y: -w / 2, width: w, height: w }));
+  const tip = svgEl('title', {});
+  tip.textContent = `${team.charAt(0).toUpperCase()}${team.slice(1)} spawn waypoint \u2014 click to copy its chat link, then paste it in game`;
+  g.appendChild(tip);
+  const copy = (e) => {
+    e.stopPropagation();
+    copyAndSay(g, chat, 0, below ? w * 1.52 : -w * 0.98, w * 0.7);
+  };
+  g.addEventListener('click', copy);
+  g.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copy(e); }
+  });
+  return g;
+}
+
+// The keyboard's way to a keep's waypoint badge. The badge is drawn inside the marker, itself a button, and a button
+// inside a button reaches no screen reader: this one follows the marker, clear but for its ring, and presses the badge.
+function waypointKey(marker, p) {
+  const g = svgEl('g', {
+    class: 'wvw-wp-key', tabindex: '0', role: 'button',
+    'aria-label': `${p.meta.name || p.ob.id} waypoint \u2014 click to copy its chat link, then paste it in game`,
+  });
+  const disc = svgEl('circle', { class: 'disc', r: SPAWN_DISC });
+  g.appendChild(disc);
+  const press = () => marker.querySelector('.is-copyable')?.dispatchEvent(new MouseEvent('click'));
+  // Past the marker, a click reaching the popover is a tap on its empty space and drops the pick.
+  g.addEventListener('click', (e) => { e.stopPropagation(); press(); });
+  g.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(); }
+  });
+  // Over the badge the marker has now; out of the Tab order while it has none.
+  const place = () => {
+    const im = marker.querySelector('.is-copyable image');
+    if (!im) {
+      // Hidden with the focus on it, the key would drop it to the page.
+      if (document.activeElement === g) marker.focus({ preventScroll: true });
+      g.setAttribute('display', 'none');
+      return;
+    }
+    g.removeAttribute('display');
+    disc.setAttribute('cx', Number(im.getAttribute('x')) + WAYPOINT_SIZE / 2);
+    disc.setAttribute('cy', Number(im.getAttribute('y')) + WAYPOINT_SIZE / 2);
+  };
+  return { g, place };
+}
+
 // Held off to the side, in the direction the waypoint really lies. Only the bearing is kept, not the
 // distance: drawn to scale the badge would land underneath the icon it belongs to.
 function waypointBadge(r, p) {
-  const w = r * 0.74;
+  const w = WAYPOINT_SIZE;
   const g = svgEl('g', { class: 'wvw-wp' });
   const chat = waypointChat((WAYPOINT_AT[p.meta.id] || [])[2]);
 
@@ -642,15 +739,7 @@ function waypointBadge(r, p) {
       g.addEventListener('click', (e) => {
         // The badge sits inside the marker's group: a copy would also select the objective.
         e.stopPropagation();
-        copyChatLink(chat).then((ok) => {
-          const note = svgEl('text', {
-            class: 'wvw-wp-note', x: cx, y: cy - w * 0.8,
-            'font-size': r * 0.5, 'text-anchor': 'middle',
-          });
-          note.textContent = ok ? 'copied' : chat;
-          g.appendChild(note);
-          setTimeout(() => note.remove(), 1400);
-        });
+        copyAndSay(g, chat, cx, cy - w * 0.8, r * 0.5);
       });
     }
     return g;
@@ -1170,6 +1259,8 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
     class: 'wvw-plot',
     viewBox: `${minX} ${minY} ${fullW} ${fullH}`,
     preserveAspectRatio: 'xMidYMid meet',
+    // Chromium puts a box that clips its content in the Tab order, a stop with no name.
+    tabindex: '-1',
   });
 
   // One flattening filter per colour on this map, built on first use. The alpha channel passes through,
@@ -1178,7 +1269,6 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
   svg.appendChild(defs);
   const emblemFilter = emblemFilterFactory(defs, `wvw-emblem-${++plotSerial}`);
 
-  // Which side holds the objective inside each sector, so the ground itself can be tinted.
   const ownerBySector = new Map();
   for (const p of pts) {
     if (p.meta.sector_id) ownerBySector.set(p.meta.sector_id, p.ob.owner);
@@ -1281,19 +1371,25 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
     g.appendChild(tip);
   };
 
+  // What copies a waypoint: moved with the markers, but apart from pts and nodes, the objectives a pick chooses among.
+  const copiers = [];
+  const keyOf = new Map();
   for (const p of pts) {
     const g = svgEl('g', {
       transform: `translate(${p.x} ${p.y})`,
       tabindex: '0',
       role: 'button',
+      'aria-pressed': 'false',
     });
     g.dataset.obj = p.meta.id;
     paintMarker(g, p);
 
     const pick = (e) => {
       e.stopPropagation();
-      for (const n of nodes) n.classList.remove('is-selected');
-      g.classList.add('is-selected');
+      for (const n of nodes) {
+        n.classList.toggle('is-selected', n === g);
+        n.setAttribute('aria-pressed', n === g ? 'true' : 'false');
+      }
       onSelect(p, match);
     };
     g.addEventListener('click', pick);
@@ -1302,6 +1398,21 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
     });
     markers.appendChild(g);
     nodes.push(g);
+    if (WAYPOINT_AT[p.meta.id]) {
+      const key = waypointKey(g, p);
+      key.g.setAttribute('transform', `translate(${p.x} ${p.y})`);
+      key.place();
+      markers.appendChild(key.g);
+      keyOf.set(g, key);
+      copiers.push({ x: p.x, y: p.y, g: key.g });
+    }
+  }
+  for (const spawn of SPAWN_AT[mapData.id] || []) {
+    const [, x, y] = spawn;
+    const g = spawnMark(spawn, y < minY + fullH / 2);
+    g.setAttribute('transform', `translate(${x} ${y})`);
+    markers.appendChild(g);
+    copiers.push({ x, y, g });
   }
   svg.appendChild(markers);
   wrap.appendChild(svg);
@@ -1396,6 +1507,7 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
       const p = pts[i];
       nodes[i].setAttribute('transform', `translate(${p.x} ${p.y}) scale(${k})`);
     }
+    for (const { x, y, g } of copiers) g.setAttribute('transform', `translate(${x} ${y}) scale(${k})`);
   };
   // Draws the view in place; a drag still going on slides again from this picture.
   const apply = () => {
@@ -1473,10 +1585,9 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
   let focused = null;
   svg.addEventListener('focusout', () => { if (document.hasFocus()) focused = null; });
   svg.addEventListener('focusin', (e) => {
-    const i = nodes.indexOf(e.target);
-    if (i < 0 || e.target === focused || !e.target.matches(':focus-visible')) return;
+    const p = pts[nodes.indexOf(e.target)] || copiers.find(({ g }) => g === e.target);
+    if (!p || e.target === focused || !e.target.matches(':focus-visible')) return;
     focused = e.target;
-    const p = pts[i];
     // The browser scrolls the clipped wrapper to a focused marker on its own; the viewBox is the camera.
     wrap.scrollTop = 0;
     wrap.scrollLeft = 0;
@@ -1536,7 +1647,7 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
     }
     if (down.size > 2) return;
     const at = atEvent(e);
-    if (e.target.closest('.wvw-marker')) {
+    if (e.target.closest('.wvw-marker, .wvw-spawn')) {
       armed = { id: e.pointerId, cx: e.clientX, cy: e.clientY, at };
       return;
     }
@@ -1649,7 +1760,10 @@ function buildMapStage(matchOpened, mapData, sectors, catalogue, onSelect) {
       // Back to Neutral when an owner goes away, rather than keeping the last one seen: a blank list mid-relink
       // must not leave a map claiming an ownership nobody asserts.
       pts[i].ob = owners.get(pts[i].meta.id) || blank(pts[i].meta);
-      if (drawnFrom.get(nodes[i]) !== markerKey(pts[i])) paintMarker(nodes[i], pts[i]);
+      if (drawnFrom.get(nodes[i]) !== markerKey(pts[i])) {
+        paintMarker(nodes[i], pts[i]);
+        keyOf.get(nodes[i])?.place();
+      }
     }
     waiting.hidden = owners.size > 0;
     const ownerNow = new Map();
@@ -1948,7 +2062,6 @@ function paintMapBoard(board, match, isLive) {
   for (const type of types) {
     const h = document.createElement('span');
     h.textContent = type;
-    // A column picks that type on the map, whoever holds it.
     h.dataset.focusType = type;
     h.setAttribute('role', 'button');
     h.tabIndex = 0;
@@ -1967,7 +2080,6 @@ function paintMapBoard(board, match, isLive) {
   for (const r of rows) {
     const line = document.createElement('div');
     line.className = `wvw-board-row own-${r.color}`;
-    // Anywhere on the row picks the team; a cell, the team and that type.
     line.dataset.focusColor = r.color;
 
     const name = document.createElement('span');
@@ -2452,7 +2564,7 @@ function paintMissedNow(view) {
 
   const sub = missedEl('p', 'wvw-missed-sub',
     away ? 'While this tab was in the background' : 'While the game sent no updates');
-  // One row per map that had a change or a kill, in the tabs' order: its name (a button to its tab), its kills,
+  // One row per map that had a change or a kill, in MAP_TAB_NAME's order: its name (a button to its tab), its kills,
   // then its chips. The open map's chips are normal, the others a little quieter.
   const kills = new Map(shown.perMap.map((m) => [m.type, m.n]));
   const rows = [];
@@ -2669,7 +2781,8 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
 
   const paneTabs = document.createElement('div');
   paneTabs.className = 'wvw-subtabs';
-  paneTabs.setAttribute('role', 'tablist');
+  paneTabs.setAttribute('role', 'group');
+  paneTabs.setAttribute('aria-label', 'Map details');
   side.appendChild(paneTabs);
 
   const pane = document.createElement('div');
@@ -2701,7 +2814,6 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     b.dataset.pane = key;
     b.textContent = text;
     b.title = tip;
-    b.setAttribute('role', 'tab');
     b.addEventListener('click', (e) => {
       e.stopPropagation();
       // Not in paintPane: the one-second repaint and a map change run it too, and would fold the summary each time.
@@ -2716,8 +2828,11 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   // stage that drew it, and switching tabs throws that stage away.
   let selected = null;
 
+  const PICK_SAID = ': details under Objective';
   const emptyDetail = () => {
     selected = null;
+    // Only the pick's own words: a team's pick that moves the map has just said which one it shows.
+    if (focusLive.textContent.endsWith(PICK_SAID)) focusLive.textContent = '';
     detail.textContent = '';
     delete detail.dataset.key;
     delete detail.dataset.showing;
@@ -2934,6 +3049,8 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
         detail.scrollTop = 0;
         if (!listPick) { missedFold(match.id); paintNote(); }
         showPane('objective');
+        const said = `${p.meta.name || p.ob.id}${PICK_SAID}`;
+        if (focusLive.textContent !== said) focusLive.textContent = said;
       })
       : null;
     if (plotWrap) {
@@ -3057,7 +3174,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     for (const [key, b] of paneTab) {
       const on = key === paneOn;
       b.classList.toggle('is-active', on);
-      b.setAttribute('aria-selected', on ? 'true' : 'false');
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
     paneTab.get('objective').disabled = !selected;
     const label = `Captures (${items.length})`;

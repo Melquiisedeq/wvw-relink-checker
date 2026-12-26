@@ -468,6 +468,22 @@
   filter:drop-shadow(0 1px 2px rgba(0,0,0,.9)) drop-shadow(0 0 3px rgba(0,0,0,.6));
 }
 
+/* A team's spawn: the waypoint on a faint disc of its colour; a clear circle past the disc takes the click. */
+.wvw-spawn{cursor:pointer;}
+.wvw-spawn:focus{outline:none;}
+.wvw-spawn .reach{fill:transparent;}
+.wvw-spawn .disc{stroke-width:8;}
+.wvw-spawn.own-red .disc{fill:rgba(224,40,44,.38);}
+.wvw-spawn.own-blue .disc{fill:rgba(31,120,216,.42);}
+.wvw-spawn.own-green .disc{fill:rgba(18,163,90,.42);}
+.wvw-spawn:hover .disc,
+.wvw-spawn:focus-visible .disc,
+.wvw-wp-key:focus-visible .disc{stroke:#7fe8ff;}
+/* The keyboard's stop over a keep's badge (waypointKey): the pointer goes through it. */
+.wvw-wp-key{pointer-events:none;}
+.wvw-wp-key:focus{outline:none;}
+.wvw-wp-key .disc{fill:none;stroke-width:8;}
+
 /* Righteous Indignation: swords and a clock under a marker that just changed hands. */
 /* Hoverable for the clock's label; the marker's hit area stops at the icon's box (see .hit). */
 .wvw-ri{pointer-events:auto;}
@@ -509,8 +525,10 @@
 /* The focus (buildMapStage, paintFocus). The group's place is a transform attribute
    that a CSS transform would replace, so its parts grow round the marker's centre; the
    rest darkens by a filter, the ground by .wvw-focus-veil. */
-.wvw-plot.is-focused .wvw-marker.is-lit > *{transform:scale(1.25);}
-.wvw-plot.is-focused .wvw-marker:not(.is-lit){filter:brightness(.55);}
+.wvw-plot.is-focused .wvw-marker.is-lit > *,
+.wvw-plot.is-focused .wvw-marker.is-lit + .wvw-wp-key > *{transform:scale(1.25);}
+.wvw-plot.is-focused .wvw-marker:not(.is-lit),
+.wvw-plot.is-focused .wvw-spawn{filter:brightness(.55);}
 .wvw-marker.own-red.is-lit:not(.is-selected) .pip{filter:drop-shadow(0 0 5px #ff8080) drop-shadow(0 0 2px #ff8080);}
 .wvw-marker.own-blue.is-lit:not(.is-selected) .pip{filter:drop-shadow(0 0 5px #8cb8ff) drop-shadow(0 0 2px #8cb8ff);}
 .wvw-marker.own-green.is-lit:not(.is-selected) .pip{filter:drop-shadow(0 0 5px #5fe89e) drop-shadow(0 0 2px #5fe89e);}
@@ -531,7 +549,7 @@
 
 
 .wvw-zoom{
-  position:absolute;right:8px;bottom:8px;display:flex;gap:4px;
+  position:absolute;right:8px;bottom:8px;z-index:1;display:flex;gap:4px;
 }
 .wvw-zoom button{
   width:26px;height:26px;padding:0;font-size:1rem;line-height:1;
@@ -541,6 +559,14 @@
 @media (max-width:480px){
   .wvw-tab{min-height:34px;}
   .wvw-zoom button{width:34px;height:34px;}
+}
+/* On a computer they stand left of blue's spawn waypoint, which the corner covers on Eternal Battlegrounds and the
+   Desert: those two are drawn as wide as the box or as .wvw-plot's max-height, whichever is less, centred, and the
+   mark begins 39% of that from the middle. Lower than 560 px the map leaves the corner free. The "just after reset"
+   line rises above them. */
+@media (min-width:900px) and (min-height:560px){
+  .wvw-zoom{right:calc(50% - .385 * min(100%, 70vh));bottom:6px;}
+  .wvw-waiting{padding-bottom:38px;}
 }
 
 /* The two top corners, either side of the score bar. A dark chip under each: light

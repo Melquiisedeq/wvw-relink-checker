@@ -103,6 +103,21 @@ test('checkScripts: boot.js is last', () => {
     /The last script loaded in order is js\/api\.js, not js\/boot\.js/);
 });
 
+const SEARCH_TAG = '<script src="js/search.js"></script>';
+for (const [title, from, to, pattern] of [
+  ['a commented-out script tag does not load', SEARCH_TAG, `<!-- ${SEARCH_TAG} -->`, /js\/search\.js exists but nothing in index\.html loads it/],
+  ['a comment left open hides the tags after it', SEARCH_TAG, `<!-- ${SEARCH_TAG}`, /js\/search\.js exists but nothing in index\.html loads it/],
+  ['a commented-out stylesheet link does not load', '<link rel="stylesheet" href="css/base.css">', '<!-- <link rel="stylesheet" href="css/base.css"> -->', /css\/base\.css exists but index\.html does not link it/],
+  ['a deferred script of ours', SEARCH_TAG, '<script defer src="js/search.js"></script>', /js\/search\.js with defer, async or type="module"/],
+  ['an async script of ours', SEARCH_TAG, '<script src="js/search.js" async></script>', /js\/search\.js with defer, async or type="module"/],
+  ['a module script of ours', SEARCH_TAG, '<script type="module" src="js/search.js"></script>', /js\/search\.js with defer, async or type="module"/],
+  ['a script of ours in <head> besides region.js', '</head>', `${SEARCH_TAG}</head>`, /js\/search\.js in <head>/],
+]) {
+  test(`index.html tags: ${title}`, () => {
+    fails((r) => edit(r, 'site/index.html', from, to), pattern);
+  });
+}
+
 test('checkStyles: index.html links a stylesheet that does not exist', () => {
   fails((r) => edit(r, 'site/index.html', '<head>', '<head><link rel="stylesheet" href="css/nope.css">'), /index\.html links css\/nope\.css, which does not exist/);
 });

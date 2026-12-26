@@ -42,14 +42,8 @@
  *
  * Text, not two number cells: a numeric cell may export with a thousands separator, a comma in a CSV.
  *
- * relink!A2, one epoch integer - the heartbeat, which the site never reads. It
- * is written FIRST, before anything that can throw, on every tick: a trigger
- * that never runs makes no sound. check-notice.mjs reads it and fails on a stale one.
- *
- * After every tick both cells also go to wvwrelink.com/api, signed - see
- * push(). The cells stay the one source: what is sent is read back from them.
- *
- * Outside the window it reads two small timers and returns; inside it also reads the two tables.
+ * relink!A2, one epoch integer - the heartbeat, which the site never reads; check-notice.mjs
+ * fails on a stale one.
  */
 
 /**
@@ -297,7 +291,8 @@ var RelinkNotice_ = (function () {
 
   /**
    * The relink tab, created if it is not there. An empty default sheet is renamed rather than
-   * left in front, where the CSV export would serve it. Later tabs go at the end.
+   * left in front: the CSV export serves the first sheet when it cannot find the tab. Later tabs
+   * go at the end.
    */
   function stateTab() {
     var doc = book();
@@ -483,8 +478,8 @@ var RelinkNotice_ = (function () {
       // logged: it may cost the month's notice, and somebody has to know why.
       throw new Error('teams notice: the baseline was ' + days + ' days old, '
         + 'more than one relink cycle, so a whole window was missed. A fresh '
-        + 'one has been taken: there will be no notice this month and the next '
-        + 'window works normally. Check whether this trigger was disabled.');
+        + 'one has been taken: no notice this month if either region had '
+        + 'already moved, a normal one otherwise. Check whether this trigger was disabled.');
     }
 
     if (!moved) {

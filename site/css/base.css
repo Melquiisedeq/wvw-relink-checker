@@ -143,5 +143,20 @@ a:focus-visible{
   outline-offset:2px;
 }
 
+/* High contrast drops the fills, gradients and shadows that mark the chosen, hovered or focused control and
+   that back a floating list: borders, outlines and the system's background say it there. The doubled classes
+   outrank the rules of the sheets loaded after this one. */
+@media (forced-colors:active){
+  .wvw-tab.is-active,.wvw-subtab.is-active,.hl-panel button.hl-step[aria-pressed="true"]{border:2px solid Highlight;}
+  /* Outlines from here: nothing moves. */
+  .news-filters button.news-filter[aria-pressed="true"]{outline:2px solid Highlight;outline-offset:-1px;}
+  /* Wider, so the focus still shows on the chosen one. */
+  .news-filters button.news-filter[aria-pressed="true"]:focus-visible{outline-width:4px;outline-offset:1px;}
+  .recent-guild:hover{outline:1px solid Highlight;outline-offset:-1px;}
+  .recent-guild[aria-selected="true"]{outline:2px solid Highlight;outline-offset:-2px;}
+  .search-bar:focus-within{outline:2px solid Highlight;}
+  .recent-guilds.recent-guilds,.info-popover.info-popover{background-color:Canvas;}
+}
+
 /* On the root because the property inherits. */
 html{-webkit-tap-highlight-color:rgba(127,214,242,.18);}

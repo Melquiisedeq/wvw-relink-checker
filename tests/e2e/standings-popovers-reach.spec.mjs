@@ -72,18 +72,24 @@ test.describe('desktop', () => {
     const btn = await openGuilds(page, wvw);
     const expand = page.locator(`${POP} .info-popover-expand`);
     const aria = () => expand.getAttribute('aria-label');
+    // The wide view deals the alliances into columns, tallest first: the same cards in another order.
+    const cards = async () => (await page.locator(`${POP} .alliance-block`).allInnerTexts()).sort();
+    const list = await cards();
+    expect(list.length, 'more than one alliance to deal').toBeGreaterThan(1);
     const before = await page.locator(POP).boundingBox();
     expect(await aria()).toMatch(/^Expand/);
 
     await expand.click();
     expect(await state(page, btn), 'expanded').toEqual({ ...OPEN, expanded: true, backdrops: 1 });
     expect(await aria(), 'the button now offers to shrink').toMatch(/^Shrink/);
+    expect(await cards(), 'expanded: every alliance, once').toEqual(list);
     const wide = await page.locator(POP).boundingBox();
     expect(wide.width, 'the expanded popover is wider').toBeGreaterThan(before.width);
     expect(await page.evaluate(() => document.elementFromPoint(5, 5).className), 'the backdrop covers the page').toContain('info-popover-backdrop');
 
     await expand.click();
     expect(await state(page, btn), 'shrunk').toEqual(OPEN);
+    expect(await cards(), 'shrunk: every alliance, once').toEqual(list);
     expect(await page.evaluate(() => [...document.body.children].filter(e => e.inert).length), 'the page answers again after shrinking').toBe(0);
     expect(await aria()).toMatch(/^Expand/);
     const after = await page.locator(POP).boundingBox();

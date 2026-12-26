@@ -3,7 +3,7 @@
 // fight, a week's first minutes, and hours with the tab visible. What each tile counts and says is the rules'
 // (tests/unit/page/highlights.test.mjs); here, that the page reads it, paints it and acts on a press.
 import { test, expect } from './support/fixtures.mjs';
-import { load, phone, search } from './support/steps.mjs';
+import { load, phone, search, stopClock } from './support/steps.mjs';
 import { loadNow, loadSettled } from './support/page.mjs';
 import { abort, hold } from './support/faults.mjs';
 import { MIN, copyTaken, downAtOpen, frozenMidFight, longTeams, oneTakeAgo, playing, redOnly, regionGoneAtOpen, turnRegionGone, weekAtZero } from './support/scenarios.mjs';
@@ -312,9 +312,11 @@ test.describe('the two marks of a fight', () => {
       window.__sparks = new Set();
       new MutationObserver(l => l.forEach(r => r.addedNodes.forEach(n => n.classList?.contains('btn-spark') && window.__sparks.add(n.style.left + n.style.top)))).observe(document.body, { childList: true });
     });
+    await stopClock(page, wvw);
     await closest(page).click();
     const lit = page.locator(`.standing-match[data-match-id="1-${no}"] .standing-side:has(.found-mark)`);
-    await expect(lit).toHaveCount(2);
+    // The page's own timer lights them, and only the steps move it.
+    await expect.poll(async () => { await page.clock.runFor(100); return lit.count(); }, { message: 'the two cards lit', intervals: [100] }).toBe(2);
     const names = await lit.locator('.standing-side-name').allTextContents();
     expect(names.sort(), 'the two teams of the tile\'s rows').toEqual(rows.sort());
     await expect(page.locator('.found-mark')).toHaveCount(2);

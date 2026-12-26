@@ -49,7 +49,6 @@ export function plainText(s) {
   return t;
 }
 
-// At most MAX_LINE characters, the cut marked.
 export function cut(t) {
   const cps = [...t];
   return cps.length <= MAX_LINE ? t : cps.slice(0, MAX_LINE - 1).join('') + '…';
@@ -124,7 +123,7 @@ function polarity(t) {
   return p === '?' ? null : p;
 }
 
-// The type of a line, as the wiki's lab rules give it ('bug', 'buff', 'nerf', 'wvw_rule'...).
+// The type of a line ('bug', 'buff', 'nerf', 'wvw_rule'...), guessed by these rules from its words, headings and icon.
 export function kindOf(text, section, sub, icon) {
   const body = icon ? text.replace(/^[^:]{1,60}: /, '') : text;
   const prof = PROF.has(section) || section === 'Profession Skills' || PROF.has(sub);
@@ -142,7 +141,6 @@ export function kindOf(text, section, sub, icon) {
   return 'other';
 }
 
-// The label shown, or null when the rules are not sure.
 export const labelOf = (kind) => (SURE.has(kind) ? kind : null);
 
 // ---- the push --------------------------------------------------------------

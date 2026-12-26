@@ -118,10 +118,11 @@ export const copyAheadOld = (age = 20, lag = 30, min = 8, id) => {
   return gw2.match(id ?? FOCUS).advance(40).latestHeld(true).olderPool(lag, { every: true }).advance(age).pageOpens().advance(min);
 };
 
-// The NA week turns with our copy ahead: /api/latest holds every tier's new week (the red teams one tier down,
-// as a reset's moves) while every read of the visitor's lands on a group `lag` minutes behind, still on the week
-// that ended. The weeks end on the reset the page keeps (resetOnTime), so the copy's start is the reset's own.
-// The recording's assignment timer names that reset a relink; plainReset (below) makes it a weekly one.
+// The NA week turns with our copy ahead: /api/latest holds every tier's new week (the red teams one tier up,
+// tier 1's to the last, as a reset's moves) while every read of the visitor's lands on a group `lag` minutes
+// behind, still on the week that ended. The weeks end on the reset the page keeps (resetOnTime), so the copy's
+// start is the reset's own. The recording's assignment timer names that reset a relink; plainReset (below) makes
+// it a weekly one.
 export const copyAheadAtTurn = ({ lag = 10, min = 6 } = {}) =>
   gw2.match(FOCUS).resetOnTime().advance(12).pageOpens().newWeek({ relink: true }).olderPool(lag, { every: true }).advance(min);
 
@@ -400,7 +401,8 @@ export async function copyAltered(page, wvw, alter) {
 // Our copy with the Worker's `taken` count on each match (worker/index.mjs, takenOf), as `count` makes it from
 // the body: by default the objectives flipped since the week's first minute, each worth its `points_capture`,
 // and the maps' takes in the 30 min up to the entry's `at`, by the team that took each (`by`), plus `extra`
-// takes on each map with one that `by` leaves out, a count the Worker never serves: the page then gives the number alone (js/highlights.js).
+// takes on each map with one that `by` leaves out, a count the Worker never serves: the page then gives the
+// number alone (js/highlights.js).
 // A stand-in for the accumulator: the specs check what the page shows of a count, not how the Worker makes it.
 // Returns what it served, { id: taken }, as of the last answer.
 export async function copyTaken(page, wvw, { extra = 0, count = null } = {}) {

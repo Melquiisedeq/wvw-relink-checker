@@ -61,39 +61,52 @@ export function fakeLock({ free = true } = {}) {
 
 export const httpResponse = (code, body = '') => ({ getResponseCode: () => code, getContentText: () => (typeof body === 'string' ? body : JSON.stringify(body)) });
 
+// UrlFetchApp's own rule: an answer that is an HTTP error throws unless the request has muteHttpExceptions.
+export function answered(res, opt) {
+  if (res && res.getResponseCode() >= 400 && !opt.muteHttpExceptions) throw new Error('HTTP ' + res.getResponseCode());
+  return res;
+}
+
 // A tab as a grid of values: what the scripts read and write, with the Sheets limits they guard against
-// (getRange past the last row or column throws). `writes` logs each setValue/setValues as { r, c, values }.
+// (getRange past the last row or column throws, and setValues whose rows and columns are not the range's). `writes` logs each setValue/setValues as { r, c, values }.
+// Stricter than the documentation says, so a script does not lean on it: a request for zero rows throws, and digits
+// written as text come back as a number unless the cell was set to plain text ('@') first.
 // A range is (row, column, rows, columns) or A1 text ('A1', 'A1:A2').
 export function fakeSheet(name, { maxRows = 1000, maxColumns = 8, rows = [] } = {}) {
   const s = { name, data: rows.map((r) => r.slice()), maxRows, maxColumns, writes: [] };
+  const plain = new Set();
   const cell = (r, c) => (s.data[r - 1] || [])[c - 1] ?? '';
   s.getLastRow = () => s.data.length;
   s.getMaxRows = () => s.maxRows;
-  s.getMaxColumns = () => s.maxColumns;
   s.setName = (n) => { s.name = n; return s; };
-  s.clear = () => { s.data = []; return s; };
-  s.insertRowsAfter = (_, n) => { s.maxRows += n; };
-  s.insertColumnsAfter = (_, n) => { s.maxColumns += n; };
-  s.deleteRows = (from, n) => { s.data.splice(from - 1, n); s.maxRows -= n; };
+  s.clear = () => { s.data = []; plain.clear(); return s; };
+  const some = (n) => { if (!(n >= 1)) throw new Error('the number of rows must be at least 1'); };
+  s.insertRowsAfter = (_, n) => { some(n); s.maxRows += n; };
+  s.deleteRows = (from, n) => { some(n); s.data.splice(from - 1, n); s.maxRows -= n; };
   s.getRange = (r, c, nr, nc) => {
     if (typeof r === 'string') {
       const m = /^([A-Z])(\d+)(?::([A-Z])(\d+))?$/.exec(r);
       [r, c] = [Number(m[2]), m[1].charCodeAt(0) - 64];
       [nr, nc] = [m[4] ? Number(m[4]) - r + 1 : 1, m[3] ? m[3].charCodeAt(0) - 64 - c + 1 : 1];
     }
+    some(nr);
     if (r + nr - 1 > s.maxRows || c + nc - 1 > s.maxColumns) throw new Error('range outside the sheet');
     const values = () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => cell(r + i, c + j)));
     return {
       getValues: values,
       getDisplayValues: () => values().map((row) => row.map(String)),
       getValue: () => cell(r, c),
-      setNumberFormat() { return this; },
+      setNumberFormat(f) {
+        for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) plain[f === '@' ? 'add' : 'delete']((r + i) + ',' + (c + j));
+        return this;
+      },
       setValue(v) { return this.setValues([[v]]); },
       setValues(v) {
+        if (v.length !== nr || v.some((row) => row.length !== nc)) throw new Error('the values do not match the dimensions of the range');
         s.writes.push({ r, c, values: v.map((row) => row.slice()) });
         v.forEach((row, i) => {
           const at = (s.data[r - 1 + i] ||= []);
-          row.forEach((x, j) => { at[c - 1 + j] = x; });
+          row.forEach((x, j) => { at[c - 1 + j] = /^\d+(:\d+)?$/.test(x) && typeof x === 'string' && !plain.has((r + i) + ',' + (c + j)) ? parseInt(x, 10) : x; });
         });
         return this;
       }

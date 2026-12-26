@@ -420,7 +420,7 @@ function renderActivityInfoPopoverContent(popover, serverName, match, color) {
   const all = sides.reduce((a, x) => a + x.total, 0);
 
   popover.appendChild(popSection('Against the tier',
-    [popCell('pop-bar-value', 'Fights'), popCell('pop-bar-pct', 'Share')]));
+    [popCell('pop-bar-value', 'Activity'), popCell('pop-bar-pct', 'Share')]));
   for (const side of sides) {
     const teamId = matchTeamId(match, side.color);
     const row = popBarRow(teamId ? getTeamName(teamId) : side.color, 'pop-bar-label--wide',

@@ -55,22 +55,31 @@ test('a match of the game API passes, with the sums the Worker wants', () => {
 test('a damaged or strange match is left out, the others go on', () => {
   const bad = {
     'not an object': 'x',
+    'null': null,
     'id out of range': apiMatch('1-1', { over: { id: '1-10' } }),
     'start not a reset': apiMatch('1-1', { over: { start_time: '2026-10-03T03:00:00Z' } }),
     'EU week on an NA match': apiMatch('1-1', { over: { start_time: EU_START } }),
-    'start in the future': apiMatch('1-1', { over: { start_time: '2026-10-10T02:00:00Z' } }),
+    'start in the future': apiMatch('1-1', { scores: [0, 0, 0], over: { start_time: '2026-10-10T02:00:00Z' } }),
+    'start two weeks old': apiMatch('1-1', { scores: [0, 0, 0], over: { start_time: '2026-09-19T02:00:00Z' } }),
     'team id of the other side': apiMatch('1-1', { over: { worlds: { red: 2001, blue: 1002, green: 1003 } } }),
+    'NA team ids on an EU match': apiMatch('2-1', { over: { worlds: { red: 1001, blue: 1002, green: 1003 } } }),
+    'NA linked ids on an EU match': apiMatch('2-1', { over: { all_worlds: { red: [2001, 11001], blue: [2002], green: [2003] } } }),
+    'worlds null': apiMatch('1-1', { over: { worlds: null } }),
+    'kills missing': apiMatch('1-1', { over: { kills: undefined } }),
+    'kills null': apiMatch('1-1', { over: { kills: null } }),
     'negative score': apiMatch('1-1', { scores: [-1, 2, 3] }),
     'fractional kills': apiMatch('1-1', { over: { kills: { red: 1.5, blue: 1, green: 1 } } }),
     'score a week cannot hold': apiMatch('1-1', { scores: [9e6, 0, 0] }),
     'free text in a string': apiMatch('1-1', { over: { extra: '<img src=x onerror=1>' } }),
     'text in a key': apiMatch('1-1', { over: { 'a b': 1 } }),
-    'a map missing': apiMatch('1-1', { over: { maps: apiMatch('1-1').maps.slice(1) } })
+    'a map missing': apiMatch('1-1', { over: { maps: apiMatch('1-1').maps.slice(1) } }),
+    'a fifth map': apiMatch('1-1', { over: { maps: [...apiMatch('1-1').maps, apiMatch('1-1').maps[0]] } }),
+    'maps missing': apiMatch('1-1', { over: { maps: undefined } })
   };
   for (const [what, m] of Object.entries(bad)) assert.equal(checkMatch(m, NOW), null, what);
-  const r = checkRead([apiMatch('1-1'), bad['negative score'], apiMatch('1-1'), apiMatch('2-1')], NOW);
+  const r = checkRead([apiMatch('1-1'), bad['negative score'], null, bad['worlds null'], apiMatch('1-1'), apiMatch('2-1')], NOW);
   assert.deepEqual(r.matches.map((m) => m.id), ['1-1', '2-1']);
-  assert.equal(r.dropped, 2);
+  assert.equal(r.dropped, 4);
   for (const what of [null, {}, [], 'x', new Array(19).fill(apiMatch())]) assert.equal(checkRead(what, NOW), 'shape');
 });
 
@@ -139,6 +148,56 @@ test('what the reader builds is accepted by the Worker, each region at its own d
   assert.equal(await buildBody([]), null);
 });
 
+test('the reader\'s limits are the Worker\'s: at the edge both take it, one step past both refuse', async (t) => {
+  const send = async (matches, at = NOW, part = 0) => {
+    const msg = (await buildMessages(matches))[part];
+    return door(at).push('us-east-1', msg.body);
+  };
+  const takes = async (matches, at, part) => {
+    const r = await send(matches, at, part);
+    assert.equal(r.status, 200, r.text);
+  };
+  // The Worker's answer says nothing; why it refused is in its log line.
+  const log = t.mock.method(console, 'log', () => {});
+  const refuses = async (why, matches, at, part) => {
+    const r = await send(matches, at, part);
+    assert.deepEqual([r.status, JSON.parse(log.mock.calls.at(-1).arguments[0]).why], [422, why]);
+  };
+
+  // A week that starts just ahead of the clock.
+  const early = Date.parse(NA_START) - 300e3;
+  const fresh = apiMatch('1-1', { scores: [0, 0, 0] });
+  await takes([checkMatch(fresh, early)], early);
+  assert.equal(checkMatch(fresh, early - 1), null);
+  await refuses('start', [checkMatch(fresh, early)], early - 1);
+
+  // A count.
+  const counted = (n) => {
+    const m = apiMatch('1-1');
+    m.maps[0].kills = { red: n, blue: 0, green: 0 };
+    return m;
+  };
+  const most = checkMatch(counted(1e7), NOW);
+  await takes([most]);
+  assert.equal(checkMatch(counted(1e7 + 1), NOW), null);
+  await refuses('counts', [{ ...most, kills: [1e7 + 1, ...most.kills.slice(1)] }]);
+
+  // The history's bytes: the finished skirmish padded to the size asked.
+  const sized = (bytes) => {
+    const s = { id: 1, scores: { red: 1, blue: 2, green: 3 }, pad: [] };
+    const short = () => bytes - JSON.stringify([s]).length;
+    while (short() > 140) s.pad.push('a'.repeat(64));
+    s.pad.push('a'.repeat(32));
+    s.pad.push('a'.repeat(short() - 3));
+    return apiMatch('1-1', { over: { skirmishes: [s, { id: 2, scores: s.scores }] } });
+  };
+  const full = checkMatch(sized(64 * 1024), NOW);
+  assert.equal(full.hist?.length, 64 * 1024);
+  await takes([full], NOW, 1);
+  assert.equal(checkMatch(sized(64 * 1024 + 1), NOW).hist, null);
+  await refuses('hist', [{ ...full, hist: full.hist.replace('"a', '"aa') }], NOW, 1);
+});
+
 test('a signature made with the other region\'s secret is refused', async () => {
   const built = await buildBody(checkRead([apiMatch('1-1')], NOW).matches);
   const t = Math.floor(NOW / 1000);
@@ -192,10 +251,10 @@ test('the function answers 404, empty, before it reads anything, unless the call
   const call = (headers, method = 'POST') => handler(new Request('https://x.supabase.co/functions/v1/reader', { method, headers }));
   try {
     for (const [what, headers, method] of [
-      ['no key', { 'x-region': 'us-east-1' }],
-      ['wrong key', { 'x-wvw-key': 'z'.repeat(128), 'x-region': 'us-east-1' }],
-      ['key in the wrong place', { 'x-region': 'us-east-1', authorization: 'Bearer ' + LOCK }],
-      ['GET', { 'x-wvw-key': LOCK, 'x-region': 'us-east-1' }, 'GET'],
+      ['no key', { 'x-region': 'eu-central-1' }],
+      ['wrong key', { 'x-wvw-key': 'z'.repeat(128), 'x-region': 'eu-central-1' }],
+      ['key in the wrong place', { 'x-region': 'eu-central-1', authorization: 'Bearer ' + LOCK }],
+      ['GET', { 'x-wvw-key': LOCK, 'x-region': 'eu-central-1' }, 'GET'],
       ['unknown region', { 'x-wvw-key': LOCK, 'x-region': 'ap-southeast-1' }],
       ['no region', { 'x-wvw-key': LOCK }],
       ['called for the US, ran in the EU', { 'x-wvw-key': LOCK, 'x-region': 'us-east-1' }],
@@ -204,6 +263,12 @@ test('the function answers 404, empty, before it reads anything, unless the call
       const r = await call(headers, method);
       assert.equal(r.status, 404, what);
       assert.equal(await r.text(), '', what);
+    }
+    // No lock set, or a short one: a call without a key, or with the short one, finds nothing either.
+    for (const READER_KEY of [undefined, '', 'k'.repeat(63)]) {
+      const open = loadHandler({ READER_KEY, INGEST_LATEST_SUPA_EU: SECRET['eu-central-1'] });
+      const headers = { 'x-region': 'eu-central-1', ...(READER_KEY && { 'x-wvw-key': READER_KEY }) };
+      assert.equal((await open(new Request('https://x.supabase.co/', { method: 'POST', headers }))).status, 404, 'lock: ' + READER_KEY);
     }
     assert.deepEqual(urls, []);
 
@@ -237,7 +302,7 @@ test('the function fails with a generic answer when the game API is wrong', asyn
     assert.equal(r.status, 500);
     assert.equal(await r.text(), '{"ok":false}\n');
     assert.deepEqual(seen, ['https://api.guildwars2.com/v2/wvw/matches?ids=all']);
-    assert.ok(lines.every((l) => !l.includes(LOCK) && !l.includes('nope')));
+    assert.deepEqual(lines, ['{"region":"us-east-1","failed":true}'], 'the failure is logged, and nothing of its text');
   } finally {
     globalThis.fetch = realFetch;
     console.log = log;
@@ -497,6 +562,9 @@ test('the history goes only when the Worker holds fewer finished skirmishes, and
   assert.deepEqual(await buildMessages(pickNewer(read(5, 6100), await summary()), await summary()), [], 'nothing new at all');
   // A summary with a hist that is no count is taken as none: the history goes again.
   assert.deepEqual(checkSummaryBody({ '1-1': { start: 1, score: 1, hist: '5' } }), { '1-1': { start: 1, score: 1 } });
+  // A summary with no hist at all is none too, from the first finished skirmish on.
+  assert.deepEqual(await plan(read(1), { '1-1': { start: Date.parse(NA_START), score: 6000 }, '1-2': { start: Date.parse(NA_START), score: 6000 } }),
+    [['history', [['1-1', 1], ['1-2', 1]]]]);
   // A Worker on a later week never gets this week's history.
   const later = { '1-1': { start: Date.parse(NA_START) + 7 * 86400e3, score: 1, hist: 0 } };
   assert.equal(pickNewer(read(5).slice(0, 1), later).length, 0);
@@ -550,6 +618,7 @@ test('skirmishes the Worker would refuse leave the match without them, and the m
     'a gap in the ids': edit((m) => { m.skirmishes.splice(4, 1); }),
     'an early skirmish missing': edit((m) => { m.skirmishes.splice(1, 1); }),
     'the last two out of order': edit((m) => { m.skirmishes.push(m.skirmishes.splice(4, 1)[0]); }),
+    'the finished one with another id': edit((m) => { m.skirmishes[4].id = 4; }),
     'a skirmish that has not begun': edit((m) => { m.skirmishes = skirmishes(7); }),
     'a skirmish without scores': edit((m) => { delete m.skirmishes[5].scores; }),
     'a score as text': edit((m) => { m.skirmishes[4].scores.red = '1'; }),

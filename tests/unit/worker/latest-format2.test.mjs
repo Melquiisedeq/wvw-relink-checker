@@ -31,7 +31,18 @@ test('format 2: the history moves only forward, and a new week replaces it', asy
   assert.equal(await pushV2(w, 'latest-supa-us', [{ id: '1-1', hist: { n: NA_DONE } }]), 200);
   assert.equal(await pushV2(w, 'latest-supa-eu', [{ id: '1-1', scores: [1000, 2000, 3001], hist: { n: NA_DONE - 1 } }]), 200);
   assert.deepEqual({ ...held() }, { start: NA_WEEK, n: NA_DONE }, 'a reader behind does not take it back');
-  w.advance(7 * 86400e3 - 106 * 3600e3 + 3 * 3600e3);
+  // The history alone moves, and D1 is asked for nothing of the live part; beside a live part of another match too.
+  w.advance(2 * 3600e3);
+  const real = w.env.DB;
+  const asked = [];
+  w.env.DB = { prepare: (q) => { asked.push(q.split(' (')[0]); return real.prepare(q); } };
+  assert.equal(await pushV2(w, 'latest-supa-eu', [{ id: '1-1', live: null, hist: { n: NA_DONE + 1 } }]), 200);
+  assert.deepEqual({ ...held() }, { start: NA_WEEK, n: NA_DONE + 1 });
+  assert.deepEqual(asked.filter((q) => !/ source\b/.test(q)), ['INSERT INTO history']);
+  assert.equal(await pushV2(w, 'latest-supa-eu', [{ id: '1-1', live: null, hist: { n: NA_DONE + 1 } }, { id: '1-2' }]), 200);
+  assert.ok(!asked.includes('SELECT id, start, score, at FROM latest'));
+  w.env.DB = real;
+  w.advance(7 * 86400e3 - 106 * 3600e3 + 3600e3);
   const next = NA_WEEK + 7 * 86400e3;
   assert.equal(await pushV2(w, 'latest-supa-us', [{ id: '1-1', start: next, scores: [10, 20, 30], hist: { n: 1 } }]), 200);
   assert.deepEqual({ ...held() }, { start: next, n: 1 });
@@ -49,14 +60,19 @@ test('format 2: a part that is not JSON or out of shape is left out alone; the o
     { id: '1-7', sha: 'f'.repeat(64) },
     { id: '1-8', live: [] },
     { id: '1-9', hist: { n: 2, body: skirmishList(3) } },
-    { id: '2-1', start: EU_WEEK, hist: { n: 57, body: '[{"id":1}' } }
+    { id: '2-1', start: EU_WEEK, hist: { n: 57, body: '[{"id":1}' } },
+    { id: '2-2', start: EU_WEEK, live: { ...liveOf('2-2', EU_WEEK), scores: null } },
+    { id: '2-3', start: EU_WEEK, live: liveOf('2-3', EU_WEEK, [1000.5, 1999.5, 3000]) },
+    // JSON but for one byte that is not UTF-8, inside a text.
+    { id: '2-4', start: EU_WEEK, live: Buffer.from(JSON.stringify({ ...liveOf('2-4', EU_WEEK), pad: '\xff' }), 'latin1') }
   ]));
   assert.equal(r, 200);
   assert.deepEqual(w.sql.prepare('SELECT id FROM latest ORDER BY id').all().map((x) => x.id), ['1-2', '1-9', '2-1']);
   assert.equal(w.sql.prepare('SELECT count(*) n FROM history').get().n, 0);
   assert.deepEqual(lines.find((l) => l.parts).why.map((s) => s.slice(0, 40)), [
     '1-1 live not JSON', '1-2 history ids', '1-3 live not this match', '1-4 live scores', '1-5 live not JSON',
-    '1-6 live not this match', '1-7 live sha256', '1-8 live not an object', '1-9 history length', '2-1 history not JSON']);
+    '1-6 live not this match', '1-7 live sha256', '1-8 live not an object', '1-9 history length', '2-1 history not JSON',
+    '2-2 live scores', '2-3 live scores', '2-4 live not JSON']);
   // Every part broken: nothing to keep, and not even the replay claim is written.
   const before = w.live.guard('latest-supa-eu');
   const all = await quiet(() => pushV2(w, 'latest-supa-eu', [{ id: '1-1', live: 'x' }]));
@@ -81,7 +97,9 @@ test('format 2: a summary out of shape refuses the whole message, before any wri
     'a history of a skirmish still running': (m) => { m.hist.n = NA_DONE + 1; },
     'a history past 64 KiB': (m) => { m.hist.bytes = 64 * 1024 + 1; },
     'bytes that do not add up': (m) => { m.hist.bytes--; },
-    'hist that is null': (m) => { m.hist = null; }
+    'hist that is null': (m) => { m.hist = null; },
+    'live that is null': (m) => { m.live = null; },
+    'a history whose sha256 is no hash': (m) => { m.hist.sha256 = 'x'; }
   };
   for (const [name, over] of Object.entries(cases)) {
     await sub.test(name, async () => {
@@ -93,6 +111,23 @@ test('format 2: a summary out of shape refuses the whole message, before any wri
   // A well-formed live part over 64 KiB, its hash right: only the cap refuses it.
   assert.equal(await pushV2(w, 'latest-supa-us', [{ id: '1-1', live: { ...liveOf('1-1'), pad: 'x'.repeat(64 * 1024) } }]), 422);
   assert.equal(w.sql.prepare('SELECT count(*) n FROM latest').get().n, 0);
+  // Each adds up, with the hash of its part: only its own rule refuses it.
+  const [us, two] = ['latest-supa-us', (part) => (a, b) => { a[part].bytes += 0.5; b[part].bytes -= 0.5; }];
+  for (const [name, entries, over = () => {}] of [
+    ['a history over 64 KiB', [{ id: '1-1', hist: { n: 1, body: JSON.stringify(skirmishList(1)).padEnd(64 * 1024 + 1) } }]],
+    ['an entry with no part beside one that has', [{ id: '1-1' }, { id: '1-2', live: null }]],
+    ['live parts of half bytes', [{ id: '1-1' }, { id: '1-2' }], two('live')],
+    ['histories of half bytes', ['1-1', '1-2'].map((id) => ({ id, hist: { n: NA_DONE } })), two('hist')],
+    ['a start with a fraction', [{ id: '1-1', start: NA_WEEK + 0.5, live: null, hist: { n: 1 } }]]
+  ]) {
+    const b = v2Body(entries);
+    const nl = b.indexOf(10);
+    const head = JSON.parse(b.subarray(0, nl));
+    over(...head.matches);
+    const sent = Buffer.concat([Buffer.from(JSON.stringify(head) + '\n'), b.subarray(nl + 1)]);
+    assert.equal(await w.post(us, sent, { key: SUPA[us] }), 422, name);
+  }
+  assert.equal(w.sql.prepare('SELECT count(*) n FROM history').get().n, 0);
   // The edge the other way: a history of the skirmish that ends within the signature's 5 minutes.
   w.advance(2 * 3600e3 - 5 * 60e3);
   const short = await quiet(() => w.post('latest-supa-us', body((m) => { m.hist.n = NA_DONE + 1; }), { key: SUPA['latest-supa-us'] }));
@@ -101,6 +136,9 @@ test('format 2: a summary out of shape refuses the whole message, before any wri
   assert.equal(w.sql.prepare('SELECT count(*) n FROM history').get().n, 0);
   assert.equal(await pushV2(w, 'latest-supa-us', [{ id: '1-1', scores: [1000, 2000, 3001], hist: { n: NA_DONE + 1 } }]), 200);
   assert.equal(w.sql.prepare("SELECT n FROM history WHERE match = '1-1'").get().n, NA_DONE + 1);
+  // Past the week's seventh day, within the 8 a start may lie back: an 85th skirmish ended by the clock, not by the week.
+  w.advance(NA_WEEK + 7 * 86400e3 + 3 * 3600e3 - w.now);
+  assert.equal(await pushV2(w, 'latest-supa-us', [{ id: '1-1', live: null, hist: { n: 85 } }]), 422);
 });
 
 test('format 2 without the history table: the live parts go in, the summary has no hist, the route says 503', async () => {
