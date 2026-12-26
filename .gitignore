@@ -19,3 +19,6 @@ CLAUDE.md
 # lockfile, and what a run leaves behind: traces and the JSON report.
 node_modules
 tests/e2e/test-results
+
+# The Worker run on a computer (CONTRIBUTING.md): its local database.
+.wrangler
