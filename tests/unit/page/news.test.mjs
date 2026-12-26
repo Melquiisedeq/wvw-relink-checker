@@ -1,7 +1,7 @@
 // The rules of js/news.js, run in Node without a browser: what a line of /api/notes becomes, and which links are kept.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MIN, fresh, clone, loadPage, recordedAt, stubDom } from './harness.mjs';
+import { MIN, fresh, clone, loadPage, recordedAt, stubDom, stubEl } from './harness.mjs';
 
 const WIKI = 'https://wiki.guildwars2.com/wiki/';
 const DAY = 864e5;
@@ -43,6 +43,9 @@ test('newsItem: a rule that replaces a Borderlands map is a map; a value change 
   assert.equal(map.kind, 'map');
   assert.equal(map.until, Date.UTC(2026, 11, 9, 12));
   assert.deepEqual([nerf.before, nerf.after, nerf.desc, nerf.only, nerf.prof, nerf.name], ['1.1', '0.935', 'Power coefficient', true, 'Elementalist', 'Blazing Barrage']);
+  // Worded otherwise: the sentence is the description.
+  const other = p.call('newsItem', row('Blazing Barrage: Cooldown changed from 20 seconds to 15 seconds.', 'buff'));
+  assert.equal(other.desc, 'Cooldown changed from 20 seconds to 15 seconds.');
 });
 
 test('newsItem: a value split by mode is read as before and after in WvW, never the PvE one; not one value in WvW, the whole sentence (js/news.js)', () => {
@@ -132,6 +135,17 @@ test('newsItem: each type\'s kind and tag, the hotfix only when it is true, and 
   const read = (text) => p.call('newsRead', { notes: [row(text, 'wvw_rule')] }).length;
   assert.equal(read('x'.repeat(400)), 1);
   assert.equal(read('x'.repeat(401)), 0);
+});
+
+test('newsLine: a name links to its wiki page when there is one, and a line with no name draws none (js/news.js)', () => {
+  const p = drawn();
+  const name = (text, extra) => {
+    const node = p.call('newsLine', p.call('newsRead', { notes: [row(text, 'wvw_rule', extra)] })[0]).querySelector('.news-name');
+    return node && [node.tagName, node.href, node.textContent];
+  };
+  assert.deepEqual(name('Keep: now stays open.'), ['a', WIKI + 'Game_updates/2026-11-16', 'Keep']);
+  assert.deepEqual(name('Keep: now stays open.', { page: null }), ['span', undefined, 'Keep']);
+  assert.equal(name('Keeps now stay open.'), null);
 });
 
 test('newsShown: WvW keeps the map, event, rule and reward and what is for WvW only, never a fix; Fixes only the fixes; All all (js/news.js)', () => {
@@ -369,4 +383,13 @@ test('newsBuild: when the lead and the timeline start on one day, the lead carri
   // A first day with the lead's day but no page: the lead says nothing.
   const bare = timelinePage((q) => [dated(q, 1, 'Keep waypoints now stay open.', 'wvw_rule', { page: null }), dated(q, 1, 'Gates now hold longer.', 'wvw_rule', { page: null })]);
   assert.equal(bare.call('newsBuild').querySelectorAll('.news-dl').length, 0);
+});
+
+test('a filter picked in the panel is stored for the next visit (js/news.js)', () => {
+  const p = timelinePage(() => []);
+  p.run('newsPaint = () => {}');
+  p.set('newsPanel', { querySelector: () => stubEl('button') });
+  const all = p.call('newsTimeline', p.run('newsItems'), 3).querySelectorAll('.news-filter').find((b) => b.textContent === 'All');
+  all.on.click();
+  assert.equal(p.run("localStorage.getItem('wvw-relink-checker:news-filter')"), 'all');
 });

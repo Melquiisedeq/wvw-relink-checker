@@ -1,7 +1,7 @@
 // The page's rules in js/panels.js, fed bodies from the e2e recording.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matches, MIN, clone, fresh, naTiers, teamsOf, bodyAt } from './harness.mjs';
+import { matches, MIN, clone, fresh, naTiers, teamsOf, bodyAt, stubDom } from './harness.mjs';
 
 test('standingsBoard: a tier remembered and left out of the list comes back as its line-up (js/panels.js)', () => {
   const p = fresh();
@@ -57,4 +57,11 @@ test('skirmishGains: the VP each place takes, the place with the table wrong, no
   assert.deepEqual(gains(off, 1, 3, 3), { red: '3rd', blue: '1st', green: '1st' }, 'tied, the higher place');
   p.run('hlVpHolds = undefined');
   assert.deepEqual(gains(m, 3, 2, 1), { red: '', blue: '', green: '' }, 'js/highlights.js not loaded yet: the box waits empty');
+});
+
+test('buildSkirmishBar: the bar is the score\'s share of the leader\'s, and a sliver with nothing scored (js/panels.js)', () => {
+  const p = fresh();
+  stubDom(p);
+  const width = (score, leader) => p.call('buildSkirmishBar', 'red', score, leader, null).querySelector('.skirmish-bar-fill').style.width;
+  assert.deepEqual([width(200, 200), width(50, 200), width(0, 0)], ['100%', '25%', '4%']);
 });

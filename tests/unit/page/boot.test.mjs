@@ -1,4 +1,5 @@
-// The embers' loop of js/boot.js, cut out of the file: loadPage leaves boot.js out.
+// The embers' loop of js/boot.js, cut out of the file (loadPage leaves boot.js out), and js/region.js on a
+// device of a given time zone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -30,4 +31,17 @@ test('emberField: stop then start in the same frame leaves one frame chain (js/b
   queue.clear();
   for (const cb of due) cb(1000);   // one frame: each live chain asks for the next
   assert.equal(queue.size, 1);
+});
+
+test('region.js: a European time zone puts EU first, any other NA (js/region.js)', () => {
+  const src = fs.readFileSync(new URL('../../../site/js/region.js', import.meta.url), 'utf8');
+  const first = (timeZone) => {
+    const dataset = {};
+    vm.runInContext(src, vm.createContext({
+      Intl: { DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone }) }) },
+      localStorage: { getItem: () => null }, document: { documentElement: { dataset } }, window: { addEventListener() {} },
+    }));
+    return dataset.railFirst;
+  };
+  assert.deepEqual(['Europe/Lisbon', 'Atlantic/Azores', 'America/Sao_Paulo'].map(first), ['eu', 'eu', 'na']);
 });

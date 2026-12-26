@@ -1,5 +1,5 @@
 import { test, expect } from './support/fixtures.mjs';
-import { load, search } from './support/steps.mjs';
+import { load, search, stopClock } from './support/steps.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
 
@@ -15,6 +15,7 @@ test.describe('a read that never answers', () => {
     await page.locator('#guildInput').fill('Nobody Answers Here');
     // The 10 s run from the moment the read leaves, after the page's own wait for the tables.
     const out = page.waitForRequest(/\/guild\/search\?/);
+    await stopClock(page, wvw);
     await page.locator('#runBtn').click();
     await out;
     const row = page.locator('#searchAnswer .search-err');

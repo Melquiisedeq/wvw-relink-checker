@@ -99,6 +99,18 @@ test('the Closest match\'s foot: "set to win" and "leads the week" for the top p
   assert.equal(word(2, undefined, false), 'ahead this week');
 });
 
+test('the Closest match\'s foot: a tie names nobody, "if it ended now" only with the points to add up', () => {
+  const p = fresh();
+  stubDom(p);
+  const a = { color: 'red', name: 'Mosswood', vp: 100 };
+  const b = { color: 'blue', name: 'Lutgardis', vp: 100 };
+  const foot = (gap, vp, next) => p.call('hlFavFoot', { m: matches[0], gap, place: 1, a, b, next, sk: { left: 5, vp, sc: { red: 1, blue: 0, green: 0 } } }).textContent;
+  const pts = { red: 1, blue: 1, green: 1 };
+  assert.match(foot(0, pts, 0), /^Tied if it ended now · 5 min left/);
+  assert.match(foot(0, null), /^Tied this week · 5 min left/);
+  assert.match(foot(1, pts, 1), /^Mosswood set to win · 5 min left/);
+});
+
 test('the Hottest fight with no rate: the spinner before the first read, the reset with no running match', () => {
   const p = fresh();
   p.set('killSheet', null);
@@ -211,6 +223,12 @@ test('the Closest match: the fewest VP apart, a new week on 0 VP, the skirmish i
   assert.equal(c.gap, Math.min(...gaps));
   assert.ok(c.sk && c.sk.vp, 'the recorded week adds up: the skirmish has its points');
   assert.equal(c.next, (c.a.vp + c.sk.vp[c.a.color]) - (c.b.vp + c.sk.vp[c.b.color]));
+  // Who is ahead in the skirmish under way.
+  const lead = (a, b) => {
+    p.set('hlSkirmishNow', () => ({ sc: { red: 0, blue: 0, green: 0, [c.a.color]: a, [c.b.color]: b }, left: 5, vp: null }));
+    return p.call('hlClosest').lead?.color ?? null;
+  };
+  assert.deepEqual([lead(2, 1), lead(1, 2), lead(1, 1)], [c.a.color, c.b.color, null]);
   for (const m of list) m.victory_points = { red: 0, blue: 0, green: 0 };
   keep(p, list);
   assert.equal(p.call('hlClosest').fresh, true);
