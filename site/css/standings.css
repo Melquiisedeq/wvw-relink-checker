@@ -225,6 +225,10 @@
 .tier-action:hover::after,.tier-action.active::after{opacity:1;}
 .tier-action:hover,.tier-action.active{transform:none;opacity:.9;}
 .tier-action:active{transform:translateY(1px);}
+/* Its ::before is the face and its ::after the ring, so the box that keeps a sunk button's place
+   (css/controls.css) hangs from the label. */
+.tier-action:active::after{inset:0;z-index:auto;}
+.tier-action:active .tier-map-label::after{content:'';position:absolute;inset:-1px 0 0;z-index:-1;}
 .tier-action:active::before{
   background:linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3)) padding-box,linear-gradient(180deg,rgba(255,255,255,.28),rgba(0,0,0,.5)) border-box;
 }
@@ -265,6 +269,10 @@
 .standing-side-stats .icon-btn:is(:hover,.active)::after,.standing-side-top .server-guilds-btn:is(:hover,.active)::after{opacity:1;}
 .standing-side-stats .icon-btn:active,.standing-side-top .server-guilds-btn:active{
   transform:translateY(1px);box-shadow:inset 0 2px 3px rgba(0,0,0,.6);background:rgba(0,0,0,.22);
+}
+/* The ring has ::after, so the box that keeps a sunk button's place (css/controls.css) is ::before. */
+.standing-side-stats .icon-btn:active::before,.standing-side-top .server-guilds-btn:active::before{
+  content:"";position:absolute;inset:-2px -1px 0;z-index:-1;
 }
 /* The one opaque surface: translucency lets the Check button read through and no blur
    fixes it. Opaque retires the backdrop-filter too. */

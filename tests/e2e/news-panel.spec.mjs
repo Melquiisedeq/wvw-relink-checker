@@ -311,11 +311,10 @@ test('390 px: a day is a link to its notes with a 44 px target that covers no ot
   await expect(day).toHaveAttribute('target', '_blank');
   await expect(day).toHaveAttribute('rel', 'noopener');
   // The lead's day is the timeline's first: the lead's label carries the link, and the day has no second label.
-  const lead = notesOf(2);
+  const lead = p.getByRole('link', { name: `${full(2)}, new map, game update notes` });
   await expect(lead).toHaveCount(1);
-  await expect(lead).toHaveText('Update ↗');
+  await expect(lead).toHaveText(`${short(2)} · New map · Update ↗`);
   await expect(lead).toHaveAttribute('href', `${WIKI}Game_updates/${iso(wvw.opensAt - 2 * DAY).slice(0, 10)}`);
-  await expect(p.getByText(`${short(2)} · New map`)).toBeVisible();
   await expect(p.getByText(`${short(2)} · Update`)).toHaveCount(0);
   await expect(p.locator('.news-r').filter({ hasText: 'Keep waypoints' })).toBeVisible();
   await expect(p.locator('.news-d')).toHaveCount(1);

@@ -25,7 +25,7 @@
 /* Inside the box: the clip-path cuts a ring drawn around the tabs. On the open tab's cyan the ring is dark. */
 .wvw-tab:focus-visible,.wvw-subtab:focus-visible{outline-offset:-2px;}
 .wvw-tab.is-active:focus-visible,.wvw-subtab.is-active:focus-visible{outline-color:#06222c;}
-/* The map's colour as a 2px line along the tab's top, an inset shadow: ::before and ::after are taken (the strike line, the press strip).
+/* The map's colour as a 2px line along the tab's top, an inset shadow: ::before and ::after are taken (the strike line, the press box).
    The open tab's cyan swallows the map colours, so there each map has a dark tone (3:1 or more against #a3e2f6). */
 .wvw-tab{--tab-map:#c3ccd7;--tab-map-open:#4a5563;}
 .wvw-tab[data-type=RedHome]{--tab-map:var(--red);--tab-map-open:#a22a2a;}
@@ -39,7 +39,7 @@
 }
 .wvw-tab.is-lit{padding-left:22px;}
 /* The busiest map's tab: the icon cut in two swords that strike (the plain one stays under, hidden), and a line along its foot.
-   Only transform and opacity move, all inside the tab's bevel. On ::before: button:active::after is the press strip (css/controls.css). */
+   Only transform and opacity move, all inside the tab's bevel. On ::before: button:active::after is the press box (css/controls.css). */
 .wvw-tab.is-striking .wvw-tab-swords{visibility:hidden;}
 .wvw-tab.is-striking::before{
   content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:#f09a38;pointer-events:none;
@@ -123,10 +123,10 @@
   64.29%,100%{opacity:.5;}
 }
 .wvw-tab:hover{color:#dbe3ec;}
-/* The clip-path would cut away the strip that button:active::after hangs above
-   the sunk tab (css/controls.css); the same bevelled shape, open 2px upward. */
+/* The clip-path would cut away what button:active::after covers above the sunk
+   tab (css/controls.css); the same bevelled shape, reaching 2px higher. */
 .wvw-tab:active{
-  clip-path:polygon(4px -2px, 100% -2px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px, 4px 0);
+  clip-path:polygon(4px -2px, 100% -2px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 2px);
 }
 .wvw-tab.is-active{
   color:#06222c;

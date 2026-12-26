@@ -82,6 +82,15 @@ test('a line not seen before is new on any day, a day already seen too; the line
   assert.ok(!badges(p).includes('Fixed the gates.'));
 });
 
+test('a new lead whose line is the link to its day\'s notes says so in the link\'s name; once seen, not (js/news.js)', () => {
+  const name = (p) => panel(p).querySelector('.news-lead').querySelector('.news-dl').getAttribute('aria-label');
+  const p = returning([...OLD, RULE, line(1, 'Another reward.', 'reward')]);
+  assert.match(name(p), /^New, \d+ \w+, rule change, game update notes$/);
+  onScreen(p, 'Siege now builds faster');
+  p.timers.run(2000);
+  assert.match(name(p), /^\d+ \w+, rule change, game update notes$/);
+});
+
 test('a line seen stays seen through answers that leave it out, even past 200 such lines; the ones gone longest leave (js/news.js)', () => {
   // A browser that already keeps 300 lines no answer lists any more, from long ago.
   const gone = Array.from({ length: 300 }, (_, n) => `gone${n}`);
