@@ -184,12 +184,11 @@ test('the shares of a tier with nothing to share, and a share rounded to the nea
   const pop = stubEl('div');
   p.call('renderActivityInfoPopoverContent', pop, 'Server', m, 'red');
   assert.deepEqual(pop.querySelectorAll('.pop-bar-pct').map((x) => x.textContent), ['Share', '0%', '0%', '0%', ''], 'the heading, the three sides, the tier total');
-  const last = m.skirmishes[m.skirmishes.length - 1];
-  last.map_scores = [['Center', 1], ['GreenHome', 1], ['BlueHome', 1], ['RedHome', 0]].map(([type, red]) => ({ type, scores: { red, blue: 0, green: 0 } }));
+  m.maps = [['Center', 1], ['GreenHome', 1], ['BlueHome', 1], ['RedHome', 0]].map(([type, red]) => ({ type, scores: { red, blue: 0, green: 0 } }));
   const sk = stubEl('div');
   p.call('renderSkirmishTrendPopoverContent', sk, 'Server', m, 'red');
   assert.deepEqual(sk.querySelectorAll('.pop-bar-pct').map((x) => x.textContent).slice(1, 5), ['33%', '33%', '33%', '0%'], 'a third each, 33.3 rounded');
-  last.map_scores = [['Center', 2], ['GreenHome', 1], ['BlueHome', 0], ['RedHome', 0]].map(([type, red]) => ({ type, scores: { red, blue: 0, green: 0 } }));
+  m.maps = [['Center', 2], ['GreenHome', 1], ['BlueHome', 0], ['RedHome', 0]].map(([type, red]) => ({ type, scores: { red, blue: 0, green: 0 } }));
   const sk2 = stubEl('div');
   p.call('renderSkirmishTrendPopoverContent', sk2, 'Server', m, 'red');
   assert.deepEqual(sk2.querySelectorAll('.pop-bar-pct').map((x) => x.textContent).slice(1, 5), ['67%', '33%', '0%', '0%'], 'two thirds, 66.7 rounded up');

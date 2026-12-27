@@ -91,18 +91,18 @@ const TREND = {
   // and the text says the data stopped. Body time after it: 400 is a finished block.
   'stalled: a block cut off midway is not the last block': {
     blocks: [...Array(63).fill(1000), 400], at: 128 * H - 40 * MIN, now: 128.5 * H,
-    says: [[/Last block\s*400/, false, 'a block cut off midway'], [/Last block\s*1,000/], [/63 of 84 finished/, true, 'the finished count'],
+    says: [[/Last block\s*400/, false, 'a block cut off midway'], [/Last block\s*1,000/], [/63 of 84 blocks/, true, 'the finished count'],
       [/stopped partway through block 64/, true, 'the text says the data stopped'], [/ArenaNet hasn't published/, false]],
   },
   'stalled: a body past the end of block 64 shows it finished': {
     blocks: [...Array(63).fill(1000), 400], at: 128 * H + 5 * MIN, now: 128.5 * H,
-    says: [[/Last block\s*400/], [/64 of 84 finished/], [/stopped partway/, false]],
+    says: [[/Last block\s*400/], [/64 of 84 blocks/], [/stopped partway/, false]],
   },
   // Just after the turn the body is still the old one, but it rose minutes ago: the API running behind, not a stop.
   'a body that rose minutes ago, just after the turn, is not stalled': {
     blocks: [...Array(63).fill(1000), 400], at: 128 * H - MIN, now: 128 * H + 2 * MIN,
     says: [[/stopped partway/, false, 'no stop right after the turn'], [/ArenaNet hasn't published this block yet/],
-      [/Last block\s*400/, true, 'the block that closed counts'], [/64 of 84 finished/]],
+      [/Last block\s*400/, true, 'the block that closed counts'], [/64 of 84 blocks/]],
   },
   'a body 22 min old, just after the turn, is a real stop': {
     blocks: [...Array(63).fill(1000), 400], at: 128 * H - 20 * MIN, now: 128 * H + 2 * MIN,
@@ -112,46 +112,38 @@ const TREND = {
   // one the clock left behind, so nothing is cut.
   'the clock on the turn into the body\'s last block is not a stop': {
     blocks: [...Array(63).fill(1000), 400], at: 126 * H - 20 * MIN, now: 126 * H,
-    says: [[/Last block\s*400/, true, 'the last entry stays'], [/64 of 84 finished/], [/stopped partway/, false]],
+    says: [[/Last block\s*400/, true, 'the last entry stays'], [/64 of 84 blocks/], [/stopped partway/, false]],
   },
   // Two finished blocks compare; one does not.
   'two finished blocks: average and peak': {
     blocks: [600, 1000, 300], at: 4 * H + 50 * MIN, now: 4 * H + 55 * MIN,
-    says: [[/Last block\s*1,000\s*Average\s*800\s*Peak\s*1,000/], [/The chart shows finished blocks only\./]],
+    says: [[/Last block\s*1,000\s*Average\s*800\s*Peak\s*1,000/]],
   },
   'one finished block: dashes, and no chart': {
     blocks: [600, 300], at: 2 * H + 50 * MIN, now: 2 * H + 55 * MIN,
-    says: [[/Last block\s*600\s*Average\s*—\s*Peak\s*—/], [/Only one block done so far/], [/The chart shows finished blocks only/, false]],
+    says: [[/Last block\s*600\s*Average\s*—\s*Peak\s*—/], [/Only one block done so far/], [/of 84 blocks/, false], [/Average per block/, false]],
   },
 };
-// The pace of the block being played divides by how far into it the body was, not by the clock: the clock 60 min
-// into block 65, which holds 500 points (20 in a body from before it).
+// The block being played: the clock 60 min into block 65, which holds 500 points. The body's own minute is told only
+// when the body is more than 6 min behind.
 const PLAY = [...Array(64).fill(1000), 500];
 const BLOCK = 128 * H;
 const CLOCK = BLOCK + 60 * MIN;
-for (const [name, at, says, blocks = PLAY] of [
-  ['body 6 min behind: 500 at 54 of 120, exactly the margin: still "so far"', BLOCK + 54 * MIN,
-    [[/on pace for\s*1,111/], [/500 so far · on pace/]]],
-  ['body 10 min behind: the body\'s own minute', BLOCK + 50 * MIN, [[/500 by minute 50 · on pace for\s*1,200/]]],
-  ['early and past the margin: the body\'s minute', BLOCK + 40 * MIN, [[/500 by minute 40 · too early to project/]]],
-  ['the pace follows the minute shown, not the exact fraction', BLOCK + 48.4 * MIN, [[/500 by minute 48 · on pace for\s*1,250/]]],
-  ['a second past the margin: its minute', CLOCK - 6 * MIN - 1000, [[/500 by minute 54 · on pace for/]]],
-  ['body at 10 min: too early, never a division by a sliver', BLOCK + 10 * MIN, [[/too early to project/]]],
-  ['a body from before the block is at its start: too early, not a low pace', BLOCK - 30 * MIN,
-    [[/20 so far · too early to project/]], [...Array(64).fill(1000), 20]],
-  ['a body ahead of the clock: capped at it', CLOCK + 30 * MIN, [[/so far · on pace for\s*1,000/]]],
+for (const [name, at, says] of [
+  ['a body exactly at the margin: no minute', CLOCK - 6 * MIN, [[/by minute/, false]]],
+  ['a body a second past the margin: its minute', CLOCK - 6 * MIN - 1000, [[/Points by minute 54/]]],
+  ['a body from before the block has no minute of it', BLOCK - 90 * MIN, [[/by minute/, false]]],
   // No served body reaches it: every body the page keeps is stamped when it came.
-  ['the score\'s time unknown: the clock\'s fraction', 0, [[/so far · on pace for\s*1,000/]]],
-]) TREND[`pace: ${name}`] = { blocks, at, now: CLOCK, says: [...says, [/Block 65 playing · 60 of 120 min/]] };
+  ['the score\'s time unknown: no minute', 0, [[/by minute/, false]]],
+]) TREND[`playing: ${name}`] = { blocks: PLAY, at, now: CLOCK, says: [...says, [/Block 65 playing\s*60 min left/]] };
+TREND['playing: the last seconds are still a minute'] = { blocks: PLAY, at: BLOCK + 2 * H - 5000, now: BLOCK + 2 * H - 5000,
+  says: [[/Block 65 playing\s*1 min left/]] };
+TREND['playing: the first block of the week'] = { blocks: [500], at: 30 * MIN, now: 30 * MIN,
+  says: [[/First block of the week is still being played/], [/Block 1 playing\s*90 min left/], [/Last block/, false]] };
+TREND['the week over: every block finished, none playing'] = { blocks: Array(84).fill(1000), at: 168 * H, now: 170 * H,
+  says: [[/84 of 84 blocks/], [/playing/, false]] };
 
-// The projection starts at the page's LIVE_PROJECT_AFTER of the block, the clock on the body's time: at it, and a second before.
-const PROJECT_AT = BLOCK + fresh().run('LIVE_PROJECT_AFTER') * 2 * H;
-TREND['pace: exactly at the projection\'s start, it projects'] = { blocks: PLAY, at: PROJECT_AT, now: PROJECT_AT,
-  says: [[/500 so far · on pace for/], [/too early to project/, false]] };
-TREND['pace: a second before the projection\'s start, too early'] = { blocks: PLAY, at: PROJECT_AT - 1000, now: PROJECT_AT - 1000,
-  says: [[/500 so far · too early to project/], [/on pace for/, false]] };
-
-test('the skirmish trend: last block, stalled data, the finished count and the running block\'s pace (js/stat-popovers.js)', () => {
+test('the skirmish trend: last block, stalled data, the finished count and the block being played (js/stat-popovers.js)', () => {
   for (const [name, c] of Object.entries(TREND)) {
     const out = trendText(c);
     for (const [re, has = true, why = ''] of c.says) {
@@ -161,21 +153,75 @@ test('the skirmish trend: last block, stalled data, the finished count and the r
   }
 });
 
-test('the notes: the skirmish score\'s, with the chart sentence only beside a chart, and Activity\'s (js/stat-popovers.js)', () => {
+test('the skirmish chart\'s scale ends at the first round step at or above the peak (js/stat-popovers.js)', () => {
+  const p = fresh();
+  for (const [peak, step, top] of [[0, 1000, 1000], [1, 1000, 1000], [4000, 1000, 4000], [4001, 2000, 6000],
+    [9771, 5000, 10000], [10000, 5000, 10000], [20001, 10000, 30000], [40001, 20000, 60000]]) {
+    assert.deepEqual({ ...p.call('trendAxis', peak) }, { step, top }, `peak ${peak}`);
+  }
+});
+
+test('a block\'s day and hours, in the visitor\'s zone, with minutes only where the zone gives some (js/stat-popovers.js)', () => {
+  const p = fresh();
+  const start = Date.parse('2026-10-17T02:00:00Z'); // a Saturday
+  const was = process.env.TZ;
+  const said = (zone, index) => {
+    process.env.TZ = zone;
+    return p.call('blockHours', start, index).replace(/\s/g, ' ');
+  };
+  try {
+    assert.equal(said('America/New_York', 0), 'Fri 10 PM–12 AM');
+    assert.equal(said('America/New_York', 65), 'Thu 8 AM–10 AM');
+    assert.equal(said('Asia/Kolkata', 0), 'Sat 7:30 AM–9:30 AM');
+  } finally {
+    if (was === undefined) delete process.env.TZ; else process.env.TZ = was;
+  }
+});
+
+test('the block being played ranks the sides by points, each bar against the first (js/stat-popovers.js)', () => {
   const p = fresh();
   stubDom(p);
-  const note = (fn, m) => {
+  const race = (scores) => {
+    const start = p.clock.now - H;
+    const match = { ...clone(matches[0]), start_time: new Date(start).toISOString(), end_time: new Date(start + 168 * H).toISOString(),
+      skirmishes: [{ scores }] };
     const pop = stubEl('div');
-    p.call(fn, pop, 'Server', m, 'red');
-    return pop.querySelectorAll('.activity-note').map((n) => n.textContent);
+    p.call('renderSkirmishTrendPopoverContent', pop, 'Server', match, 'red');
+    for (const n of pop.querySelectorAll('.trend-race-name')) assert.equal(n.title, n.textContent, 'a cut name, whole');
+    return pop.querySelectorAll('.trend-race').map((row) => [row.querySelector('.trend-race-val').textContent,
+      row.querySelectorAll('.pop-bar-fill')[0].style.width, row.className.includes('is-mine')]);
   };
-  const skirmish = 'Skirmish score is the war score earned in a 2-hour block, from objectives taken, upgraded and defended, and from kills.';
-  assert.deepEqual(note('renderSkirmishTrendPopoverContent', clone(matches[0])), [`${skirmish} The chart shows finished blocks only.`],
-    'the recorded week has finished blocks');
-  const start = p.clock.now - 3 * H;
-  const one = { ...clone(matches[0]), start_time: new Date(start).toISOString(), end_time: new Date(start + 168 * H).toISOString(), skirmishes: [sk(600), sk(300)] };
-  assert.deepEqual(note('renderSkirmishTrendPopoverContent', one), [skirmish], 'one finished block, no chart');
-  assert.deepEqual(note('renderActivityInfoPopoverContent', clone(matches[0])),
+  assert.deepEqual(race({ red: 500, blue: 1000, green: 250 }), [['1,000', '100%', false], ['500', '50%', true], ['250', '25%', false]]);
+  assert.deepEqual(race({ red: 0, blue: 0, green: 0 }).map((x) => x[1]), ['0%', '0%', '0%'], 'before the first point');
+});
+
+test('the week by map: the side\'s points on each map and their share, or no table (js/stat-popovers.js)', () => {
+  const p = fresh();
+  stubDom(p);
+  const week = (maps) => {
+    const pop = stubEl('div');
+    p.call('renderSkirmishTrendPopoverContent', pop, 'Server', { ...clone(matches[0]), maps }, 'red');
+    const cells = (sel) => pop.querySelectorAll('.pop-bar-row').flatMap((r) => r.querySelectorAll(sel).map((n) => n.textContent));
+    return { points: cells('.pop-bar-value'), shares: cells('.pop-bar-pct').filter(Boolean),
+      bars: pop.querySelectorAll('.pop-bar-row').flatMap((r) => r.querySelectorAll('.pop-bar-fill')).map((b) => b.style.width) };
+  };
+  const map = (type, red) => ({ type, scores: { red, blue: 9000, green: 9000 } });
+  const four = [map('RedHome', 100), map('Center', 600), map('BlueHome', 0), map('GreenHome', 300)];
+  assert.deepEqual(week(four), { points: ['600', '300', '0', '100', '1,000'], shares: ['60%', '30%', '0%', '10%'],
+    bars: ['100%', '50%', '0%', `${(100 / 600) * 100}%`] });
+  const none = { points: [], shares: [], bars: [] };
+  assert.deepEqual(week(four.map((m) => map(m.type, 0))), none, 'no points yet');
+  assert.deepEqual(week(four.slice(1)), none, 'a map missing');
+  assert.deepEqual(week([...four.slice(1), { type: 'RedHome' }]), none, 'a map without scores');
+  assert.deepEqual(week(undefined), none, 'no maps');
+});
+
+test('Activity\'s note (js/stat-popovers.js)', () => {
+  const p = fresh();
+  stubDom(p);
+  const pop = stubEl('div');
+  p.call('renderActivityInfoPopoverContent', pop, 'Server', clone(matches[0]), 'red');
+  assert.deepEqual(pop.querySelectorAll('.activity-note').map((n) => n.textContent),
     ['Activity is kills + deaths this week — how much fighting there was, not who won it; the K/D beside it says that.']);
 });
 
