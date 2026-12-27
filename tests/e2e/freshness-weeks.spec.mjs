@@ -531,15 +531,18 @@ test.describe('our copy ahead at the turn', () => {
     await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
     await jump(page, wvw, ms, { times: ms / (10 * 1000) });
   };
-  // The page open before the turn, then `ms` past it with the visitor at the page.
+  // From before the turn to `ms` past it with the visitor at the page.
   const pastTurn = async (page, wvw, ms) => {
-    await load(page, wvw);
     await page.clock.setSystemTime(turnOf(wvw) + 15 * 1000);
     await using(page, wvw, ms);
   };
   test('a plain reset: the board takes the new week from the copy, and keeps it', async ({ page, wvw }) => {
     await plainReset(page);
+    await load(page, wvw);
+    await page.locator(NA).first().getByRole('button', { name: /^Show skirmish score trend for / }).first().click();
+    await expect(page.locator('.info-popover .trend-count')).toBeVisible();
     await pastTurn(page, wvw, 45 * 1000);
+    await expect(page.locator('.info-popover'), 'the open score of the week that ended').toHaveCount(0);
     const now = await wvw.now();
     const fresh = await namesAt(page, wvw, now);
     const was = await lastWeek(page, wvw);
@@ -566,6 +569,7 @@ test.describe('our copy ahead at the turn', () => {
     });
     // A load that fails is tried again within seconds: each failure is counted as it is planned.
     const failedLoads = await countFailedLoads(page);
+    await load(page, wvw);
     await pastTurn(page, wvw, 45 * 1000);
     const now = await wvw.now();
     const [fresh, was] = [await namesAt(page, wvw, now), await lastWeek(page, wvw)];

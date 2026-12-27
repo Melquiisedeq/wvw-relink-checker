@@ -122,7 +122,7 @@ for (const { zone, city, locale, anchor } of LOOKS) {
       await expect(head, 'the skirmish block being played').toBeVisible();
       const text = squash(await head.textContent());
       const after = (await read(page)).now;
-      const block = t => { const h = (t - start) / 3600000; return `Block ${Math.floor(h / 2) + 1} playing${120 - Math.round(((h % 2) / 2) * 120)} min left`; };
+      const block = t => `Block ${Math.floor((t - start) / (120 * 60000)) + 1} playing${120 - Math.floor(((t - start) / 60000) % 120)} min left`;
       const wanted = [...new Set([Date.parse(anchor), after].map(block))];
       expect(wanted.includes(text), `the skirmish block reads "${text}", wanted ${wanted.join(' or ')} (start ${new Date(start).toISOString()})`).toBe(true);
     });
