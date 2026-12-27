@@ -257,16 +257,19 @@ function watchWeekEnd() {
   if (ends.length) weekEndTimer = setTimeout(watchWeekEnd, Math.min(Math.max(0, Math.min(...ends) - steadyNow()), WEEK_END_LOOK_MS));
 }
 
-// Draws a grid again under an open popover: its button takes the place of the new one of the same name. With none, what
-// it explains is gone from the board, and it closes.
+// Draws a grid again under an open popover: its button takes the place of the new one of the same name, the popover
+// beside it. With none, or with that one's figures of another week, what it explains is gone from the board, and it closes.
 function keepingPopover(gridEl, draw) {
   const held = activeTrigger && gridEl.contains(activeTrigger) ? activeTrigger : null;
   draw();
   if (!held || gridEl.contains(held)) return;
   const nameOf = (b) => (b.getAttribute('aria-label') || '').split(' \u2014 ')[0];
   const twin = [...gridEl.querySelectorAll('button')].find((b) => nameOf(b) && nameOf(b) === nameOf(held));
-  if (!twin) { closePopover(); return; }
+  const weekOf = (b) => popoverMatches.get(b)?.start_time;
+  if (!twin || weekOf(twin) !== weekOf(held)) { closePopover(); return; }
   twin.replaceWith(held);
+  // Not at once: the highlights, painted later in this task, change height and move the board under them.
+  requestAnimationFrame(repositionOnScroll);
 }
 
 // One region onto the page. A failed region keeps what it last rendered, except at the first load, when only the
@@ -274,7 +277,7 @@ function keepingPopover(gridEl, draw) {
 function showRegion(gridEl, statusEl, matches, label, syncedAt, failed) {
   const resetting = regionResetting(label, steadyNow());
   if (matches && (matches.length || !resetting)) {
-    drawRegion(gridEl, matches, label);
+    keepingPopover(gridEl, () => drawRegion(gridEl, matches, label));
     watchWeekEnd();
   } else clearSkeleton(gridEl);
   // A region filled with nothing but the week that ended (fillAfterReset) is still an empty answer.

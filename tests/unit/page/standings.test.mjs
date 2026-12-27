@@ -812,6 +812,27 @@ test('keepingPopover: the open popover moves to the button of its name on the ne
   assert.equal(closed, 1);
 });
 
+test('keepingPopover: a popover of figures closes when the new board is of another week, and the new button stays (js/standings.js)', () => {
+  const p = fresh();
+  let closed = 0;
+  p.set('closePopover', () => { closed++; });
+  const button = (name) => ({ getAttribute: () => name, replaceWith(b) { board[board.indexOf(this)] = b; } });
+  let board = [];
+  const grid = { contains: (b) => board.includes(b), querySelectorAll: () => board };
+  const kept = (week) => {
+    const [held, twin] = [button('Show K/D by map for A'), button('Show K/D by map for A')];
+    Object.assign(p.ctx, { __held: held, __twin: twin, __week: week });
+    p.run("activeTrigger = __held; popoverMatches.set(__held, { start_time: 'last' }); popoverMatches.set(__twin, { start_time: __week })");
+    board = [held];
+    p.call('keepingPopover', grid, () => { board = [twin]; });
+    return board[0] === held;
+  };
+  assert.equal(kept('last'), true, 'another body of the same week');
+  assert.equal(closed, 0);
+  assert.equal(kept('new'), false);
+  assert.equal(closed, 1);
+});
+
 test('summaryTurned: one tier later in the summary asks for the copy, the readers going, whatever the minute, or on a relink only while the region is left out (js/standings.js)', async () => {
   const { p, turn, old, fill } = leftOut();
   for (const m of old) p.run(`matchDataCache.set('${m.id}', ${JSON.stringify(m)})`);
