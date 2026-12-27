@@ -290,3 +290,44 @@ test('Activity against the tier: each bar is the side\'s share of the busiest on
   p.call('renderActivityInfoPopoverContent', pop, 'Server', match, 'red');
   assert.deepEqual(pop.querySelectorAll('.pop-bar-fill').map((n) => n.style.width), ['100%', '50%', '0%']);
 });
+
+test('K/D by map and Activity open on the newest body and follow it under the same header; a minute redraws nothing (js/stat-popovers.js)', () => {
+  const START = Date.parse(matches[0].start_time);
+  // The recorded week with `more` kills of red on every map and in all.
+  const body = (more) => {
+    const m = clone(matches[0]);
+    m.kills.red += 4 * more;
+    for (const map of m.maps) map.kills.red += more;
+    return m;
+  };
+  const red = (more) => (body(more).kills.red).toLocaleString('en-US');
+  for (const build of ['buildMapKdButton', 'buildActivityInfoButton']) {
+    const p = fresh();
+    p.clock.now = START + 3 * 3600000;
+    stubDom(p);
+    let moves = 0;
+    p.set('positionPopover', () => { moves++; });
+    const timers = [];
+    p.ctx.setInterval = (f) => timers.push(f);
+    const btn = p.call(build, 'Server', body(0), 'red');
+    p.call('keepNewestMatch', body(1000));
+    btn.on.click({ stopPropagation() {} });
+    const popover = p.run('activePopover');
+    const kills = () => popover.querySelector('.pop-figure-value').textContent;
+    assert.equal(kills(), red(1000), `${build}: opens on the body in hand`);
+
+    const close = popover.querySelector('.info-popover-close');
+    Object.defineProperty(popover, 'offsetHeight', { get: () => popover.textContent.length });
+    moves = 0;
+    p.call('offerLate', [body(2000000)]);
+    assert.equal(kills(), red(2000000), `${build}: follows`);
+    assert.equal(popover.querySelectorAll('.pop-figure').length, 3, `${build}: drawn once`);
+    assert.equal(popover.querySelector('.info-popover-close'), close, `${build}: the same × keeps its focus`);
+    assert.equal(moves, 1, `${build}: placed again for its new height`);
+
+    const figures = popover.querySelector('.pop-figures');
+    p.clock.now += 2 * 60000;
+    for (const tick of timers) tick();
+    assert.equal(popover.querySelector('.pop-figures'), figures, `${build}: a minute redraws nothing`);
+  }
+});

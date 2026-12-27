@@ -256,6 +256,17 @@ test.describe('a block ending under the open skirmish score', () => {
     const forByMap = await blockEnds();
     await expect(when).toContainText(new RegExp(`^Block ${block + 1} `));
     expect(forByMap(), 'read under By map').toEqual(PUSH_ALONE);
+
+    await page.keyboard.press('Escape');
+    await page.locator(`.standing-match[data-match-id="${FOCUS}"] .side-red`)
+      .getByRole('button', { name: /^Show K\/D by map for / }).click();
+    const figures = pop.locator('.pop-figure-value').first();
+    const before = await figures.textContent();
+    const close = pop.getByRole('button', { name: 'Close' });
+    await close.focus();
+    await blockEnds();
+    await expect(figures).not.toHaveText(before);
+    await expect(close).toBeFocused();
   });
 });
 

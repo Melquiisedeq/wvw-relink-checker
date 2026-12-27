@@ -761,7 +761,7 @@ async function loadStandings(origin = 'cycle') {
 // database, a whole number of PEEK_EVERY_MS on (peekWait). Hidden it stops; it runs at once when the tab returns, a
 // popover closes, or on the first input after idle. A live match /api holds further along than the one on show, unrisen
 // here for PEEK_BEHIND_MS, loads the board from /api/latest; a body in hand further along loads from that. An open popover
-// blocks the load (it would take the anchor down); an open map or skirmish score whose match the summary shows ahead reads at once (mapAhead).
+// blocks the load (it would take the anchor down); an open map or followed popover (followPopover) whose match the summary shows ahead reads at once (mapAhead).
 const PEEK_MS = 30 * 1000;
 const PEEK_IDLE_MAX_MS = 120 * 1000;
 const PEEK_SAVE_MS = 60 * 1000;
