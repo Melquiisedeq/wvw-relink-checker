@@ -108,6 +108,7 @@ function renderMapKdPopoverContent(popover, serverName, match, color) {
 const popoverMatches = new WeakMap(); // button -> match
 function rebindPopoverMatch(btn, match) {
   if (btn) popoverMatches.set(btn, match);
+  if (typeof labMatchSeen === 'function') labMatchSeen(match);   // LAB (never merged)
 }
 
 function buildMapKdButton(serverName, match, color) {
@@ -162,7 +163,9 @@ function getSkirmishSeries(match, color) {
 }
 
 function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
+  labTrend = { popover, name: serverName, match, color };
   popover.textContent = '';
+  popover.classList.add('aj');
   popHeader(popover, `${serverName} · Skirmish score`);
 
   // All three sides: a dip alone could be this server losing ground or all three going quiet.
@@ -231,12 +234,14 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
       }
     }
 
-    const W = 380;
+    const adj = labPrefs.chart;
+    const W = adj ? (innerWidth <= 520 ? 300 : 396) : 380;
     const H = 132;
-    const X0 = 50;
+    const X0 = adj ? 30 : 50;
     const X1 = W - 8;
     const Y0 = 12;
     const Y1 = H - 18;
+    if (adj) { const u = [500, 1000, 2000, 2500, 5000].find((k) => Math.ceil(max / k) - Math.floor(min / k) <= 4) || 5000; max = Math.ceil(max / u) * u; min = Math.floor(min / u) * u; }
     const range = max - min || 1;
     const plot = (values) => values
       .map((v, i) => {
@@ -253,11 +258,17 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
     for (const [value, y] of [[max, Y0], [Math.round((max + min) / 2), (Y0 + Y1) / 2], [min, Y1]]) {
       markup += `<line x1="${X0}" y1="${y}" x2="${X1}" y2="${y}" class="trend-grid"/>`
         + `<text x="${X0 - 7}" y="${(y + 3).toFixed(1)}" class="trend-scale" text-anchor="end">`
-        + `${withCommas(value)}</text>`;
+        + `${adj ? (value ? `${+(value / 1000).toFixed(1)}k` : 0) : withCommas(value)}</text>`;
     }
     // A day is 12 blocks; day ticks let the eye place points in time.
     const BLOCKS_PER_DAY = 12;
-    for (let b = BLOCKS_PER_DAY; b < mine.done.length; b += BLOCKS_PER_DAY) {
+    if (adj) {
+      const at = (b) => X0 + (b / (mine.done.length - 1)) * (X1 - X0);
+      for (let b = 0; b < mine.done.length; b += BLOCKS_PER_DAY) {
+        if (b) markup += `<line x1="${at(b).toFixed(1)}" y1="${Y0}" x2="${at(b).toFixed(1)}" y2="${Y1}" class="trend-day"/>`;
+        if (at(b) + 18 < W) markup += `<text x="${(at(b) + 3).toFixed(1)}" y="${Y1 + 13}" class="trend-scale trend-day-label">${mkDay(Date.parse(match.start_time), b + 1)}</text>`;
+      }
+    } else for (let b = BLOCKS_PER_DAY; b < mine.done.length; b += BLOCKS_PER_DAY) {
       const x = (X0 + ((b - 1) / (mine.done.length - 1)) * (X1 - X0)).toFixed(1);
       markup += `<line x1="${x}" y1="${Y0}" x2="${x}" y2="${Y1}" class="trend-day"/>`
         + `<text x="${x}" y="${Y1 + 12}" class="trend-scale trend-day-label" `
@@ -272,6 +283,7 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
     const lastY = Y1 - ((mine.done[mine.done.length - 1] - min) / range) * (Y1 - Y0);
     markup += `<circle cx="${lastX}" cy="${lastY.toFixed(1)}" r="3.5" class="activity-dot activity-dot--${color}"/>`;
     chart.innerHTML = markup;
+    if (adj) popover.appendChild(ajTitle(match, color));
     popover.appendChild(chart);
 
     // The right-hand label is about the week, not the block being played.
@@ -304,7 +316,9 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
       item.title = 'Average score per finished block this week';
       legend.appendChild(item);
     }
+    if (adj) { popover.appendChild(labEl('div', 'aj-cap', AJ_AVG)); }
     popover.appendChild(legend);
+    if (adj) ajRead(popover, chart, legend, { sides, color, start: Date.parse(match.start_time), n: mine.done.length, X0, X1, Y0, Y1, W, H, min, range });
   } else {
     const why = hintLine(finished === 1
       ? 'Only one block done so far. The chart shows up once there are two.'
@@ -344,8 +358,8 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
     } else {
       body.innerHTML = `<b>${withCommas(running)}</b> ${when} · too early to project`;
     }
-    now.appendChild(head);
-    now.appendChild(body);
+    if (labPrefs.live !== 'today') ajLive(now, { progress, running, body, sides, total, color, match, dataFraction });
+    else { now.appendChild(head); now.appendChild(body); }
     popover.appendChild(now);
   }
 
@@ -362,8 +376,9 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
 
     popover.appendChild(popSection(
       liveOnly ? 'This block by map' : 'Last block by map',
-      [popCell('pop-bar-value', 'Points'), popCell('pop-bar-pct', 'Share')]));
+      [popCell('pop-bar-value', 'Points'), popCell('pop-bar-pct', labPrefs.maps !== 'today' ? 'Place' : 'Share')]));
     MAP_ORDER.forEach((type, i) => {
+      if (labPrefs.maps !== 'today') { popover.appendChild(ajMapRow(type, byType.get(type) || {}, color, Math.max(...MAP_ORDER.flatMap((t) => COLORS.map((c) => Number(byType.get(t)?.[c] ?? 0)))))); return; }
       popover.appendChild(popBarRow(MAP_LABELS[type], MAP_LABEL_CLASS[type],
         values[i] / top, withCommas(values[i]),
         `${Math.round((values[i] / (sum || 1)) * 100)}%`, `own-${color}`));
@@ -372,6 +387,7 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
   }
 
   // The last sentence is about the chart, so it goes only where the chart went.
+  if (labPrefs.chart) return;
   const note = 'Skirmish score is the war score earned in a 2-hour block, from objectives '
     + 'taken, upgraded and defended, and from kills.';
   popover.appendChild(popNote(
@@ -458,3 +474,56 @@ function buildActivityInfoButton(serverName, match, color) {
   return btn;
 }
 
+
+// ==== AJUSTES (lab) ====
+const AJ_AVG = 'Average per block';
+const ajHour = (t) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric' });
+function ajTitle(match, color) {
+  const row = labEl('div', 'aj-title'); const trigger = activeTrigger;
+  const b = labEl('button', 'aj-door', 'By map'); b.type = 'button'; b.insertAdjacentHTML('beforeend', EXPAND_ICON_EXPAND);
+  b.addEventListener('click', (e) => { e.stopPropagation(); openByMap(trigger, match, color); });
+  row.append(labEl('span', 'aj-title-text', 'Score of each block'), b);
+  return row;
+}
+// A finger or the pointer over the chart reads one block: the line, a dot per team, and the legend's numbers.
+function ajRead(popover, chart, legend, o) {
+  const cap = popover.querySelector('.aj-cap'); const vals = [...legend.querySelectorAll('.trend-legend-val')]; const avg = vals.map((v) => v.textContent);
+  const NS = 'http://www.w3.org/2000/svg'; const g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'aj-mark'); g.style.display = 'none';
+  g.innerHTML = `<line y1="${o.Y0}" y2="${o.Y1}" class="aj-line"/>` + [...o.sides].sort((a, b) => (a.color === o.color) - (b.color === o.color)).map((s) => `<circle r="${s.color === o.color ? 4 : 3}" class="activity-dot activity-dot--${s.color}" data-c="${s.color}"/>`).join('');
+  chart.appendChild(g);
+  chart.tabIndex = 0; chart.setAttribute('role', 'slider'); chart.setAttribute('aria-label', 'Block to read'); chart.setAttribute('aria-valuemin', 1); chart.setAttribute('aria-valuemax', o.n);
+  let at = null;
+  const show = (i) => {
+    at = i; g.style.display = i === null ? 'none' : ''; cap.classList.toggle('is-read', i !== null);
+    if (i === null) { cap.textContent = AJ_AVG; vals.forEach((v, k) => { v.textContent = avg[k]; }); return; }
+    const x = o.X0 + (i / (o.n - 1)) * (o.X1 - o.X0); const l = g.firstChild; l.setAttribute('x1', x); l.setAttribute('x2', x);
+    for (const c of g.querySelectorAll('circle')) { c.setAttribute('cx', x); c.setAttribute('cy', o.Y1 - ((o.sides.find((s) => s.color === c.dataset.c).done[i] - o.min) / o.range) * (o.Y1 - o.Y0)); }
+    const t = o.start + i * 7200000; cap.textContent = `Block ${i + 1} · ${mkDay(o.start, i + 1)} ${ajHour(t)}–${ajHour(t + 7200000)}`;
+    vals.forEach((v, k) => { v.textContent = withCommas(o.sides[k].done[i]); });
+    chart.setAttribute('aria-valuenow', i + 1); chart.setAttribute('aria-valuetext', `${cap.textContent}: ${legend.textContent}`);
+  };
+  const from = (e) => { const b = chart.getBoundingClientRect(); const x = ((e.clientX - b.left) / b.width) * o.W; show(Math.max(0, Math.min(o.n - 1, Math.round(((x - o.X0) / (o.X1 - o.X0)) * (o.n - 1))))); };
+  chart.addEventListener('pointerdown', from); chart.addEventListener('pointermove', from);
+  chart.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') show(null); });
+  chart.addEventListener('blur', () => show(null));
+  chart.addEventListener('keydown', (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d) return; e.preventDefault(); show(Math.max(0, Math.min(o.n - 1, (at === null ? o.n : at) + d))); });
+}
+function ajLive(now, o) {
+  now.classList.add('aj-live'); const left = 120 - Math.round(o.progress.fraction * 120);
+  const head = labEl('div', 'aj-live-head'); const name = labEl('span', 'trend-live-head'); name.innerHTML = `<i class="trend-live-dot"></i>Block ${o.progress.index} playing`;
+  head.append(name, labEl('span', 'aj-left', `${left} min left`));
+  const bar = labEl('div', 'aj-prog'); const fill = labEl('i', `aj-prog-fill`); fill.style.width = `${o.progress.fraction * 100}%`; bar.append(fill); for (const q of [25, 50, 75]) { const t = labEl('i', 'aj-prog-tick'); t.style.left = `${q}%`; bar.append(t); }
+  now.append(head, bar);
+  if (labPrefs.live === 'race' && o.running !== null) {
+    const top = Math.max(1, ...o.sides.map((s) => s.series[o.total - 1])); const race = labEl('div', 'aj-race');
+    for (const s of [...o.sides].sort((a, b) => b.series[o.total - 1] - a.series[o.total - 1])) { const v = s.series[o.total - 1]; const r = labEl('div', `aj-race-row${s.color === o.color ? ' is-mine' : ''}`); const tr = labEl('span', 'pop-bar-track'); const f = labEl('span', `pop-bar-fill own-${s.color}`); f.style.width = `${v / top * 100}%`; tr.append(f); r.append(labEl('span', 'aj-race-name', getTeamName(matchTeamId(o.match, s.color))), tr, labEl('b', '', withCommas(v))); race.append(r); }
+    now.append(race);
+  } else now.append(o.body);
+}
+function ajMapRow(type, scores, color, top) {
+  const v = (c) => Number(scores[c] ?? 0); const order = [color, ...COLORS.filter((c) => c !== color)]; const sum = order.reduce((a, c) => a + v(c), 0) || 1;
+  const place = ['1st', '2nd', '3rd'][COLORS.filter((c) => v(c) > v(color)).length]; const row = labEl('div', `pop-bar-row aj-map${place === '1st' ? ' aj-first' : ''}`);
+  row.append(popBarLabel(MAP_LABELS[type], MAP_LABEL_CLASS[type])); const box = labEl('span', labPrefs.maps === 'three' ? 'aj-three' : 'pop-bar-track aj-split');
+  for (const c of order) { const f = labEl('span', `pop-bar-fill own-${c}${c === color ? ' is-mine' : ''}`); f.style.width = `${v(c) / (labPrefs.maps === 'three' ? top : sum) * 100}%`; box.append(f); }
+  row.append(box, labEl('span', 'pop-bar-value', withCommas(v(color))), labEl('span', 'pop-bar-pct', place)); return row;
+}
