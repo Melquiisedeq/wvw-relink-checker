@@ -48,7 +48,7 @@ function byMapWhen(week, n) {
   if (!week.points.some((map) => map[n - 1])) return `Block ${n} · Not published by ArenaNet yet`;
   if (n <= week.finished) return `Block ${n} · ${blockHours(week.startMs, n - 1)}`;
   if (week.missing) return week.missing;
-  return `Block ${n} playing · ${week.minute ? pointsByMinute(week.minute) : `${Math.floor(week.progress.fraction * 120)} of 120 min`}`;
+  return `Block ${n} playing · ${week.minute ? pointsByMinute(week.minute) : `${blockMinute(week.progress.fraction)} of 120 min`}`;
 }
 
 function byMapEl(className, ...kids) {
@@ -157,7 +157,7 @@ function buildByMap(panel, match, color) {
     return { when, dot, text, maps, range, boxes };
   }
 
-  // What only a new body changes.
+  // What a new body or the clock changes, never a pick.
   function draw() {
     if (!week.finished) {
       parts = null;
@@ -228,12 +228,10 @@ function buildByMap(panel, match, color) {
 
 // The window over the page, in the popover the Total side was in.
 function showScoreByMap(popover, btn, serverName, color) {
-  let shown = newestForPopover(btn);
-  let live = matchIsLive(shown);
+  const shown = newestForPopover(btn);
   const totalLabel = popover.getAttribute('aria-label');
   const back = () => {
     popover.setAttribute('aria-label', totalLabel);
-    mapAhead = null;
     // Before the chart is drawn: it takes its width from the popover's.
     popover.classList.remove('info-popover--bymap', 'info-popover--expanded');
     popover.classList.add('info-popover--trend');
@@ -243,8 +241,8 @@ function showScoreByMap(popover, btn, serverName, color) {
   };
 
   const tabs = skirmishTabs('map', back);
-  // Before the popover is touched: with an error here Total is still there to go back to.
-  const follow = buildByMap(tabs.panel, shown, color);
+  // Before the popover is touched: with an error here Total is still there to go back to, and followed.
+  followPopover(btn, shown, buildByMap(tabs.panel, shown, color));
 
   popover.textContent = '';
   popover.classList.remove('info-popover--trend');
@@ -257,20 +255,6 @@ function showScoreByMap(popover, btn, serverName, color) {
   popHeader(popover, `${REGION_NAMES[region]} Tier ${tier} · Score by map`, [shrink]);
   popover.append(tabs.row, tabs.panel);
   popover.setAttribute('aria-label', `${REGION_NAMES[region]} Tier ${tier} score by map`);
-  // The board does not load under an open popover, so what the push or the peek brings is taken here;
-  // so is the end of the week, which brings no body (watchWeekEnd, js/standings.js).
-  mapAhead = () => {
-    const newest = newestForPopover(btn);
-    const ahead = newest.start_time === shown.start_time && matchIsBehind(shown, newest);
-    if (ahead) shown = newest;
-    if (ahead || matchIsLive(shown) !== live) {
-      live = matchIsLive(shown);
-      follow(shown);
-    } else if (!pushLive() && summaryAhead(newest) && latestGapOver(Date.now())) {
-      // The peek reads the summary alone; what this brings comes back through offerLate.
-      startLatest().then(offerLate);
-    }
-  };
   setPopoverExpanded(popover, btn, true);
   popover.querySelector('.pop-tab.is-on').focus({ preventScroll: true });
 }

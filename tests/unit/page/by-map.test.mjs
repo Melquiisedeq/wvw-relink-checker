@@ -143,14 +143,24 @@ function openOn(match) {
   popover.querySelector = (sel) => popover.querySelectorAll(`.${sel.split('.').pop()}`)[0];
   popover.className = 'info-popover info-popover--trend';
   const btn = doc.createElement('button');
-  page.set('positionPopover', () => {});
+  let moves = 0;
+  page.set('positionPopover', () => { moves++; });
+  const timers = new Map();
+  let armed = 0;
+  page.ctx.setInterval = (f) => { timers.set(++armed, f); return armed; };
+  page.ctx.clearInterval = (id) => timers.delete(id);
   page.call('keepNewestMatch', match);
   page.call('rebindPopoverMatch', btn, match);
   page.set('activePopover', popover);
   page.set('activeTrigger', btn);
   page.call('renderSkirmishTrendPopoverContent', popover, 'A', match, 'red', btn);
+  const slider = (n = popover) => (n.attrs?.role === 'slider' ? n : (n.kids || []).map((k) => slider(k)).find(Boolean));
   return {
-    page, links, btn,
+    page, links, btn, popover, slider, moves: () => moves, timers,
+    // `mins` of the page's clock, then the second's tick.
+    tick(mins) { page.clock.now += mins * 60000; for (const f of [...timers.values()]) f(); },
+    press: (key) => slider().on.keydown({ key, preventDefault() {} }),
+    says: (cls) => popover.querySelectorAll(`.${cls}`).map((n) => n.textContent).join(' '),
     tab: (name) => popover.querySelectorAll('.pop-tab').find((t) => t.textContent === name).on.click({ stopPropagation() {} }),
     on: () => popover.querySelector('.is-on').textContent,
     count: () => popover.querySelector('.trend-count').textContent,
@@ -173,7 +183,11 @@ test('files that fail to load say so and are read again on the next pick; back o
   unfit.tab('By map');
   unfit.links[0].onload();
   await settled();
-  assert.deepEqual([unfit.count(), unfit.on(), unfit.page.run('mapAhead')], ["Couldn't load, try again", 'Total', null]);
+  assert.deepEqual([unfit.count(), unfit.on()], ["Couldn't load, try again", 'Total']);
+  unfit.page.clock.now += 2 * H;
+  unfit.page.call('offerLate', [weekAt(4)]);
+  assert.equal(unfit.slider().attrs['aria-valuemax'], '4', 'Total still follows');
+  assert.equal(unfit.count(), "Couldn't load, try again", 'and leaves what the counter says');
 
   open.tab('By map');
   open.tab('Total');
@@ -201,12 +215,9 @@ const weekAt = (n, more = n) => {
   return m;
 };
 
-test('the peek brings the open window the block that ended: one read while our copy is ahead, none with the push live', async () => {
-  const open = openOn(weekAt(3));
+test('the peek brings the open popover the block that ended: one read while our copy is ahead, none with the push live', async () => {
+  const open = openOn(weekAt(2));
   const { page } = open;
-  open.tab('By map');
-  open.links[0].onload();
-  await settled();
   let copy, reads = 0, loads = 0;
   page.set('fetchOwnApi', async () => ({ '1-1': { start: Date.parse(START), score: page.call('colorSum', copy.scores), at: page.clock.now / 1000 } }));
   page.set('latestRead', async () => { reads++; return [clone(copy)]; });
@@ -214,6 +225,11 @@ test('the peek brings the open window the block that ended: one read while our c
   // The summary read `mins` on, our copy holding `body`; what it cost.
   const peek = async (body, mins) => { copy = body; reads = 0; page.clock.now += mins * 60000; await page.call('peekLatest'); await settled(); return reads; };
 
+  assert.equal(await peek(weekAt(3), 0), 1, 'the Total side');
+  assert.match(open.count(), /^3 of/);
+  open.tab('By map');
+  open.links[0].onload();
+  await settled();
   assert.equal(await peek(weekAt(3), 1), 0, 'nothing newer');
   assert.equal(await peek(weekAt(4), 119), 1);
   assert.equal(open.when(), 'Block 4', 'followed');
@@ -249,7 +265,7 @@ test('the peek brings the open window the block that ended: one read while our c
 
   open.tab('Total');
   assert.match(open.count(), /^7 of/, 'Total takes the newest in hand, not the card\'s');
-  assert.equal(page.run('mapAhead'), null, 'and the peek reads nothing for it');
+  assert.deepEqual([page.run("typeof mapAhead"), open.timers.size], ['function', 1], 'followed again');
 
   open.tab('By map');
   await settled();
@@ -264,31 +280,106 @@ test('the peek brings the open window the block that ended: one read while our c
   assert.equal(loads, 0, 'no load under the open window');
 });
 
-test('the week that ends under the open window: its last block is read as finished, with no read, and an open map is told of no body', async () => {
-  const last = matchOf(many(84), 167.5);
-  const open = openOn(last);
+// A body of `n` blocks, the week begun half an hour ago, the visitor's side `more` points on.
+const intoBlock = (n, more = n) => {
+  const m = matchOf(many(n), 0.5);
+  m.scores = { red: m.scores.red + more, blue: m.scores.blue, green: m.scores.green };
+  return m;
+};
+
+test('the open Total side takes a newer body and each minute in place: the same chart, the block chosen, and no read by the clock', () => {
+  const open = openOn(intoBlock(1));
   const { page } = open;
-  open.tab('By map');
-  open.links[0].onload();
-  await settled();
-  open.choose(84);
-  assert.equal(open.when(), 'Block 84 playing');
   let reads = 0;
   for (const f of ['startLatest', 'fetchJson', 'fetchOwnApi']) page.set(f, async () => { reads++; });
-  for (const f of ['paintMapBadges', 'showArrow']) page.set(f, () => {});
-  page.set('drawRegion', () => page.run('liveBoards.clear()'));
-  page.ctx.__last = last;
-  const weekEnds = () => {
-    page.run("liveBoards.set('NA', { gridEl: { contains: () => false }, matches: [__last], live: [__last] })");
-    page.clock.now = Date.parse(last.end_time);
-    page.call('watchWeekEnd');
-  };
-  // The countdowns' clock and the week's end can be up to a second apart.
-  page.run('ownClockLead = 800');
-  weekEnds();
-  assert.deepEqual([open.when(), reads], ['Block 84', 0]);
-  const told = [];
-  page.set('mapAhead', (ids) => { told.push(ids.size); });
-  weekEnds();
-  assert.deepEqual(told, [0]);
+  Object.defineProperty(open.popover, 'offsetHeight', { get: () => open.popover.querySelectorAll('.pop-figure').length });
+  const next = (n) => { page.clock.now += 2 * H; page.call('offerLate', [intoBlock(n)]); };
+  assert.match(open.popover.textContent, /First block of the week is still being played/);
+  const figures = open.popover.querySelectorAll('.pop-figure').length;
+  assert.equal(figures, 0);
+  next(2);
+  assert.match(open.popover.textContent, /Last block.*Only one block done so far/);
+  assert.equal(open.moves(), 1, 'taller: put back by its button');
+  next(3);
+  assert.equal(open.count(), '2 of 84 blocks');
+  next(4);
+  const chart = open.slider();
+  open.press('Home');
+  assert.deepEqual([open.says('trend-live-head'), open.says('trend-live-left')], ['Block 4 playing', '90 min left']);
+  const live = open.popover.querySelector('.trend-live-dot');
+  next(5);
+  assert.equal(open.slider(), chart, 'the same element, so its focus and a drag under way go on');
+  assert.deepEqual([chart.attrs['aria-valuenow'], chart.attrs['aria-valuemax'], open.count()], ['1', '4', '4 of 84 blocks']);
+  assert.match(open.says('trend-caption'), /^Block 1 /);
+  assert.equal(open.says('trend-live-head'), 'Block 5 playing');
+
+  const [said] = open.popover.querySelector('.trend-count').childNodes;
+  open.tick(1);
+  assert.equal(open.popover.querySelector('.trend-count').childNodes[0], said, 'the count of blocks is not said again each minute');
+  assert.equal(open.says('trend-live-left'), '89 min left');
+  assert.equal(open.popover.querySelector('.trend-live-dot'), live, 'its pulse does not start over');
+  const row = open.popover.querySelector('.trend-race');
+  open.tick(0.2);
+  assert.equal(open.popover.querySelector('.trend-race'), row, 'nothing drawn within the minute');
+  page.ctx.document.visibilityState = 'hidden';
+  open.tick(120);
+  assert.equal(open.says('trend-live-head'), 'Block 5 playing', 'nothing drawn in a hidden tab');
+  page.ctx.document.visibilityState = 'visible';
+  open.tick(0);
+  assert.equal(open.says('trend-live-head'), 'Block 6 playing', 'two hours on to the minute');
+  assert.deepEqual([reads, open.moves()], [0, 1], 'no read, and no move at the same height');
+
+  open.tab('By map');
+  open.tick(1);
+  assert.equal(open.count(), 'Loading…');
+  assert.equal(open.timers.size, 1);
+});
+
+test('a chosen block that stops counting as finished gives the averages back', () => {
+  const open = openOn(intoBlock(1));
+  open.page.clock.now += 6 * H;
+  open.page.call('offerLate', [intoBlock(4)]);
+  open.page.clock.now += 89 * 60000;
+  open.page.call('offerLate', [intoBlock(4, 9)]);
+  open.tick(2);
+  open.press('End');
+  assert.match(open.says('trend-caption'), /^Block 4 /);
+  open.tick(30);
+  assert.deepEqual([open.count(), open.says('trend-caption')], ['3 of 84 blocks', 'Average per block']);
+});
+
+test('the chart and the block being played that went away come back drawn', () => {
+  const open = openOn(matchOf(many(2), 4));
+  const seen = () => [!!open.slider(), open.says('trend-live-head')];
+  assert.deepEqual(seen(), [true, '']);
+  open.tick(7);
+  assert.deepEqual(seen(), [false, 'Block 3 playing'], 'data stopped short of the second block\'s end');
+  const more = matchOf(many(3), 4);
+  more.scores = { ...more.scores, red: more.scores.red + 9 };
+  open.page.call('offerLate', [more]);
+  assert.deepEqual(seen(), [true, 'Block 3 playing']);
+  open.tick(113);
+  assert.deepEqual(seen(), [true, ''], 'the very turn of the block');
+  open.tick(1);
+  assert.deepEqual(seen(), [true, 'Block 4 playing']);
+});
+
+test('Total, By map and the Closest match count the same minutes, at the exact minute and a second to either side', () => {
+  const match = matchOf(many(4), 6 + 1 / 60);
+  const open = openOn(match);
+  const { page } = open;
+  match.skirmishes.forEach((s, i) => { s.id = i + 1; });
+  const wrong = [];
+  for (let minute = 1; minute < 119; minute++) {
+    for (const off of [-1, 0, 1]) {
+      page.clock.now += off * 1000;
+      open.tick(0);
+      const left = page.call('hlSkirmishNow', match).left;
+      const map = page.call('byMapWhen', { ...page.call('weekBlocks', match), minute: 0, points: [Array(4).fill([1, 1, 1])] }, 4);
+      if (open.says('trend-live-left') !== `${left} min left` || !map.includes(` ${120 - left} of 120 min`)) wrong.push([minute, off, left, map, open.says('trend-live-left')]);
+      page.clock.now -= off * 1000;
+    }
+    open.tick(1);
+  }
+  assert.deepEqual(wrong, []);
 });

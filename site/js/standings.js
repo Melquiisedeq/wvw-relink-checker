@@ -252,8 +252,6 @@ function watchWeekEnd() {
     paintMapBadges();   // and the Highlights
     showArrow();
     if (bannerMayDraw) updateRelinkBanner();
-    // No body came: an open map, which sees the end by itself, reads nothing for it.
-    if (mapAhead) mapAhead(new Set());
   }
   const ends = [...liveBoards.values()].flatMap((b) => b.live.map((m) => Date.parse(m.end_time)));
   if (ends.length) weekEndTimer = setTimeout(watchWeekEnd, Math.min(Math.max(0, Math.min(...ends) - steadyNow()), WEEK_END_LOOK_MS));
@@ -763,7 +761,7 @@ async function loadStandings(origin = 'cycle') {
 // database, a whole number of PEEK_EVERY_MS on (peekWait). Hidden it stops; it runs at once when the tab returns, a
 // popover closes, or on the first input after idle. A live match /api holds further along than the one on show, unrisen
 // here for PEEK_BEHIND_MS, loads the board from /api/latest; a body in hand further along loads from that. An open popover
-// blocks the load (it would take the anchor down); an open map or score by map whose match the summary shows ahead reads at once (mapAhead).
+// blocks the load (it would take the anchor down); an open map or skirmish score whose match the summary shows ahead reads at once (mapAhead).
 const PEEK_MS = 30 * 1000;
 const PEEK_IDLE_MAX_MS = 120 * 1000;
 const PEEK_SAVE_MS = 60 * 1000;

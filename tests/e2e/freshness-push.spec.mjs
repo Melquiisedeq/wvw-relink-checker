@@ -204,25 +204,58 @@ test('an open map whose match a push read moved reads it at once', async ({ page
   await expect.poll(() => pulls, 'map reads after the push read').toBe(1);
 });
 
-test.describe('a block ending under the open score by map', () => {
-  test.use({ timeline: playing(220) });
-  test('the window moves on to it with the push\'s read alone', async ({ page, wvw }) => {
+test.describe('a block ending under the open skirmish score', () => {
+  test.use({ timeline: playing(340) });
+  test('both sides move on to it with the push\'s read alone, Total on the same chart', async ({ page, wvw, context }) => {
     const push = await live(page, wvw);
     await play(page, 31 * 1000);
     await page.locator(`.standing-match[data-match-id="${FOCUS}"] .side-red`)
       .getByRole('button', { name: /^Show skirmish score trend for / }).click();
     const pop = page.locator('.info-popover');
+    // The next block ends and its push comes: what the page read for it.
+    const blockEnds = async () => {
+      await wvw.settle();
+      const n = reads(page);
+      await page.clock.setSystemTime(await wvw.now() + 110 * MIN);
+      await push.tell();
+      await page.clock.runFor(WAITED);
+      return () => [n.summary, n.copy, n.versions.length];
+    };
+    const PUSH_ALONE = [0, 0, 1];   // the summary, our copy, the version pushed
+
+    const chart = pop.getByRole('slider', { name: 'Block to read' });
+    const finished = Number(await chart.getAttribute('aria-valuemax'));
+    const kept = await chart.elementHandle();
+    await chart.focus();
+    await chart.press('Home');
+    const forTotal = await blockEnds();
+    await expect(chart).toHaveAttribute('aria-valuemax', `${finished + 1}`);
+    expect(forTotal(), 'read under Total').toEqual(PUSH_ALONE);
+    await expect(chart).toBeFocused();
+    await expect(chart).toHaveAttribute('aria-valuenow', '1');
+    expect(await kept.evaluate((el) => el.isConnected), 'the same chart').toBe(true);
+    // A finger down on the line's dot when a minute passes keeps its drag, past the chart's edge too.
+    const box = await chart.boundingBox();
+    const dot = await chart.locator('.activity-dot').first().boundingBox();
+    const cdp = await context.newCDPSession(page);
+    const touch = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: dot.y + dot.height / 2 }] });
+    await touch('touchStart', dot.x + dot.width / 2);
+    await expect(chart).toHaveAttribute('aria-valuenow', `${finished + 1}`);
+    const left = pop.locator('.trend-live-left');
+    const said = await left.textContent();
+    await page.clock.runFor(MIN);
+    await expect(left).not.toHaveText(said);
+    await touch('touchMove', box.x - 10);
+    await expect(chart).toHaveAttribute('aria-valuenow', '1');
+    await touch('touchEnd');
+
     await pop.getByRole('tab', { name: 'By map' }).click();
     const when = pop.locator('.bymap-when');
     await expect(when).toContainText(/^Block \d+ /);
     const block = Number(/\d+/.exec(await when.textContent())[0]);
-    await wvw.settle();
-    const n = reads(page);
-    await page.clock.setSystemTime(await wvw.now() + 110 * MIN);
-    await push.tell();
-    await page.clock.runFor(WAITED);
+    const forByMap = await blockEnds();
     await expect(when).toContainText(new RegExp(`^Block ${block + 1} `));
-    expect([n.summary, n.copy, n.versions.length], 'the summary, our copy, the version pushed').toEqual([0, 0, 1]);
+    expect(forByMap(), 'read under By map').toEqual(PUSH_ALONE);
   });
 });
 
