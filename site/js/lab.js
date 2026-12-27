@@ -2,14 +2,15 @@
 // panel that switches them. What a design would ship is between BY-MAP and END BY-MAP.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 1976;
+const LAB_VERSION = 1977;
 const LAB_ITEMS = [
   { type: 'section', label: 'Skirmish pop-over' },
   { type: 'radio', key: 'tab', label: 'Tabs', value: 'pill',
     options: { site: '1 · As the live map', pill: '2 · One pill', wide: '3 · Full width', line: '4 · Underline' } },
   { type: 'check', key: 'medal', label: 'A · Medals in the block being played', on: true },
-  { type: 'check', key: 'cards', label: 'B · Each map in its own box', on: true },
-  { type: 'check', key: 'area', label: 'C · Shade under the team\'s line', on: true },
+  { type: 'radio', key: 'bymap', label: 'By map: the three teams', value: 'boxes',
+    options: { boxes: '1 · Boxes', lane: '2 · Beside each lane' } },
+  { type: 'check', key: 'area', label: 'B · Shade under the team\'s line', on: true },
 ];
 
 let labBump = 0;
@@ -260,12 +261,14 @@ const BYMAP_DESIGNS = {
   /* end design */
 };
 
+// Opens on the last finished block: the one the pop-over speaks of.
+function ajLastDone(match) { const w = byMapWeek(match); return w.live && w.last > 1 ? w.last - 1 : null; }
 function openByMap(trigger, match, color) {
   closePopover();
   const [region, tier] = String(match.id).split('-');
   const title = `${REGION_NAMES[region]} Tier ${tier} · Score by map`;
   const popover = openPopover(trigger, title, (p) => {
-    labByMap = { popover: p, trigger, id: match.id, match, color, title, pick: null };
+    labByMap = { popover: p, trigger, id: match.id, match, color, title, pick: ajLastDone(match) };
     labByMapBuild();
   }, 'info-popover--bymap');
   if (popover) setPopoverExpanded(popover, trigger, true);
@@ -306,6 +309,7 @@ function labByMapBuild() {
   popover.appendChild(o.when);
 
   const grid = labEl('div', `bymap-grid bymap--${BYMAP_NAMES[labDesign]}`);
+  grid.classList.add(`bymap--${labPrefs.bymap}`);
   o.maps = MAP_ORDER.map((type) => byMapCard(o, grid, type));
   popover.appendChild(grid);
 
@@ -318,6 +322,8 @@ function labByMapBuild() {
   const rail = labEl('div', 'bymap-rail');
   rail.appendChild(o.range);
   popover.appendChild(rail);
+  o.boxes = null;
+  if (labPrefs.bymap === 'boxes') { o.boxes = labEl('div', 'bymap-boxes aj'); popover.appendChild(o.boxes); }
   labByMapPaint();
   if (held && !popover.contains(document.activeElement)) {
     (popover.querySelector(`.${held.trim().split(/\s+/).join('.')}`) || popover).focus({ preventScroll: true });
@@ -337,7 +343,7 @@ function byMapCard(o, grid, type) {
     values[c] = v.lastChild;
     nums.appendChild(v);
   }
-  head.append(name, nums);
+  if (labPrefs.bymap === 'lane') head.append(name); else head.append(name, nums);
   const row = labEl('div', 'bymap-row');
   const scale = labEl('div', 'bymap-scale');
   scale.setAttribute('aria-hidden', 'true');
@@ -356,6 +362,7 @@ function byMapCard(o, grid, type) {
   plot.prepend(liveCol);
   plot.append(cursor);
   row.append(scale, plot);
+  if (labPrefs.bymap === 'lane') row.append(nums);
   card.append(head, row, days);
   grid.appendChild(card);
 
@@ -479,6 +486,7 @@ function byMapRead() {
     m.cursor.hidden = !block || live;
     m.cursor.style.left = `${((id - 1) / w.span) * 100}%`;
   }
+  if (o.boxes && block) o.boxes.replaceChildren(ajMaps(block.at, o.match, o.order));
   if (o.range.value !== String(id)) o.range.value = String(id);
   o.range.setAttribute('aria-valuetext', words);
 }

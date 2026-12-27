@@ -230,3 +230,18 @@
 .aj .is-cards .aj-g.is-blue{--edge:var(--blue);}
 .aj .is-cards .aj-g.is-green{--edge:var(--green);}
 .aj .is-cards .aj-one{height:13px;line-height:13px;}
+
+/* By map: the three teams of the chosen block */
+.bymap--boxes .bymap-nums{display:none;}
+.bymap--boxes{--plot:clamp(32px,5.8vh,64px) !important;gap:4px !important;}
+.bymap--boxes .bymap-head{margin-bottom:3px;}
+.bymap-boxes{margin-top:2px;}
+.bymap--lane .bymap-nums{flex:0 0 42px;flex-direction:column;gap:3px;height:calc(var(--plot) * 1.09);}
+.bymap--lane .bymap-num{flex:1;min-width:0;display:flex;align-items:center;justify-content:flex-end;}
+.bymap--lane .bymap-days{margin-right:47px;}
+.bymap-grid.bymap--lane + .bymap-rail{margin-right:47px;}
+@media (min-width:700px){
+  .bymap--boxes{--plot:clamp(66px,12vh,120px) !important;gap:12px 22px !important;}
+  .bymap-boxes .aj-maps--rows{grid-template-columns:repeat(4,1fr) !important;}
+}
+.bymap-boxes .aj-maps--rows.is-cards{gap:5px;}

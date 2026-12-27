@@ -376,8 +376,6 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
     const top = Math.max(...values) || 1;
     const sum = values.reduce((a, b) => a + b, 0);
 
-    if (true) popover.append(labEl('div', 'aj-cap aj-cap--maps', liveOnly ? 'This block by map' : 'Last block by map'), ajMaps(byType, match));
-    else {
     popover.appendChild(popSection(
       liveOnly ? 'This block by map' : 'Last block by map',
       [popCell('pop-bar-value', 'Points'), popCell('pop-bar-pct', 'Share')]));
@@ -387,7 +385,6 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
         `${Math.round((values[i] / (sum || 1)) * 100)}%`, `own-${color}`));
     });
     popover.appendChild(popBarTotal('Total', null, withCommas(sum)));
-    }
   }
 
   // The last sentence is about the chart, so it goes only where the chart went.
@@ -532,12 +529,12 @@ function ajLive(now, o) {
     now.append(race);
   } else now.append(o.body);
 }
-function ajMaps(byType, match) {
+function ajMaps(byType, match, order = COLORS) {
   const v = (t, c) => Number(byType.get(t)?.[c] ?? 0); const top = Math.max(1, ...MAP_ORDER.flatMap((t) => COLORS.map((c) => v(t, c)))); const kind = 'rows';
-  const w = labEl('div', `aj-maps aj-maps--${kind}${labPrefs.cards ? ' is-cards' : ''}`);
+  const w = labEl('div', `aj-maps aj-maps--${kind} is-cards`);
   for (const t of MAP_ORDER) {
     const best = Math.max(...COLORS.map((c) => v(t, c))); const g = labEl('div', `aj-g is-${{ RedHome: 'red', BlueHome: 'blue', GreenHome: 'green' }[t] || 'ebg'}`); const name = labEl('span', `aj-g-name ${MAP_LABEL_CLASS[t]}`, MAP_LABELS[t]); const box = labEl('div', 'aj-g-box');
-    for (const c of COLORS) {
+    for (const c of order) {
       const one = labEl('div', `aj-one is-${c}${v(t, c) === best && best ? ' is-best' : ''}`); one.title = `${getTeamName(matchTeamId(match, c))}: ${withCommas(v(t, c))}`;
       const n = labEl('b', 'aj-n', kind === 'cols' && v(t, c) >= 1000 ? `${(v(t, c) / 1000).toFixed(1)}k` : withCommas(v(t, c))); const track = labEl('span', 'aj-track'); const f = labEl('i', 'aj-fill'); if (kind === 'cols') track.style.height = `${Math.max(2, v(t, c) / top * 78).toFixed(1)}px`; else f.style.width = `${v(t, c) / top * 100}%`; track.append(f);
       if (kind === 'cols') one.append(n, track); else one.append(track, n); box.append(one);
