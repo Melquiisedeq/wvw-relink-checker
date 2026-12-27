@@ -234,7 +234,7 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
       }
     }
 
-    const adj = labPrefs.chart;
+    const adj = true;
     const W = adj ? (innerWidth <= 520 ? 300 : 396) : 380;
     const H = 132;
     const X0 = adj ? 30 : 50;
@@ -358,7 +358,7 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
     } else {
       body.innerHTML = `<b>${withCommas(running)}</b> ${when} · too early to project`;
     }
-    if (labPrefs.live !== 'today') ajLive(now, { progress, running, body, sides, total, color, match, dataFraction });
+    if (adjOn) ajLive(now, { progress, running, body, sides, total, color, match, dataFraction });
     else { now.appendChild(head); now.appendChild(body); }
     popover.appendChild(now);
   }
@@ -374,20 +374,22 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
     const top = Math.max(...values) || 1;
     const sum = values.reduce((a, b) => a + b, 0);
 
+    if (labPrefs.maps !== 'today') popover.append(labEl('div', 'aj-cap aj-cap--maps', liveOnly ? 'This block by map' : 'Last block by map'), ajMaps(byType, match));
+    else {
     popover.appendChild(popSection(
       liveOnly ? 'This block by map' : 'Last block by map',
-      [popCell('pop-bar-value', 'Points'), popCell('pop-bar-pct', labPrefs.maps !== 'today' ? 'Place' : 'Share')]));
+      [popCell('pop-bar-value', 'Points'), popCell('pop-bar-pct', 'Share')]));
     MAP_ORDER.forEach((type, i) => {
-      if (labPrefs.maps !== 'today') { popover.appendChild(ajMapRow(type, byType.get(type) || {}, color, Math.max(...MAP_ORDER.flatMap((t) => COLORS.map((c) => Number(byType.get(t)?.[c] ?? 0)))))); return; }
       popover.appendChild(popBarRow(MAP_LABELS[type], MAP_LABEL_CLASS[type],
         values[i] / top, withCommas(values[i]),
         `${Math.round((values[i] / (sum || 1)) * 100)}%`, `own-${color}`));
     });
     popover.appendChild(popBarTotal('Total', null, withCommas(sum)));
+    }
   }
 
   // The last sentence is about the chart, so it goes only where the chart went.
-  if (labPrefs.chart) return;
+  if (match) return;
   const note = 'Skirmish score is the war score earned in a 2-hour block, from objectives '
     + 'taken, upgraded and defended, and from kills.';
   popover.appendChild(popNote(
@@ -476,14 +478,20 @@ function buildActivityInfoButton(serverName, match, color) {
 
 
 // ==== AJUSTES (lab) ====
+const adjOn = true;
 const AJ_AVG = 'Average per block';
 const ajHour = (t) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric' });
 function ajTitle(match, color) {
-  const row = labEl('div', 'aj-title'); const trigger = activeTrigger;
-  const b = labEl('button', 'aj-door', 'By map'); b.type = 'button'; b.insertAdjacentHTML('beforeend', EXPAND_ICON_EXPAND);
-  b.addEventListener('click', (e) => { e.stopPropagation(); openByMap(trigger, match, color); });
-  row.append(labEl('span', 'aj-title-text', 'Score of each block'), b);
-  return row;
+  const kind = labPrefs.door; const row = labEl('div', `aj-title aj-title--${kind}`); const trigger = activeTrigger;
+  const go = (e) => { e.stopPropagation(); openByMap(trigger, match, color); };
+  if (kind === 'tabs') { row.append(...ajTabs(false, go)); return row; }
+  const b = labEl('button', `aj-door aj-door--${kind}`, kind === 'link' ? 'See by map' : ''); b.type = 'button'; b.setAttribute('aria-label', 'Score by map');
+  if (kind === 'link') b.append(labEl('span', 'aj-chev', '›')); else b.innerHTML = EXPAND_ICON_EXPAND;
+  b.addEventListener('click', go); row.append(labEl('span', 'aj-title-text', 'Score of each block'), b); return row;
+}
+// The two views of the week, on the pop-over and on the chart by map.
+function ajTabs(byMap, go) {
+  return [['Total', !byMap], ['By map', byMap]].map(([t, on]) => { const b = labEl('button', `wvw-subtab${on ? ' is-active' : ''}`, t); b.type = 'button'; b.setAttribute('aria-pressed', on); if (!on) b.addEventListener('click', go); return b; });
 }
 // A finger or the pointer over the chart reads one block: the line, a dot per team, and the legend's numbers.
 function ajRead(popover, chart, legend, o) {
@@ -514,16 +522,23 @@ function ajLive(now, o) {
   head.append(name, labEl('span', 'aj-left', `${left} min left`));
   const bar = labEl('div', 'aj-prog'); const fill = labEl('i', `aj-prog-fill`); fill.style.width = `${o.progress.fraction * 100}%`; bar.append(fill); for (const q of [25, 50, 75]) { const t = labEl('i', 'aj-prog-tick'); t.style.left = `${q}%`; bar.append(t); }
   now.append(head, bar);
-  if (labPrefs.live === 'race' && o.running !== null) {
+  if (o.running !== null) {
     const top = Math.max(1, ...o.sides.map((s) => s.series[o.total - 1])); const race = labEl('div', 'aj-race');
     for (const s of [...o.sides].sort((a, b) => b.series[o.total - 1] - a.series[o.total - 1])) { const v = s.series[o.total - 1]; const r = labEl('div', `aj-race-row${s.color === o.color ? ' is-mine' : ''}`); const tr = labEl('span', 'pop-bar-track'); const f = labEl('span', `pop-bar-fill own-${s.color}`); f.style.width = `${v / top * 100}%`; tr.append(f); r.append(labEl('span', 'aj-race-name', getTeamName(matchTeamId(o.match, s.color))), tr, labEl('b', '', withCommas(v))); race.append(r); }
     now.append(race);
   } else now.append(o.body);
 }
-function ajMapRow(type, scores, color, top) {
-  const v = (c) => Number(scores[c] ?? 0); const order = [color, ...COLORS.filter((c) => c !== color)]; const sum = order.reduce((a, c) => a + v(c), 0) || 1;
-  const place = ['1st', '2nd', '3rd'][COLORS.filter((c) => v(c) > v(color)).length]; const row = labEl('div', `pop-bar-row aj-map${place === '1st' ? ' aj-first' : ''}`);
-  row.append(popBarLabel(MAP_LABELS[type], MAP_LABEL_CLASS[type])); const box = labEl('span', labPrefs.maps === 'three' ? 'aj-three' : 'pop-bar-track aj-split');
-  for (const c of order) { const f = labEl('span', `pop-bar-fill own-${c}${c === color ? ' is-mine' : ''}`); f.style.width = `${v(c) / (labPrefs.maps === 'three' ? top : sum) * 100}%`; box.append(f); }
-  row.append(box, labEl('span', 'pop-bar-value', withCommas(v(color))), labEl('span', 'pop-bar-pct', place)); return row;
+function ajMaps(byType, match) {
+  const v = (t, c) => Number(byType.get(t)?.[c] ?? 0); const top = Math.max(1, ...MAP_ORDER.flatMap((t) => COLORS.map((c) => v(t, c)))); const kind = labPrefs.maps;
+  const w = labEl('div', `aj-maps aj-maps--${kind}`);
+  for (const t of MAP_ORDER) {
+    const best = Math.max(...COLORS.map((c) => v(t, c))); const g = labEl('div', 'aj-g'); const name = labEl('span', `aj-g-name ${MAP_LABEL_CLASS[t]}`, MAP_LABELS[t]); const box = labEl('div', 'aj-g-box');
+    for (const c of COLORS) {
+      const one = labEl('div', `aj-one is-${c}${v(t, c) === best && best ? ' is-best' : ''}`); one.title = `${getTeamName(matchTeamId(match, c))}: ${withCommas(v(t, c))}`;
+      const n = labEl('b', 'aj-n', kind === 'cols' && v(t, c) >= 1000 ? `${(v(t, c) / 1000).toFixed(1)}k` : withCommas(v(t, c))); const track = labEl('span', 'aj-track'); const f = labEl('i', 'aj-fill'); if (kind === 'cols') track.style.height = `${Math.max(2, v(t, c) / top * 78).toFixed(1)}px`; else f.style.width = `${v(t, c) / top * 100}%`; track.append(f);
+      if (kind === 'cols') one.append(n, track); else one.append(track, n); box.append(one);
+    }
+    if (kind === 'cols') g.append(box, name); else g.append(name, box); w.append(g);
+  }
+  return w;
 }

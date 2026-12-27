@@ -2,14 +2,13 @@
 // panel that switches them. What a design would ship is between BY-MAP and END BY-MAP.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 1974;
+const LAB_VERSION = 1975;
 const LAB_ITEMS = [
   { type: 'section', label: 'Skirmish pop-over' },
-  { type: 'radio', key: 'live', label: 'Block being played', value: 'race',
-    options: { race: 'Bar and the three teams', bar: 'Bar and the pace', today: 'As today' } },
-  { type: 'radio', key: 'maps', label: 'Last block by map', value: 'split',
-    options: { split: 'One bar, three teams', three: 'Three bars', today: 'As today' } },
-  { type: 'check', key: 'chart', label: 'New chart, with the By map button', on: true },
+  { type: 'radio', key: 'door', label: 'Way to the chart by map', value: 'tabs',
+    options: { tabs: '1 · Tabs', link: '2 · Link', icon: '3 · Icon' } },
+  { type: 'radio', key: 'maps', label: 'Last block by map', value: 'cols',
+    options: { cols: '4 · Columns', rows: '5 · Lines' } },
 ];
 
 let labBump = 0;
@@ -299,6 +298,7 @@ function labByMapBuild() {
     legend.appendChild(item);
   }
   if (o.design.key) legend.appendChild(labEl('span', 'bymap-keynote', o.design.key));
+  if (labPrefs.door === 'tabs') { const t = labEl('div', 'aj-title aj-title--tabs'); t.append(...ajTabs(true, (e) => { e.stopPropagation(); back.click(); })); popover.appendChild(t); }
   popover.appendChild(legend);
 
   o.when = labEl('div', 'bymap-when');
