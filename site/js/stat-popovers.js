@@ -160,7 +160,6 @@ function getSkirmishSeries(match, color) {
 
 const BLOCK_MS = 2 * 3600000;
 const WEEK_BLOCKS = 84;
-const BLOCKS_PER_DAY = 12;
 
 // The chart's scale, from 0 to the first round step at or above the peak.
 function trendAxis(peak) {
@@ -178,6 +177,18 @@ function blockHours(startMs, index) {
 
 function weekdayOf(date) {
   return date.toLocaleDateString('en-US', { weekday: 'short' });
+}
+
+// Where each day begins in the first `count` blocks, in blocks from the week's start: at the start, then at each
+// midnight in the visitor's zone.
+function dayMarks(startMs, count) {
+  const marks = [];
+  const day = new Date(startMs);
+  for (let at = 0; at < count; at = (day.getTime() - startMs) / BLOCK_MS) {
+    marks.push({ at, name: weekdayOf(day) });
+    day.setHours(24, 0, 0, 0);
+  }
+  return marks;
 }
 
 // The finished blocks as three lines over the week. A block picked by pointer or arrows is marked on the lines, and
@@ -209,15 +220,14 @@ function appendTrendChart(popover, sides, color, startMs) {
       + `<text x="${X0 - 7}" y="${(y + 3).toFixed(1)}" class="trend-scale" text-anchor="end">`
       + `${v ? `${v / 1000}k` : 0}</text>`;
   }
-  for (let b = 0; b < count; b += BLOCKS_PER_DAY) {
-    const x = xOf(b);
-    if (b) markup += `<line x1="${x.toFixed(1)}" y1="${Y0}" x2="${x.toFixed(1)}" y2="${Y1}" class="trend-day"/>`;
-    // A label past the edge would be cut.
-    if (x + 18 < W) {
-      markup += `<text x="${(x + 3).toFixed(1)}" y="${Y1 + 13}" class="trend-scale">`
-        + `${weekdayOf(new Date(startMs + b * BLOCK_MS))}</text>`;
+  dayMarks(startMs, count - 1).forEach((day, i, days) => {
+    const x = xOf(day.at);
+    if (i) markup += `<line x1="${x.toFixed(1)}" y1="${Y0}" x2="${x.toFixed(1)}" y2="${Y1}" class="trend-day"/>`;
+    // A name with no room before the next mark, or the edge, is left out.
+    if ((days[i + 1] ? xOf(days[i + 1].at) : W) - x > 24) {
+      markup += `<text x="${(x + 3).toFixed(1)}" y="${Y1 + 13}" class="trend-scale">${day.name}</text>`;
     }
-  }
+  });
   const others = sides.filter((s) => s.color !== color);
   const mine = sides.find((s) => s.color === color);
   for (const side of others) {

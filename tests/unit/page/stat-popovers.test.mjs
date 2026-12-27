@@ -178,6 +178,23 @@ test('a block\'s day and hours, in the visitor\'s zone, with minutes only where 
   }
 });
 
+test('a day begins at the visitor\'s midnight, also across a clock change (js/stat-popovers.js)', () => {
+  const p = fresh();
+  const start = Date.parse('2026-10-31T02:00:00Z');
+  const was = process.env.TZ;
+  const marks = (zone, count) => {
+    process.env.TZ = zone;
+    return Array.from(p.call('dayMarks', start, count), (d) => `${d.name} ${d.at}`);
+  };
+  try {
+    assert.deepEqual(marks('America/New_York', 26), ['Fri 0', 'Sat 1', 'Sun 13', 'Mon 25.5'], 'the clock goes back on Sunday');
+    assert.deepEqual(marks('Asia/Kolkata', 12), ['Sat 0', 'Sun 8.25']);
+    assert.deepEqual(marks('America/New_York', 1), ['Fri 0'], 'a midnight at the end is the next block\'s');
+  } finally {
+    if (was === undefined) delete process.env.TZ; else process.env.TZ = was;
+  }
+});
+
 test('the block being played ranks the sides by points, each bar against the first (js/stat-popovers.js)', () => {
   const p = fresh();
   stubDom(p);
