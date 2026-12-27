@@ -107,7 +107,10 @@ function renderMapKdPopoverContent(popover, serverName, match, color) {
 // Until patchStandingSide writes a new score into the card, the button opens with the match it was built with.
 const popoverMatches = new WeakMap(); // button -> match
 function rebindPopoverMatch(btn, match) {
-  if (btn) popoverMatches.set(btn, match);
+  if (!btn) return;
+  popoverMatches.set(btn, match);
+  // An open popover that keeps up with the match (js/by-map.js) takes the new body now.
+  if (btn === activeTrigger && activePopover?.__followMatch) activePopover.__followMatch(match);
 }
 
 function buildMapKdButton(serverName, match, color) {
@@ -160,6 +163,101 @@ function getSkirmishSeries(match, color) {
 
 const BLOCK_MS = 2 * 3600000;
 const WEEK_BLOCKS = 84;
+const FIRST_BLOCK_PLAYING = 'First block of the week is still being played.';
+
+// How far the match's blocks go: `finished` of `total` are over, `live` when one is being played, and `missing` says what
+// of that one the game does not give.
+function weekBlocks(match) {
+  const progress = skirmishProgress(match);
+  const startMs = Date.parse(match.start_time);
+  const total = Array.isArray(match.skirmishes) ? match.skirmishes.length : 0;
+  // The last block is usually still being played, so plotting it would end every chart
+  // in a cliff: it is left off the line and reported underneath. Whether a block is
+  // being played and whether its score is published are different questions.
+  const live = progress && progress.index >= total && progress.fraction > 0;
+  const scored = live && progress.index === total;
+  // The clock can be a block ahead of the body (the API may freeze a match), leaving the
+  // last entry cut off midway. It counts as finished only if the body's own time (when
+  // this page saw the score rise) is past its end; unknown (0) trusts it. A body that
+  // rose within HUD_STALE_MS is the API running behind the turn, not stopped. The week's
+  // last block has no later body to come, so its score stands.
+  const lastEnd = startMs + total * BLOCK_MS;
+  const dataAt = matchScoreRoseAt(match.id);
+  const stalled = !!progress && total >= 1 && total < WEEK_BLOCKS && progress.index > total
+    && dataAt > 0 && dataAt <= lastEnd && steadyNow() - dataAt > HUD_STALE_MS;
+  let missing = '';
+  // The clock is ours, the score is theirs: say whose delay the gap is.
+  if (live && stalled) missing = `The game's data stopped partway through block ${total}`;
+  else if (live && !scored) missing = "ArenaNet hasn't published this block yet";
+  return { progress, startMs, total, live, scored, dataAt, missing, finished: scored || stalled ? total - 1 : total };
+}
+
+// The two sides of the skirmish popover. A pick redraws the popover, so its click stops here: with its target gone, the
+// document would take it for a click outside and close.
+function skirmishTabs(shown, onPick) {
+  const row = document.createElement('div');
+  row.className = 'pop-tabs-row';
+  const list = document.createElement('div');
+  list.className = 'pop-tabs';
+  list.setAttribute('role', 'tablist');
+  list.setAttribute('aria-label', 'Skirmish score');
+  const panel = document.createElement('div');
+  panel.id = 'skirmishPanel';
+  panel.setAttribute('role', 'tabpanel');
+  const count = popCell('trend-count');
+  count.setAttribute('role', 'status');
+
+  const tabs = [['total', 'Total'], ['map', 'By map']].map(([name, text]) => {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.id = `skirmishTab-${name}`;
+    tab.textContent = text;
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-controls', panel.id);
+    tab.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (name !== api.shown) onPick(name);
+    });
+    list.appendChild(tab);
+    return { name, tab };
+  });
+  list.addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    const other = tabs.find((t) => t.name !== api.shown);
+    other.tab.focus({ preventScroll: true });
+    onPick(other.name);
+  });
+  const api = {
+    row, panel, count,
+    show(name) {
+      api.shown = name;
+      for (const t of tabs) {
+        const on = t.name === name;
+        t.tab.className = `pop-tab${on ? ' is-on' : ''}`;
+        t.tab.setAttribute('aria-selected', String(on));
+        t.tab.tabIndex = on ? 0 : -1;
+        if (on) panel.setAttribute('aria-labelledby', t.tab.id);
+      }
+    },
+  };
+  api.show(shown);
+  row.append(list, count);
+  return api;
+}
+
+// By map's script and sheet, read on its first pick; after a failure the next pick reads them again.
+let byMapFiles = null;
+function readByMap() {
+  if (byMapFiles) return byMapFiles;
+  const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'css/by-map.css' });
+  byMapFiles = Promise.all([
+    typeof showScoreByMap === 'function' || new Promise((done, lost) => loadLater('js/by-map.js', done, lost)),
+    new Promise((done, lost) => { link.onload = done; link.onerror = lost; document.head.appendChild(link); }),
+  ]);
+  byMapFiles.catch(() => { byMapFiles = null; link.remove(); });
+  return byMapFiles;
+}
 
 // The chart's scale, from 0 to the first round step at or above the peak.
 function trendAxis(peak) {
@@ -363,36 +461,19 @@ function appendWeekByMap(popover, match, color) {
   popover.appendChild(popBarTotal('Total', null, withCommas(sum)));
 }
 
-function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
+function renderSkirmishTrendPopoverContent(popover, serverName, match, color, btn) {
   popover.textContent = '';
   popHeader(popover, `${serverName} · Skirmish score`);
 
   // All three sides: a dip alone could be this server losing ground or all three going quiet.
-  const progress = skirmishProgress(match);
-  const startMs = Date.parse(match.start_time);
+  const { progress, startMs, total, live, finished, dataAt, missing } = weekBlocks(match);
   const sides = COLORS.map((c) => {
     const teamId = matchTeamId(match, c);
     return { color: c, name: teamId ? getTeamName(teamId) : c, series: getSkirmishSeries(match, c) };
   });
   const mine = sides.find((x) => x.color === color);
   if (!mine) return;
-  const total = mine.series.length;
 
-  // The last block is usually still being played, so plotting it would end every chart
-  // in a cliff: it is left off the line and reported underneath. Whether a block is
-  // being played and whether its score is published are different questions.
-  const live = progress && progress.index >= total && progress.fraction > 0;
-  const scored = live && progress.index === total;
-  // The clock can be a block ahead of the body (the API may freeze a match), leaving the
-  // last entry cut off midway. It counts as finished only if the body's own time (when
-  // this page saw the score rise) is past its end; unknown (0) trusts it. A body that
-  // rose within HUD_STALE_MS is the API running behind the turn, not stopped. The week's
-  // last block has no later body to come, so its score stands.
-  const lastEnd = startMs + total * BLOCK_MS;
-  const dataAt = matchScoreRoseAt(match.id);
-  const stalled = !!progress && total >= 1 && total < WEEK_BLOCKS && progress.index > total
-    && dataAt > 0 && dataAt <= lastEnd && steadyNow() - dataAt > HUD_STALE_MS;
-  const finished = scored || stalled ? total - 1 : total;
   for (const side of sides) {
     side.done = side.series.slice(0, finished);
     side.average = Math.round(side.done.reduce((a, b) => a + b, 0) / (finished || 1));
@@ -420,16 +501,29 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
     popover.appendChild(figures);
   }
 
+  const said = finished >= 2 ? `${finished} of ${WEEK_BLOCKS} blocks` : '';
+  const tabs = skirmishTabs('total', (name) => {
+    tabs.show(name);
+    tabs.count.textContent = name === 'map' ? 'Loading…' : said;
+    if (name !== 'map') return;
+    // Gone back to Total, or the popover closed, while the files were on their way.
+    const waiting = () => tabs.row.isConnected && tabs.shown === 'map';
+    readByMap().then(() => { if (waiting()) showScoreByMap(popover, btn, serverName, color); }, () => {
+      if (!waiting()) return;
+      tabs.show('total');
+      tabs.count.textContent = "Couldn't load, try again";
+    });
+  });
+  tabs.count.textContent = said;
+  const { panel } = tabs;
+  popover.append(tabs.row, panel);
+
   if (finished >= 2) {
-    const count = document.createElement('div');
-    count.className = 'trend-count';
-    count.textContent = `${finished} of ${WEEK_BLOCKS} blocks`;
-    popover.appendChild(count);
-    appendTrendChart(popover, sides, color, startMs);
+    appendTrendChart(panel, sides, color, startMs);
   } else {
-    popover.appendChild(hintLine(finished === 1
+    panel.appendChild(hintLine(finished === 1
       ? 'Only one block done so far. The chart shows up once there are two.'
-      : 'First block of the week is still being played.'));
+      : FIRST_BLOCK_PLAYING));
   }
 
   if (live) {
@@ -439,15 +533,11 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
     const dataFraction = dp && dp.index === progress.index ? dp.fraction : null;
     const behind = dataFraction !== null
       && Math.round((progress.fraction - dataFraction) * BLOCK_MS) > HUD_STALE_MS;
-    let missing = '';
-    // The clock is ours, the score is theirs: say whose delay the gap is.
-    if (stalled) missing = `The game's data stopped partway through block ${total}`;
-    else if (!scored) missing = "ArenaNet hasn't published this block yet";
-    appendLiveBlock(popover, sides, color, progress,
+    appendLiveBlock(panel, sides, color, progress,
       { minute: behind ? Math.round(dataFraction * 120) : 0, missing });
   }
 
-  appendWeekByMap(popover, match, color);
+  appendWeekByMap(panel, match, color);
 }
 
 function buildSkirmishTrendButton(serverName, match, color) {
@@ -464,7 +554,7 @@ function buildSkirmishTrendButton(serverName, match, color) {
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     openPopover(btn, `${serverName} skirmish score trend`, (popover) => {
-      renderSkirmishTrendPopoverContent(popover, serverName, popoverMatches.get(btn), color);
+      renderSkirmishTrendPopoverContent(popover, serverName, popoverMatches.get(btn), color, btn);
     }, 'info-popover--trend');
   });
   return btn;

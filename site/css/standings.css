@@ -425,7 +425,23 @@
 .trend-mark{stroke:rgba(231,235,240,.65);stroke-width:1;}
 .trend-scale{fill:var(--muted);font-size:10px;font-variant-numeric:tabular-nums;}
 
-.trend-count{margin-bottom:4px;text-align:right;font-size:.66rem;color:var(--muted);}
+/* Total or By map, and beside them how much of the week is in. */
+.pop-tabs-row{display:flex;align-items:center;gap:8px;margin-bottom:4px;}
+.pop-tabs{
+  display:flex;flex-shrink:0;gap:2px;padding:2px;border-radius:9px;background:rgba(0,0,0,.32);
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.5),0 1px 0 rgba(255,255,255,.05);
+}
+.pop-tab,.pop-tab:active{
+  min-height:32px;padding:0 15px;border-radius:7px;background:none;box-shadow:none;text-shadow:none;
+  font-size:.76rem;font-weight:700;color:var(--muted);transform:none;transition:none;
+}
+.pop-tab:active::after{content:none;}
+.pop-tab:hover{color:var(--text);filter:none;}
+.pop-tab.is-on{
+  color:var(--accent);background:linear-gradient(180deg,rgba(127,214,242,.24),rgba(127,214,242,.13));
+  box-shadow:inset 0 0 0 1px rgba(127,214,242,.38);
+}
+.trend-count{margin-left:auto;text-align:right;font-size:.66rem;color:var(--muted);}
 .trend-caption{
   margin-top:5px;font-size:.66rem;font-weight:700;color:var(--muted);
   text-transform:uppercase;letter-spacing:.08em;
