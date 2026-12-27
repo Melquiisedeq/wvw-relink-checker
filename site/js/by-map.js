@@ -47,7 +47,8 @@ function byMapBars(week, map, side) {
 function byMapWhen(week, n) {
   if (!week.points.some((map) => map[n - 1])) return `Block ${n} · Not published by ArenaNet yet`;
   if (n <= week.finished) return `Block ${n} · ${blockHours(week.startMs, n - 1)}`;
-  return week.missing || `Block ${n} playing · ${Math.floor(week.progress.fraction * 120)} of 120 min`;
+  if (week.missing) return week.missing;
+  return `Block ${n} playing · ${week.minute ? pointsByMinute(week.minute) : `${Math.floor(week.progress.fraction * 120)} of 120 min`}`;
 }
 
 function byMapEl(className, ...kids) {
@@ -228,16 +229,22 @@ function buildByMap(panel, match, color) {
 // The window over the page, in the popover the Total side was in.
 function showScoreByMap(popover, btn, serverName, color) {
   let shown = newestForPopover(btn);
+  let live = matchIsLive(shown);
   const totalLabel = popover.getAttribute('aria-label');
   const back = () => {
     popover.setAttribute('aria-label', totalLabel);
     mapAhead = null;
-    popover.classList.remove('info-popover--bymap');
+    // Before the chart is drawn: it takes its width from the popover's.
+    popover.classList.remove('info-popover--bymap', 'info-popover--expanded');
     popover.classList.add('info-popover--trend');
     renderSkirmishTrendPopoverContent(popover, serverName, newestForPopover(btn), color, btn);
     setPopoverExpanded(popover, btn, false);
     popover.querySelector('.pop-tab.is-on').focus({ preventScroll: true });
   };
+
+  const tabs = skirmishTabs('map', back);
+  // Before the popover is touched: with an error here Total is still there to go back to.
+  const follow = buildByMap(tabs.panel, shown, color);
 
   popover.textContent = '';
   popover.classList.remove('info-popover--trend');
@@ -248,16 +255,17 @@ function showScoreByMap(popover, btn, serverName, color) {
   shrink.addEventListener('click', (e) => { e.stopPropagation(); back(); });
   const [region, tier] = shown.id.split('-');
   popHeader(popover, `${REGION_NAMES[region]} Tier ${tier} · Score by map`, [shrink]);
-  const tabs = skirmishTabs('map', back);
   popover.append(tabs.row, tabs.panel);
   popover.setAttribute('aria-label', `${REGION_NAMES[region]} Tier ${tier} score by map`);
-  const follow = buildByMap(tabs.panel, shown, color);
-  // The board does not load under an open popover, so what the push or the peek brings is taken here.
+  // The board does not load under an open popover, so what the push or the peek brings is taken here;
+  // so is the end of the week, which brings no body (watchWeekEnd, js/standings.js).
   mapAhead = () => {
     const newest = newestForPopover(btn);
-    if (newest.start_time === shown.start_time && matchIsBehind(shown, newest)) {
-      shown = newest;
-      follow(newest);
+    const ahead = newest.start_time === shown.start_time && matchIsBehind(shown, newest);
+    if (ahead) shown = newest;
+    if (ahead || matchIsLive(shown) !== live) {
+      live = matchIsLive(shown);
+      follow(shown);
     } else if (!pushLive() && summaryAhead(newest) && latestGapOver(Date.now())) {
       // The peek reads the summary alone; what this brings comes back through offerLate.
       startLatest().then(offerLate);

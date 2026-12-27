@@ -171,9 +171,13 @@ test.describe('the week on each map', () => {
     await reads(41, 'the finger went to scroll: the block chosen before it');
     await touch('touchEnd');
 
+    // Wide enough for the window to be wider than the popover Total goes back to.
+    await page.setViewportSize({ width: 430, height: 800 });
     await pop.getByRole('tab', { name: 'By map' }).press('ArrowLeft');
     await expect(pop.getByRole('tab', { name: 'Total', selected: true })).toBeFocused();
     await expect(pop.getByText('Average per block')).toBeVisible();
+    const chart = await pop.locator('.activity-chart').evaluate(el => [el.viewBox.baseVal.width, el.clientWidth]);
+    expect(chart[0], 'Total is drawn at the width it shows at').toBe(chart[1]);
     await pop.getByRole('tab', { name: 'By map' }).tap();
     await reads(total - 1, 'opened again');
     // Clicks with no press before them, a screen reader's and the keyboard's.

@@ -252,6 +252,8 @@ function watchWeekEnd() {
     paintMapBadges();   // and the Highlights
     showArrow();
     if (bannerMayDraw) updateRelinkBanner();
+    // No body came: an open map, which sees the end by itself, reads nothing for it.
+    if (mapAhead) mapAhead(new Set());
   }
   const ends = [...liveBoards.values()].flatMap((b) => b.live.map((m) => Date.parse(m.end_time)));
   if (ends.length) weekEndTimer = setTimeout(watchWeekEnd, Math.min(Math.max(0, Math.min(...ends) - steadyNow()), WEEK_END_LOOK_MS));

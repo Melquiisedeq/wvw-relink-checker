@@ -175,7 +175,7 @@ const WEEK_BLOCKS = 84;
 const FIRST_BLOCK_PLAYING = 'First block of the week is still being played.';
 
 // How far the match's blocks go: `finished` of `total` are over, `live` when one is being played, and `missing` says what
-// of that one the game does not give.
+// of that one the game does not give. `minute`: the data's own in that block, 0 unless well behind the clock.
 function weekBlocks(match) {
   const progress = skirmishProgress(match);
   const startMs = Date.parse(match.start_time);
@@ -183,7 +183,7 @@ function weekBlocks(match) {
   // The last block is usually still being played, so plotting it would end every chart
   // in a cliff: it is left off the line and reported underneath. Whether a block is
   // being played and whether its score is published are different questions.
-  const live = progress && progress.index >= total && progress.fraction > 0;
+  const live = matchIsLive(match) && progress && progress.index >= total && progress.fraction > 0;
   const scored = live && progress.index === total;
   // The clock can be a block ahead of the body (the API may freeze a match), leaving the
   // last entry cut off midway. It counts as finished only if the body's own time (when
@@ -198,7 +198,13 @@ function weekBlocks(match) {
   // The clock is ours, the score is theirs: say whose delay the gap is.
   if (live && stalled) missing = `The game's data stopped partway through block ${total}`;
   else if (live && !scored) missing = "ArenaNet hasn't published this block yet";
-  return { progress, startMs, total, live, scored, dataAt, missing, finished: scored || stalled ? total - 1 : total };
+  // The points are the body's, possibly behind the clock: past the corner's margin they are told by its own minute. A
+  // body from before this block has none.
+  const read = live && dataAt > 0 ? skirmishProgress(match, dataAt) : null;
+  const behind = read && read.index === progress.index
+    && Math.round((progress.fraction - read.fraction) * BLOCK_MS) > HUD_STALE_MS;
+  const minute = behind ? Math.round(read.fraction * 120) : 0;
+  return { progress, startMs, total, live, scored, minute, missing, finished: scored || stalled ? total - 1 : total };
 }
 
 // The two sides of the skirmish popover. A pick redraws the popover, so its click stops here: with its target gone, the
@@ -418,6 +424,8 @@ function appendTrendChart(popover, sides, color, startMs) {
   show(null);
 }
 
+const pointsByMinute = (minute) => `Points by minute ${minute}`;
+
 // The block being played: how much of it is left, and the three sides by points. `minute`: the data's own, told when it
 // is well behind the clock; `missing`: why there are no points to show.
 function appendLiveBlock(popover, sides, color, progress, { minute, missing }) {
@@ -436,7 +444,7 @@ function appendLiveBlock(popover, sides, color, progress, { minute, missing }) {
   if (missing) {
     box.appendChild(popCell('trend-live-text', missing));
   } else {
-    if (minute) box.appendChild(popCell('trend-live-text', `Points by minute ${minute}`));
+    if (minute) box.appendChild(popCell('trend-live-text', pointsByMinute(minute)));
     const ranked = [...sides].sort((a, b) => b.running - a.running);
     for (const side of ranked) {
       const row = popCell(`trend-race${side.color === color ? ' is-mine' : ''}`);
@@ -475,7 +483,7 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color, bt
   popHeader(popover, `${serverName} · Skirmish score`);
 
   // All three sides: a dip alone could be this server losing ground or all three going quiet.
-  const { progress, startMs, total, live, finished, dataAt, missing } = weekBlocks(match);
+  const { progress, startMs, total, live, finished, minute, missing } = weekBlocks(match);
   const sides = COLORS.map((c) => {
     const teamId = matchTeamId(match, c);
     return { color: c, name: teamId ? getTeamName(teamId) : c, series: getSkirmishSeries(match, c) };
@@ -517,7 +525,8 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color, bt
     if (name !== 'map') return;
     // Gone back to Total, or the popover closed, while the files were on their way.
     const waiting = () => tabs.row.isConnected && tabs.shown === 'map';
-    readByMap().then(() => { if (waiting()) showScoreByMap(popover, btn, serverName, color); }, () => {
+    // The catch is showScoreByMap's too: a page from before a deploy can get a by-map.js it does not fit.
+    readByMap().then(() => { if (waiting()) showScoreByMap(popover, btn, serverName, color); }).catch(() => {
       if (!waiting()) return;
       tabs.show('total');
       tabs.count.textContent = "Couldn't load, try again";
@@ -535,16 +544,7 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color, bt
       : FIRST_BLOCK_PLAYING));
   }
 
-  if (live) {
-    // The score is the body's, possibly behind the clock: past the corner's margin it is told by its own minute. A
-    // body from before this block has none.
-    const dp = dataAt > 0 ? skirmishProgress(match, dataAt) : null;
-    const dataFraction = dp && dp.index === progress.index ? dp.fraction : null;
-    const behind = dataFraction !== null
-      && Math.round((progress.fraction - dataFraction) * BLOCK_MS) > HUD_STALE_MS;
-    appendLiveBlock(panel, sides, color, progress,
-      { minute: behind ? Math.round(dataFraction * 120) : 0, missing });
-  }
+  if (live) appendLiveBlock(panel, sides, color, progress, { minute, missing });
 
   appendWeekByMap(panel, match, color);
 }

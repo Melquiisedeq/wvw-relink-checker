@@ -58,6 +58,17 @@ test('byMapWeek: the block being played is apart from the finished, given or not
   assert.equal(p.call('byMapWhen', behind, 4), 'Block 4 · Not published by ArenaNet yet');
 });
 
+test('byMapWhen: points well behind the clock are told by their own minute, as on Total', () => {
+  const page = fresh();
+  const rose = now - 50 * 60000;
+  page.clock.now = rose;
+  const match = matchOf(many(3), 5.5);
+  page.call('keepNewestMatch', match);
+  const said = (late) => { page.clock.now = rose + late * 60000; return page.call('byMapWhen', page.call('byMapWeek', match), 3); };
+  assert.equal(said(6), 'Block 3 playing · 46 of 120 min', 'within the margin');
+  assert.equal(said(50), 'Block 3 playing · Points by minute 40');
+});
+
 test('the days under the maps: a line at each of dayMarks\' midnights, and a name only where one fits', () => {
   stubDom(p);
   const panel = stubEl('div');
@@ -156,6 +167,13 @@ test('files that fail to load say so and are read again on the next pick; back o
   open.links[0].onerror();
   await settled();
   assert.deepEqual([open.count(), open.on()], ["Couldn't load, try again", 'Total']);
+  // A by-map.js that came and does not fit the page.
+  const unfit = openOn(matchOf(many(3), 6));
+  unfit.page.set('byMapWeek', () => { throw new Error('a page from before it'); });
+  unfit.tab('By map');
+  unfit.links[0].onload();
+  await settled();
+  assert.deepEqual([unfit.count(), unfit.on(), unfit.page.run('mapAhead')], ["Couldn't load, try again", 'Total', null]);
 
   open.tab('By map');
   open.tab('Total');
@@ -244,4 +262,33 @@ test('the peek brings the open window the block that ended: one read while our c
   page.call('rebindPopoverMatch', {}, weekAt(7));
   assert.equal(told, 0);
   assert.equal(loads, 0, 'no load under the open window');
+});
+
+test('the week that ends under the open window: its last block is read as finished, with no read, and an open map is told of no body', async () => {
+  const last = matchOf(many(84), 167.5);
+  const open = openOn(last);
+  const { page } = open;
+  open.tab('By map');
+  open.links[0].onload();
+  await settled();
+  open.choose(84);
+  assert.equal(open.when(), 'Block 84 playing');
+  let reads = 0;
+  for (const f of ['startLatest', 'fetchJson', 'fetchOwnApi']) page.set(f, async () => { reads++; });
+  for (const f of ['paintMapBadges', 'showArrow']) page.set(f, () => {});
+  page.set('drawRegion', () => page.run('liveBoards.clear()'));
+  page.ctx.__last = last;
+  const weekEnds = () => {
+    page.run("liveBoards.set('NA', { gridEl: { contains: () => false }, matches: [__last], live: [__last] })");
+    page.clock.now = Date.parse(last.end_time);
+    page.call('watchWeekEnd');
+  };
+  // The countdowns' clock and the week's end can be up to a second apart.
+  page.run('ownClockLead = 800');
+  weekEnds();
+  assert.deepEqual([open.when(), reads], ['Block 84', 0]);
+  const told = [];
+  page.set('mapAhead', (ids) => { told.push(ids.size); });
+  weekEnds();
+  assert.deepEqual(told, [0]);
 });
