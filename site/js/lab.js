@@ -2,13 +2,14 @@
 // panel that switches them. What a design would ship is between BY-MAP and END BY-MAP.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 1975;
+const LAB_VERSION = 1976;
 const LAB_ITEMS = [
   { type: 'section', label: 'Skirmish pop-over' },
-  { type: 'radio', key: 'door', label: 'Way to the chart by map', value: 'tabs',
-    options: { tabs: '1 · Tabs', link: '2 · Link', icon: '3 · Icon' } },
-  { type: 'radio', key: 'maps', label: 'Last block by map', value: 'cols',
-    options: { cols: '4 · Columns', rows: '5 · Lines' } },
+  { type: 'radio', key: 'tab', label: 'Tabs', value: 'pill',
+    options: { site: '1 · As the live map', pill: '2 · One pill', wide: '3 · Full width', line: '4 · Underline' } },
+  { type: 'check', key: 'medal', label: 'A · Medals in the block being played', on: true },
+  { type: 'check', key: 'cards', label: 'B · Each map in its own box', on: true },
+  { type: 'check', key: 'area', label: 'C · Shade under the team\'s line', on: true },
 ];
 
 let labBump = 0;
@@ -61,7 +62,6 @@ const labEl = (tag, cls, text) => {
 };
 
 function labReadPrefs() {
-  if (LAB_KEY) return { open: false, door: 'tabs', maps: 'rows' };
   const p = { open: false };
   for (const it of LAB_ITEMS) if ('key' in it) p[it.key] = it.type === 'check' ? !!it.on : it.value;
   try {
@@ -299,7 +299,7 @@ function labByMapBuild() {
     legend.appendChild(item);
   }
   if (o.design.key) legend.appendChild(labEl('span', 'bymap-keynote', o.design.key));
-  if (labPrefs.door === 'tabs') { const t = labEl('div', 'aj-title aj-title--tabs'); t.append(...ajTabs(true, (e) => { e.stopPropagation(); back.click(); })); popover.appendChild(t); }
+  { const t = labEl('div', `aj-title aj-title--tabs aj-tabs--${labPrefs.tab}`); t.append(...ajTabs(true, (e) => { e.stopPropagation(); back.click(); })); popover.appendChild(t); }
   popover.appendChild(legend);
 
   o.when = labEl('div', 'bymap-when');
@@ -501,3 +501,6 @@ function labMatchSeen(match) {
 labRepaint();
 
 const mkDay = (start, id) => new Date(start + (id - 1) * 7200000).toLocaleDateString('en-US', { weekday: 'short' });
+
+labPanel = labBuildPanel();
+labPaintPanel();

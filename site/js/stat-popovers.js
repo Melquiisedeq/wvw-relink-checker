@@ -278,6 +278,7 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
       if (side.color === color) continue;
       markup += `<polyline points="${plot(side.done)}" class="trend-line trend-line--${side.color}"/>`;
     }
+    if (labPrefs.area) markup += `<defs><linearGradient id="aj-shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--${color})" stop-opacity=".32"/><stop offset="1" stop-color="var(--${color})" stop-opacity="0"/></linearGradient></defs><polygon points="${X0},${Y1} ${plot(mine.done)} ${X1},${Y1}" fill="url(#aj-shade)"/>`;
     markup += `<polyline points="${plot(mine.done)}" class="activity-line activity-line--${color}"/>`;
     const lastX = X1;
     const lastY = Y1 - ((mine.done[mine.done.length - 1] - min) / range) * (Y1 - Y0);
@@ -375,7 +376,7 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
     const top = Math.max(...values) || 1;
     const sum = values.reduce((a, b) => a + b, 0);
 
-    if (labPrefs.maps !== 'today') popover.append(labEl('div', 'aj-cap aj-cap--maps', liveOnly ? 'This block by map' : 'Last block by map'), ajMaps(byType, match));
+    if (true) popover.append(labEl('div', 'aj-cap aj-cap--maps', liveOnly ? 'This block by map' : 'Last block by map'), ajMaps(byType, match));
     else {
     popover.appendChild(popSection(
       liveOnly ? 'This block by map' : 'Last block by map',
@@ -483,16 +484,18 @@ const adjOn = true;
 const AJ_AVG = 'Average per block';
 const ajHour = (t) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric' });
 function ajTitle(match, color) {
-  const kind = labPrefs.door; const row = labEl('div', `aj-title aj-title--${kind}`); const trigger = activeTrigger;
-  const go = (e) => { e.stopPropagation(); openByMap(trigger, match, color); };
-  if (kind === 'tabs') { row.append(...ajTabs(false, go)); return row; }
-  const b = labEl('button', `aj-door aj-door--${kind}`, kind === 'link' ? 'See by map' : ''); b.type = 'button'; b.setAttribute('aria-label', 'Score by map');
-  if (kind === 'link') b.append(labEl('span', 'aj-chev', '›')); else b.innerHTML = EXPAND_ICON_EXPAND;
-  b.addEventListener('click', go); row.append(labEl('span', 'aj-title-text', 'Score of each block'), b); return row;
+  const row = labEl('div', `aj-title aj-title--tabs aj-tabs--${labPrefs.tab}`); const trigger = activeTrigger;
+  row.append(...ajTabs(false, (e) => { e.stopPropagation(); openByMap(trigger, match, color); }));
+  return row;
 }
 // The two views of the week, on the pop-over and on the chart by map.
 function ajTabs(byMap, go) {
-  return [['Total', !byMap], ['By map', byMap]].map(([t, on]) => { const b = labEl('button', `wvw-subtab${on ? ' is-active' : ''}`, t); b.type = 'button'; b.setAttribute('aria-pressed', on); if (!on) b.addEventListener('click', go); return b; });
+  const box = labEl('div', 'aj-tabs');
+  for (const [t, on] of [['Total', !byMap], ['By map', byMap]]) {
+    const b = labEl('button', `${labPrefs.tab === 'site' ? 'wvw-subtab' : 'aj-tab'}${on ? ' is-active' : ''}`, t); b.type = 'button'; b.setAttribute('aria-pressed', on);
+    if (!on) b.addEventListener('click', go); box.append(b);
+  }
+  return [box];
 }
 // A finger or the pointer over the chart reads one block: the line, a dot per team, and the legend's numbers.
 function ajRead(popover, chart, legend, o) {
@@ -525,15 +528,15 @@ function ajLive(now, o) {
   now.append(head, bar);
   if (o.running !== null) {
     const top = Math.max(1, ...o.sides.map((s) => s.series[o.total - 1])); const race = labEl('div', 'aj-race');
-    for (const s of [...o.sides].sort((a, b) => b.series[o.total - 1] - a.series[o.total - 1])) { const v = s.series[o.total - 1]; const r = labEl('div', `aj-race-row${s.color === o.color ? ' is-mine' : ''}`); const tr = labEl('span', 'pop-bar-track'); const f = labEl('span', `pop-bar-fill own-${s.color}`); f.style.width = `${v / top * 100}%`; tr.append(f); r.append(labEl('span', 'aj-race-name', getTeamName(matchTeamId(o.match, s.color))), tr, labEl('b', '', withCommas(v))); race.append(r); }
+    for (const s of [...o.sides].sort((a, b) => b.series[o.total - 1] - a.series[o.total - 1])) { const v = s.series[o.total - 1]; const r = labEl('div', `aj-race-row${s.color === o.color ? ' is-mine' : ''}`); const tr = labEl('span', 'pop-bar-track'); const f = labEl('span', `pop-bar-fill own-${s.color}`); f.style.width = `${v / top * 100}%`; tr.append(f); const nm = labEl('span', 'aj-race-name'); if (labPrefs.medal) { const k = 1 + o.sides.filter((x) => x.series[o.total - 1] > v).length; nm.append(labEl('span', `rank-badge rank-${k} aj-medal`, String(k))); } nm.append(labEl('span', 'aj-race-word', getTeamName(matchTeamId(o.match, s.color)))); r.append(nm, tr, labEl('b', '', withCommas(v))); race.append(r); }
     now.append(race);
   } else now.append(o.body);
 }
 function ajMaps(byType, match) {
-  const v = (t, c) => Number(byType.get(t)?.[c] ?? 0); const top = Math.max(1, ...MAP_ORDER.flatMap((t) => COLORS.map((c) => v(t, c)))); const kind = labPrefs.maps;
-  const w = labEl('div', `aj-maps aj-maps--${kind}`);
+  const v = (t, c) => Number(byType.get(t)?.[c] ?? 0); const top = Math.max(1, ...MAP_ORDER.flatMap((t) => COLORS.map((c) => v(t, c)))); const kind = 'rows';
+  const w = labEl('div', `aj-maps aj-maps--${kind}${labPrefs.cards ? ' is-cards' : ''}`);
   for (const t of MAP_ORDER) {
-    const best = Math.max(...COLORS.map((c) => v(t, c))); const g = labEl('div', 'aj-g'); const name = labEl('span', `aj-g-name ${MAP_LABEL_CLASS[t]}`, MAP_LABELS[t]); const box = labEl('div', 'aj-g-box');
+    const best = Math.max(...COLORS.map((c) => v(t, c))); const g = labEl('div', `aj-g is-${{ RedHome: 'red', BlueHome: 'blue', GreenHome: 'green' }[t] || 'ebg'}`); const name = labEl('span', `aj-g-name ${MAP_LABEL_CLASS[t]}`, MAP_LABELS[t]); const box = labEl('div', 'aj-g-box');
     for (const c of COLORS) {
       const one = labEl('div', `aj-one is-${c}${v(t, c) === best && best ? ' is-best' : ''}`); one.title = `${getTeamName(matchTeamId(match, c))}: ${withCommas(v(t, c))}`;
       const n = labEl('b', 'aj-n', kind === 'cols' && v(t, c) >= 1000 ? `${(v(t, c) / 1000).toFixed(1)}k` : withCommas(v(t, c))); const track = labEl('span', 'aj-track'); const f = labEl('i', 'aj-fill'); if (kind === 'cols') track.style.height = `${Math.max(2, v(t, c) / top * 78).toFixed(1)}px`; else f.style.width = `${v(t, c) / top * 100}%`; track.append(f);

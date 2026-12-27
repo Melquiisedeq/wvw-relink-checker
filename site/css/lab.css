@@ -204,3 +204,29 @@
 .aj .aj-maps--rows .aj-one{grid-template-columns:1fr 40px;gap:6px;}
 .aj .aj-maps--rows .aj-n{font-size:.74rem;}
 .aj .aj-maps--rows .aj-one{height:14px;line-height:14px;}
+
+/* the tabs */
+.aj-tabs{display:flex;gap:5px;}
+.aj-tab{background:none;border:0;border-radius:7px;box-shadow:none;text-shadow:none;color:#9aa5b4;font:inherit;font-size:.76rem;font-weight:700;padding:0 15px;min-height:32px;cursor:pointer;transition:none;}
+.aj-tab:hover{filter:none;color:var(--text);}
+.aj-tab:active{transform:none;box-shadow:none;}
+.aj-tabs--pill .aj-tabs,.aj-tabs--wide .aj-tabs{gap:2px;padding:2px;border-radius:9px;background:rgba(0,0,0,.32);box-shadow:inset 0 1px 2px rgba(0,0,0,.5),0 1px 0 rgba(255,255,255,.05);}
+.aj-tabs--pill .aj-tab.is-active,.aj-tabs--wide .aj-tab.is-active{color:var(--accent);background:linear-gradient(180deg,rgba(127,214,242,.24),rgba(127,214,242,.13));box-shadow:inset 0 0 0 1px rgba(127,214,242,.38);}
+.aj-tabs--wide{flex-wrap:wrap;}
+.aj-tabs--wide .aj-tabs{flex:1 0 100%;}
+.aj-tabs--wide .aj-tab{flex:1;}
+.aj-tabs--wide .activity-axis{display:none;}
+.aj-tabs--line{border-bottom:1px solid rgba(255,255,255,.12);}
+.aj-tabs--line .aj-tab{border-radius:0;padding:0 4px;margin-right:12px;margin-bottom:-1px;border-bottom:2px solid transparent;}
+.aj-tabs--line .aj-tab.is-active{color:var(--text);border-bottom-color:var(--accent);}
+/* the finish */
+.aj-race-name{display:flex;align-items:center;gap:7px;min-width:0;}
+.aj .aj-race-row{grid-template-columns:136px 1fr 44px;}
+.aj .aj-medal{flex:0 0 auto;box-sizing:border-box;width:17px;height:17px;font-size:.58rem;line-height:1;margin:-2px 0;}
+.aj-race-word{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.aj .aj-maps--rows.is-cards{gap:7px;}
+.aj .is-cards .aj-g{--edge:var(--warn);padding:5px 9px 6px;border-radius:8px;border:1px solid var(--border);border-top:2px solid var(--edge);background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(0,0,0,.14));}
+.aj .is-cards .aj-g.is-red{--edge:var(--red);}
+.aj .is-cards .aj-g.is-blue{--edge:var(--blue);}
+.aj .is-cards .aj-g.is-green{--edge:var(--green);}
+.aj .is-cards .aj-one{height:13px;line-height:13px;}
