@@ -61,6 +61,7 @@ const labEl = (tag, cls, text) => {
 };
 
 function labReadPrefs() {
+  if (LAB_KEY) return { open: false, door: 'tabs', maps: 'rows' };
   const p = { open: false };
   for (const it of LAB_ITEMS) if ('key' in it) p[it.key] = it.type === 'check' ? !!it.on : it.value;
   try {
@@ -497,8 +498,6 @@ function labMatchSeen(match) {
   labByMapPaint();
 }
 
-labPanel = labBuildPanel();
-labPaintPanel();
 labRepaint();
 
 const mkDay = (start, id) => new Date(start + (id - 1) * 7200000).toLocaleDateString('en-US', { weekday: 'short' });

@@ -182,3 +182,25 @@
 .aj-maps--rows .aj-n{font-size:.76rem;text-align:right;}
 .aj-maps--rows .aj-track{height:8px;border-radius:4px;background:rgba(255,255,255,.05);overflow:hidden;}
 .aj-maps--rows .aj-fill{height:100%;border-radius:4px;min-width:3px;}
+
+/* fits without a scrollbar */
+.info-popover--trend.aj{max-height:min(680px,calc(100vh - 16px));max-height:min(680px,calc(100dvh - 16px));padding:11px 15px 12px;}
+.aj .info-popover-header{margin-bottom:6px;}
+.aj .pop-figures{margin-bottom:10px;}
+.aj .pop-figures--three .pop-figure{padding:5px 9px;}
+.aj .activity-chart{height:118px;margin-top:0;}
+.aj .aj-title--tabs{margin:0 0 4px;}
+.aj-title .activity-axis{margin:0 0 0 auto;padding:0;}
+.aj .aj-cap{margin-top:5px;}
+.aj .trend-legend{gap:3px 14px;margin-top:3px;}
+.aj .trend-live.aj-live{margin-top:10px;padding:8px 11px;}
+.aj .aj-prog{margin:7px 0;height:9px;}
+.aj .aj-race{gap:4px;}
+.aj .aj-cap--maps{margin:11px 0 6px;}
+.aj .aj-maps--rows{display:grid;grid-template-columns:1fr 1fr;gap:9px 18px;}
+.aj .aj-maps--rows .aj-g{display:block;min-width:0;}
+.aj .aj-maps--rows .aj-g-name{display:block;font-size:.76rem;line-height:1.2;margin-bottom:3px;}
+.aj .aj-maps--rows .aj-g-box{gap:2px;}
+.aj .aj-maps--rows .aj-one{grid-template-columns:1fr 40px;gap:6px;}
+.aj .aj-maps--rows .aj-n{font-size:.74rem;}
+.aj .aj-maps--rows .aj-one{height:14px;line-height:14px;}

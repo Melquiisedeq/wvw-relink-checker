@@ -236,12 +236,12 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
 
     const adj = true;
     const W = adj ? (innerWidth <= 520 ? 300 : 396) : 380;
-    const H = 132;
+    const H = 118;
     const X0 = adj ? 30 : 50;
     const X1 = W - 8;
     const Y0 = 12;
     const Y1 = H - 18;
-    if (adj) { const u = [500, 1000, 2000, 2500, 5000].find((k) => Math.ceil(max / k) - Math.floor(min / k) <= 4) || 5000; max = Math.ceil(max / u) * u; min = Math.floor(min / u) * u; }
+    if (adj) { const u = [1000, 2000, 5000, 10000].find((k) => max / k <= 4) || 20000; max = Math.ceil(max / u) * u; min = 0; }
     const range = max - min || 1;
     const plot = (values) => values
       .map((v, i) => {
@@ -296,7 +296,8 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
       + `<span title="The chart plots finished blocks only. ${cut} of the week's 84 have `
       + `ended; the one being played is reported below.">`
       + `${cut} of 84 finished · week ${weekPct}%</span>`;
-    popover.appendChild(axis);
+    axis.firstChild.remove(); axis.firstChild.textContent = `${cut} of 84 blocks`;
+    popover.querySelector('.aj-title').append(axis);
 
     const legend = document.createElement('div');
     legend.className = 'trend-legend';
