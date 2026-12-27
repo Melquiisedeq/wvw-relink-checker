@@ -12,8 +12,8 @@ let mapPollTimer = null;
 // Set while a tier's maps are open: pulls at once if the last pull is a poll interval
 // old, so a hidden tab does not come back showing a stale map.
 let mapCatchUp = null;
-// Set while a tier's maps are open: reads the map's match at once if /api/latest
-// (js/standings.js, peekLatest) or a late copy (js/api.js, offerLate) shows its id further along.
+// Set while a tier's maps or its score by map (js/by-map.js) are open: takes the match's newer
+// body at once if /api/latest (js/standings.js, peekLatest) or a late copy (js/api.js, offerLate) shows its id further along.
 let mapAhead = null;
 // Separate from the poll: repaints only what ages by the second (the tick in js/maps.js).
 let mapTickTimer = null;

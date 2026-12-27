@@ -152,6 +152,8 @@ a:focus-visible{
   .news-filters button.news-filter[aria-pressed="true"]{outline:2px solid Highlight;outline-offset:-1px;}
   /* Wider, so the focus still shows on the chosen one. */
   .news-filters button.news-filter[aria-pressed="true"]:focus-visible{outline-width:4px;outline-offset:1px;}
+  .pop-tab.pop-tab.is-on{outline:2px solid Highlight;outline-offset:-2px;}
+  .pop-tab.pop-tab.is-on:focus-visible{outline-width:4px;outline-offset:1px;}
   .recent-guild:hover{outline:1px solid Highlight;outline-offset:-1px;}
   .recent-guild[aria-selected="true"]{outline:2px solid Highlight;outline-offset:-2px;}
   .search-bar:focus-within{outline:2px solid Highlight;}

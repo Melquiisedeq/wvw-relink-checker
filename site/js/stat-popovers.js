@@ -109,8 +109,17 @@ const popoverMatches = new WeakMap(); // button -> match
 function rebindPopoverMatch(btn, match) {
   if (!btn) return;
   popoverMatches.set(btn, match);
-  // An open popover that keeps up with the match (js/by-map.js) takes the new body now.
-  if (btn === activeTrigger && activePopover?.__followMatch) activePopover.__followMatch(match);
+  // A load already in the air when "By map" opened (js/by-map.js) paints under it.
+  if (btn === activeTrigger && mapAhead) mapAhead(new Set([match.id]));
+}
+
+// The newest body in hand of the button's match, unless of another week: the one the card shows is never ahead of it.
+function newestForPopover(btn) {
+  const match = popoverMatches.get(btn);
+  const kept = newestMatches.get(match.id)?.match;
+  if (kept?.start_time !== match.start_time) return match;
+  popoverMatches.set(btn, kept);
+  return kept;
 }
 
 function buildMapKdButton(serverName, match, color) {
@@ -554,7 +563,7 @@ function buildSkirmishTrendButton(serverName, match, color) {
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     openPopover(btn, `${serverName} skirmish score trend`, (popover) => {
-      renderSkirmishTrendPopoverContent(popover, serverName, popoverMatches.get(btn), color, btn);
+      renderSkirmishTrendPopoverContent(popover, serverName, newestForPopover(btn), color, btn);
     }, 'info-popover--trend');
   });
   return btn;

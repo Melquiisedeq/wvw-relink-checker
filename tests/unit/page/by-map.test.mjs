@@ -118,8 +118,12 @@ test('a week with no finished block, with one, and with a block the game gives n
   assert.doesNotMatch(read.text(), /NaN|undefined/);
 });
 
-test('files that fail to load say so and are read again on the next pick; the open window takes the card\'s new body', async () => {
-  const doc = stubDom(p);
+// The skirmish popover open on red's card, over a page of its own whose board drew `match`.
+const settled = () => new Promise((done) => setImmediate(done));
+function openOn(match) {
+  const page = fresh();
+  page.clock.now = now;
+  const doc = stubDom(page);
   const links = [];
   doc.createElement = (tag) => Object.assign(stubEl(tag), { isConnected: true });
   doc.body.children = [];
@@ -128,25 +132,116 @@ test('files that fail to load say so and are read again on the next pick; the op
   popover.querySelector = (sel) => popover.querySelectorAll(`.${sel.split('.').pop()}`)[0];
   popover.className = 'info-popover info-popover--trend';
   const btn = doc.createElement('button');
-  p.call('rebindPopoverMatch', btn, matchOf(many(3), 6));
-  p.set('activePopover', popover);
-  p.set('activeTrigger', btn);
-  const settled = () => new Promise((done) => setImmediate(done));
-  const click = () => popover.querySelectorAll('.pop-tab').find((t) => t.textContent === 'By map').on.click({ stopPropagation() {} });
-  p.call('renderSkirmishTrendPopoverContent', popover, 'A', matchOf(many(3), 6), 'red', btn);
+  page.set('positionPopover', () => {});
+  page.call('keepNewestMatch', match);
+  page.call('rebindPopoverMatch', btn, match);
+  page.set('activePopover', popover);
+  page.set('activeTrigger', btn);
+  page.call('renderSkirmishTrendPopoverContent', popover, 'A', match, 'red', btn);
+  return {
+    page, links, btn,
+    tab: (name) => popover.querySelectorAll('.pop-tab').find((t) => t.textContent === name).on.click({ stopPropagation() {} }),
+    on: () => popover.querySelector('.is-on').textContent,
+    count: () => popover.querySelector('.trend-count').textContent,
+    when: () => popover.querySelector('.bymap-when-text')?.textContent.split(' · ')[0],
+    choose(n) { const range = popover.querySelector('.bymap-range'); range.value = String(n); range.on.input(); },
+    rows: () => popover.querySelectorAll('.pop-tabs-row'),
+  };
+}
 
-  click();
-  assert.equal(popover.querySelector('.trend-count').textContent, 'Loading…');
-  links[0].onerror();
+test('files that fail to load say so and are read again on the next pick; back on Total, or closed, before they come, nothing opens', async () => {
+  const open = openOn(matchOf(many(3), 6));
+  open.tab('By map');
+  assert.equal(open.count(), 'Loading…');
+  open.links[0].onerror();
   await settled();
-  assert.equal(popover.querySelector('.trend-count').textContent, "Couldn't load, try again");
-  assert.equal(popover.querySelector('.is-on').textContent, 'Total');
+  assert.deepEqual([open.count(), open.on()], ["Couldn't load, try again", 'Total']);
 
-  click();
-  links[1].onload();
+  open.tab('By map');
+  open.tab('Total');
+  open.links[1].onload();
   await settled();
-  const when = () => popover.querySelector('.bymap-when-text').textContent.split(' · ')[0];
-  assert.equal(when(), 'Block 3');
-  p.call('rebindPopoverMatch', btn, matchOf(many(4), 8));
-  assert.equal(when(), 'Block 4');
+  assert.deepEqual([open.when(), open.on()], [undefined, 'Total'], 'gone back to Total');
+  open.tab('By map');
+  await settled();
+  assert.equal(open.when(), 'Block 3');
+
+  const closed = openOn(matchOf(many(3), 6));
+  closed.tab('By map');
+  closed.page.run('mapAhead = null');
+  for (const row of closed.rows()) row.isConnected = false;
+  closed.links[0].onload();
+  await settled();
+  assert.deepEqual([closed.when(), closed.page.run('mapAhead')], [undefined, null], 'closed');
+});
+
+// The same week `n` finished blocks in, and `more` points on.
+const START = new Date(now - 6 * H).toISOString();
+const weekAt = (n, more = n) => {
+  const m = { ...matchOf(many(n), 6), start_time: START };
+  m.scores = { ...m.scores, red: m.scores.red + more };
+  return m;
+};
+
+test('the peek brings the open window the block that ended: one read while our copy is ahead, none with the push live', async () => {
+  const open = openOn(weekAt(3));
+  const { page } = open;
+  open.tab('By map');
+  open.links[0].onload();
+  await settled();
+  let copy, reads = 0, loads = 0;
+  page.set('fetchOwnApi', async () => ({ '1-1': { start: Date.parse(START), score: page.call('colorSum', copy.scores), at: page.clock.now / 1000 } }));
+  page.set('latestRead', async () => { reads++; return [clone(copy)]; });
+  page.set('loadStandings', async () => { loads++; });
+  // The summary read `mins` on, our copy holding `body`; what it cost.
+  const peek = async (body, mins) => { copy = body; reads = 0; page.clock.now += mins * 60000; await page.call('peekLatest'); await settled(); return reads; };
+
+  assert.equal(await peek(weekAt(3), 1), 0, 'nothing newer');
+  assert.equal(await peek(weekAt(4), 119), 1);
+  assert.equal(open.when(), 'Block 4', 'followed');
+  assert.equal(await peek(weekAt(4), 1), 0, 'in hand: not asked again');
+  open.choose(2);
+  assert.equal(await peek(weekAt(5), 119), 1);
+  assert.equal(open.when(), 'Block 2', 'kept');
+  open.choose(5);
+  const noted = clone(copy);
+  assert.equal(await peek(weekAt(6), 0.4), 0, 'the last read is under 30 s old');
+  page.clock.now += 3600000;
+  copy = noted;
+  await page.call('peekLatest');
+  page.call('rebindPopoverMatch', open.btn, weekAt(5));
+  assert.equal(reads, 0, 'the same body painted again, our copy no further');
+
+  page.run('pushSocket = { readyState: 1, close() {} }; pushOk = true; pushHeard = Date.now() / 1000 + 7200');
+  assert.equal(await peek(weekAt(6), 60), 0, 'the push brings it');
+  assert.equal(open.when(), 'Block 5');
+  page.call('offerLate', [weekAt(6)]);
+  assert.equal(open.when(), 'Block 6');
+  // A load in the air at the opening paints the card under the window: further on, then behind.
+  page.clock.now += 120 * 60000;
+  const seven = weekAt(7);
+  page.call('keepNewestMatch', seven);
+  page.call('rebindPopoverMatch', open.btn, seven);
+  assert.equal(open.when(), 'Block 7');
+  page.call('rebindPopoverMatch', open.btn, weekAt(4));
+  assert.equal(open.when(), 'Block 7', 'never an older body');
+  page.call('offerLate', [{ ...weekAt(1, 99), id: '1-2' }]);
+  page.call('offerLate', [{ ...weekAt(1, 99), start_time: new Date(page.clock.now - H).toISOString() }]);
+  assert.equal(open.when(), 'Block 7', 'nor another week\'s');
+
+  open.tab('Total');
+  assert.match(open.count(), /^7 of/, 'Total takes the newest in hand, not the card\'s');
+  assert.equal(page.run('mapAhead'), null, 'and the peek reads nothing for it');
+
+  open.tab('By map');
+  await settled();
+  const turned = { ...weekAt(1, 99), start_time: new Date(page.clock.now - H).toISOString() };
+  page.call('rebindPopoverMatch', open.btn, turned);
+  assert.equal(open.when(), 'Block 7', 'the card on the next week: the window stays on its own');
+  // Under an open map, a card painted by the load is not the map's.
+  let told = 0;
+  page.set('mapAhead', () => { told++; });
+  page.call('rebindPopoverMatch', {}, weekAt(7));
+  assert.equal(told, 0);
+  assert.equal(loads, 0, 'no load under the open window');
 });

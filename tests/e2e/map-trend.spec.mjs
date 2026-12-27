@@ -128,7 +128,7 @@ test.describe('reading one block of the skirmish chart', () => {
 // Half an hour into the recording's last block, on a phone.
 test.describe('the week on each map', () => {
   test.use({ clock: 'playwright', viewport: { width: 360, height: 660 }, hasTouch: true, isMobile: true });
-  test('By map opens on the last finished block, a chosen block is read on every map, and Total comes back', async ({ page, wvw }) => {
+  test('By map opens on the last finished block, a chosen block is read on every map, and Total comes back', async ({ page, wvw, context }) => {
     const match = recordedJson(ALL).find(m => m.id === '1-1');
     const total = match.skirmishes.length;
     await load(page, wvw);
@@ -163,6 +163,13 @@ test.describe('the week on each map', () => {
     const plot = await pop.locator('.bymap-plot').nth(2).boundingBox();
     await page.touchscreen.tap(plot.x + plot.width * 40.5 / 84, plot.y + plot.height / 2);
     await reads(41, 'a finger on a plot');
+    const cdp = await context.newCDPSession(page);
+    const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: plot.x + plot.width * 9.5 / 84, y }] });
+    await touch('touchStart', plot.y + 5);
+    await reads(10, 'a finger about to scroll');
+    for (let i = 1; i <= 6; i++) await touch('touchMove', plot.y + 5 + i * 15);
+    await reads(41, 'the finger went to scroll: the block chosen before it');
+    await touch('touchEnd');
 
     await pop.getByRole('tab', { name: 'By map' }).press('ArrowLeft');
     await expect(pop.getByRole('tab', { name: 'Total', selected: true })).toBeFocused();

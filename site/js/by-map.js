@@ -2,10 +2,6 @@
 // The skirmish popover's "By map" side: every block of the week on each of the four maps, read with js/stat-popovers.js's
 // blocks. Loaded on the first pick of its tab (readByMap).
 
-const BYMAP_NAMES = Object.freeze({
-  Center: 'EBG', RedHome: 'Red BL', BlueHome: 'Blue BL', GreenHome: 'Green BL'
-});
-
 // The match's week on the maps. `points[map][block]` is the three sides' points in COLORS order, or null where the game
 // gives none: unknown is never drawn as 0.
 function byMapWeek(match) {
@@ -99,15 +95,19 @@ function buildByMap(panel, match, color) {
       const box = plot.getBoundingClientRect();
       return Math.min(week.last, Math.max(1, Math.ceil((e.clientX - box.left) / box.width * week.span)));
     };
+    let before = null;
     plot.addEventListener('pointerdown', (e) => {
       if (e.button) return;
       plot.setPointerCapture(e.pointerId);
+      before = pick;
       choose(under(e));
     });
     plot.addEventListener('pointermove', (e) => {
       if (e.buttons) choose(under(e));
       else if (e.pointerType === 'mouse') { hover = under(e); read(); }
     });
+    // The finger went on to scroll the page: it was picking nothing.
+    plot.addEventListener('pointercancel', () => choose(before));
     plot.addEventListener('pointerleave', () => { hover = null; read(); });
     return { plot, paths, days, live, cursor };
   }
@@ -126,7 +126,7 @@ function buildByMap(panel, match, color) {
       const drawn = buildPlot();
       const top = popCell('');
       const labels = byMapEl('bymap-days');
-      const el = byMapEl('bymap-map', popCell(`bymap-name ${MAP_LABEL_CLASS[type]}`, BYMAP_NAMES[type]),
+      const el = byMapEl('bymap-map', popCell(`bymap-name ${MAP_LABEL_CLASS[type]}`, MAP_TAB_NAME[type]),
         byMapEl('bymap-row', byMapEl('bymap-scale', top, popCell('', '0')), drawn.plot), labels);
       return { ...drawn, el, top, labels };
     });
@@ -227,14 +227,14 @@ function buildByMap(panel, match, color) {
 
 // The window over the page, in the popover the Total side was in.
 function showScoreByMap(popover, btn, serverName, color) {
-  const match = popoverMatches.get(btn);
+  let shown = newestForPopover(btn);
   const totalLabel = popover.getAttribute('aria-label');
   const back = () => {
     popover.setAttribute('aria-label', totalLabel);
-    popover.__followMatch = null;
+    mapAhead = null;
     popover.classList.remove('info-popover--bymap');
     popover.classList.add('info-popover--trend');
-    renderSkirmishTrendPopoverContent(popover, serverName, popoverMatches.get(btn), color, btn);
+    renderSkirmishTrendPopoverContent(popover, serverName, newestForPopover(btn), color, btn);
     setPopoverExpanded(popover, btn, false);
     popover.querySelector('.pop-tab.is-on').focus({ preventScroll: true });
   };
@@ -246,12 +246,23 @@ function showScoreByMap(popover, btn, serverName, color) {
   shrink.type = 'button';
   shrink.className = 'info-popover-expand';
   shrink.addEventListener('click', (e) => { e.stopPropagation(); back(); });
-  const [region, tier] = match.id.split('-');
+  const [region, tier] = shown.id.split('-');
   popHeader(popover, `${REGION_NAMES[region]} Tier ${tier} · Score by map`, [shrink]);
   const tabs = skirmishTabs('map', back);
   popover.append(tabs.row, tabs.panel);
   popover.setAttribute('aria-label', `${REGION_NAMES[region]} Tier ${tier} score by map`);
-  popover.__followMatch = buildByMap(tabs.panel, match, color);
+  const follow = buildByMap(tabs.panel, shown, color);
+  // The board does not load under an open popover, so what the push or the peek brings is taken here.
+  mapAhead = () => {
+    const newest = newestForPopover(btn);
+    if (newest.start_time === shown.start_time && matchIsBehind(shown, newest)) {
+      shown = newest;
+      follow(newest);
+    } else if (!pushLive() && summaryAhead(newest) && latestGapOver(Date.now())) {
+      // The peek reads the summary alone; what this brings comes back through offerLate.
+      startLatest().then(offerLate);
+    }
+  };
   setPopoverExpanded(popover, btn, true);
   popover.querySelector('.pop-tab.is-on').focus({ preventScroll: true });
 }
