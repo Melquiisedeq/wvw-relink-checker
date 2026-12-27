@@ -512,13 +512,14 @@ test.describe('a balloon open when a read already out brings the new week', () =
     const release = await hold(page, /\/v2\/wvw\/matches/);
     await loadNow(page);
     await expect.poll(() => release.reads, 'the read out').toBeGreaterThan(0);
-    const button = page.locator(NA).first().getByRole('button', { name: /^Show guilds on / }).first();
+    // The red team: the one newWeek's relink moves to another tier.
+    const button = page.locator(NA).first().locator('.side-red').getByRole('button', { name: /^Show guilds on / }).first();
     const name = await button.getAttribute('aria-label');
     await button.click();
     await expect(page.locator('.info-popover')).toBeVisible();
     const placed = () => page.evaluate(() => {
       const [b, p] = ['.server-guilds-btn.active', '.info-popover'].map(q => document.querySelector(q).getBoundingClientRect());
-      return { button: Math.round(b.top), under: Math.round(p.top - b.bottom) };
+      return { tier: document.querySelector('.server-guilds-btn.active').closest('.standing-match').dataset.matchId, under: Math.round(p.top - b.bottom) };
     });
     const first = await placed();
     expect(first.under, 'opened just below its button').toBe(6);
@@ -532,7 +533,7 @@ test.describe('a balloon open when a read already out brings the new week', () =
     await expect(kept, 'the button of the open balloon').toHaveAttribute('aria-expanded', 'true');
     await page.clock.runFor(100);
     const last = await placed();
-    expect(last.button, 'the team in another tier').not.toBe(first.button);
+    expect(last.tier, 'the team in another tier').not.toBe(first.tier);
     expect(last.under, 'still just below its button').toBe(6);
     await page.keyboard.press('Escape');
     await expect(page.locator('.info-popover')).toHaveCount(0);

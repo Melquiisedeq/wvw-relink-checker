@@ -266,7 +266,11 @@ function keepingPopover(gridEl, draw) {
   const nameOf = (b) => (b.getAttribute('aria-label') || '').split(' \u2014 ')[0];
   const twin = [...gridEl.querySelectorAll('button')].find((b) => nameOf(b) && nameOf(b) === nameOf(held));
   const weekOf = (b) => popoverMatches.get(b)?.start_time;
-  if (!twin || weekOf(twin) !== weekOf(held)) { closePopover(); return; }
+  if (!twin || weekOf(twin) !== weekOf(held)) {
+    if (twin) activeTrigger = twin;   // closePopover gives it the focus: the old button, off the page, cannot take it
+    closePopover();
+    return;
+  }
   twin.replaceWith(held);
   // Not at once: the highlights, painted later in this task, change height and move the board under them.
   requestAnimationFrame(repositionOnScroll);
@@ -508,7 +512,7 @@ function planStandingsRetry() {
   const show = () => paint(() => [spoken, `Couldn't load standings. Trying again in ${left} s…`]);
   show();
   standingsRetry = {
-    // A load takes an open popover's anchor down, so the try waits, uncounted.
+    // A load may close an open popover of figures or move an anchored one, so the try waits, uncounted.
     timer: setTimeout(function fire() {
       if (activeTrigger || standingsInFlight) standingsRetry.timer = setTimeout(fire, 5000);
       else retryStandingsNow();
@@ -764,7 +768,7 @@ async function loadStandings(origin = 'cycle') {
 // database, a whole number of PEEK_EVERY_MS on (peekWait). Hidden it stops; it runs at once when the tab returns, a
 // popover closes, or on the first input after idle. A live match /api holds further along than the one on show, unrisen
 // here for PEEK_BEHIND_MS, loads the board from /api/latest; a body in hand further along loads from that. An open popover
-// blocks the load (it would take the anchor down); an open map or followed popover (followPopover) whose match the summary shows ahead reads at once (mapAhead).
+// blocks the load (it may close one of figures or move an anchored one); an open map or followed popover (followPopover) whose match the summary shows ahead reads at once (mapAhead).
 const PEEK_MS = 30 * 1000;
 const PEEK_IDLE_MAX_MS = 120 * 1000;
 const PEEK_SAVE_MS = 60 * 1000;
@@ -987,7 +991,7 @@ function readOwed() {
   return true;
 }
 
-// A refresh that builds the board again takes an open popover's anchor down, so none runs while one is open.
+// A refresh that builds the board again closes a popover of figures or moves an anchored one: none runs while one is open.
 async function refreshStandings() {
   if (activeTrigger) { standingsSkipped = true; return false; }
   standingsSkipped = false;
