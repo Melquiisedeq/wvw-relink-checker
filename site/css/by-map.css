@@ -28,10 +28,10 @@
   flex:0 0 22px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;
   height:calc(var(--plot)*.363 + 6px);margin:-4px 0;font-size:.6rem;line-height:1;color:var(--muted);
 }
-/* A sideways drag reads the blocks; an upright one still scrolls. */
+/* A sideways drag reads the blocks; an upright one still scrolls, and two fingers zoom. */
 .bymap-plot{
   position:relative;flex:1 1 0;min-width:0;height:calc(var(--plot)*1.09);
-  display:flex;flex-direction:column;gap:3px;cursor:crosshair;touch-action:pan-y;
+  display:flex;flex-direction:column;gap:3px;cursor:crosshair;touch-action:pan-y pinch-zoom;
   -webkit-user-select:none;user-select:none;
 }
 .bymap-lane{

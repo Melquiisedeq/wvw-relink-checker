@@ -97,18 +97,20 @@ function buildByMap(panel, match, color) {
       return Math.min(week.last, Math.max(1, Math.ceil((e.clientX - box.left) / box.width * week.span)));
     };
     let before = null;
+    // Only the first finger reads: a pinch's second one, here or on another map, would leave a block picked.
     plot.addEventListener('pointerdown', (e) => {
-      if (e.button) return;
+      if (e.button || !e.isPrimary) return;
       plot.setPointerCapture(e.pointerId);
       before = pick;
       choose(under(e));
     });
     plot.addEventListener('pointermove', (e) => {
+      if (!e.isPrimary) return;
       if (e.buttons) choose(under(e));
       else if (e.pointerType === 'mouse') { hover = under(e); read(); }
     });
     // The finger went on to scroll the page: it was picking nothing.
-    plot.addEventListener('pointercancel', () => choose(before));
+    plot.addEventListener('pointercancel', (e) => { if (e.isPrimary) choose(before); });
     plot.addEventListener('pointerleave', () => { hover = null; read(); });
     return { plot, paths, days, live, cursor };
   }

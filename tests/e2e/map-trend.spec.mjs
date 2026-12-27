@@ -128,6 +128,55 @@ test.describe('reading one block of the skirmish chart', () => {
 // Half an hour into the recording's last block, on a phone.
 test.describe('the week on each map', () => {
   test.use({ clock: 'playwright', viewport: { width: 360, height: 660 }, hasTouch: true, isMobile: true });
+  // A page each: a tap right after a pinch can miss what it aims at.
+  // Beside the chart: the first finger is off it, so nothing but the second one's own guards keeps it from picking.
+  for (const over of ['over the Total chart', 'over two By map charts', 'on a By map chart and beside it']) {
+    test(`two fingers ${over} zoom the page and pick no block`, async ({ page, wvw, context }) => {
+      await load(page, wvw);
+      await page.locator('.standing-match[data-match-id="1-1"] .side-red')
+        .getByRole('button', { name: /^Show skirmish score trend for / }).tap();
+      const pop = page.locator('.info-popover');
+      const byMap = over !== 'over the Total chart';
+      if (byMap) await pop.getByRole('tab', { name: 'By map' }).tap();
+      const charts = pop.locator(byMap ? '.bymap-plot' : '.activity-chart');
+      await expect(charts.first()).toBeVisible();
+      const point = async (target, across) => {
+        const box = await target.boundingBox();
+        return { x: box.x + box.width * across, y: box.y + box.height / 2 };
+      };
+      const reading = pop.locator(byMap ? '.bymap-when' : '.trend-caption');
+      if (byMap) {
+        // The first block: there in any recording, and away from the ones under the pinch.
+        const chosen = await point(charts.nth(3), 0.005);
+        await page.touchscreen.tap(chosen.x, chosen.y);
+        await expect(reading).toContainText(/^Block 1 /);
+      } else await expect(reading).toHaveText('Average per block');
+      const before = await reading.textContent();
+
+      const [first, second] = over === 'over the Total chart' ? [await point(charts, 0.45), await point(charts, 0.55)]
+        : [over === 'over two By map charts' ? await point(charts.nth(0), 0.4) : await point(pop.locator('.bymap-legend'), 0.4),
+          await point(charts.nth(2), 0.6)];
+      // Two contacts, not Input.synthesizePinchGesture: that one zooms nothing here, whatever touch-action says.
+      const cdp = await context.newCDPSession(page);
+      const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+      const length = Math.hypot(second.x - first.x, second.y - first.y);
+      const apart = (by) => {
+        const x = (second.x - first.x) / length * by;
+        const y = (second.y - first.y) / length * by;
+        return [{ x: first.x - x, y: first.y - y, id: 1 }, { x: second.x + x, y: second.y + y, id: 2 }];
+      };
+      const scale = () => page.evaluate(() => visualViewport.scale);
+      expect(await scale()).toBe(1);
+      await touch('touchStart', [{ ...first, id: 1 }]);
+      await touch('touchStart', apart(0));
+      for (let by = 5; by <= 70; by += 5) await touch('touchMove', apart(by));
+      await touch('touchEnd', []);
+      await expect.poll(scale).toBeGreaterThan(1);
+      await expect(reading).toHaveText(before);
+      await wvw.settle();
+    });
+  }
+
   test('By map opens on the last finished block, a chosen block is read on every map, and Total comes back', async ({ page, wvw, context }) => {
     const match = recordedJson(ALL).find(m => m.id === '1-1');
     const total = match.skirmishes.length;
@@ -164,12 +213,17 @@ test.describe('the week on each map', () => {
     await page.touchscreen.tap(plot.x + plot.width * 40.5 / 84, plot.y + plot.height / 2);
     await reads(41, 'a finger on a plot');
     const cdp = await context.newCDPSession(page);
-    const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: plot.x + plot.width * 9.5 / 84, y }] });
+    const touch = (type, y, block = 10) => cdp.send('Input.dispatchTouchEvent', { type,
+      touchPoints: type === 'touchEnd' ? [] : [{ x: plot.x + plot.width * (block - 0.5) / 84, y }] });
     await touch('touchStart', plot.y + 5);
     await reads(10, 'a finger about to scroll');
     for (let i = 1; i <= 6; i++) await touch('touchMove', plot.y + 5 + i * 15);
     await reads(41, 'the finger went to scroll: the block chosen before it');
     await touch('touchEnd');
+    await touch('touchStart', plot.y + 5);
+    for (let block = 15; block <= 30; block += 5) await touch('touchMove', plot.y + 5, block);
+    await touch('touchEnd');
+    await reads(30, 'a finger dragged sideways: the block it stopped on');
 
     // Wide enough for the window to be wider than the popover Total goes back to.
     await page.setViewportSize({ width: 430, height: 800 });
