@@ -812,6 +812,33 @@ test('keepingPopover: the open popover moves to the button of its name on the ne
   assert.equal(closed, 1);
 });
 
+test('keepingPopover: a popover of figures closes when the new board is of another week, and the new button stays, with the focus (js/standings.js)', () => {
+  const p = fresh();
+  p.set('peekSoon', () => {});
+  const button = () => ({
+    focused: 0,
+    attrs: { 'aria-label': 'Show K/D by map for A', 'aria-expanded': 'false' },
+    classList: { remove() {} },
+    getAttribute(k) { return this.attrs[k]; },
+    setAttribute(k, v) { this.attrs[k] = v; },
+    focus() { this.focused++; },
+    replaceWith(b) { board[board.indexOf(this)] = b; },
+  });
+  let board = [];
+  const grid = { contains: (b) => board.includes(b), querySelectorAll: () => board };
+  const redrawn = (week) => {
+    const [held, twin] = [button(), button()];
+    const popover = { contains: () => true, remove() {}, removeAttribute() {}, classList: { contains: () => true } };
+    Object.assign(p.ctx, { __held: held, __twin: twin, __week: week, __popover: popover });
+    p.run("activeTrigger = __held; activePopover = __popover; popoverMatches.set(__held, { start_time: 'last' }); popoverMatches.set(__twin, { start_time: __week })");
+    board = [held];
+    p.call('keepingPopover', grid, () => { board = [twin]; });
+    return { kept: board[0] === held, open: p.run('!!activePopover'), focused: [held.focused, twin.focused], expanded: twin.attrs['aria-expanded'] };
+  };
+  assert.deepEqual(redrawn('last'), { kept: true, open: true, focused: [0, 0], expanded: 'false' }, 'another body of the same week');
+  assert.deepEqual(redrawn('new'), { kept: false, open: false, focused: [0, 1], expanded: 'false' }, 'a body of the next week');
+});
+
 test('summaryTurned: one tier later in the summary asks for the copy, the readers going, whatever the minute, or on a relink only while the region is left out (js/standings.js)', async () => {
   const { p, turn, old, fill } = leftOut();
   for (const m of old) p.run(`matchDataCache.set('${m.id}', ${JSON.stringify(m)})`);

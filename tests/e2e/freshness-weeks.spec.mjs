@@ -4,9 +4,9 @@
 // The recording is bent by the test into the state in the test's name, except where the week turns: that is the
 // factory's (gw2.newWeek, copyAheadAtTurn).
 import { test, expect } from './support/fixtures.mjs';
-import { answer } from './support/faults.mjs';
+import { answer, hold } from './support/faults.mjs';
 import { gw2 } from './support/gw2.mjs';
-import { check, firstTier, iso, jump, later, load, openMap, recordedJson, matchReads, search, serveList } from './support/steps.mjs';
+import { check, firstTier, iso, jump, later, load, openMap, recordedJson, matchReads, search, serveList, stopClock } from './support/steps.mjs';
 import { keptWeekAndRed, loadNow, loadSettled, matchForTeam, mapHandlers, countFailedLoads, teamMatchKept, teamMatchRemembered, teamName, teamNames, weekOf } from './support/page.mjs';
 import { MIN, FOCUS, copyAheadAtTurn, copyAltered, hidden, leftOutAtTurn, plainReset, searedWeekTurn, visible } from './support/scenarios.mjs';
 
@@ -494,6 +494,50 @@ test.describe('a map open when the week turns its borderlands', () => {
     await wvw.settle();
     expect(await mapHandlers(page), 'the open map still answers the focus and the push')
       .toEqual(['function', 'function']);
+  });
+});
+
+// ---- a balloon open when the week turns -------------------------------------
+// A load already out when a balloon opens still lands under it (refreshStandings starts none). Our copy is down, so the
+// load is the game's read, the one held. What the week decides per kind of balloon: tests/unit/page/standings.test.mjs,
+// keepingPopover.
+test.describe('a balloon open when a read already out brings the new week', () => {
+  test.use({ clock: 'playwright', timeline: gw2.match(FOCUS).resetOnTime().latestStatus(503).advance(12).pageOpens().advance(5).newWeek({ relink: true }).advance(6), reducedMotion: 'reduce' });
+  test('its button is on the new board, the balloon beside it, and Esc gives it the focus back', async ({ page, wvw }) => {
+    // One column, the highlights above the board; tall enough for the balloon to stand under its button in any tier.
+    await page.setViewportSize({ width: 1280, height: 3000 });
+    await plainReset(page);
+    await load(page, wvw);
+    await stopClock(page, wvw);
+    const release = await hold(page, /\/v2\/wvw\/matches/);
+    await loadNow(page);
+    await expect.poll(() => release.reads, 'the read out').toBeGreaterThan(0);
+    // The red team: the one newWeek's relink moves to another tier.
+    const button = page.locator(NA).first().locator('.side-red').getByRole('button', { name: /^Show guilds on / }).first();
+    const name = await button.getAttribute('aria-label');
+    await button.click();
+    await expect(page.locator('.info-popover')).toBeVisible();
+    const placed = () => page.evaluate(() => {
+      const [b, p] = ['.server-guilds-btn.active', '.info-popover'].map(q => document.querySelector(q).getBoundingClientRect());
+      return { tier: document.querySelector('.server-guilds-btn.active').closest('.standing-match').dataset.matchId, under: Math.round(p.top - b.bottom) };
+    });
+    const first = await placed();
+    expect(first.under, 'opened just below its button').toBe(6);
+    const was = (await weekOf(page, '1-1')).list;
+    await page.clock.setSystemTime(wvw.recordedAt + wvw.timeline.end - 3 * MIN);
+    release();
+    await loadSettled(page);
+    expect((await weekOf(page, '1-1')).list, 'the week the read brought').not.toBe(was);
+    const kept = page.locator('#standingsGridNA').getByRole('button', { name, exact: true });
+    await expect(page.locator('.info-popover'), 'the balloon').toBeVisible();
+    await expect(kept, 'the button of the open balloon').toHaveAttribute('aria-expanded', 'true');
+    await page.clock.runFor(100);
+    const last = await placed();
+    expect(last.tier, 'the team in another tier').not.toBe(first.tier);
+    expect(last.under, 'still just below its button').toBe(6);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.info-popover')).toHaveCount(0);
+    await expect(kept).toBeFocused();
   });
 });
 
