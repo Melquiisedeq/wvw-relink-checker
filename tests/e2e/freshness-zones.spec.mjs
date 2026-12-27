@@ -118,11 +118,11 @@ for (const { zone, city, locale, anchor } of LOOKS) {
       await expect(page.locator('.info-popover')).toHaveCount(0);
       const start = Date.parse(wvw.timeline.body('1-1', Date.parse(anchor) - wvw.recordedAt).start_time);
       await page.locator('.standing-match[data-match-id="1-1"] .activity-btn[aria-label^="Show skirmish score trend"]').first().click();
-      const head = page.locator('.info-popover .trend-live-head');
+      const head = page.locator('.info-popover .trend-live-top');
       await expect(head, 'the skirmish block being played').toBeVisible();
       const text = squash(await head.textContent());
       const after = (await read(page)).now;
-      const block = t => { const h = (t - start) / 3600000; return `Block ${Math.floor(h / 2) + 1} playing · ${Math.round(((h % 2) / 2) * 120)} of 120 min`; };
+      const block = t => { const h = (t - start) / 3600000; return `Block ${Math.floor(h / 2) + 1} playing${120 - Math.round(((h % 2) / 2) * 120)} min left`; };
       const wanted = [...new Set([Date.parse(anchor), after].map(block))];
       expect(wanted.includes(text), `the skirmish block reads "${text}", wanted ${wanted.join(' or ')} (start ${new Date(start).toISOString()})`).toBe(true);
     });

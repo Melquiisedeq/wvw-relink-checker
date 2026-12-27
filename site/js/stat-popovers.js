@@ -140,9 +140,6 @@ function buildMapKdButton(serverName, match, color) {
   return btn;
 }
 
-// How far into a block the projection may start: an early estimate lands far too low.
-const LIVE_PROJECT_AFTER = 0.375;  // 45 of the 120 minutes
-
 // Which skirmish block the match is in, and how far through it (blocks are two hours
 // from the match start; the server's clock, as the match's times are). The running
 // block can sit beside finished ones, so the last entry is not always a whole.
@@ -161,14 +158,225 @@ function getSkirmishSeries(match, color) {
   return match.skirmishes.map((s) => Number(s?.scores?.[color] ?? 0));
 }
 
+const BLOCK_MS = 2 * 3600000;
+const WEEK_BLOCKS = 84;
+
+// The chart's scale, from 0 to the first round step at or above the peak.
+function trendAxis(peak) {
+  const step = [1000, 2000, 5000, 10000].find((s) => peak / s <= 4) || 20000;
+  return { step, top: Math.max(1, Math.ceil(peak / step)) * step };
+}
+
+// Day and hours of a finished block, in the visitor's zone; the minutes only where the zone's offset gives some.
+function blockHours(startMs, index) {
+  const from = new Date(startMs + index * BLOCK_MS);
+  const hour = (d) => d.toLocaleTimeString('en-US',
+    d.getMinutes() ? { hour: 'numeric', minute: '2-digit' } : { hour: 'numeric' });
+  return `${weekdayOf(from)} ${hour(from)}–${hour(new Date(from.getTime() + BLOCK_MS))}`;
+}
+
+function weekdayOf(date) {
+  return date.toLocaleDateString('en-US', { weekday: 'short' });
+}
+
+// Where each day begins in the first `count` blocks, in blocks from the week's start: at the start, then at each
+// midnight in the visitor's zone.
+function dayMarks(startMs, count) {
+  const marks = [];
+  const day = new Date(startMs);
+  for (let at = 0; at < count; at = (day.getTime() - startMs) / BLOCK_MS) {
+    marks.push({ at, name: weekdayOf(day) });
+    day.setHours(24, 0, 0, 0);
+  }
+  return marks;
+}
+
+// The finished blocks as three lines over the week. A block picked by pointer or arrows is marked on the lines, and
+// the legend under them gives that block's points in place of the averages.
+function appendTrendChart(popover, sides, color, startMs) {
+  const count = sides[0].done.length;
+  const { step, top } = trendAxis(Math.max(...sides.flatMap((s) => s.done)));
+
+  const chart = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  chart.setAttribute('class', 'activity-chart');
+  popover.appendChild(chart);
+
+  // As wide as its box, so the text inside keeps its size at every width; where the width is not told, the drawing scales.
+  const W = chart.clientWidth || 396;
+  const H = 118;
+  const X0 = 30;
+  const X1 = W - 8;
+  const Y0 = 12;
+  const Y1 = H - 18;
+  chart.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const xOf = (i) => X0 + (i / (count - 1)) * (X1 - X0);
+  const yOf = (v) => Y1 - (v / top) * (Y1 - Y0);
+  const plot = (values) => values.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(' ');
+
+  let markup = '';
+  for (let v = 0; v <= top; v += step) {
+    const y = yOf(v);
+    markup += `<line x1="${X0}" y1="${y.toFixed(1)}" x2="${X1}" y2="${y.toFixed(1)}" class="trend-grid"/>`
+      + `<text x="${X0 - 7}" y="${(y + 3).toFixed(1)}" class="trend-scale" text-anchor="end">`
+      + `${v ? `${v / 1000}k` : 0}</text>`;
+  }
+  dayMarks(startMs, count - 1).forEach((day, i, days) => {
+    const x = xOf(day.at);
+    if (i) markup += `<line x1="${x.toFixed(1)}" y1="${Y0}" x2="${x.toFixed(1)}" y2="${Y1}" class="trend-day"/>`;
+    // A name with no room before the next mark, or the edge, is left out.
+    if ((days[i + 1] ? xOf(days[i + 1].at) : W) - x > 24) {
+      markup += `<text x="${(x + 3).toFixed(1)}" y="${Y1 + 13}" class="trend-scale">${day.name}</text>`;
+    }
+  });
+  const others = sides.filter((s) => s.color !== color);
+  const mine = sides.find((s) => s.color === color);
+  for (const side of others) {
+    markup += `<polyline points="${plot(side.done)}" class="trend-line trend-line--${side.color}"/>`;
+  }
+  markup += `<polyline points="${plot(mine.done)}" class="activity-line activity-line--${color}"/>`
+    + `<circle cx="${X1}" cy="${yOf(mine.done[count - 1]).toFixed(1)}" r="3.5" class="activity-dot activity-dot--${color}"/>`;
+  chart.innerHTML = markup;
+  const mark = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  chart.appendChild(mark);
+
+  const caption = document.createElement('div');
+  caption.className = 'trend-caption';
+  popover.appendChild(caption);
+  const legend = document.createElement('div');
+  legend.className = 'trend-legend';
+  for (const side of sides) {
+    const item = document.createElement('span');
+    item.className = `trend-legend-item${side.color === color ? ' is-mine' : ''}`;
+    const dot = document.createElement('i');
+    dot.className = `trend-legend-dot trend-legend-dot--${side.color}`;
+    side.valueEl = document.createElement('b');
+    side.valueEl.className = 'trend-legend-val';
+    item.append(dot, side.name, side.valueEl);
+    legend.appendChild(item);
+  }
+  popover.appendChild(legend);
+
+  let picked = null;
+  const show = (index) => {
+    picked = index;
+    const reading = index !== null;
+    const title = reading ? `Block ${index + 1} · ${blockHours(startMs, index)}` : 'Average per block';
+    caption.textContent = title;
+    caption.classList.toggle('is-read', reading);
+    const said = sides.map((side) => {
+      const text = withCommas(reading ? side.done[index] : side.average);
+      side.valueEl.textContent = text;
+      return `${side.name} ${text}`;
+    });
+    chart.setAttribute('aria-valuenow', reading ? index + 1 : count);
+    chart.setAttribute('aria-valuetext', `${title}: ${said.join(', ')}`);
+    if (!reading) { mark.innerHTML = ''; return; }
+    const x = xOf(index).toFixed(1);
+    mark.innerHTML = `<line x1="${x}" y1="${Y0}" x2="${x}" y2="${Y1}" class="trend-mark"/>`
+      + [...others, mine].map((side) => `<circle cx="${x}" cy="${yOf(side.done[index]).toFixed(1)}" `
+        + `r="${side === mine ? 4 : 3}" class="activity-dot activity-dot--${side.color}"/>`).join('');
+  };
+
+  chart.setAttribute('tabindex', '0');
+  chart.setAttribute('role', 'slider');
+  chart.setAttribute('aria-label', 'Block to read');
+  chart.setAttribute('aria-valuemin', '1');
+  chart.setAttribute('aria-valuemax', count);
+  const pick = (e) => {
+    const box = chart.getBoundingClientRect();
+    const x = ((e.clientX - box.left) / box.width) * W;
+    const index = Math.round(((x - X0) / (X1 - X0)) * (count - 1));
+    show(Math.max(0, Math.min(count - 1, index)));
+  };
+  chart.addEventListener('pointerdown', (e) => {
+    pick(e);
+    // A swipe gives no focus by itself, and without it a touch elsewhere would not take the reading down.
+    chart.focus({ preventScroll: true, focusVisible: false });
+  });
+  chart.addEventListener('pointermove', pick);
+  // A lifted finger leaves the block on show, to be read with nothing over it.
+  chart.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') show(null); });
+  // The browser took the touch to scroll.
+  chart.addEventListener('pointercancel', () => show(null));
+  chart.addEventListener('blur', () => show(null));
+  chart.addEventListener('keydown', (e) => {
+    const at = picked ?? count;
+    const to = {
+      ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1, Home: 0, End: count - 1,
+    }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    show(Math.max(0, Math.min(count - 1, to)));
+  });
+  show(null);
+}
+
+// The block being played: how much of it is left, and the three sides by points. `minute`: the data's own, told when it
+// is well behind the clock; `missing`: why there are no points to show.
+function appendLiveBlock(popover, sides, color, progress, { minute, missing }) {
+  const box = popCell('trend-live');
+  const top = popCell('trend-live-top');
+  const head = popCell('trend-live-head');
+  head.append(popCell('trend-live-dot'), `Block ${progress.index} playing`);
+  const left = Math.max(1, 120 - Math.round(progress.fraction * 120));
+  top.append(head, popCell('trend-live-left', `${left} min left`));
+  const time = popCell('trend-time');
+  const fill = popCell('trend-time-fill');
+  fill.style.width = `${progress.fraction * 100}%`;
+  time.append(fill, popCell('trend-time-tick'), popCell('trend-time-tick'), popCell('trend-time-tick'));
+  box.append(top, time);
+
+  if (missing) {
+    box.appendChild(popCell('trend-live-text', missing));
+  } else {
+    if (minute) box.appendChild(popCell('trend-live-text', `Points by minute ${minute}`));
+    const ranked = [...sides].sort((a, b) => b.running - a.running);
+    for (const side of ranked) {
+      const row = popCell(`trend-race${side.color === color ? ' is-mine' : ''}`);
+      const track = popCell('pop-bar-track');
+      const bar = popCell(`pop-bar-fill own-${side.color}`);
+      bar.style.width = `${(side.running / (ranked[0].running || 1)) * 100}%`;
+      track.appendChild(bar);
+      const name = popCell('trend-race-name', side.name);
+      name.title = side.name;
+      row.append(name, track, popCell('trend-race-val', withCommas(side.running)));
+      box.appendChild(row);
+    }
+  }
+  popover.appendChild(box);
+}
+
+// The side's points of the week on each map. Without all four maps, or before the first point, the shares would mean
+// nothing, so there is no table.
+function appendWeekByMap(popover, match, color) {
+  const byType = new Map((Array.isArray(match.maps) ? match.maps : []).map((m) => [m.type, m.scores?.[color]]));
+  const values = MAP_ORDER.map((type) => Number(byType.get(type)));
+  const sum = values.reduce((a, b) => a + b, 0);
+  if (!(sum > 0)) return;
+  const best = Math.max(...values);
+  popover.appendChild(popSection('This week by map',
+    [popCell('pop-bar-value', 'Points'), popCell('pop-bar-pct', 'Share')]));
+  MAP_ORDER.forEach((type, i) => {
+    popover.appendChild(popBarRow(MAP_LABELS[type], MAP_LABEL_CLASS[type], values[i] / best,
+      withCommas(values[i]), `${Math.round((values[i] / sum) * 100)}%`, `own-${color}`));
+  });
+  popover.appendChild(popBarTotal('Total', null, withCommas(sum)));
+}
+
 function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
   popover.textContent = '';
   popHeader(popover, `${serverName} · Skirmish score`);
 
   // All three sides: a dip alone could be this server losing ground or all three going quiet.
   const progress = skirmishProgress(match);
-  const sides = COLORS.map((c) => ({ color: c, series: getSkirmishSeries(match, c) }));
-  const total = sides[0].series.length;
+  const startMs = Date.parse(match.start_time);
+  const sides = COLORS.map((c) => {
+    const teamId = matchTeamId(match, c);
+    return { color: c, name: teamId ? getTeamName(teamId) : c, series: getSkirmishSeries(match, c) };
+  });
+  const mine = sides.find((x) => x.color === color);
+  if (!mine) return;
+  const total = mine.series.length;
 
   // The last block is usually still being played, so plotting it would end every chart
   // in a cliff: it is left off the line and reported underneath. Whether a block is
@@ -178,204 +386,68 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
   // The clock can be a block ahead of the body (the API may freeze a match), leaving the
   // last entry cut off midway. It counts as finished only if the body's own time (when
   // this page saw the score rise) is past its end; unknown (0) trusts it. A body that
-  // rose within HUD_STALE_MS is the API running behind the turn, not stopped.
-  const lastEnd = Date.parse(match.start_time) + total * 2 * 3600000;
+  // rose within HUD_STALE_MS is the API running behind the turn, not stopped. The week's
+  // last block has no later body to come, so its score stands.
+  const lastEnd = startMs + total * BLOCK_MS;
   const dataAt = matchScoreRoseAt(match.id);
-  const stalled = !!progress && total >= 1 && progress.index > total
+  const stalled = !!progress && total >= 1 && total < WEEK_BLOCKS && progress.index > total
     && dataAt > 0 && dataAt <= lastEnd && steadyNow() - dataAt > HUD_STALE_MS;
-  const cut = scored || stalled ? total - 1 : total;
-  // The score is the body's, possibly behind the clock: the pace divides by how far into
-  // the block the body was. A body from before this block is at the start; the clock's
-  // fraction caps it.
-  const dp = live && dataAt > 0 ? skirmishProgress(match, dataAt) : null;
-  let dataFraction = progress ? progress.fraction : 0;
-  if (dp) dataFraction = dp.index < progress.index ? 0 : Math.min(dp.fraction, progress.fraction);
-  for (const side of sides) side.done = side.series.slice(0, cut);
-
-  const mine = sides.find((x) => x.color === color);
-  if (!mine) return;
+  const finished = scored || stalled ? total - 1 : total;
+  for (const side of sides) {
+    side.done = side.series.slice(0, finished);
+    side.average = Math.round(side.done.reduce((a, b) => a + b, 0) / (finished || 1));
+    side.running = side.series[total - 1];
+  }
 
   // Drawable: the chart needs two finished blocks, the figures one, the running-block band none.
-  const finished = mine.done.length;
-
   if (finished >= 1) {
-    const avg = Math.round(mine.done.reduce((a, b) => a + b, 0) / mine.done.length);
     const figures = document.createElement('div');
     figures.className = 'pop-figures pop-figures--three';
-    const fLast = popFigure('Last block', withCommas(mine.done[mine.done.length - 1]));
+    const fLast = popFigure('Last block', withCommas(mine.done[finished - 1]));
     fLast.title = 'The most recent block that has finished — not the one being played now.';
     // With one finished block, average and peak would report the same score under labels
     // promising a comparison, so they hold a dash.
     const comparable = finished >= 2;
     const waiting = 'Needs two finished blocks to mean anything. There is one so far.';
-    const fAvg = popFigure('Average', comparable ? withCommas(avg) : '—');
+    const fAvg = popFigure('Average', comparable ? withCommas(mine.average) : '—');
     fAvg.title = comparable
       ? `Mean score across the ${finished} finished blocks this week.`
       : waiting;
     const fPeak = popFigure('Peak',
       comparable ? withCommas(Math.max(...mine.done)) : '—');
     fPeak.title = comparable ? 'The best single block this week.' : waiting;
-    figures.appendChild(fLast);
-    figures.appendChild(fAvg);
-    figures.appendChild(fPeak);
+    figures.append(fLast, fAvg, fPeak);
     popover.appendChild(figures);
   }
 
   if (finished >= 2) {
-    let min = Infinity;
-    let max = -Infinity;
-    for (const side of sides) {
-      for (const v of side.done) {
-        if (v < min) min = v;
-        if (v > max) max = v;
-      }
-    }
-
-    const W = 380;
-    const H = 132;
-    const X0 = 50;
-    const X1 = W - 8;
-    const Y0 = 12;
-    const Y1 = H - 18;
-    const range = max - min || 1;
-    const plot = (values) => values
-      .map((v, i) => {
-        const x = X0 + (i / (values.length - 1)) * (X1 - X0);
-        const y = Y1 - ((v - min) / range) * (Y1 - Y0);
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(' ');
-
-    const chart = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    chart.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    chart.setAttribute('class', 'activity-chart');
-    let markup = '';
-    for (const [value, y] of [[max, Y0], [Math.round((max + min) / 2), (Y0 + Y1) / 2], [min, Y1]]) {
-      markup += `<line x1="${X0}" y1="${y}" x2="${X1}" y2="${y}" class="trend-grid"/>`
-        + `<text x="${X0 - 7}" y="${(y + 3).toFixed(1)}" class="trend-scale" text-anchor="end">`
-        + `${withCommas(value)}</text>`;
-    }
-    // A day is 12 blocks; day ticks let the eye place points in time.
-    const BLOCKS_PER_DAY = 12;
-    for (let b = BLOCKS_PER_DAY; b < mine.done.length; b += BLOCKS_PER_DAY) {
-      const x = (X0 + ((b - 1) / (mine.done.length - 1)) * (X1 - X0)).toFixed(1);
-      markup += `<line x1="${x}" y1="${Y0}" x2="${x}" y2="${Y1}" class="trend-day"/>`
-        + `<text x="${x}" y="${Y1 + 12}" class="trend-scale trend-day-label" `
-        + `text-anchor="middle">${b / BLOCKS_PER_DAY}d</text>`;
-    }
-    for (const side of sides) {
-      if (side.color === color) continue;
-      markup += `<polyline points="${plot(side.done)}" class="trend-line trend-line--${side.color}"/>`;
-    }
-    markup += `<polyline points="${plot(mine.done)}" class="activity-line activity-line--${color}"/>`;
-    const lastX = X1;
-    const lastY = Y1 - ((mine.done[mine.done.length - 1] - min) / range) * (Y1 - Y0);
-    markup += `<circle cx="${lastX}" cy="${lastY.toFixed(1)}" r="3.5" class="activity-dot activity-dot--${color}"/>`;
-    chart.innerHTML = markup;
-    popover.appendChild(chart);
-
-    // The right-hand label is about the week, not the block being played.
-    const hoursIn = progress ? (progress.index - 1) * 2 + progress.fraction * 2 : cut * 2;
-    const weekPct = Math.min(100, Math.round((hoursIn / 168) * 100));
-    const axis = document.createElement('div');
-    axis.className = 'activity-axis';
-    // Counted as blocks finished, not "block N", which would contradict the band's "Block 65".
-    axis.innerHTML = '<span>Reset</span>'
-      + `<span title="The chart plots finished blocks only. ${cut} of the week's 84 have `
-      + `ended; the one being played is reported below.">`
-      + `${cut} of 84 finished · week ${weekPct}%</span>`;
-    popover.appendChild(axis);
-
-    const legend = document.createElement('div');
-    legend.className = 'trend-legend';
-    for (const side of sides) {
-      const teamId = matchTeamId(match, side.color);
-      const item = document.createElement('span');
-      item.className = `trend-legend-item${side.color === color ? ' is-mine' : ''}`;
-      const dot = document.createElement('i');
-      dot.className = `trend-legend-dot trend-legend-dot--${side.color}`;
-      item.appendChild(dot);
-      item.appendChild(document.createTextNode(teamId ? getTeamName(teamId) : side.color));
-      const sideAvg = Math.round(side.done.reduce((a, b) => a + b, 0) / side.done.length);
-      const val = document.createElement('b');
-      val.className = 'trend-legend-val';
-      val.textContent = withCommas(sideAvg);
-      item.appendChild(val);
-      item.title = 'Average score per finished block this week';
-      legend.appendChild(item);
-    }
-    popover.appendChild(legend);
+    const count = document.createElement('div');
+    count.className = 'trend-count';
+    count.textContent = `${finished} of ${WEEK_BLOCKS} blocks`;
+    popover.appendChild(count);
+    appendTrendChart(popover, sides, color, startMs);
   } else {
-    const why = hintLine(finished === 1
+    popover.appendChild(hintLine(finished === 1
       ? 'Only one block done so far. The chart shows up once there are two.'
-      : 'First block of the week is still being played.');
-    popover.appendChild(why);
+      : 'First block of the week is still being played.'));
   }
 
   if (live) {
-    // A pace, not a total, which would invite an unfair comparison with finished blocks;
-    // in minutes, as a percentage beside "block 64" is read as the week.
-    const mins = Math.round(progress.fraction * 120);
-    const running = scored ? mine.series[total - 1] : null;
-    const now = document.createElement('div');
-    now.className = 'trend-live';
-    now.title = 'This 2-hour block is still being played: compare the projection, not the score. '
-      + 'Projections start at minute 45.';
-    const head = document.createElement('span');
-    head.className = 'trend-live-head';
-    head.innerHTML = `<i class="trend-live-dot"></i>Block ${progress.index} playing · `
-      + `${mins} of 120 min`;
-    const body = document.createElement('span');
-    // A body older than the corner's margin is told by its own minute, so score, minute
-    // and projection describe one instant; one from before this block keeps "so far".
-    const minute = Math.round(dataFraction * 120);
-    const told = minute > 0
-      && Math.round((progress.fraction - dataFraction) * 120 * 60000) > HUD_STALE_MS;
-    const when = told ? `by minute ${minute}` : 'so far';
-    if (running === null) {
-      // The clock is ours, the score is theirs: say whose delay the gap is.
-      body.textContent = stalled
-        ? `The game's data stopped partway through block ${total}`
-        : "ArenaNet hasn't published this block yet";
-    } else if (dataFraction >= LIVE_PROJECT_AFTER) {
-      // Two segments: the projection is read against the Average card; early in a week the pace stands alone.
-      body.innerHTML = `<b>${withCommas(running)}</b> ${when} · on pace for `
-        + `<b>${withCommas(told ? Math.round(running * 120 / minute) : Math.round(running / dataFraction))}</b>`;
-    } else {
-      body.innerHTML = `<b>${withCommas(running)}</b> ${when} · too early to project`;
-    }
-    now.appendChild(head);
-    now.appendChild(body);
-    popover.appendChild(now);
+    // The score is the body's, possibly behind the clock: past the corner's margin it is told by its own minute. A
+    // body from before this block has none.
+    const dp = dataAt > 0 ? skirmishProgress(match, dataAt) : null;
+    const dataFraction = dp && dp.index === progress.index ? dp.fraction : null;
+    const behind = dataFraction !== null
+      && Math.round((progress.fraction - dataFraction) * BLOCK_MS) > HUD_STALE_MS;
+    let missing = '';
+    // The clock is ours, the score is theirs: say whose delay the gap is.
+    if (stalled) missing = `The game's data stopped partway through block ${total}`;
+    else if (!scored) missing = "ArenaNet hasn't published this block yet";
+    appendLiveBlock(popover, sides, color, progress,
+      { minute: behind ? Math.round(dataFraction * 120) : 0, missing });
   }
 
-  // Where the last finished block's points came from (a side level on the total may get
-  // all of it from one borderland); the running block stands in when nothing has finished.
-  const liveOnly = cut < 1 && scored;
-  const block = match.skirmishes[(liveOnly ? total : cut) - 1];
-  const mapScores = (block || {}).map_scores;
-  if (Array.isArray(mapScores) && mapScores.length) {
-    const byType = new Map(mapScores.map((x) => [x.type, x.scores]));
-    const values = MAP_ORDER.map((t) => Number(byType.get(t)?.[color] ?? 0));
-    const top = Math.max(...values) || 1;
-    const sum = values.reduce((a, b) => a + b, 0);
-
-    popover.appendChild(popSection(
-      liveOnly ? 'This block by map' : 'Last block by map',
-      [popCell('pop-bar-value', 'Points'), popCell('pop-bar-pct', 'Share')]));
-    MAP_ORDER.forEach((type, i) => {
-      popover.appendChild(popBarRow(MAP_LABELS[type], MAP_LABEL_CLASS[type],
-        values[i] / top, withCommas(values[i]),
-        `${Math.round((values[i] / (sum || 1)) * 100)}%`, `own-${color}`));
-    });
-    popover.appendChild(popBarTotal('Total', null, withCommas(sum)));
-  }
-
-  // The last sentence is about the chart, so it goes only where the chart went.
-  const note = 'Skirmish score is the war score earned in a 2-hour block, from objectives '
-    + 'taken, upgraded and defended, and from kills.';
-  popover.appendChild(popNote(
-    finished >= 2 ? `${note} The chart shows finished blocks only.` : note));
+  appendWeekByMap(popover, match, color);
 }
 
 function buildSkirmishTrendButton(serverName, match, color) {
