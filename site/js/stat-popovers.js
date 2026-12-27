@@ -31,7 +31,10 @@ function kdHeadCells() {
 function renderMapKdPopoverContent(popover, serverName, match, color) {
   popover.textContent = '';
   popHeader(popover, `${serverName} · K/D by map`);
+  return popBody(popover, match, (box, body) => appendMapKd(box, body, color));
+}
 
+function appendMapKd(box, match, color) {
   const maps = Array.isArray(match.maps) ? match.maps : [];
   const rows = MAP_ORDER.map((type) => {
     const mapData = maps.find((m) => m.type === type);
@@ -49,11 +52,11 @@ function renderMapKdPopoverContent(popover, serverName, match, color) {
   figures.appendChild(popFigure('Kills', withCommas(kills)));
   figures.appendChild(popFigure('Deaths', withCommas(deaths)));
   figures.appendChild(popFigure('K/D', formatKd(kills, deaths), kdTone(kills, deaths)));
-  popover.appendChild(figures);
+  box.appendChild(figures);
 
   // One row per map: the bar says where the fighting was, the numbers how it went
   // (a K/D alone hides a 2.0 over six fights versus six hundred).
-  popover.appendChild(popSection('Where the fighting was', [kdHeadCells()]));
+  box.appendChild(popSection('Where the fighting was', [kdHeadCells()]));
   for (const r of rows) {
     const fought = r.kills + r.deaths;
     const row = document.createElement('div');
@@ -96,10 +99,10 @@ function renderMapKdPopoverContent(popover, serverName, match, color) {
     row.appendChild(label);
     row.appendChild(track);
     row.appendChild(nums);
-    popover.appendChild(row);
+    box.appendChild(row);
   }
 
-  popover.appendChild(popNote('The bar is how much of this week\u2019s fighting happened on '
+  box.appendChild(popNote('The bar is how much of this week\u2019s fighting happened on '
     + 'each map, so it shows where the war actually is. The K/D beside it says how that '
     + 'fighting went: above 1.00 means more kills than deaths there.'));
 }
@@ -150,6 +153,36 @@ function followPopover(btn, shown, redraw) {
   }, 1000);
 }
 
+// Draws `match` in a box under the header and answers how to draw a newer body there: the header, with a
+// focus on its ×, stays.
+function popBody(popover, match, fill) {
+  const box = document.createElement('div');
+  popover.appendChild(box);
+  const draw = (body) => { box.textContent = ''; fill(box, body); };
+  draw(match);
+  return draw;
+}
+
+function redrawInPlace(popover, btn, draw) {
+  const tall = popover.offsetHeight;
+  draw();
+  if (popover.offsetHeight !== tall) positionPopover(popover, btn);
+}
+
+// A popover of the week's figures alone: `render` draws it and answers how to draw a newer body.
+function openFollowed(btn, label, render) {
+  openPopover(btn, label, (popover) => {
+    let shown = newestForPopover(btn);
+    const draw = render(popover, shown);
+    followPopover(btn, shown, (body) => {
+      // followPopover's minute hands back the body on screen, and nothing here moves with the clock.
+      if (body === shown) return;
+      shown = body;
+      redrawInPlace(popover, btn, () => draw(body));
+    });
+  }, 'info-popover--data');
+}
+
 function buildMapKdButton(serverName, match, color) {
   const btn = document.createElement('button');
   btn.type = 'button';
@@ -173,9 +206,8 @@ function buildMapKdButton(serverName, match, color) {
   popoverMatches.set(btn, match);
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
-    openPopover(btn, `${serverName} K/D by map`, (popover) => {
-      renderMapKdPopoverContent(popover, serverName, popoverMatches.get(btn), color);
-    }, 'info-popover--data');
+    openFollowed(btn, `${serverName} K/D by map`,
+      (popover, shown) => renderMapKdPopoverContent(popover, serverName, shown, color));
   });
   return btn;
 }
@@ -616,11 +648,7 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color, bt
     appendWeekByMap(mapsBox, body, color);
   };
   draw(match);
-  followPopover(btn, match, (body) => {
-    const tall = popover.offsetHeight;
-    draw(body);
-    if (popover.offsetHeight !== tall) positionPopover(popover, btn);
-  });
+  followPopover(btn, match, (body) => redrawInPlace(popover, btn, () => draw(body)));
 }
 
 function buildSkirmishTrendButton(serverName, match, color) {
@@ -646,7 +674,10 @@ function buildSkirmishTrendButton(serverName, match, color) {
 function renderActivityInfoPopoverContent(popover, serverName, match, color) {
   popover.textContent = '';
   popHeader(popover, `${serverName} · Activity`);
+  return popBody(popover, match, (box, body) => appendActivity(box, body, color));
+}
 
+function appendActivity(box, match, color) {
   const kills = Number(match.kills?.[color] ?? 0);
   const deaths = Number(match.deaths?.[color] ?? 0);
 
@@ -655,7 +686,7 @@ function renderActivityInfoPopoverContent(popover, serverName, match, color) {
   figures.appendChild(popFigure('Kills', withCommas(kills)));
   figures.appendChild(popFigure('Deaths', withCommas(deaths)));
   figures.appendChild(popFigure('Activity', withCommas(kills + deaths)));
-  popover.appendChild(figures);
+  box.appendChild(figures);
 
   const sides = COLORS.map((c) => ({
     color: c,
@@ -664,7 +695,7 @@ function renderActivityInfoPopoverContent(popover, serverName, match, color) {
   const top = Math.max(...sides.map((x) => x.total)) || 1;
   const all = sides.reduce((a, x) => a + x.total, 0);
 
-  popover.appendChild(popSection('Against the tier',
+  box.appendChild(popSection('Against the tier',
     [popCell('pop-bar-value', 'Activity'), popCell('pop-bar-pct', 'Share')]));
   for (const side of sides) {
     const teamId = matchTeamId(match, side.color);
@@ -672,13 +703,13 @@ function renderActivityInfoPopoverContent(popover, serverName, match, color) {
       side.total / top, withCommas(side.total),
       `${Math.round((side.total / (all || 1)) * 100)}%`, `own-${side.color}`);
     if (side.color === color) row.classList.add('is-mine');
-    popover.appendChild(row);
+    box.appendChild(row);
   }
   // "Tier total", not "Total": the cards above are one side's.
-  popover.appendChild(popBarTotal('Tier total', 'pop-bar-label--wide',
+  box.appendChild(popBarTotal('Tier total', 'pop-bar-label--wide',
     withCommas(all)));
 
-  popover.appendChild(popNote('Activity is kills + deaths this week — how much fighting there '
+  box.appendChild(popNote('Activity is kills + deaths this week — how much fighting there '
     + 'was, not who won it; the K/D beside it says that.'));
 }
 
@@ -696,9 +727,8 @@ function buildActivityInfoButton(serverName, match, color) {
   popoverMatches.set(btn, match);
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
-    openPopover(btn, `What Activity means for ${serverName}`, (popover) => {
-      renderActivityInfoPopoverContent(popover, serverName, popoverMatches.get(btn), color);
-    }, 'info-popover--data');
+    openFollowed(btn, `What Activity means for ${serverName}`,
+      (popover, shown) => renderActivityInfoPopoverContent(popover, serverName, shown, color));
   });
   return btn;
 }

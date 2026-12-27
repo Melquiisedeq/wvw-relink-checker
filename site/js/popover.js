@@ -12,7 +12,7 @@ let mapPollTimer = null;
 // Set while a tier's maps are open: pulls at once if the last pull is a poll interval
 // old, so a hidden tab does not come back showing a stale map.
 let mapCatchUp = null;
-// Set while a tier's maps or a skirmish score (followPopover, js/stat-popovers.js) are open: takes the match's newer
+// Set while a tier's maps or a popover of a match's figures (followPopover, js/stat-popovers.js) are open: takes the newer
 // body at once if /api/latest (js/standings.js, peekLatest) or a late copy (js/api.js, offerLate) shows its id further along.
 let mapAhead = null;
 // Separate from the poll: repaints only what ages by the clock (the tick in js/maps.js, and followPopover's).
