@@ -1,0 +1,78 @@
+/* The skirmish popover's "By map" side (js/by-map.js): a window over the page. */
+.info-popover--bymap.info-popover--expanded{
+  width:min(980px,94vw,calc(100% - 12px));max-width:none;max-height:94vh;max-height:94dvh;padding:12px 13px 8px;
+}
+.info-popover--bymap .info-popover-expand{min-width:28px;min-height:28px;}
+.info-popover--bymap .own-red{--team:var(--red);}
+.info-popover--bymap .own-blue{--team:var(--blue);}
+.info-popover--bymap .own-green{--team:var(--green);}
+.info-popover--bymap [hidden]{display:none;}
+
+.bymap-legend{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:.76rem;color:var(--text);}
+.bymap-team{display:inline-flex;align-items:center;gap:6px;}
+.bymap-team.is-mine{font-weight:700;}
+.bymap-key{width:10px;height:10px;border-radius:3px;background:var(--team);}
+.bymap-note{color:var(--muted);font-size:.76rem;}
+.bymap-when{
+  display:flex;align-items:center;gap:6px;min-height:1.3em;margin:6px 0 4px;
+  font-size:.76rem;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums;
+}
+.bymap-when.is-live{color:var(--accent);}
+
+.bymap-maps{--plot:clamp(32px,5.8vh,64px);display:grid;gap:4px;}
+.bymap-map{min-width:0;}
+.bymap-name{display:block;margin-bottom:3px;font-size:.76rem;font-weight:700;line-height:1.2;}
+.bymap-row{display:flex;gap:5px;}
+/* Its two figures face the top and the foot of the first side's band. */
+.bymap-scale{
+  flex:0 0 22px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;
+  height:calc(var(--plot)*.363 + 6px);margin:-4px 0;font-size:.6rem;line-height:1;color:var(--muted);
+}
+/* A sideways drag reads the blocks; an upright one still scrolls. */
+.bymap-plot{
+  position:relative;flex:1 1 0;min-width:0;height:calc(var(--plot)*1.09);
+  display:flex;flex-direction:column;gap:3px;cursor:crosshair;touch-action:pan-y;
+  -webkit-user-select:none;user-select:none;
+}
+.bymap-lane{
+  display:block;flex:1 1 0;min-height:0;width:100%;height:auto;
+  background:rgba(255,255,255,.045);border-radius:2px;fill:var(--team);
+}
+.bymap-lane .is-behind{opacity:.42;}
+.bymap-lane .is-live{opacity:.7;}
+.bymap-marks{position:absolute;inset:0;pointer-events:none;}
+.bymap-day{position:absolute;top:0;bottom:0;width:1px;background:rgba(255,255,255,.1);}
+.bymap-col{
+  position:absolute;top:-4px;bottom:0;pointer-events:none;
+  background:linear-gradient(var(--text) 4px,rgba(231,235,240,.3) 4px);
+}
+.bymap-col.is-live{background:linear-gradient(var(--accent) 4px,rgba(127,214,242,.3) 4px);}
+.bymap-days{display:none;position:relative;height:.72rem;margin:2px 0 0 27px;font-size:.62rem;line-height:1.15;color:var(--muted);}
+.bymap-days span{position:absolute;padding-left:3px;}
+.bymap-map:last-child .bymap-days{display:block;}
+.bymap-rail{height:28px;margin-left:27px;}
+.bymap-range{display:block;height:28px;margin:0;accent-color:var(--accent);cursor:pointer;}
+
+.bymap-boxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:2px;}
+/* The top edge takes the map's colour, which its class sets as the text's. */
+.bymap-box{
+  padding:5px 9px 6px;border:1px solid var(--border);border-top:2px solid currentColor;border-radius:8px;
+  background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(0,0,0,.14));
+}
+.bymap-box-name{display:block;margin-bottom:3px;font-size:.76rem;font-weight:800;line-height:1.2;}
+.bymap-bar{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:6px;align-items:center;height:13px;}
+.bymap-track{height:8px;border-radius:4px;overflow:hidden;background:rgba(255,255,255,.05);}
+.bymap-fill{
+  display:block;height:100%;min-width:3px;border-radius:4px;
+  background:color-mix(in srgb,var(--team) 48%,#171b21);
+}
+.bymap-val{text-align:right;font-size:.74rem;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums;}
+.bymap-bar.is-lead .bymap-fill{background:var(--team);}
+.bymap-bar.is-lead .bymap-val{font-weight:700;color:var(--text);}
+
+@media (min-width:700px){
+  .bymap-maps{--plot:clamp(66px,12vh,120px);grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 22px;}
+  .bymap-map:nth-last-child(2) .bymap-days{display:block;}
+  .bymap-rail{width:calc(50% - 38px);}
+  .bymap-boxes{grid-template-columns:repeat(4,minmax(0,1fr));}
+}

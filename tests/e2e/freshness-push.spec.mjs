@@ -204,6 +204,28 @@ test('an open map whose match a push read moved reads it at once', async ({ page
   await expect.poll(() => pulls, 'map reads after the push read').toBe(1);
 });
 
+test.describe('a block ending under the open score by map', () => {
+  test.use({ timeline: playing(220) });
+  test('the window moves on to it with the push\'s read alone', async ({ page, wvw }) => {
+    const push = await live(page, wvw);
+    await play(page, 31 * 1000);
+    await page.locator(`.standing-match[data-match-id="${FOCUS}"] .side-red`)
+      .getByRole('button', { name: /^Show skirmish score trend for / }).click();
+    const pop = page.locator('.info-popover');
+    await pop.getByRole('tab', { name: 'By map' }).click();
+    const when = pop.locator('.bymap-when');
+    await expect(when).toContainText(/^Block \d+ /);
+    const block = Number(/\d+/.exec(await when.textContent())[0]);
+    await wvw.settle();
+    const n = reads(page);
+    await page.clock.setSystemTime(await wvw.now() + 110 * MIN);
+    await push.tell();
+    await page.clock.runFor(WAITED);
+    await expect(when).toContainText(new RegExp(`^Block ${block + 1} `));
+    expect([n.summary, n.copy, n.versions.length], 'the summary, our copy, the version pushed').toEqual([0, 0, 1]);
+  });
+});
+
 test('with the socket live the peek reads one summary in two minutes; dropped, the next comes at its own 30 s', async ({ page, wvw }) => {
   const push = await live(page, wvw);
   const n = reads(page);

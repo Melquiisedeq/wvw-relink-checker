@@ -23,7 +23,8 @@ site/          everything the browser downloads; Cloudflare serves it as it is
   index.html   markup and the ordered list of scripts
   css/         one stylesheet per concern
   js/          one file per concern, loaded in order; boot.js runs last, then
-               the three that scripts ask for: maps.js, highlights.js, news.js
+               the four that scripts ask for: maps.js, highlights.js,
+               news.js, by-map.js
   assets/      map renders, game icons, the link-preview card and the search image
   _headers     response headers, the CSP among them
 worker/        wvwrelink.com/api: takes each script's signed results into a
@@ -52,10 +53,11 @@ wrangler.jsonc the root Worker: serves site/ as static assets, no code
 **The scripts are not modules.** They share one global scope, so the order in
 `index.html` decides everything: `config.js` and `dom.js` first, because
 everything reads them, and `boot.js` last, because it starts the page. A new file
-goes into that list at the right position. Four files are outside the order:
+goes into that list at the right position. Five files are outside the order:
 `region.js` runs in the `<head>`, before the first paint, and can use nothing from
-the others; `maps.js`, `highlights.js` and `news.js` run after all of them, when
-`maps-early.js` (the first) and `boot.js` (the other two) ask for them.
+the others; `maps.js`, `highlights.js`, `news.js` and `by-map.js` run after all of
+them, when `maps-early.js` (the first), `boot.js` (the next two) and
+`stat-popovers.js` (the last) ask for them.
 
 **The Content Security Policy is strict.** It names every host the page talks to,
 and the browser blocks any other quietly: the page looks fine and the feature
