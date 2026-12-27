@@ -3,12 +3,7 @@
 
 const LAB_KEY = 'wvw-lab-v1';
 const LAB_VERSION = 1978;
-const LAB_ITEMS = [
-  { type: 'section', label: 'Skirmish pop-over' },
-  { type: 'radio', key: 'tab', label: 'Tabs', value: 'pill',
-    options: { site: '1 · As the live map', pill: '2 · One pill', wide: '3 · Full width', line: '4 · Underline' } },
-  { type: 'check', key: 'area', label: 'Shade under the team\'s line', on: true },
-];
+const LAB_ITEMS = [];
 
 let labBump = 0;
 const labState = 'real';
@@ -74,7 +69,7 @@ function labReadPrefs() {
   return p;
 }
 const labPrefs = labReadPrefs();
-labPrefs.bymap = 'boxes';
+Object.assign(labPrefs, { bymap: 'boxes', tab: 'pill', area: false });
 function labSave() {
   try { localStorage.setItem(LAB_KEY, JSON.stringify({ v: LAB_VERSION, ...labPrefs })); } catch { /* fine */ }
 }
@@ -508,5 +503,3 @@ labRepaint();
 
 const mkDay = (start, id) => new Date(start + (id - 1) * 7200000).toLocaleDateString('en-US', { weekday: 'short' });
 
-labPanel = labBuildPanel();
-labPaintPanel();
