@@ -1040,7 +1040,8 @@ function buildStandingStats(match, color, stats) {
   appendStatKey(values[activityIndex], buildActivityInfoButton(serverName, match, color));
 
   const kdValue = values[kdIndex];
-  if (deaths > 0 && kills !== deaths) kdValue.classList.add(kills > deaths ? 'kd-good' : 'kd-bad');
+  const tone = kdTone(kills, deaths);
+  if (tone) kdValue.classList.add(`kd-${tone}`);
   if (leaders.kd === color) markStatLeader(kdValue);
   appendStatKey(kdValue, buildMapKdButton(serverName, match, color));
 
@@ -1202,9 +1203,9 @@ function patchStandingSide(match, color, side, rankByColor, leaders, leaderScore
   activityValue.classList.toggle('stat-leader', leaders.activity === color);
   rebindPopoverMatch(activityValue.querySelector('.activity-info-btn'), match);
   setLeadText(kdValue, kd);
-  const kdSign = deaths > 0 && kills !== deaths;
-  kdValue.classList.toggle('kd-good', kdSign && kills > deaths);
-  kdValue.classList.toggle('kd-bad', kdSign && kills < deaths);
+  const tone = kdTone(kills, deaths);
+  kdValue.classList.toggle('kd-good', tone === 'good');
+  kdValue.classList.toggle('kd-bad', tone === 'bad');
   kdValue.classList.toggle('stat-leader', leaders.kd === color);
   rebindPopoverMatch(kdValue.querySelector('.map-kd-btn'), match);
 

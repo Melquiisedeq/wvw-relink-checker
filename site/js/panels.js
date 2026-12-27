@@ -516,6 +516,13 @@ function formatKd(kills, deaths) {
   return '\u2013';
 }
 
+// Read from the written number, not the counts: 999/1000 is written 1.00 and has no colour.
+function kdTone(kills, deaths) {
+  const written = Number(formatKd(kills, deaths));
+  if (written > 1) return 'good';
+  return written < 1 ? 'bad' : null;
+}
+
 // The page is in English: 26,978 in any browser, never the 26.978 of a German one beside a K/D of 1.30.
 // VP go without it, four digits at most, as players write them: 1411.
 function withCommas(n) {

@@ -685,6 +685,12 @@ test('the Leaders\' labels: each metric\'s team, number and unit as said and as 
     'Most activeLeaders · 4/5 · this weekRedT31,500kills + deaths',
     'K/DBest K/DLeaders · 5/5 · this weekRedT3K/D2.00',
   ]);
+  const tone = (kills) => {
+    const some = leadersOf(drawn(fresh()), { kills: { red: kills, blue: 1, green: 1 }, deaths: { red: 1000, blue: 1000, green: 1000 } });
+    return p.call('hlKdBig', [...some].find((x) => x.kd)).querySelector('.hl-num').className;
+  };
+  assert.equal(tone(999), 'hl-num', 'a K/D written 1.00');
+  assert.equal(tone(900), 'hl-num kd-bad', 'control');
   // The API stopped: half an hour on, the same body says the same, the week's, never "now" nor an hour.
   p.clock.now += 30 * MIN;
   assert.equal(p.call('hlLeadersSaid', p.call('hlLeaders')), said);
