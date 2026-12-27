@@ -158,6 +158,17 @@ a:focus-visible{
   .recent-guild[aria-selected="true"]{outline:2px solid Highlight;outline-offset:-2px;}
   .search-bar:focus-within{outline:2px solid Highlight;}
   .recent-guilds.recent-guilds,.info-popover.info-popover{background-color:Canvas;}
+  /* The split bar, its middle mark and the team dots keep their colour: it says whose they are and how much. */
+  .hl-seg,.hl-mid,.dot,.hl-dot,.search-dot,.trend-legend-dot,.bymap-key{forced-color-adjust:none;}
+  /* The bars: a fill takes its track's forced-color-adjust. The tracks' own colours are made for a dark ground, so
+     they take a share of the text's here, seen on a light one too. */
+  .pop-bar-track.pop-bar-track,.bymap-track.bymap-track,.skirmish-bar-track.skirmish-bar-track,
+  .trend-time.trend-time,.hl-step.hl-step::after{forced-color-adjust:none;background:color-mix(in srgb,CanvasText 22%,transparent);}
+  /* The site's own colours for these are lost on a light ground. The ticks take the ground's, to show over the fill. */
+  .trend-time-fill.trend-time-fill{background:Highlight;}
+  .trend-time-tick.trend-time-tick{background:Canvas;}
+  .movement-bar.movement-bar{background:CanvasText;}
+  .hl-panel .hl-step.hl-step .hl-step-fill{background:CanvasText;}
 }
 
 /* On the root because the property inherits. */

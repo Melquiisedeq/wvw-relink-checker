@@ -5,7 +5,7 @@
 import { test, expect } from './support/fixtures.mjs';
 import { answer, fail } from './support/faults.mjs';
 import { MIN, awayAndBack } from './support/scenarios.mjs';
-import { boardOpen, check, later, load, phone } from './support/steps.mjs';
+import { boardOpen, check, later, load, phone, search } from './support/steps.mjs';
 import { keptMatch, waypointIdOf } from './support/page.mjs';
 
 const ALL = 'https://api.guildwars2.com/v2/wvw/matches?ids=all';
@@ -282,4 +282,52 @@ test('in high contrast the chosen, hovered and focused controls stay marked and 
   await page.locator('.tier-map-btn').first().click();
   await expect(page.locator('.info-popover')).toBeVisible();
   expect(await css(page.locator('.info-popover'), 'backgroundColor'), 'a popover is not seen through').toBe('rgb(255, 255, 255)');
+});
+
+test('in high contrast the bars keep their colours and their tracks, and the team dots theirs', async ({ page, wvw }) => {
+  await load(page, wvw);
+  const paints = (sel, props = ['backgroundColor', 'backgroundImage'], pseudo = null) => page.locator(sel)
+    .evaluateAll((all, [props, pseudo]) => all.map(e => props.map(p => getComputedStyle(e, pseudo)[p]).join(' ')), [props, pseudo]);
+  const unique = async (...args) => [...new Set(await paints(...args))];
+  // A light system's text colour, thinned: a grey seen on its white.
+  const GREY = 'color(srgb 0 0 0 / 0.22) none';
+  const TEXT = 'rgb(0, 0, 0) none';
+  const stay = async (fills, tracks) => {
+    for (const sel of [...fills, ...tracks]) await expect(page.locator(sel).first(), sel).toBeAttached();
+    await page.emulateMedia({ forcedColors: 'none' });
+    const own = {};
+    for (const sel of [...fills, ...tracks]) own[sel] = await paints(sel);
+    await page.emulateMedia({ forcedColors: 'active' });
+    for (const sel of fills) expect(await paints(sel), `${sel}: its own paint`).toEqual(own[sel]);
+    for (const sel of tracks) {
+      expect([...new Set(await paints(sel))], `${sel}: a track on white`).toEqual([GREY]);
+      expect(own[sel], `${sel}: outside high contrast, its own`).not.toContain(GREY);
+    }
+  };
+  await stay(['.standing-side-top .dot', '.skirmish-bar-fill', '.hl-dot', '.hl-split .hl-seg', '.hl-mid'], ['.skirmish-bar-track']);
+  expect(await unique('.hl-step', undefined, '::after'), 'the step lines, on white').toEqual([GREY]);
+  for (const sel of ['.hl-step-fill', '.movement-bar']) expect(await unique(sel), `${sel}: the text's colour`).toEqual([TEXT]);
+  // White is also the forced colour here: its dark ring is what shows the middle mark kept.
+  expect(await paints('.hl-mid', ['boxShadow']), 'the middle mark, ringed').not.toContain('none');
+
+  const side = page.locator('.standing-match[data-match-id="1-1"] .side-red');
+  const pop = page.locator('.info-popover');
+  const rows = '.info-popover .pop-bar-row:not(.pop-bar-total) .pop-bar-track';
+  const close = () => pop.locator('.info-popover-close').click();
+  await side.getByRole('button', { name: /^Show skirmish score trend for / }).click();
+  await stay(['.trend-legend-dot', '.info-popover .pop-bar-fill'], ['.trend-time', rows]);
+  expect(await unique('.trend-time-fill'), 'the block clock, in the system highlight').toEqual(['rgba(5, 0, 73, 0.8) none']);
+  expect(await unique('.trend-time-tick'), 'its ticks, in the ground colour').toEqual(['rgb(255, 255, 255) none']);
+  expect(await paints('.pop-bar-total .pop-bar-track'), 'the total has no track').toEqual(['rgba(0, 0, 0, 0) none']);
+  await pop.getByRole('tab', { name: 'By map' }).click();
+  await stay(['.bymap-key', '.bymap-fill'], ['.bymap-track']);
+  await close();
+  for (const button of ['.map-kd-btn', '.activity-info-btn']) {
+    await side.locator(button).click();
+    await stay(['.info-popover .pop-bar-fill'], [rows]);
+    await close();
+  }
+  await search(page, wvw.guilds[0]);
+  await stay(['.search-rival .search-dot'], []);
+  await wvw.settle();
 });
