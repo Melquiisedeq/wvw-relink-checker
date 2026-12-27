@@ -368,7 +368,7 @@
 
 .activity-chart{
   width:100%;height:118px;display:block;border-radius:6px;cursor:crosshair;
-  touch-action:pan-y; /* a finger along the chart reads it; up or down still scrolls */
+  touch-action:pan-y pinch-zoom; /* a finger along the chart reads it; up or down still scrolls, two zoom */
 }
 .activity-chart:focus{outline:none;}
 .activity-chart:focus-visible{outline:2px solid var(--accent-bright);outline-offset:2px;}
