@@ -353,7 +353,7 @@
 .alliance-block .guild-list{padding-left:10px;}
 .guild-line{line-height:1.5;}
 .guild-tag{font-weight:700;color:var(--accent);}
-.guild-region{color:var(--muted);opacity:.75;}
+.guild-region{color:var(--muted);opacity:.85;}
 .info-popover-footer{
   color:var(--muted);font-size:.7rem;margin-top:10px;
   padding-top:8px;border-top:1px solid var(--border);line-height:1.5;
@@ -414,7 +414,7 @@
 .trend-grid{stroke:rgba(255,255,255,.08);stroke-width:1;}
 /* One tick per day of the week, so a point on the line can be placed. */
 .trend-day{stroke:rgba(255,255,255,.055);stroke-width:1;}
-.trend-day-label{font-size:8px;opacity:.7;}
+.trend-day-label{font-size:8px;}
 .trend-scale{fill:var(--muted);font-size:9.5px;font-variant-numeric:tabular-nums;}
 
 .trend-legend{
