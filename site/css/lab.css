@@ -221,7 +221,6 @@
 .aj-tabs--line .aj-tab.is-active{color:var(--text);border-bottom-color:var(--accent);}
 /* the finish */
 .aj-race-name{display:flex;align-items:center;gap:7px;min-width:0;}
-.aj .aj-race-row{grid-template-columns:136px 1fr 44px;}
 .aj .aj-medal{flex:0 0 auto;box-sizing:border-box;width:17px;height:17px;font-size:.58rem;line-height:1;margin:-2px 0;}
 .aj-race-word{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .aj .aj-maps--rows.is-cards{gap:7px;}

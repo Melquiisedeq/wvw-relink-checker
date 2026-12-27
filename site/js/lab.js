@@ -2,15 +2,12 @@
 // panel that switches them. What a design would ship is between BY-MAP and END BY-MAP.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 1977;
+const LAB_VERSION = 1978;
 const LAB_ITEMS = [
   { type: 'section', label: 'Skirmish pop-over' },
   { type: 'radio', key: 'tab', label: 'Tabs', value: 'pill',
     options: { site: '1 · As the live map', pill: '2 · One pill', wide: '3 · Full width', line: '4 · Underline' } },
-  { type: 'check', key: 'medal', label: 'A · Medals in the block being played', on: true },
-  { type: 'radio', key: 'bymap', label: 'By map: the three teams', value: 'boxes',
-    options: { boxes: '1 · Boxes', lane: '2 · Beside each lane' } },
-  { type: 'check', key: 'area', label: 'B · Shade under the team\'s line', on: true },
+  { type: 'check', key: 'area', label: 'Shade under the team\'s line', on: true },
 ];
 
 let labBump = 0;
@@ -77,6 +74,7 @@ function labReadPrefs() {
   return p;
 }
 const labPrefs = labReadPrefs();
+labPrefs.bymap = 'boxes';
 function labSave() {
   try { localStorage.setItem(LAB_KEY, JSON.stringify({ v: LAB_VERSION, ...labPrefs })); } catch { /* fine */ }
 }

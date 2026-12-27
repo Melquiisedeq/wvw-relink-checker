@@ -365,19 +365,16 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color) {
     popover.appendChild(now);
   }
 
-  // Where the last finished block's points came from (a side level on the total may get
-  // all of it from one borderland); the running block stands in when nothing has finished.
-  const liveOnly = cut < 1 && scored;
-  const block = match.skirmishes[(liveOnly ? total : cut) - 1];
-  const mapScores = (block || {}).map_scores;
-  if (Array.isArray(mapScores) && mapScores.length) {
-    const byType = new Map(mapScores.map((x) => [x.type, x.scores]));
+  // Where the team's points of the week came from; the last block, with the three teams, is on By map.
+  const weekMaps = Array.isArray(match.maps) ? match.maps.filter((x) => x && x.scores) : [];
+  if (weekMaps.length) {
+    const byType = new Map(weekMaps.map((x) => [x.type, x.scores]));
     const values = MAP_ORDER.map((t) => Number(byType.get(t)?.[color] ?? 0));
     const top = Math.max(...values) || 1;
     const sum = values.reduce((a, b) => a + b, 0);
 
     popover.appendChild(popSection(
-      liveOnly ? 'This block by map' : 'Last block by map',
+      'This week by map',
       [popCell('pop-bar-value', 'Points'), popCell('pop-bar-pct', 'Share')]));
     MAP_ORDER.forEach((type, i) => {
       popover.appendChild(popBarRow(MAP_LABELS[type], MAP_LABEL_CLASS[type],
