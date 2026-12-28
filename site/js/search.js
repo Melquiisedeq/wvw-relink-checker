@@ -357,6 +357,7 @@ function answerCard(o) {
   close.setAttribute('aria-label', 'Close the search result');
   close.addEventListener('click', closeAnswer);
   card.appendChild(close);
+  if (typeof labAnswerMark === 'function') labAnswerMark(card, o);   // LAB (never merged)
   if (!o.tier) return card;
   const rivals = el('div', 'search-rivals');
   rivals.appendChild(el('span', 'search-vs', 'vs'));

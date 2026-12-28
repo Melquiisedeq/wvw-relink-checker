@@ -77,6 +77,7 @@ as they age.
 | `wvw-rail-first` | Which region's standings column you put on the left, `na` or `eu` |
 | `wvw-relink-checker:news-filter` | Which list the game-updates panel shows: `wvw`, `all` or `fix` |
 | `wvw-relink-checker:news-seen` | A short code for each game-update line you have seen, so only later ones are marked "New" |
+| `wvw-lab-v1` | The lab's own choices, on the preview only: the setup, the team you saved and the guild it came with |
 | `wvw-relink-checker:teams-notice` | Which relink's "the new teams are out" notice you dismissed |
 
 <details>

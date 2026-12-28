@@ -1,0 +1,101 @@
+/* LAB - never merged. The toggle panel; copy to site/css/lab.css on the lab branch. */
+/* ---- the panel ---------------------------------------------------- */
+.lab-panel{
+  position:fixed;right:12px;bottom:12px;z-index:80;
+  display:flex;flex-direction:column;align-items:flex-end;gap:6px;
+  font-size:.78rem;color:var(--text);
+}
+.lab-toggle{
+  padding:4px 12px;border-radius:999px;border:1px solid rgba(127,214,242,.35);
+  background:rgba(15,18,22,.88);color:var(--accent);font:inherit;font-weight:700;
+  letter-spacing:.06em;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);
+}
+/* No backdrop-filter on the button: one more layer, and perf-paint.spec's ceiling fails. */
+.lab-toggle:hover{color:var(--accent-bright);border-color:rgba(127,214,242,.6);}
+.lab-body{
+  width:min(270px, calc(100vw - 24px));max-height:calc(100vh - 70px);overflow-y:auto;
+  padding:10px 12px;border-radius:10px;border:1px solid var(--border);
+  background:rgba(23,27,33,.97);box-shadow:0 10px 30px rgba(0,0,0,.55);
+  display:flex;flex-direction:column;gap:5px;
+}
+.lab-body[hidden]{display:none;}
+.lab-head{margin-bottom:2px;color:var(--accent);}
+.lab-head strong{text-transform:uppercase;letter-spacing:.06em;font-size:.74rem;}
+.lab-check{display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;margin-top:4px;}
+.lab-check input,.lab-radios input{accent-color:var(--accent);margin:0;}
+.lab-sub{padding-left:20px;display:flex;flex-direction:column;gap:4px;}
+.lab-sub-row{flex-direction:row;align-items:center;flex-wrap:wrap;gap:4px 10px;}
+.lab-radios{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:2px 8px;}
+.lab-radios label{display:inline-flex;align-items:center;gap:3px;cursor:pointer;}
+.lab-sr-legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+.lab-btn{
+  align-self:flex-start;margin:2px 0;padding:3px 10px;border-radius:6px;
+  border:1px solid rgba(127,214,242,.3);background:var(--accent-soft);color:var(--accent);
+  font:inherit;font-size:.74rem;cursor:pointer;
+}
+.lab-btn:hover{color:var(--accent-bright);background:rgba(127,214,242,.24);}
+.lab-status{margin:4px 0 0;color:var(--muted);font-size:.7rem;min-height:1em;}
+.lab-muted{color:var(--muted);}
+.lab-cyan{color:var(--accent);}
+.lab-section{
+  margin-top:8px;padding-top:6px;border-top:1px solid var(--border);
+  font-size:.62rem;font-weight:800;color:#a3adbb;text-transform:uppercase;letter-spacing:.09em;
+}
+
+/* ---- the simulation's caption ---------------------------------------- */
+.lab-caption{
+  position:fixed;left:50%;bottom:64px;z-index:80;transform:translateX(-50%);margin:0;padding:7px 14px;
+  width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;border-radius:8px;text-align:center;
+  border:1px solid rgba(127,214,242,.35);background:rgba(15,18,22,.95);color:var(--text);font-size:.8rem;
+  visibility:hidden;pointer-events:none;
+}
+.lab-caption.is-on{visibility:visible;}
+
+/* ---- the mark, in every setup: a 24px target that takes no room from the name -------- */
+.standings-grid .lab-mark,.search-card .lab-mark{
+  --lit:color-mix(in srgb,var(--side-rail,#7fd6f2) 28%,#fff);
+  --quiet:color-mix(in srgb,var(--side-rail,#7fd6f2) 62%,#fff);
+  display:grid;place-items:center;z-index:2;width:24px;height:24px;min-width:0;min-height:0;margin:0;padding:0;flex:none;
+  border:0;border-radius:0;background:none;box-shadow:none;text-shadow:none;cursor:pointer;transform:none;
+}
+[data-lab-setup] .standing-side .dot{pointer-events:none;}   /* it lies on the button in A and B */
+.lab-mark svg{display:none;overflow:visible;fill:transparent;stroke:var(--quiet);stroke-width:1.5;stroke-linejoin:round;transition:fill .25s ease,stroke .25s ease,opacity .25s ease;}
+.lab-mark:focus-visible{outline:2px solid var(--accent-bright);outline-offset:-1px;}
+:is([data-lab-setup=a],[data-lab-setup=c]) .lab-mark-glyph{display:block;width:9px;height:12px;}
+.lab-mark[aria-pressed=true] svg{fill:var(--lit);stroke:var(--lit);opacity:1;}
+@media (hover:hover){.lab-mark:hover svg{stroke:#fff;opacity:1;}}
+
+/* A: the bookmark stands where the colour dot was, in the team's colour. */
+[data-lab-setup=a] .standing-side .dot{background:none;box-shadow:none;}
+[data-lab-setup=a] .standing-side .lab-mark{grid-column:2;grid-row:1;margin:-4px -8px;}
+[data-lab-setup=a] .standing-side .lab-mark-glyph{stroke:color-mix(in srgb,var(--side-rail) 80%,#fff);}
+[data-lab-setup=a] .standing-side .lab-mark[aria-pressed=true] .lab-mark-glyph{stroke:var(--lit);}
+[data-lab-setup=a] .lab-mine > .side-frame{--ink:color-mix(in srgb,var(--side-rail) 22%,#fff);}
+
+/* B: a short ribbon hung from the card's top edge, over the colour dot and clear of it. */
+[data-lab-setup=b] .lab-mark-ribbon{display:block;width:10px;height:12px;}
+[data-lab-setup=b] .standing-side .lab-mark{grid-column:2;grid-row:1;align-self:start;place-items:start center;height:28px;margin:-7px -8px -28px;}
+[data-lab-setup=b] .lab-mark svg{stroke-width:1.6;fill:rgba(0,0,0,.18);opacity:.8;}
+[data-lab-setup=b] .lab-mark[aria-pressed=true] svg{fill:var(--lit);opacity:1;}
+
+/* C: the bookmark in the bottom left corner, the card's left edge lit. */
+[data-lab-setup=c] .standing-side > .lab-mark{grid-column:1 / -1;grid-row:3;margin:-6px 0 -6px -4px;}
+[data-lab-setup=c] .standing-side > .skirmish-bar-row{padding-left:20px;}
+[data-lab-setup=c] .standing-side .lab-mark svg{opacity:.75;}
+[data-lab-setup=c] .standing-side .lab-mark[aria-pressed=true] svg{opacity:1;}
+[data-lab-setup=c] .lab-mine > .side-frame::before{
+  content:'';position:absolute;left:0;top:10px;bottom:0;width:3px;background:color-mix(in srgb,var(--side-rail) 22%,#fff);
+}
+@container tier (max-width:240px){
+  [data-lab-setup=c] .standing-side > .lab-mark{grid-row:4;}
+}
+@container tier (min-width:645px){
+  [data-lab-setup=c] .standing-side > .lab-mark{grid-column:1;grid-row:2;margin:-6px -2px;}
+  [data-lab-setup=c] .standing-side > .skirmish-bar-row{padding-left:0;}
+}
+
+/* The search's answer: over the tier's badge, clear of the close button's target. */
+.search-card .lab-mark{position:absolute;top:8px;right:42px;}
+.search-card .lab-mark-glyph{width:12px!important;height:16px!important;}
+[data-lab-setup=b] .search-card .lab-mark{top:0;height:32px;place-items:start center;}
+[data-lab-setup=c] .search-card.lab-mine{box-shadow:inset 4px 0 0 color-mix(in srgb,var(--search-c) 22%,#fff);}

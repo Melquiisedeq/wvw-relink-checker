@@ -234,6 +234,7 @@ const WEEK_END_LOOK_MS = 30 * 1000;   // the longest wait: a timer set before a 
 function drawRegion(gridEl, matches, label) {
   liveBoards.set(label, { gridEl, matches, live: matches.filter(matchIsLive) });
   renderStandingsRegion(gridEl, matches);
+  if (typeof labPaintMarks === 'function') labPaintMarks(gridEl);   // LAB (never merged)
   paintGuildFound(gridEl, false);
   markAfterRepaint();
 }
