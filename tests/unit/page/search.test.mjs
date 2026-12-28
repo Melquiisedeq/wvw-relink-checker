@@ -3,7 +3,7 @@
 // between two Checks, and the list of guilds shown under the field.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fresh, loadPage, recordedAt, openMatch, clone, dummy, stubDom, stubEl } from './harness.mjs';
+import { fresh, loadPage, recordedAt, openMatch, clone, dummy, stubDom, stubEl, timers } from './harness.mjs';
 
 const GAME = 'https://api.guildwars2.com/v2/';
 const ID = '11111111-2222-3333-4444-555555555555';
@@ -128,6 +128,166 @@ test('lookUp: a week the page only remembers, or one that ended, says the team a
     assert.equal(out.tier, '', name);
     assert.deepEqual(out.opp, [], name);
   }
+});
+
+// ---- The card kept up to date ----------------------------------------------------
+const MIN = 60000;
+// The card of a team on a week that ends in an hour, asked at recordedAt; `answers` is what each renewal gets.
+function onScreen(over = {}) {
+  const p = fresh();
+  const o = { ok: true, guild: NAME, teamId: team, team: 'Old Team', region: 'NA', color: 'red', tier: '4', opp: [{ color: 'blue', name: 'Rival' }] };
+  const t = { p, o, asked: [], painted: [], answers: [] };
+  p.ctx.document = { visibilityState: 'visible', querySelectorAll: () => [] };
+  p.ctx.watchWeekEnd = () => {};
+  p.ctx.repaintAnswer = (said) => t.painted.push(clone(said));
+  p.ctx.lookUp = async (id, held) => {
+    t.asked.push((p.clock.now - recordedAt) / MIN);
+    held.ends = new Date(recordedAt + 8 * 24 * 60 * MIN).toISOString();
+    return t.answers.length ? t.answers.shift() : { error: SILENT, retry: true };
+  };
+  p.set('shownAnswer', { id: ID, askedAt: recordedAt, ends: new Date(recordedAt + 60 * MIN).toISOString(), o: { ...o, ...over },
+    why: '0|', wait: MIN, nextAt: recordedAt + MIN, busy: false });
+  t.at = async (min) => { p.clock.now = recordedAt + min * MIN; await p.call('renewAnswer'); };
+  t.notice = (min) => { p.clock.now = recordedAt + min * MIN; p.run('teamsNoticeUpAt = Date.now()'); };
+  t.card = () => clone(p.run('shownAnswer.o'));
+  return t;
+}
+
+test('the card: asked again only when out of date, at once for a new reason and then 1, 2, 4, 8, 10 minutes apart (js/search.js)', async () => {
+  const t = onScreen();
+  for (const m of [0, 5, 59]) await t.at(m);
+  assert.deepEqual(t.asked, [], 'in its week, with a tier, no notice: nothing');
+  for (let m = 60; m <= 95; m++) await t.at(m);
+  assert.deepEqual(t.asked, [60, 61, 63, 67, 75, 85, 95], 'the week over');
+  t.notice(96);
+  for (let m = 96; m <= 99; m++) await t.at(m);
+  assert.deepEqual(t.asked.slice(7), [96, 97, 99], 'the teams notice is a new reason: at once, from one minute again');
+  const early = onScreen();
+  early.p.call('holdAnswer', { ...early.o, tier: '' }, { id: ID, askedAt: recordedAt, ends: new Date(recordedAt + 60 * MIN).toISOString() });
+  await early.at(0);
+  await early.at(1);
+  assert.deepEqual(early.asked, [1], 'no tier: a minute after it was asked');
+});
+
+test('the card: nothing is asked with the tab hidden or a renewal under way, and an answer for a card gone is dropped (js/search.js)', async () => {
+  const t = onScreen();
+  t.notice(1);
+  t.p.ctx.document.visibilityState = 'hidden';
+  await t.at(1);
+  assert.deepEqual(t.asked, [], 'hidden');
+  t.p.ctx.document.visibilityState = 'visible';
+  let answer, calls = 0;
+  t.p.ctx.lookUp = () => { calls++; return new Promise((r) => { answer = r; }); };
+  const first = t.at(1);
+  await t.at(30);
+  assert.equal(calls, 1, 'one at a time');
+  t.p.run('shownAnswer = null');
+  answer({ ...t.o, team: 'New Team' });
+  await first;
+  assert.deepEqual(t.painted, [], 'closed meanwhile: not drawn');
+});
+
+test('the card: a failure or the same team with no tier leaves it; a new answer redraws it, the same one does not (js/search.js)', async () => {
+  const t = onScreen();
+  t.notice(1);
+  t.answers.push({ error: SILENT, retry: true }, { ...t.o, tier: '', opp: [] }, { ...t.o });
+  await t.at(1);
+  await t.at(2);
+  assert.deepEqual(t.painted, []);
+  assert.deepEqual(t.card(), t.o, 'still the old card');
+  await t.at(4);
+  await t.at(30);
+  assert.deepEqual(t.asked, [1, 2, 4], 'the same answer is up to date');
+  assert.deepEqual(t.painted, [], 'and is not drawn again: the live region would read it');
+  const changes = { guild: 'Renamed', team: 'New Team', region: 'EU', tier: '3', color: 'blue', opp: [{ color: 'blue', name: 'Another' }] };
+  for (const [field, value] of Object.entries(changes)) {
+    const c = onScreen();
+    c.notice(1);
+    c.answers.push({ ...c.o, [field]: value });
+    await c.at(1);
+    assert.deepEqual(c.painted, [{ ...c.o, [field]: value }], field);
+  }
+});
+
+test('the card: a new team with no tier yet is drawn, takes the old mark and strip off the board, and is asked again only after the wait (js/search.js)', async () => {
+  const t = onScreen();
+  t.notice(1);
+  const moved = { ...t.o, teamId: team + 1, team: 'New Team', tier: '', opp: [] };
+  t.answers.push(moved);
+  await t.at(1);
+  await t.at(1.5);
+  assert.deepEqual(t.painted, [moved]);
+  assert.deepEqual(t.asked, [1]);
+  await t.at(2);
+  assert.deepEqual(t.asked, [1, 2]);
+  // [the strip up, the mark's start, the new team, the mark left]
+  for (const [strip, started, teamId, left] of [[false, 0, team + 1, false], [false, 0, team, true],
+    [false, 5, team + 1, true], [true, 5, team + 1, false]]) {
+    const c = onScreen();
+    c.p.run(`found.mark = { name: 'Old Team', started: ${started} }; guildFound = ${strip ? '{}' : 'null'}`);
+    c.notice(1);
+    // The arrow's own mark, still on its way behind the strip.
+    const clock = timers(c.p);
+    if (strip) {
+      c.p.ctx.setTimeout(() => c.p.run("found.mark = { name: 'Old Team', started: 1 }"), 350);
+      c.p.run('found.hitTimer = 1');
+    }
+    c.answers.push({ ...c.o, teamId, team: 'New Team' });
+    await c.at(1);
+    clock.run(1000);
+    assert.equal(c.p.run('!!found.mark'), left, `mark: strip ${strip}, started ${started}, team ${teamId}`);
+    assert.equal(c.p.run("!!guildFound"), false);
+  }
+});
+
+// The page with the elements the card's own code writes to.
+function withElements() {
+  const els = { searchAnswer: stubEl('div'), guildInput: stubEl('input'), runBtn: stubEl('button') }, any = dummy();
+  els.guildInput.value = 'Another Guild';
+  const p = loadPage(recordedAt, { document: new Proxy(any, {
+    get: (t, k) => (k === 'getElementById' ? (id) => els[id] || any : k === 'querySelectorAll' ? () => [] : any[k]) }) });
+  Object.assign(p.ctx, { dropStrip: () => {}, dropMark: () => {}, paintAnswer: () => {} });
+  p.run('shownAnswer = {}');
+  return { p, ...els };
+}
+
+test('the card: closing it, or a new Check, drops it: nothing renews what left the screen (js/search.js)', () => {
+  const closed = withElements().p;
+  closed.run('closeAnswer({ detail: 1 })');
+  assert.equal(closed.run('shownAnswer'), null, 'closed');
+  const { p } = withElements();
+  Object.assign(p.ctx, { closePopover: () => {}, fx: () => {}, matchMedia: () => ({ matches: true }), lookUp: () => new Promise(() => {}) });
+  p.run('run()');
+  assert.equal(p.run('shownAnswer'), null, 'a search under way');
+});
+
+test('the card: looked at again with no board drawn, every 30 s at most (js/standings.js watchWeekEnd)', () => {
+  const { p } = withElements();
+  const delays = [];
+  let looks = 0;
+  Object.assign(p.ctx, { renewAnswer: () => looks++, setTimeout: (fn, ms) => delays.push(ms) });
+  p.run('shownAnswer = null');
+  p.run('watchWeekEnd()');
+  assert.deepEqual(delays, [], 'no card, no board: no timer');
+  p.run('holdAnswer({}, {})');
+  assert.deepEqual(delays, [30000]);
+  assert.equal(looks, 2);
+});
+
+test('the card: redrawn under the keyboard, the focus goes back to the same control without scrolling (js/search.js)', () => {
+  const focus = (had, arrow = '') => {
+    const { p, searchAnswer } = withElements(), got = [];
+    const control = (name, visibility) => ({ style: { visibility }, focus: (how) => got.push([name, how && how.preventScroll]) });
+    const controls = { '.search-go': control('search-go', arrow), '.search-close': control('search-close', '') };
+    Object.assign(searchAnswer, { contains: () => had !== 'outside', querySelector: (q) => controls[q] });
+    p.ctx.document = { activeElement: { className: had } };
+    p.run('repaintAnswer({})');
+    return got;
+  };
+  assert.deepEqual(focus('search-go'), [['search-go', true]]);
+  assert.deepEqual(focus('search-go', 'hidden'), [['search-close', true]], 'the new card has no arrow');
+  assert.deepEqual(focus('search-close'), [['search-close', true]]);
+  assert.deepEqual(focus('outside'), [], 'the focus elsewhere stays there');
 });
 
 // ---- The answer's arrow to the tier ----------------------------------------------

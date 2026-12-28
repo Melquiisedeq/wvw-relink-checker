@@ -636,9 +636,17 @@ function updateTeamsNotice(rebuilding) {
     if (teamsNotice.dataset.window === String(windowId)) return;
     teamsNoticeUpAt = Date.now();
     buildTeamsNotice(windowId);
+    renewAnswer();
     if (document.visibilityState === 'hidden') markTab();
   });
 }
+
+// Dismissed in another tab before this one raised it, it never will here: its card and guild table are old all the same.
+window.addEventListener('storage', (e) => {
+  if (e.key !== TEAMS_NOTICE_KEY || teamsNotice.dataset.window === e.newValue) return;
+  teamsNoticeUpAt = Date.now();
+  renewAnswer();
+});
 
 const LOCKOUT_URGENT_MS = 3 * 24 * 60 * 60 * 1000;
 

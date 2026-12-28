@@ -7,6 +7,7 @@ import { test, expect } from './support/fixtures.mjs';
 import { answer, fail, stall } from './support/faults.mjs';
 import { hidden, visible } from './support/scenarios.mjs';
 import { check, jump, quiet, recordedJson, relinkWorld } from './support/steps.mjs';
+import { teamName } from './support/page.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 const GAME = 'https://api.guildwars2.com/v2/';
@@ -110,6 +111,83 @@ test.describe('the Check across the teams notice', () => {
     await expect(page.locator('#teamsNotice')).toHaveAttribute('data-window', String(cell.windowId));
     await check(page, wvw, wvw.guilds[0]);
     expect(await teamOf(), `after the notice, wanted the new team (the kept table has "${wasName}")`).toBe(nextName);
+  });
+
+  // The first recorded guild's card on screen; `move` rewrites the game's table so that it is on another team of its
+  // region, in another tier.
+  async function searched(page, wvw) {
+    const gid = recordedJson(`${GAME}guild/search?name=${encodeURIComponent(wvw.guilds[0])}`)[0];
+    const r = ['na', 'eu'].find(x => Object.hasOwn(recordedJson(GAME + 'wvw/guilds/' + x), gid));
+    const url = GAME + 'wvw/guilds/' + r, table = recordedJson(url);
+    const top = recordedJson(GAME + 'wvw/matches?ids=all').find(m => m.id === (r === 'na' ? '1-1' : '2-1'));
+    const nextId = String(top.all_worlds.red.find(n => n >= 10000));
+    expect(nextId, 'the guild is not on it yet').not.toBe(String(table[gid]));
+    const cell = await relinkWindow(page, wvw);
+    const team = page.locator('#searchAnswer .search-team');
+    await check(page, wvw, wvw.guilds[0]);
+    const wasName = await team.textContent();
+    const nextName = await teamName(page, nextId);
+    expect(wasName, "the two teams share a name").not.toBe(nextName);
+    const asked = [];
+    page.on('request', r => { if (/\/v2\/(wvw\/(guilds|matches\?world)|guild\/)/.test(r.url())) asked.push(r.url()); });
+    const move = async () => {
+      await answer(page, url, { ...table, [gid]: typeof table[gid] === 'string' ? nextId : Number(nextId) });
+    };
+    // The clock stops moving on the minute the notice goes up: no later tick of the board can be what changed the card.
+    const raise = async () => {
+      cell.published = 5;
+      for (let m = 0; m < 4 && !(await page.locator('#teamsNotice').isVisible()); m++) {
+        await page.clock.fastForward(MIN);
+        await wvw.settle();
+      }
+      await expect(page.locator('#teamsNotice')).toHaveAttribute('data-window', String(cell.windowId));
+    };
+    return { cell, team, nextName, asked, move, raise };
+  }
+
+  test('the card on screen changes to the new team when the teams notice goes up, where it is', async ({ page, wvw }) => {
+    const { cell, team, nextName, asked, move, raise } = await searched(page, wvw);
+    await jump(page, wvw, 3 * MIN, { times: 3 });
+    expect(asked, 'a card that is not out of date asks the game nothing').toEqual([]);
+    await move();
+    await page.getByRole('combobox', { name: 'Guild name, exactly as in game' }).fill('typed since');
+    await page.locator('#searchAnswer .search-go').focus();
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    const card = page.locator('#searchAnswer .search-card');
+    await expect(card).not.toBeInViewport();
+    // Every effect node added from here on: both effects clean themselves up, so a count taken afterwards says nothing.
+    await page.evaluate(() => {
+      window.__effects = [];
+      new MutationObserver(l => l.forEach(r => r.addedNodes.forEach(n => {
+        if (n.matches?.('.answer-fx-part, .btn-spark')) window.__effects.push(n.className);
+      }))).observe(document.body, { childList: true, subtree: true });
+    });
+    await raise();
+    await expect(team, 'no Check since').toHaveText(nextName);
+    expect(await page.evaluate(() => window.__effects), 'no crest or sparks again').toEqual([]);
+    await expect(card, 'the page stays where it was').not.toBeInViewport();
+    await expect(page.locator('#searchAnswer .search-go'), 'the keyboard on the same control').toBeFocused();
+    await expect(page.getByRole('combobox', { name: 'Guild name, exactly as in game' })).toHaveValue('typed since');
+    // The same notice dismissed in another tab: this one raised it already.
+    asked.length = 0;
+    const other = await page.context().newPage();
+    await other.goto(new URL('robots.txt', wvw.url).href);
+    const heard = page.evaluate(() => new Promise(r => addEventListener('storage', () => r(), { once: true })));
+    await page.evaluate(() => 0);
+    await other.evaluate(id => localStorage.setItem('wvw-relink-checker:teams-notice', id), String(cell.windowId));
+    await heard;
+    await wvw.settle();
+    expect(asked, 'nothing read again').toEqual([]);
+  });
+
+  test('a teams notice dismissed in another tab still renews the card here', async ({ page, wvw }) => {
+    const { cell, team, nextName, move } = await searched(page, wvw);
+    await move();
+    const other = await page.context().newPage();
+    await other.goto(new URL('robots.txt', wvw.url).href);
+    await other.evaluate(id => localStorage.setItem('wvw-relink-checker:teams-notice', id), String(cell.windowId));
+    await expect(team).toHaveText(nextName);
+    await expect(page.locator('#teamsNotice'), 'never raised here').toBeHidden();
   });
 });
 
