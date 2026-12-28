@@ -17,8 +17,14 @@ let mapCatchUp = null;
 let mapAhead = null;
 // Separate from the poll: repaints only what ages by the clock (the tick in js/maps.js, and followPopover's).
 let mapTickTimer = null;
+// Where the open balloon was opened from: `top`, its place in the page, and `find` when the focus goes back to another
+// control than the trigger. A repaint replaces that control, so it is looked for at the close.
+let openedFrom = {};
+const onScreen = (top) => top >= 0 && top < window.innerHeight;
+// For a control that opened the balloon by pressing its trigger (a highlights tile, js/highlights.js).
+function openedBy(el, find) { openedFrom = { top: el.getBoundingClientRect().top + window.scrollY, find }; }
 
-function closePopover(byClick = false) {
+function closePopover(byClick = false, byKey = false) {
   const trigger = activeTrigger;
   // Checked before the node is removed: removal moves focus to <body>. Focus
   // already on <body> (a pick that rebuilt what held it) counts as inside,
@@ -34,7 +40,13 @@ function closePopover(byClick = false) {
   if (trigger) {
     trigger.classList.remove('active');
     trigger.setAttribute('aria-expanded', 'false');
-    if (hadFocusInside) trigger.focus({ preventScroll: true });
+    if (hadFocusInside) {
+      const back = openedFrom.find?.() || trigger;
+      back.focus({ preventScroll: true });
+      // Only on the person's close, with the place it was opened from still on screen and the control gone from it: a
+      // page they scrolled away stays. Centred, clear of the sticky notice.
+      if ((byClick || byKey) && onScreen(openedFrom.top - window.scrollY) && !onScreen(back.getBoundingClientRect().top)) back.scrollIntoView({ block: 'center' });
+    }
   }
   activePopover = null;
   activeTrigger = null;
@@ -70,6 +82,7 @@ function openPopover(triggerEl, label, render, extraClass) {
   activeTrigger = triggerEl;
   triggerEl.classList.add('active');
   triggerEl.setAttribute('aria-expanded', 'true');
+  openedFrom = {};
 
   const popover = document.createElement('div');
   popover.className = `info-popover ${extraClass}`;
@@ -145,7 +158,7 @@ document.addEventListener('click', (e) => {
   }
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closePopover();
+  if (e.key === 'Escape') closePopover(false, true);
 });
 
 function getViewportSize() {
@@ -157,6 +170,7 @@ function getViewportSize() {
 
 function positionPopover(popover, triggerEl) {
   const rect = triggerEl.getBoundingClientRect();
+  openedFrom.top ??= rect.top + window.scrollY;   // the first placing is the open
   const { width: vw, height: vh } = getViewportSize();
   const maxLeft = vw - popover.offsetWidth - 12;
   const left = Math.max(12, Math.min(rect.left, maxLeft));

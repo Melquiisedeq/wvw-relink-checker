@@ -271,7 +271,7 @@ function hlTile(t) {
     el.type = 'button';
     el.setAttribute('aria-label', t.aria);
     // Kept from the document: the press that opens the map would otherwise reach the map's outside-click close.
-    el.addEventListener('click', (e) => { e.stopPropagation(); t.go(); });
+    el.addEventListener('click', (e) => { e.stopPropagation(); t.go(el); });
   }
   const top = hlEl('span', 'hl-top');
   const label = hlEl('span', 'hl-label');
@@ -293,11 +293,15 @@ const hlMapName = (type) => HL_MAP_LONG[type] || type;
 // The live map opened on one of its tabs by pressing the match's own "Maps" button, so the map sits where it
 // always does; the tab waits in hlMapWant until js/maps.js hands over its goTo (highlightsMapOpened).
 let hlMapWant = null;
-function hlOpenMap(matchId, type) {
+function hlOpenMap(matchId, type, tile) {
   hlMapWant = { matchId, type };
   for (const btn of document.querySelectorAll('.tier-map-btn')) {
     const it = tierMapButtons.get(btn);
-    if (it && it.match && it.match.id === matchId) { btn.click(); return; }
+    if (it && it.match && it.match.id === matchId) {
+      btn.click();
+      openedBy(tile, () => hlBox.querySelector(`button[data-hl="${tile.dataset.hl}"]`));
+      return;
+    }
   }
   hlMapWant = null;
 }
@@ -325,7 +329,7 @@ function hlFightTile(f) {
   const big = hlBig(hlNum(f.n), 'kills / 10 min');
   return hlTile({ key: 'hot', cls: `hl-hot${when.still ? ' hl-calm' : ''}`, icon: hlClash(), label: 'Hottest fight', chip: hlChip(f.m.id),
     body: [when.still ? big : hlShine(big), hlEl('span', 'hl-map', `${where} · ${when.text}`), teams],
-    go: () => hlOpenMap(f.m.id, f.type),
+    go: (tile) => hlOpenMap(f.m.id, f.type, tile),
     aria: `Hottest fight, ${hlTierTag(f.m.id)}: ${hlNum(f.n)} kills per 10 minutes on ${where}, ${when.text}. Open the live map on it` });
 }
 // No kill rate: the site's spinner only until the first read of the kill history lands (null); after it, the map
@@ -366,7 +370,7 @@ function hlBusyTile(flip) {
   if (!flip.split) {
     return hlTile({ key: 'busy', cls: 'hl-busy', icon: hlPulse(flip.last.type, flip.last.color, !!from), label: 'Busiest map', chip: hlChip(flip.m.id),
       body: [hlBig(String(flip.n), flip.n === 1 ? 'objective taken' : 'objectives taken'), hlEl('span', 'hl-map', `${where} · last 30 min${from}`)],
-      go: () => hlOpenMap(flip.m.id, flip.type),
+      go: (tile) => hlOpenMap(flip.m.id, flip.type, tile),
       aria: `Busiest map, ${hlTierTag(flip.m.id)}: ${flip.n} ${flip.n === 1 ? 'objective' : 'objectives'} taken in the last 30 minutes on ${where}. Open the live map on it` });
   }
   const order = COLORS.slice().sort((a, b) => flip.by[b] - flip.by[a]);
@@ -385,7 +389,7 @@ function hlBusyTile(flip) {
   const said = order.map((c) => `${hlTeamName(flip.m, c)} ${flip.by[c]}`).join(', ');
   return hlTile({ key: 'busy', cls: 'hl-busy', icon: hlPulse(flip.last.type, flip.last.color, !!from), label: 'Busiest map', chip: hlChip(flip.m.id),
     body: [hlBig(String(flip.n), flip.n === 1 ? 'objective taken' : 'objectives taken'), hlEl('span', 'hl-map', `${where} · last 30 min${from}`), bar, teams],
-    go: () => hlOpenMap(flip.m.id, flip.type),
+    go: (tile) => hlOpenMap(flip.m.id, flip.type, tile),
     aria: `Busiest map, ${hlTierTag(flip.m.id)}: ${flip.n} ${flip.n === 1 ? 'objective' : 'objectives'} taken in the last 30 minutes on ${where}, ${flip.took ? 'taken by' : 'held now by'} ${said}. Open the live map on it` });
 }
 
@@ -401,7 +405,7 @@ function hlQuietBusyTile(last) {
   const when = `Last capture ${hlHhmm(last.at)}`;
   return hlTile({ key: 'busy', cls: 'hl-busy', icon: hlPulse(last.objective, last.color, true), label: 'Busiest map', chip: hlChip(last.m.id),
     body: [hlEl('span', 'hl-map hl-last', when), hlEl('span', 'hl-map', `${where}${hlDataFrom(last.m)}`)],
-    go: () => hlOpenMap(last.m.id, last.type),
+    go: (tile) => hlOpenMap(last.m.id, last.type, tile),
     aria: `Busiest map, ${hlTierTag(last.m.id)}: no objective taken in the last 30 minutes; ${when} on ${where}. Open the live map on it` });
 }
 

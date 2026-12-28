@@ -503,7 +503,7 @@ test.describe('a map open when the week turns its borderlands', () => {
 // keepingPopover.
 test.describe('a balloon open when a read already out brings the new week', () => {
   test.use({ clock: 'playwright', timeline: gw2.match(FOCUS).resetOnTime().latestStatus(503).advance(12).pageOpens().advance(5).newWeek({ relink: true }).advance(6), reducedMotion: 'reduce' });
-  test('its button is on the new board, the balloon beside it, and Esc gives it the focus back', async ({ page, wvw }) => {
+  test('its button is on the new board, the balloon beside it, and Esc gives it the focus back, on screen', async ({ page, wvw }) => {
     // One column, the highlights above the board; tall enough for the balloon to stand under its button in any tier.
     await page.setViewportSize({ width: 1280, height: 3000 });
     await plainReset(page);
@@ -535,9 +535,14 @@ test.describe('a balloon open when a read already out brings the new week', () =
     const last = await placed();
     expect(last.tier, 'the team in another tier').not.toBe(first.tier);
     expect(last.under, 'still just below its button').toBe(6);
+    // A screen that held the button where it was opened and does not reach where the redraw took it.
+    const reached = await kept.evaluate(b => b.getBoundingClientRect().top);
+    await page.setViewportSize({ width: 1280, height: Math.round(reached) - 20 });
+    await expect(kept, 'the button, off screen').not.toBeInViewport();
     await page.keyboard.press('Escape');
     await expect(page.locator('.info-popover')).toHaveCount(0);
     await expect(kept).toBeFocused();
+    await expect(kept, 'brought to the screen').toBeInViewport({ ratio: 1 });
   });
 });
 
