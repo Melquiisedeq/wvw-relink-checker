@@ -1,7 +1,7 @@
 // The map and the page by hand: a marker and the board answer Tab, Enter and
 // Space.
 import { test, expect } from './support/fixtures.mjs';
-import { boardOpen, load, openMap, tabTo } from './support/steps.mjs';
+import { boardOpen, focusWorld, later, load, openMap, tabTo } from './support/steps.mjs';
 import { FOCUS, MIN, hidden, missed, visible } from './support/scenarios.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
@@ -392,5 +392,106 @@ test.describe('the zoomed map follows the keyboard focus', () => {
     await page.keyboard.press('Shift');
     await page.evaluate(([sel, i]) => document.querySelectorAll(`${sel} g[role='button']`)[i].focus(), [WRAP, edge.i]);
     expect((await state(page)).box, 'a keyboard focus brings a marker against the edge in').not.toBe(dragged);
+  });
+});
+
+test.describe('the board keeps the keyboard focus when a pick changes the map or clears', () => {
+  const BOARD = `${POP} .wvw-board`;
+  const CASTLE = `${BOARD} .wvw-board-head [data-focus-type="Castle"]`;
+  const PILL = `${BOARD} .wvw-focus-pill`;
+  const RED_ROW = `${BOARD} .wvw-board-row[data-focus-color="red"] .wvw-board-team`;
+  const tabs = page => page.locator(`${POP} .wvw-tab.is-active`);
+  const toTab = async (page, wvw, type) => {
+    await page.locator(`${POP} .wvw-tab[data-type="${type}"]`).click();
+    await wvw.settle();
+  };
+  const press = async (page, selector, what, key = 'Enter') => {
+    await tabTo(page, selector, what);
+    await page.keyboard.press(key);
+  };
+  const onBody = page => page.evaluate(() => document.activeElement === document.body);
+  // A board cell that `atLeast` maps hold and the map `start` does not, so picking it there moves the view to `to`
+  // and the note names `rest`.
+  const splitCell = async (page, tier, atLeast) => {
+    const { order, short, tally, body } = await focusWorld(page, tier);
+    for (const color of ['red', 'blue', 'green']) for (const type of ['Camp', 'Tower', 'Keep', 'Castle']) for (const start of order) {
+      const n = tally(body, { color, type });
+      const have = order.filter(t => n[t] > 0);
+      if (n[start] || have.length < atLeast) continue;
+      const to = have.reduce((best, t) => (n[t] > n[best] ? t : best));
+      const cell = `${BOARD} .wvw-board-row[data-focus-color="${color}"] [data-focus-type="${type}"]`;
+      return { start, to, rest: have.filter(t => t !== to), short, cell };
+    }
+    throw new Error(`the recorded body has no cell that ${atLeast} maps hold and one does not`);
+  };
+
+  test('a pick from the keyboard that moves the view, and the maps the note names', async ({ page, wvw }) => {
+    const { start, to, rest, cell } = await splitCell(page, await boardOpen(page, wvw), 2);
+    await toTab(page, wvw, 'BlueHome');
+    await press(page, CASTLE, 'the Castle head');
+    await expect(tabs(page)).toHaveAttribute('data-type', 'Center');
+    await expect(page.locator(CASTLE), 'the head that was pressed, rebuilt').toBeFocused();
+    await toTab(page, wvw, start);
+    await press(page, cell, 'a cell the map in view does not hold');
+    await expect(tabs(page)).toHaveAttribute('data-type', to);
+    await expect(page.locator(cell)).toBeFocused();
+    await press(page, `${BOARD} .wvw-focus-go`, "a map in the board's note");
+    await expect(tabs(page)).toHaveAttribute('data-type', rest[0]);
+    await expect(page.locator(cell), 'the note no longer names that map: the pick').toBeFocused();
+  });
+
+  // A refresh rebuilds the board, and the pill only with it.
+  const rebuilt = async (page, wvw, locator) => {
+    const before = await locator.elementHandle();
+    await later(page, wvw, 6 * MIN);
+    await expect.poll(() => before.evaluate(el => el.isConnected), { message: 'the board was rebuilt' }).toBe(false);
+  };
+
+  test('the note and the pill keep the focus through a refresh', async ({ page, wvw }) => {
+    const { start, rest, short, cell } = await splitCell(page, await boardOpen(page, wvw), 3);
+    await toTab(page, wvw, start);
+    await press(page, cell, 'a cell the map in view does not hold');
+    const second = page.locator(`${BOARD} .wvw-focus-go`).nth(1);
+    await expect(second).toHaveText(short[rest[1]]);
+    await tabTo(page, `${BOARD} .wvw-focus-go + .wvw-focus-go`, 'the second map in the note');
+    await rebuilt(page, wvw, second);
+    await expect(second).toBeFocused();
+    await tabTo(page, PILL, 'the pill');
+    await rebuilt(page, wvw, page.locator(PILL));
+    await expect(page.locator(PILL)).toBeFocused();
+  });
+
+  test('clearing the pick from its pill, by Enter or Escape: the focus goes to what had made it', async ({ page, wvw }) => {
+    const { cell } = await splitCell(page, await boardOpen(page, wvw), 1);
+    for (const [selector, key] of [[CASTLE, 'Enter'], [RED_ROW, 'Enter'], [cell, 'Escape']]) {
+      await press(page, selector, selector);
+      await press(page, PILL, 'the pill', key);
+      await expect(page.locator(PILL)).toHaveCount(0);
+      await expect(page.locator(selector), `${key} on the pill`).toBeFocused();
+    }
+  });
+
+  test('a map tab by keyboard with a pick on keeps the focus on the tab', async ({ page, wvw }) => {
+    await boardOpen(page, wvw);
+    await press(page, CASTLE, 'the Castle head');
+    const tab = `${POP} .wvw-tab[data-type="BlueHome"]`;
+    await press(page, tab, 'the Blue BL tab');
+    await expect(tabs(page)).toHaveAttribute('data-type', 'BlueHome');
+    await expect(page.locator(tab)).toBeFocused();
+  });
+
+  test('a click that moves the view, and one on the pill, leave the focus where the mouse did', async ({ page, wvw }) => {
+    await boardOpen(page, wvw);
+    await toTab(page, wvw, 'BlueHome');
+    await page.locator(CASTLE).click();
+    await expect(tabs(page)).toHaveAttribute('data-type', 'Center');
+    expect(await onBody(page)).toBe(true);
+    await page.locator(PILL).click();
+    await expect(page.locator(PILL)).toHaveCount(0);
+    expect(await onBody(page)).toBe(true);
+    // A refresh puts back the focus a click left on the board.
+    await page.locator(CASTLE).click();
+    await rebuilt(page, wvw, page.locator(CASTLE));
+    await expect(page.locator(CASTLE)).toBeFocused();
   });
 });
