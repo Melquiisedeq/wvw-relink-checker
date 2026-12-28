@@ -66,6 +66,10 @@
   display:block;height:100%;min-width:3px;border-radius:4px;
   background:color-mix(in srgb,var(--team) 48%,#171b21);
 }
+/* Faded into the system's ground, with no grey track: on a light one the dark mix would stand out over the leader. */
+@media (forced-colors:active){
+  .bymap-fill{background:color-mix(in srgb,var(--team) 60%,Canvas);}
+}
 .bymap-val{text-align:right;font-size:.74rem;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums;}
 .bymap-bar.is-lead .bymap-fill{background:var(--team);}
 .bymap-bar.is-lead .bymap-val{font-weight:700;color:var(--text);}
