@@ -218,7 +218,7 @@ test.describe('on a touch screen', () => {
 });
 
 // ---- High contrast ------------------------------------------------------------------
-test('in high contrast the chosen button has a border the others lack', async ({ page, wvw }) => {
+test('in high contrast the open map marks the chosen button, keeps its tabs\' stripes and fills what lies over it', async ({ page, wvw }) => {
   await boardOpen(page, wvw);
   const borders = () => page.evaluate(() => Object.fromEntries([['map tabs', '.wvw-tab'], ['pane', '.wvw-subtabs .wvw-subtab'],
     ['region', '.hl-reg .wvw-subtab'], ['leaders', '.hl-step']].map(([what, all]) => {
@@ -228,8 +228,38 @@ test('in high contrast the chosen button has a border the others lack', async ({
   })));
   const none = { 'map tabs': '0px / 0px', pane: '0px / 0px', region: '0px / 0px', leaders: '0px / 0px' };
   expect(await borders(), 'outside high contrast, none').toEqual(none);
-  await page.emulateMedia({ forcedColors: 'active' });
+  const tabs = () => page.locator('.wvw-tab').evaluateAll(all => all.map(e => {
+    const stripe = getComputedStyle(e, '::after');
+    return { text: getComputedStyle(e).color, content: stripe.content, paint: stripe.backgroundColor,
+      top: stripe.top, height: stripe.height, short: e.clientWidth - parseFloat(stripe.width) };
+  }));
+  const grounds = () => page.locator('.wvw-hud-btn, .wvw-hud-note, .wvw-zoom button')
+    .evaluateAll(all => [...new Set(all.map(e => getComputedStyle(e).backgroundColor))]);
+  const plain = await tabs();
+  expect(plain.map(t => t.content), 'outside high contrast, the stripe is the shadow').toEqual(Array(4).fill('none'));
+  // Non-text contrast, 3:1 (WCAG 1.4.11), against a white and a black system ground.
+  const contrast = (paint, white) => {
+    const [r, g, b] = paint.match(/[\d.]+/g).map(Number).map(v => (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4));
+    const lum = .2126 * r + .7152 * g + .0722 * b;
+    return white ? 1.05 / (lum + .05) : (lum + .05) / .05;
+  };
+  for (const [colorScheme, ground, ink] of [['dark', 'rgb(0, 0, 0)', 'rgb(255, 255, 255)'], ['light', 'rgb(255, 255, 255)', 'rgb(0, 0, 0)']]) {
+    await page.emulateMedia({ forcedColors: 'active', colorScheme });
+    const forced = await tabs();
+    expect(forced.map(t => `${t.content} ${t.top} ${t.height}`), colorScheme).toEqual(Array(4).fill('"" 0px 2px'));
+    for (const t of forced) expect(Math.abs(t.short), `${colorScheme}: the stripe spans its tab`).toBeLessThan(1);
+    expect(new Set(forced.map(t => t.paint)).size, `${colorScheme}: a colour for each map`).toBe(4);
+    for (const t of forced) expect(contrast(t.paint, colorScheme === 'light'), `${colorScheme}: ${t.paint} seen`).toBeGreaterThanOrEqual(3);
+    expect([...new Set(forced.map(t => t.text))], `${colorScheme}: the tabs' text is still the system's`).toEqual([ink]);
+    expect(await grounds(), `${colorScheme}: corners, note and zoom, filled`).toEqual([ground]);
+  }
   expect(await borders(), 'chosen / others').toEqual(Object.fromEntries(Object.keys(none).map(k => [k, '2px / 0px'])));
+  // Pressed, ::after is the box that covers the place the tab sank from.
+  await page.locator('.wvw-tab:not(.is-active)').first().hover();
+  await page.mouse.down();
+  expect(await page.locator('.wvw-tab:active').evaluate(e => getComputedStyle(e, '::after').top), 'the press box').toBe('-3px');
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
 });
 
 test('in high contrast the chosen, hovered and focused controls stay marked and the floating lists are backed', async ({ page, wvw }) => {
@@ -311,7 +341,7 @@ test('in high contrast the bars keep their colours and their tracks, and the dot
   };
   await stay(['.standing-side-top .dot', '.skirmish-bar-fill', '.hl-dot', '.hl-split .hl-seg', '.hl-mid', '.news-dot'], ['.skirmish-bar-track']);
   expect(await unique('.hl-step', undefined, '::after'), 'the step lines, on white').toEqual([GREY]);
-  for (const sel of ['.hl-step-fill', '.movement-bar']) expect(await unique(sel), `${sel}: the text's colour`).toEqual([TEXT]);
+  for (const sel of ['.hl-step-fill', '.movement-bar', '.live-dot']) expect(await unique(sel), `${sel}: the text's colour`).toEqual([TEXT]);
   // White is also the forced colour here: its dark ring is what shows the middle mark kept.
   expect(await paints('.hl-mid', ['boxShadow']), 'the middle mark, ringed').not.toContain('none');
 
@@ -323,6 +353,7 @@ test('in high contrast the bars keep their colours and their tracks, and the dot
   await stay(['.trend-legend-dot', '.info-popover .pop-bar-fill'], ['.trend-time', rows]);
   expect(await unique('.trend-time-fill'), 'the block clock, in the system highlight').toEqual(['rgba(5, 0, 73, 0.8) none']);
   expect(await unique('.trend-time-tick'), 'its ticks, in the ground colour').toEqual(['rgb(255, 255, 255) none']);
+  expect(await unique('.trend-live-dot'), "the playing block's dot: the text's colour").toEqual([TEXT]);
   expect(await paints('.pop-bar-total .pop-bar-track'), 'the total has no track').toEqual(['rgba(0, 0, 0, 0) none']);
   await pop.getByRole('tab', { name: 'By map' }).click();
   await stay(['.bymap-key', '.bymap-bar.is-lead .bymap-fill'], []);
