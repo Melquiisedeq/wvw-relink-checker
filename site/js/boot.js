@@ -6,7 +6,7 @@ function loadLater(src, start, lost) {
   const s = document.createElement('script');
   s.src = src;
   s.onload = start;
-  if (lost) s.onerror = lost;
+  if (lost) s.onerror = () => { s.remove(); lost(); };
   document.head.appendChild(s);
 }
 function loadPanels() {
@@ -28,6 +28,7 @@ if (pageWhole) {
   });
   showStandingsSkeleton(standingsGridNA);
   showStandingsSkeleton(standingsGridEU);
+  readMarkedFavorite();
   refreshStandings().then(loadPanels, loadPanels); // the highlights and the news come once the standings are in
   fetchTimers();
   setInterval(updateRelinkBanner, 60000); // countdown display, and the pace of the teams notice's reads

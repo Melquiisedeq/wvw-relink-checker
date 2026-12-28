@@ -280,7 +280,9 @@ for (const reduced of [false, true]) {
   test(`the crest plays on the answer card and the card ends clean${reduced ? ' under reduced motion' : ''}`, async ({ page, wvw }) => {
     if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
     await load(page, wvw);
-    await search(page, wvw.guilds[0]);
+    // By keyboard: the page scrolls to the answer, and a pointer left on the Check would hover its arrow.
+    await field(page).fill(wvw.guilds[0]);
+    await field(page).press('Enter');
     const parts = page.locator('#searchAnswer .answer-fx-part');
     await expect(parts, 'the crest, the running light and the lit edge').toHaveCount(3);
     const seen = await card(page).evaluate(c => ({

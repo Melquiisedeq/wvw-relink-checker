@@ -119,12 +119,20 @@ async function fetchOwnApi(url, cache = 'no-cache', raw = false) {
 // Static catalogues go through 'default' so the browser cache answers; live match data keeps 'no-store'.
 const fetchJsonCached = (url) => fetchJson(url, 0, 'default');
 
-// A table kept from before the teams notice went up (teamsNoticeUpAt, js/relink.js) is the old month's, whatever its age.
-async function getWvwMaps() {
-  if (wvwMapCache && wvwMapCachedAt >= teamsNoticeUpAt
+// A table asked for before the teams notice went up (teamsNoticeUpAt, js/relink.js) is the old month's, whatever its age;
+// `since` asks for one no older than that. Whoever asks while a table that serves is on its way shares it.
+async function getWvwMaps(since = 0) {
+  const from = Math.max(since, teamsNoticeUpAt);
+  if (wvwMapCache && wvwMapCachedAt >= from
     && Date.now() - wvwMapCachedAt < WVW_MAP_TTL_MS) return wvwMapCache;
-  const askedAt = Date.now();
+  if (wvwMapAsk && wvwMapAsk.askedAt >= from) return wvwMapAsk.tables;
+  const ask = { askedAt: Date.now() };
+  ask.tables = askWvwMaps(ask.askedAt);
+  wvwMapAsk = ask;
+  try { return await ask.tables; } finally { if (wvwMapAsk === ask) wvwMapAsk = null; }
+}
 
+async function askWvwMaps(askedAt) {
   const [na, eu] = await Promise.all([
     fetchJson(`${API_BASE}/wvw/guilds/na`, 0, 'no-store', SLOW_REQUEST_TIMEOUT_MS),
     fetchJson(`${API_BASE}/wvw/guilds/eu`, 0, 'no-store', SLOW_REQUEST_TIMEOUT_MS)
@@ -134,9 +142,12 @@ async function getWvwMaps() {
     throw new Error('Unexpected API response shape for wvw/guilds');
   }
 
-  wvwMapCache = { na, eu };
-  wvwMapCachedAt = askedAt;   // when it was asked: a notice raised mid-flight outdates it
-  return wvwMapCache;
+  const maps = { na, eu, askedAt };   // when it was asked: a notice raised mid-flight outdates it
+  if (askedAt >= wvwMapCachedAt) {
+    wvwMapCache = maps;
+    wvwMapCachedAt = askedAt;
+  }
+  return maps;
 }
 
 async function resolveGuildId(rawName) {

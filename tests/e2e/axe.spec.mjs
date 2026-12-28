@@ -5,6 +5,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from './support/fixtures.mjs';
+import { favoriteGuild } from './support/scenarios.mjs';
 import { check, firstTier, load, openMap, phone } from './support/steps.mjs';
 
 const RULES = ['color-contrast', 'button-name', 'link-name', 'input-button-name', 'label', 'aria-allowed-attr',
@@ -46,6 +47,18 @@ test.describe('axe', { tag: '@advisory' }, () => {
     const { violations } = result;
     report('after a search', result);
     expect(violations, 'axe violations after a search').toEqual([]);
+  });
+
+  test('with a favorite marked, on the board and on its answer', async ({ page, wvw }) => {
+    const { name } = await favoriteGuild(page);
+    await load(page, wvw);
+    await check(page, wvw, name);
+    await expect(page.locator('.fav-mine')).toHaveCount(1);
+    await expect(page.locator('.fav-pick.is-on')).toBeVisible();
+    const result = await scan(page);
+    const { violations } = result;
+    report('favorite marked', result);
+    expect(violations, 'axe violations with a favorite marked').toEqual([]);
   });
 
   test('with the recent guilds open', async ({ page, wvw }) => {

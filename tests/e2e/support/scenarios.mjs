@@ -447,3 +447,32 @@ export async function copyTaken(page, wvw, { extra = 0, count = null } = {}) {
   });
   return served;
 }
+
+// A guild of the NA tables on the focus match's `color` team, found by its name or its id, and with `kept` the
+// favorite this browser already holds (asked `ago` ms before the page opens). `picture` is what the game gives of it:
+// 'emblem' (drawn here in black, the recording's being transparent), 'none' (the guild has none) or 'error' (the emblem's
+// images do not come). `color` and `picture` may be changed in the returned object while the page is open.
+export async function favoriteGuild(page, { color = 'red', picture = 'emblem', kept = true, ago = 1000, name = 'Lanterns Of The Deep Wood', tag = 'LDW' } = {}) {
+  const GAME = 'https://api.guildwars2.com/v2/';
+  const id = 'AAAAAAAA-0000-4000-8000-000000000220';
+  const match = recordedJson(GAME + 'wvw/matches?ids=all').find(m => m.id === FOCUS);
+  const teamOf = c => match.all_worlds[c].find(n => n >= 10000);
+  const state = { id, name, tag, color, picture, get teamId() { return String(teamOf(state.color)); } };
+  const emblem = { background: { id: 23, colors: [93] }, foreground: { id: 120, colors: [2, 2] }, flags: [] };
+  state.tables = await answer(page, GAME + 'wvw/guilds/na', () => (state.color ? { [id]: teamOf(state.color) } : {}));
+  state.asks = await answer(page, `${GAME}guild/${id}`, () => ({ id, name, tag, ...(state.picture === 'none' ? {} : { emblem }) }));
+  await answer(page, `${GAME}guild/search?name=${encodeURIComponent(name)}`, [id]);
+  await page.route('https://render.guildwars2.com/**', route => (state.picture === 'error'
+    ? route.fulfill({ status: 404, headers: { 'Access-Control-Allow-Origin': '*' } })
+    : route.fulfill({ status: 200, contentType: 'image/svg+xml', headers: { 'Access-Control-Allow-Origin': '*' },
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><path d="M64 10 112 40 98 104 64 120 30 104 16 40ZM64 34 46 74h36Z" fill-rule="evenodd"/></svg>' })));
+  if (kept) {
+    // Once per tab: a reload finds what the page left there.
+    await page.addInitScript(([key, mark, before]) => {
+      if (sessionStorage.getItem('favorite planted')) return;
+      sessionStorage.setItem('favorite planted', '1');
+      localStorage.setItem(key, JSON.stringify({ ...mark, askedAt: Date.now() - before }));
+    }, ['wvw-relink-checker:favorite-guild', { id, name, teamId: state.teamId }, ago]);
+  }
+  return state;
+}

@@ -112,7 +112,7 @@ test('lookUp: found on a live week, its team, tier, region and rivals; the game\
   const color = g.p.call('colorForTeam', openMatch, team);
   const rivals = ['red', 'blue', 'green'].filter((c) => c !== color)
     .map((c) => ({ color: c, name: g.p.call('getTeamName', g.p.call('matchTeamId', openMatch, c)) }));
-  assert.deepEqual(out, { ok: true, guild: NAME, teamId: team, team: g.p.call('getTeamName', team), region: 'NA',
+  assert.deepEqual(out, { ok: true, id: ID, askedAt: g.p.run('wvwMapCachedAt'), guild: NAME, teamId: team, team: g.p.call('getTeamName', team), region: 'NA',
     color, tier: openMatch.id.split('-')[1], opp: rivals });
 });
 

@@ -233,8 +233,10 @@ const WEEK_END_LOOK_MS = 30 * 1000;   // the longest wait: a timer set before a 
 
 function drawRegion(gridEl, matches, label) {
   liveBoards.set(label, { gridEl, matches, live: matches.filter(matchIsLive) });
+  withFavorite(() => holdFavoriteTurn());
   renderStandingsRegion(gridEl, matches);
   paintGuildFound(gridEl, false);
+  withFavorite(() => paintFavorite());
   markAfterRepaint();
 }
 
