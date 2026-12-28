@@ -239,7 +239,7 @@ function drawRegion(gridEl, matches, label) {
 }
 
 // The instant a match on show ends, its region is drawn again from the bodies in hand, reading nothing: until the next
-// load the ended week's numbers would pass for live ones.
+// load the ended week's numbers would pass for live ones. The search's card is looked at too (renewAnswer).
 function watchWeekEnd() {
   clearTimeout(weekEndTimer);
   let ended = false;
@@ -253,8 +253,9 @@ function watchWeekEnd() {
     showArrow();
     if (bannerMayDraw) updateRelinkBanner();
   }
+  renewAnswer();
   const ends = [...liveBoards.values()].flatMap((b) => b.live.map((m) => Date.parse(m.end_time)));
-  if (ends.length) weekEndTimer = setTimeout(watchWeekEnd, Math.min(Math.max(0, Math.min(...ends) - steadyNow()), WEEK_END_LOOK_MS));
+  if (ends.length || shownAnswer) weekEndTimer = setTimeout(watchWeekEnd, Math.min(Math.max(0, Math.min(...ends) - steadyNow()), WEEK_END_LOOK_MS));
 }
 
 // Draws a grid again under an open popover: its button takes the place of the new one of the same name, the popover

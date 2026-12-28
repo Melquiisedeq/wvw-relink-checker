@@ -288,6 +288,44 @@ test('a team whose match is not in the game data, or has ended: the answer has n
   await expect(card(page).locator('.search-rival, .search-go')).toHaveCount(0);
 });
 
+// The card on screen over the turn: the week it was asked in ends, the game still answers the old one for a while,
+// then the guild's team is in another tier.
+test.describe('the answer over the week turn', () => {
+  test.use({ clock: 'playwright' });
+  test('the card changes to the new tier and rivals on its own, once the game has turned', async ({ page, wvw }) => {
+    const [G, T] = ['AAAAAAAA-0000-4000-8000-000000000005', Number(recordedJson(ALL).find(m => m.id === '1-4').all_worlds.red.find(n => n >= 10000))];
+    const at = ms => iso(wvw.opensAt + ms);
+    const week = recordedJson(ALL).map(m => ({ ...m, start_time: at(10 * MIN - WEEK), end_time: at(10 * MIN) }));
+    // Tiers 3 and 4 of NA trade their teams.
+    const lineup = id => week.find(m => m.id === id).all_worlds;
+    const turned = week.map(m => ({ ...m, start_time: at(10 * MIN), end_time: at(10 * MIN + WEEK),
+      all_worlds: m.id === '1-3' ? lineup('1-4') : m.id === '1-4' ? lineup('1-3') : m.all_worlds }));
+    const list = await serveList(page, week);
+    await answer(page, GAME + 'wvw/guilds/na', { [G]: T });
+    await answer(page, `${GAME}guild/${G}`, { id: G, name: 'Kept Guild', tag: 'KPT' });
+    const world = await answer(page, `${GAME}wvw/matches?world=${T}`, week.find(m => m.id === '1-4'));
+    await load(page, wvw);
+    await check(page, wvw, G);
+    await expect(card(page).locator('.search-tier b')).toHaveText('Tier 4');
+    await card(page).locator('.search-close').focus();
+
+    await jump(page, wvw, 11 * MIN);
+    await expect(card(page).locator('.search-tier b'), 'the game still on the old week: the card stays').toHaveText('Tier 4');
+    await expect(page.locator('#searchAnswer .search-err')).toHaveCount(0);
+
+    list.off();
+    world.off();
+    await serveList(page, turned);
+    await answer(page, `${GAME}wvw/matches?world=${T}`, turned.find(m => m.id === '1-3'));
+    await jump(page, wvw, 10 * MIN, { times: 10 });
+    await expect(card(page).locator('.search-tier b'), 'no Check since').toHaveText('Tier 3');
+    await expect(card(page).locator('.search-rival span:last-child'))
+      .toHaveText(await teamNames(page, TEAMS.filter(c => colorOf(turned.find(m => m.id === '1-3'), T) !== c)
+        .map(c => String(turned.find(m => m.id === '1-3').all_worlds[c].find(n => n >= 10000)))));
+    await expect(card(page).locator('.search-close'), 'the keyboard where it was').toBeFocused();
+  });
+});
+
 // ---- the week memory -----------------------------------------------------------
 // A load sees 1-2 and 1-3 on a new week with each other's teams; the next load, same profile, is served last week's
 // 1-2 and 1-3 everywhere: their cards show the new line-up by name, no score, no map, and the Check gets that line-up

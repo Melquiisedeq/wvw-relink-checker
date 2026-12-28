@@ -17,10 +17,15 @@ const SPOT_MS = 2500;
 const SPOT_RING = 3;
 // Below this the rails sit under the middle (css/layout.css), so the tier is always below the answer.
 const SEARCH_NARROW = '(max-width: 1399px)';
+// The waits between two renewals of a card that stays out of date: doubled from the first to the second.
+const RENEW_MIN_MS = 60 * 1000;
+const RENEW_MAX_MS = 10 * 60 * 1000;
 const searchAnswer = document.getElementById('searchAnswer');
 const recentGuildList = document.getElementById('recentGuildList');
 const found = { mark: null, markTimer: 0, watch: null, spot: null, hitTimer: 0, spotTimer: 0, arrow: null };
 let lastAsked = '';
+// The card on screen (holdAnswer), null with none.
+let shownAnswer = null;
 
 try { localStorage.removeItem(OLD_GUILDS_KEY); } catch { /* no storage: nothing kept either */ }
 
@@ -145,13 +150,14 @@ async function idUnknown(name, maps) {
 
 // What the game said, as the answer card reads it. A finished week, or one the page only
 // remembers, says nothing about the tier or the rivals: the team and its region stay.
-async function lookUp(name) {
+// `held` takes the guild's id and the end of the week the tier is of, for renewing the card.
+async function lookUp(name, held = {}) {
   let maps;
   try { maps = await getWvwMaps(); } catch { return { error: "Couldn't load WvW data. The connection may be slow.", retry: true }; }
   let guildId;
   let info;
   try {
-    guildId = await resolveGuildId(name);
+    guildId = held.id = await resolveGuildId(name);
     info = await getGuildInfo(guildId);
   } catch (e) {
     return e.notFound || (e.network && await idUnknown(name, maps))
@@ -165,6 +171,7 @@ async function lookUp(name) {
   const out = { ok: true, guild: info.name, teamId: link.teamId, team: getTeamName(link.teamId), region: link.region, color, tier: '', opp: [] };
   if (match && color && !match.fromMemory && matchIsLive(match)) {
     out.tier = String(match.id).split('-')[1] || '';
+    held.ends = match.end_time;
     out.opp = COLORS.filter((c) => c !== color).map((c) => ({ color: c, name: getTeamName(matchTeamId(match, c)) }));
   }
   return out;
@@ -182,16 +189,22 @@ async function run() {
   clearTimeout(found.hitTimer);
   dropStrip();
   if (found.spot) { found.spot.disconnect(); found.spot = null; }
+  shownAnswer = null;
   paintAnswer({ asking: true });
   runBtn.disabled = true;
   runBtn.innerHTML = '<span class="btn-pips"><span></span><span></span><span></span></span>';
   closePopover();
   let outcome = { error: 'Something went wrong partway through. Give it another try.', retry: true };
+  let held;
   // However it ends, the button comes back: otherwise it stays disabled.
   try {
     fx(() => sparksFrom(runBtn));
     let name;
-    do { name = lastAsked; outcome = await lookUp(name); } while (name !== lastAsked);
+    do {
+      name = lastAsked;
+      held = { askedAt: Date.now() };
+      outcome = await lookUp(name, held);
+    } while (name !== lastAsked);
     if (outcome.ok) {
       rememberGuild(outcome.guild);
       markFound(outcome.team);
@@ -204,7 +217,62 @@ async function run() {
     // Only as far as needed, and only the answer: the standings card is never scrolled to.
     (card || searchAnswer).scrollIntoView({ block: 'nearest' });
     fx(() => playAnswerCrest());
+    if (outcome.ok) holdAnswer(outcome, held);
   }
+}
+
+// ---- the card kept up to date ----------------------------------------------------------------
+// The new teams and the new week leave the card saying the old ones: it is asked again by the guild's id.
+function holdAnswer(o, held) {
+  shownAnswer = { ...held, o, why: '0|', wait: RENEW_MIN_MS, nextAt: Date.now() + RENEW_MIN_MS, busy: false };
+  watchWeekEnd();   // its 30 s look is what asks again, with or without a board drawn
+}
+
+// Why the card is out of date, null when it is not: asked before the teams notice went up, its week over, or no tier.
+// The text changes with a new reason.
+function answerStale(a) {
+  const notice = a.askedAt < teamsNoticeUpAt ? teamsNoticeUpAt : 0;
+  const over = a.o.tier && !matchIsLive({ end_time: a.ends }) ? a.ends : '';
+  return notice || over || !a.o.tier ? `${notice}|${over}` : null;
+}
+
+// Called when the teams notice goes up and by watchWeekEnd. A new reason asks at once; the same one, after its wait.
+async function renewAnswer() {
+  const a = shownAnswer;
+  if (!a || a.busy || document.visibilityState === 'hidden') return;
+  const why = answerStale(a);
+  if (why === null) return;
+  if (why !== a.why) { a.why = why; a.wait = 0; }
+  else if (Date.now() < a.nextAt) return;
+  a.wait = Math.min(a.wait * 2 || RENEW_MIN_MS, RENEW_MAX_MS);
+  a.busy = true;
+  const next = { askedAt: Date.now() };
+  const o = await lookUp(a.id, next);
+  a.busy = false;
+  a.nextAt = Date.now() + a.wait;
+  if (shownAnswer !== a) return;   // closed, or another search, while the game was answering
+  // A failure, or the same team with no tier (the game still on the old week): the card stays, out of date.
+  if (o.ok && (o.tier || o.teamId !== a.o.teamId)) {
+    const said = (x) => JSON.stringify([x.guild, x.team, x.region, x.tier, x.color, x.opp]);
+    const changed = said(o) !== said(a.o);
+    // Nothing on the board goes on naming the old team: its mark still waiting to be seen, or the strip and its mark.
+    if (o.teamId !== a.o.teamId && (guildFound || (found.mark && !found.mark.started))) {
+      clearTimeout(found.hitTimer);
+      dropStrip();
+      dropMark();
+    }
+    Object.assign(a, next, { o, why: '0|' });
+    if (changed) repaintAnswer(o);   // untouched when it says the same: a live region would read it again
+  }
+}
+
+// The card drawn again where it is: no scroll, no effect, the keyboard kept on the same control.
+function repaintAnswer(o) {
+  const had = searchAnswer.contains(document.activeElement) ? document.activeElement.className : '';
+  paintAnswer(o);
+  if (!had) return;
+  const go = had === 'search-go' && searchAnswer.querySelector('.search-go');
+  (go && go.style.visibility !== 'hidden' ? go : searchAnswer.querySelector('.search-close')).focus({ preventScroll: true });
 }
 
 function paintAnswer(o) {
@@ -241,6 +309,7 @@ function closeAnswer(e) {
   for (const r of document.querySelectorAll('.tier-spot')) r.remove();
   for (const m of document.querySelectorAll('.tier-dimmed')) m.classList.remove('tier-dimmed');
   searchAnswer.textContent = '';
+  shownAnswer = null;
   if (e.detail > 0) return;
   focusQuietly = true;
   guildInput.focus();
