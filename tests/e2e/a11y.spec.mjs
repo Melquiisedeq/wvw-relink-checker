@@ -4,8 +4,9 @@
 // What the keyboard reaches on the map and in the search, and high contrast.
 import { test, expect } from './support/fixtures.mjs';
 import { answer, fail } from './support/faults.mjs';
-import { MIN, awayAndBack } from './support/scenarios.mjs';
-import { boardOpen, check, later, load, phone, search } from './support/steps.mjs';
+import { FOCUS, MIN, awayAndBack } from './support/scenarios.mjs';
+import { boardOpen, check, jump, later, load, phone, search, stopClock } from './support/steps.mjs';
+import { gw2 } from './support/gw2.mjs';
 import { keptMatch, waypointIdOf } from './support/page.mjs';
 
 const ALL = 'https://api.guildwars2.com/v2/wvw/matches?ids=all';
@@ -330,4 +331,109 @@ test('in high contrast the bars keep their colours and their tracks, and the tea
   await search(page, wvw.guilds[0]);
   await stay(['.search-rival .search-dot'], []);
   await wvw.settle();
+});
+
+// ---- a balloon gives the focus back -----------------------------------------
+const inHighlights = (page, name) => page.getByRole('region', { name: /^Highlights, / }).getByRole('button', { name });
+const mapUp = page => expect(page.locator(`${POP} .wvw-plot g[role='button']`).first()).toBeAttached();
+
+test('a map opened from a Highlights tile gives the focus back to that tile, on screen; the next balloon does not', async ({ page, wvw }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await load(page, wvw);
+  const closings = {
+    Escape: () => page.keyboard.press('Escape'),
+    'the X': () => page.locator(POP).getByRole('button', { name: 'Close' }).press('Enter'),
+    'the backdrop': () => page.locator('.info-popover-backdrop').click({ position: { x: 2, y: 2 } }),
+  };
+  for (const [name, close] of Object.entries(closings)) {
+    const tile = inHighlights(page, name === 'the X' ? /^Busiest map/ : /^Hottest fight/);
+    await tile.focus();
+    await page.keyboard.press('Enter');
+    await mapUp(page);
+    const at = await page.evaluate(() => window.scrollY);
+    await close();
+    await expect(page.locator(POP), name).toHaveCount(0);
+    await expect(tile, `${name}: the tile`).toBeFocused();
+    await expect(tile, `${name}: the tile on screen`).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => window.scrollY), `${name}: a tile still on screen moves nothing`).toBe(at);
+  }
+  const maps = page.locator('.tier-map-btn').first();
+  await maps.press('Enter');
+  await mapUp(page);
+  await page.keyboard.press('Escape');
+  await expect(maps, 'opened from its own button').toBeFocused();
+});
+
+test('closing a map leaves the page where the person scrolled it; a balloon that closes by itself does not move it', async ({ page, wvw }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await load(page, wvw);
+  const tile = inHighlights(page, /^Hottest fight/);
+  await tile.press('Enter');
+  await mapUp(page);
+  await page.evaluate(() => window.scrollBy(0, 1500));
+  // A line gained above the tile while the person was away from it.
+  await page.evaluate(() => { document.body.style.paddingTop = '16px'; });
+  const at = await page.evaluate(() => window.scrollY);
+  await page.keyboard.press('Escape');
+  await expect(tile).toBeFocused();
+  await expect(tile, 'the tile, left behind by the scroll').not.toBeInViewport();
+  expect(await page.evaluate(() => window.scrollY)).toBe(at);
+  // A new width closes the balloon and lays the page out again, its button far down.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // The resize is told on the next frame, and would close a balloon opened before it.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const button = page.locator('#standingsGridNA > .standing-match').last().getByRole('button', { name: /^Show guilds on / }).last();
+  await button.press('Enter');
+  await expect(page.locator(POP)).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator(POP)).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await expect(button, 'not pulled to it').not.toBeInViewport();
+  // Scrolled back up, away from where the balloon was opened: the close stays there.
+  await button.press('Enter');
+  await expect(page.locator(POP)).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.keyboard.press('Escape');
+  await expect(button).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY), 'left at the top').toBe(0);
+  // The page takes the button above the screen, with nobody scrolling.
+  await button.scrollIntoViewIfNeeded();
+  await button.press('Enter');
+  await expect(page.locator(POP)).toBeVisible();
+  await page.evaluate(() => { document.documentElement.style.overflowAnchor = 'none'; document.body.style.marginTop = '-900px'; });
+  await expect(button).not.toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(button, 'brought down from above').toBeInViewport({ ratio: 1 });
+});
+
+// The Highlights painted again under the open map: kills counted on, then the turn of the week, whose Busiest map tile
+// has nothing to open.
+test.describe('the Highlights painted again under the map a tile opened', () => {
+  test.use({ clock: 'playwright', timeline: gw2.match(FOCUS).resetOnTime().advance(12).pageOpens().advance(5).newWeek().advance(30), viewport: { width: 390, height: 844 } });
+
+  test('the new tile takes the focus; with no tile to take it, the match\'s Maps button does, brought to the screen', async ({ page, wvw }) => {
+    await load(page, wvw);
+    await stopClock(page, wvw);
+    const hot = inHighlights(page, /^Hottest fight/);
+    let was = await hot.elementHandle();
+    await hot.press('Enter');
+    await mapUp(page);
+    await jump(page, wvw, 5 * MIN);
+    await expect.poll(() => was.evaluate(e => e.isConnected), 'the tile, painted again').toBe(false);
+    await page.keyboard.press('Escape');
+    await expect(hot).toBeFocused();
+    await expect(hot).toBeInViewport({ ratio: 1 });
+
+    const busy = inHighlights(page, /^Busiest map/);
+    await busy.press('Enter');
+    await mapUp(page);
+    await jump(page, wvw, wvw.timeline.end + 3 * MIN - await wvw.now() + wvw.recordedAt);
+    await page.clock.runFor(MIN);
+    await wvw.settle();
+    await expect(busy, 'nothing to open in the new week yet').toHaveCount(0);
+    await page.locator(POP).getByRole('button', { name: 'Close' }).press('Enter');
+    const focused = page.locator(':focus');
+    await expect(focused).toHaveAccessibleName(/Tier \d/);
+    await expect(focused, 'the Maps button, on screen').toBeInViewport({ ratio: 1 });
+  });
 });
