@@ -39,15 +39,23 @@ test.describe('a tier whose objective lists are blank', () => {
     expect([...new Set(seen)], 'owners drawn').toEqual(['neutral']);
     expect((await titles(page)).every(t => / · Neutral$/.test(t)), 'every marker names Neutral').toBe(true);
     await expect(page.locator(WAITING)).toBeVisible();
-    await page.setViewportSize({ width: 1280, height: 650 });
-    const under = await page.evaluate(sel => {
-      const line = document.createRange();
-      line.selectNodeContents(document.querySelector(sel));
-      const t = line.getBoundingClientRect();
-      return [...document.querySelectorAll('.info-popover .wvw-zoom button')].map(b => b.getBoundingClientRect())
-        .filter(b => b.left < t.right && b.right > t.left && b.top < t.bottom && b.bottom > t.top).length;
-    }, WAITING);
-    expect(under, 'zoom buttons over the line in a low window').toBe(0);
+    // A phone, a tablet, a low window and a low wide one: the zoom buttons never cover the line.
+    for (const [width, height] of [[360, 740], [500, 900], [1280, 650], [900, 500]]) {
+      await page.setViewportSize({ width, height });
+      const { under, early } = await page.evaluate(sel => {
+        const el = document.querySelector(sel), line = document.createRange();
+        line.selectNodeContents(el);
+        const t = line.getBoundingClientRect(), box = el.getBoundingClientRect();
+        const [, stop, unit] = getComputedStyle(el).backgroundImage.match(/([\d.]+)(px|%)\)$/);
+        return {
+          early: (unit === '%' ? stop / 100 * box.height : +stop) - (t.top - box.top),
+          under: [...document.querySelectorAll('.info-popover .wvw-zoom button')].map(b => b.getBoundingClientRect())
+            .filter(b => b.left < t.right && b.right > t.left && b.top < t.bottom && b.bottom > t.top).length,
+        };
+      }, WAITING);
+      expect.soft(under, `zoom buttons over the line at ${width}x${height}`).toBe(0);
+      expect.soft(early, `px of the line above its full dark ground at ${width}x${height}`).toBeLessThanOrEqual(0);
+    }
     await expect(page.locator(WAITING)).toHaveText(/Just after reset/);
   });
 
