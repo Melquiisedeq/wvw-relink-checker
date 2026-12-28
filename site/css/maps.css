@@ -264,6 +264,12 @@
   /* Narrower cells: "TOWER" and "KEEP" would touch at the header's spacing. */
   .wvw-board-head .wvw-board-counts{letter-spacing:0;}
 }
+/* The narrowest phones: the four columns and PPT leave no room for the usual side padding and gaps. */
+@media (max-width:276px){
+  .wvw-board{padding-left:2px;padding-right:2px;}
+  .wvw-board-row{column-gap:1px;}
+  .wvw-board-row.is-picked .wvw-board-team{padding-left:0;text-indent:4px;}
+}
 
 /* Over the plot, never inside the SVG, which is the camera and would pan and zoom away.
    Height follows the width at 35:1, never under 4px. */
