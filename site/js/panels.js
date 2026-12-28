@@ -25,7 +25,6 @@ function standingsBoard(matches) {
 
 function renderStandingsRegion(gridEl, matches) {
   const sorted = matches.length ? standingsBoard(matches) : [];
-  if (typeof labTierOrder === 'function') labTierOrder(sorted);   // LAB (never merged)
   if (patchStandingsRegion(gridEl, sorted)) return;
   unwatchTiersOf(gridEl);
   gridEl.textContent = '';

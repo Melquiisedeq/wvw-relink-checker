@@ -1,4 +1,4 @@
-/* LAB - never merged. The toggle panel; copy to site/css/lab.css on the lab branch. */
+/* LAB - never merged. The panel, and my guild's mark in three looks. */
 /* ---- the panel ---------------------------------------------------- */
 .lab-panel{
   position:fixed;right:12px;bottom:12px;z-index:80;
@@ -21,10 +21,8 @@
 .lab-body[hidden]{display:none;}
 .lab-head{margin-bottom:2px;color:var(--accent);}
 .lab-head strong{text-transform:uppercase;letter-spacing:.06em;font-size:.74rem;}
-.lab-check{display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;margin-top:4px;}
-.lab-check input,.lab-radios input{accent-color:var(--accent);margin:0;}
-.lab-sub{padding-left:20px;display:flex;flex-direction:column;gap:4px;}
-.lab-sub-row{flex-direction:row;align-items:center;flex-wrap:wrap;gap:4px 10px;}
+
+.lab-radios input{accent-color:var(--accent);margin:0;}
 .lab-radios{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:2px 8px;}
 .lab-radios label{display:inline-flex;align-items:center;gap:3px;cursor:pointer;}
 .lab-sr-legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
@@ -51,51 +49,61 @@
 }
 .lab-caption.is-on{visibility:visible;}
 
-/* ---- the mark, in every setup: a 24px target that takes no room from the name -------- */
-.standings-grid .lab-mark,.search-card .lab-mark{
-  --lit:color-mix(in srgb,var(--side-rail,#7fd6f2) 28%,#fff);
-  --quiet:color-mix(in srgb,var(--side-rail,#7fd6f2) 62%,#fff);
-  display:grid;place-items:center;z-index:2;width:24px;height:24px;min-width:0;min-height:0;margin:0;padding:0;flex:none;
-  border:0;border-radius:0;background:none;box-shadow:none;text-shadow:none;cursor:pointer;transform:none;
-}
-[data-lab-setup] .standing-side .dot{pointer-events:none;}   /* it lies on the button in A and B */
-.lab-mark svg{display:none;overflow:visible;fill:transparent;stroke:var(--quiet);stroke-width:1.5;stroke-linejoin:round;transition:fill .25s ease,stroke .25s ease,opacity .25s ease;}
-.lab-mark:focus-visible{outline:2px solid var(--accent-bright);outline-offset:-1px;}
-:is([data-lab-setup=a],[data-lab-setup=c]) .lab-mark-glyph{display:block;width:9px;height:12px;}
-.lab-mark[aria-pressed=true] svg{fill:var(--lit);stroke:var(--lit);opacity:1;}
-@media (hover:hover){.lab-mark:hover svg{stroke:#fff;opacity:1;}}
+/* ---- D: the game's house where the colour dot was ---------------------------- */
+.lab-house{display:block;width:14px;height:14px;fill:currentColor;}
+.standing-side.lab-home .dot{background:none;box-shadow:none;overflow:visible;}
+/* Larger than the dot's box and out of the flow: the name keeps its width. */
+.standing-side .dot .lab-house{position:absolute;left:50%;top:50%;transform:translate(-50%,-55%);color:#fff;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6));}
+@container (max-width:644px){.standing-side .dot .lab-house{width:13px;height:13px;}}
 
-/* A: the bookmark stands where the colour dot was, in the team's colour. */
-[data-lab-setup=a] .standing-side .dot{background:none;box-shadow:none;}
-[data-lab-setup=a] .standing-side .lab-mark{grid-column:2;grid-row:1;margin:-4px -8px;}
-[data-lab-setup=a] .standing-side .lab-mark-glyph{stroke:color-mix(in srgb,var(--side-rail) 80%,#fff);}
-[data-lab-setup=a] .standing-side .lab-mark[aria-pressed=true] .lab-mark-glyph{stroke:var(--lit);}
-[data-lab-setup=a] .lab-mine > .side-frame{--ink:color-mix(in srgb,var(--side-rail) 22%,#fff);}
-
-/* B: a short ribbon hung from the card's top edge, over the colour dot and clear of it. */
-[data-lab-setup=b] .lab-mark-ribbon{display:block;width:10px;height:12px;}
-[data-lab-setup=b] .standing-side .lab-mark{grid-column:2;grid-row:1;align-self:start;place-items:start center;height:28px;margin:-7px -8px -28px;}
-[data-lab-setup=b] .lab-mark svg{stroke-width:1.6;fill:rgba(0,0,0,.18);opacity:.8;}
-[data-lab-setup=b] .lab-mark[aria-pressed=true] svg{fill:var(--lit);opacity:1;}
-
-/* C: the bookmark in the bottom left corner, the card's left edge lit. */
-[data-lab-setup=c] .standing-side > .lab-mark{grid-column:1 / -1;grid-row:3;margin:-6px 0 -6px -4px;}
-[data-lab-setup=c] .standing-side > .skirmish-bar-row{padding-left:20px;}
-[data-lab-setup=c] .standing-side .lab-mark svg{opacity:.75;}
-[data-lab-setup=c] .standing-side .lab-mark[aria-pressed=true] svg{opacity:1;}
-[data-lab-setup=c] .lab-mine > .side-frame::before{
-  content:'';position:absolute;left:0;top:10px;bottom:0;width:3px;background:color-mix(in srgb,var(--side-rail) 22%,#fff);
+/* ---- E: the emblem behind the numbers, cut by the card's own shape ------------------- */
+.standing-side > .lab-crest{
+  position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;
 }
-@container tier (max-width:240px){
-  [data-lab-setup=c] .standing-side > .lab-mark{grid-row:4;}
+.lab-crest .lab-emblem{
+  position:absolute;left:50%;top:50%;height:150%;aspect-ratio:1;transform:translate(-50%,-50%);opacity:.45;
 }
+.lab-emblem-ground{opacity:.3;}
+/* The wide card has a free column between the name and the numbers: the emblem stands there whole. */
 @container tier (min-width:645px){
-  [data-lab-setup=c] .standing-side > .lab-mark{grid-column:1;grid-row:2;margin:-6px -2px;}
-  [data-lab-setup=c] .standing-side > .skirmish-bar-row{padding-left:0;}
+  .standing-side > .lab-crest{grid-column:5 / 6;overflow:visible;}
+  .lab-crest .lab-emblem{height:100%;opacity:.6;}
 }
 
-/* The search's answer: over the tier's badge, clear of the close button's target. */
-.search-card .lab-mark{position:absolute;top:8px;right:42px;}
-.search-card .lab-mark-glyph{width:12px!important;height:16px!important;}
-[data-lab-setup=b] .search-card .lab-mark{top:0;height:32px;place-items:start center;}
-[data-lab-setup=c] .search-card.lab-mine{box-shadow:inset 4px 0 0 color-mix(in srgb,var(--search-c) 22%,#fff);}
+/* ---- F: the search's strip, kept: the emblem and the guild's name --------------------- */
+.lab-strip{align-items:center;gap:6px;}
+/* Taller than its line, the strip's padding takes the rest: the strip keeps the search's height. */
+.lab-strip-pic{flex:none;display:grid;place-items:center;width:20px;height:20px;margin:-3px 0;color:#fff;}
+.lab-strip-pic .lab-emblem{width:24px;height:24px;}
+
+.found-mark.lab-once{box-shadow:none;animation:none;}
+
+/* ---- choosing, 1: the line at the foot of the search's answer ------------------------- */
+.lab-pick{
+  display:flex;align-items:center;gap:10px;min-height:44px;margin:10px -10px -12px -12px;padding:0 14px 0 14px;
+  background:rgba(0,0,0,.18);color:var(--muted);font-size:.9rem;font-weight:600;cursor:pointer;
+}
+.lab-pick[hidden]{display:none;}
+.lab-pick:hover{background:rgba(255,255,255,.05);}
+.lab-pick input{
+  flex:none;width:20px;height:20px;margin:0;appearance:none;-webkit-appearance:none;cursor:pointer;border-radius:5px;
+  border:1.5px solid color-mix(in oklab,var(--search-c) 55%,#cfd8e3);background:rgba(0,0,0,.35);
+  display:grid;place-items:center;
+}
+.lab-pick input::after{content:"";width:10px;height:5px;margin-top:-3px;border:solid #10151b;border-width:0 0 2.5px 2.5px;transform:rotate(-45deg);visibility:hidden;}
+.lab-pick input:checked{background:#f2f6fa;border-color:#f2f6fa;}
+.lab-pick input:checked::after{visibility:visible;}
+.lab-pick:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:-2px;}
+.lab-pick .lab-house{width:18px;height:18px;margin-left:auto;margin-right:12px;visibility:hidden;}
+.lab-pick.is-on{background:color-mix(in oklab,var(--search-c) 34%,transparent);color:#fff;}
+.lab-pick.is-on .lab-house{visibility:visible;}
+
+/* ---- choosing, 2: the house at the right of each recent guild -------------------------- */
+.recent-guild .lab-pin{
+  flex:none;display:grid;place-items:center;width:44px;height:44px;min-height:0;margin:0 -10px 0 auto;padding:0;border:0;border-radius:10px;
+  background:none;box-shadow:none;color:#5d6876;cursor:pointer;
+}
+.recent-guild .lab-pin .lab-house{width:18px;height:18px;}
+.recent-guild .lab-pin:hover{color:#aeb9c7;background:rgba(255,255,255,.06);}
+.recent-guild .lab-pin[aria-pressed=true]{color:#fff;}
+.recent-guild .lab-pin.is-at{outline:2px solid var(--accent);outline-offset:-4px;}

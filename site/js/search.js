@@ -357,8 +357,8 @@ function answerCard(o) {
   close.setAttribute('aria-label', 'Close the search result');
   close.addEventListener('click', closeAnswer);
   card.appendChild(close);
-  if (typeof labAnswerMark === 'function') labAnswerMark(card, o);   // LAB (never merged)
-  if (!o.tier) return card;
+  const mark = () => { if (typeof labAnswerMark === 'function') labAnswerMark(card, o); };   // LAB (never merged)
+  if (!o.tier) { mark(); return card; }
   const rivals = el('div', 'search-rivals');
   rivals.appendChild(el('span', 'search-vs', 'vs'));
   for (const r of o.opp) {
@@ -374,6 +374,7 @@ function answerCard(o) {
   const foot = el('div', 'search-card-foot');
   foot.append(rivals, go);
   card.appendChild(foot);
+  mark();
   found.arrow = { o, go, close };
   showArrow();
   return card;
