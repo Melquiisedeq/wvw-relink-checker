@@ -2912,6 +2912,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   // the most (a tie: tab order), never on a refresh.
   const pickFocus = (spec, fromClick) => {
     clearTimeout(focusTimer);
+    const was = focusPick;
     focusPick = spec;
     focusSpot = null;
     focusAlso = false;
@@ -2925,7 +2926,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
       else if (!sumOf(n)) focusLive.textContent = `${words}: none on any map right now`;
     }
     if (moveTo) show(moveTo);
-    paintFocus();
+    keepBoardFocus(was, true, paintFocus);
   };
   // spotlight({ ids } or { color, type }, { map, el, ms }): lit only on that map's tab, for as long as el is pointed
   // at, or for ms (bar: the map's bar follows it too). A null spec puts the pick back: only el's own spotlight, when
@@ -2995,21 +2996,32 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     pickFocus(null);
     return true;
   };
-  // paintMapBoard rebuilds the board; a key held on it is put back.
-  const boardSpot = (el) => (el.classList.contains('wvw-focus-pill') ? 'pill'
-    : `${(el.closest('[data-focus-color]') || el).dataset.focusColor || ''}|${el.dataset.focusType || ''}`
-      + `|${el.classList.contains('wvw-board-team')}`);
-  const paintBoard = (m, live) => {
-    const had = board.contains(document.activeElement) ? boardSpot(document.activeElement) : null;
+  // paintMapBoard rebuilds the board and a cleared pick takes its pill away; a focus held there is put back.
+  const boardSpot = (el) => {
+    if (el.classList.contains('wvw-focus-go')) return `go|${el.textContent}`;
+    return `${(el.closest('[data-focus-color]') || el).dataset.focusColor || ''}|${el.dataset.focusType || ''}`
+      + `|${el.classList.contains('wvw-board-team')}`;
+  };
+  // The boardSpot of what makes this pick.
+  const pickSpot = (p) => `${p.color || ''}|${p.type || ''}|${!p.type}`;
+  // keyOnly: a focus left by a click is let go. What was held being gone (the pill, a map the note no longer names),
+  // it goes to what made the pick.
+  const keepBoardFocus = (pick, keyOnly, rebuild) => {
+    const el = board.contains(document.activeElement) ? document.activeElement : null;
+    const had = el && (!keyOnly || el.matches(':focus-visible')) ? boardSpot(el) : null;
+    rebuild();
+    if (!had) return;
+    const all = [...board.querySelectorAll('[role="button"], .wvw-focus-pill, .wvw-focus-go')];
+    const back = all.find((b) => boardSpot(b) === had) || (pick && all.find((b) => boardSpot(b) === pickSpot(pick)));
+    if (back) back.focus({ preventScroll: true });
+  };
+  const paintBoard = (m, live, keyOnly) => keepBoardFocus(focusPick, keyOnly, () => {
     const held = previewEl && focusSpot && focusSpot.el === previewEl ? preview.key : '';
     paintMapBoard(board, m, live);
     // The rebuilt board holds a new element where the pointer rests: the preview moves onto it.
     const again = held && [...board.querySelectorAll('[data-focus-color], [data-focus-type]')].find((e) => boardSpecKey(boardSpec(e)) === held);
     if (again) { previewEl = again; spotlight(boardSpec(again), { el: again, bar: true }); } else paintFocus();
-    if (!had) return;
-    const back = [...board.querySelectorAll('[role="button"], .wvw-focus-pill')].find((el) => boardSpot(el) === had);
-    if (back) back.focus({ preventScroll: true });
-  };
+  });
 
   // The corners' state, and killView's answer that picked the hot tab (null before the first).
   let corners = null;
@@ -3038,7 +3050,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   const draw = (type, sectors) => {
     focusSpot = null;
     // Not the body this popover opened with: a tab change would put the board back to the opening's numbers.
-    paintMapBoard(board, liveMatch, matchIsLive(liveMatch));
+    paintBoard(liveMatch, matchIsLive(liveMatch), true);
     // Emptying the stage takes the column out of the document, and its focus with it.
     const held = side.contains(document.activeElement) ? document.activeElement : null;
     stage.textContent = '';

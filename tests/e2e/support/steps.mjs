@@ -2,7 +2,7 @@
 // own beyond "the thing a visitor waits for appeared".
 import { expect } from '@playwright/test';
 import { recording } from './recordings.mjs';
-import { boardBodies, loadNow, loadSettled, scoreOf } from './page.mjs';
+import { boardBodies, keptMatch, loadNow, loadSettled, scoreOf } from './page.mjs';
 import { answer } from './faults.mjs';
 import { FOCUS } from './scenarios.mjs';
 
@@ -336,4 +336,25 @@ export async function relinkWorld(page, wvw, { lockout = null, assign = {}, na, 
   const windowId = window ?? Math.floor((wvw.opensAt + (assign.na ?? 0)) / 1000);
   if (published !== null) await answer(page, '**/api/relink', { window: windowId, published });
   return { at, windowId };
+}
+
+// Each objective as [id, map id, type], from the recorded bodies of the game's matches
+// (each objective once: every match holds the same ones).
+export const objectiveRows = () => [...new Map(recordedJson('https://api.guildwars2.com/v2/wvw/matches?ids=all')
+  .flatMap(m => m.maps.flatMap(map => map.objectives.map(o => [o.id, [o.id, map.id, o.type]])))).values()];
+
+// The map's tabs, the objectives' catalogue and a way to count the way the page does.
+export async function focusWorld(page, tier) {
+  const cat = objectiveRows();
+  const tabs = page.locator('.info-popover .wvw-tab');
+  const order = await tabs.evaluateAll(bs => bs.map(b => b.dataset.type));
+  const short = {};
+  for (const [i, t] of order.entries()) short[t] = await tabs.nth(i).textContent();
+  const tally = (body, spec) => Object.fromEntries(order.map(type => {
+    const m = body.maps.find(x => x.type === type);
+    const held = new Map((m.objectives || []).map(o => [o.id, o.owner]));
+    return [type, cat.filter(([id, map, t]) => map === m.id && t !== 'Spawn'
+      && (!spec.color || String(held.get(id) || 'neutral').toLowerCase() === spec.color) && (!spec.type || t === spec.type)).length];
+  }));
+  return { order, short, tally, body: await keptMatch(page, tier.id) };
 }
