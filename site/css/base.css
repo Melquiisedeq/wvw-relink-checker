@@ -169,8 +169,15 @@ a:focus-visible{
   /* The site's own colours for these are lost on a light ground. The ticks take the ground's, to show over the fill. */
   .trend-time-fill.trend-time-fill{background:Highlight;}
   .trend-time-tick.trend-time-tick{background:Canvas;}
-  .movement-bar.movement-bar,.wvw-tierchip.wvw-tierchip i{background:CanvasText;}
+  .movement-bar.movement-bar,.wvw-tierchip.wvw-tierchip i,.live-dot.live-dot,.trend-live-dot.trend-live-dot{background:CanvasText;}
   .hl-panel .hl-step.hl-step .hl-step-fill{background:CanvasText;}
+  /* The map tabs' stripe is a box-shadow, which this mode drops. A pseudo-element of its own, so the tab's text stays
+     adjusted; not while pressed, when ::after is the press box (css/controls.css). */
+  .wvw-tab.wvw-tab:not(:active)::after{content:"";position:absolute;left:0;right:0;top:0;height:2px;
+    forced-color-adjust:none;background:color-mix(in srgb,var(--tab-map) 70%,CanvasText);}
+  /* Over the map: a see-through ground leaves only a box behind each run of text. */
+  .wvw-hud-note.wvw-hud-note{background:Canvas;}
+  .wvw-hud-btn.wvw-hud-btn,.wvw-zoom.wvw-zoom button{background:ButtonFace;}
 }
 
 /* On the root because the property inherits. */
