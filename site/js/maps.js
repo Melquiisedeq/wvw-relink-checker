@@ -3145,7 +3145,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
 
   // ---- the pane under the tabs: one box shown, hugging what it holds up to the pane's height, then scrolling.
   // Beside the map it ends where the map ends; stacked under it (a phone) it has a fixed height, so the map above
-  // does not move when the tab changes. The map is measured once per opening (per width and map): measuring on
+  // does not move when the tab changes. The map is measured once per width, map and window height: measuring on
   // every repaint feeds back, the pane stretching the column, the map with it, then the pane again. The drawing
   // is measured, not its frame, which is the one the column stretches.
   let paneOn = 'board';
@@ -3164,9 +3164,8 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
       const plot = plotWrap && plotWrap.querySelector('.wvw-plot');
       if (!plot) return;
       const top = side.getBoundingClientRect().top;
-      // The drawing's width, not the window's: the popover's own size button changes it too. Neither part of the key
-      // depends on the pane.
-      const key = `wide ${Math.round(plot.getBoundingClientRect().width)} ${current}`;
+      // The window's height caps the drawing's. No part of the key depends on the pane.
+      const key = `wide ${Math.round(plot.getBoundingClientRect().width)} ${window.innerHeight} ${current}`;
       if (!paneSize || paneSize.key !== key) {
         // The frame's bottom border under the drawing.
         paneSize = { key, at: plot.getBoundingClientRect().bottom - top + 1 };
@@ -3177,6 +3176,8 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     }
     if (side.style.getPropertyValue('--pane-h') !== `${h}px`) side.style.setProperty('--pane-h', `${h}px`);
   };
+  // The backdrop is as big as the window and leaves with the popover: a resize is measured at once, with no listener to remove.
+  if (window.ResizeObserver) new ResizeObserver(() => sizePane()).observe(activeBackdrop);
   const paintPane = () => {
     // Nothing picked (a map tab change throws the pick away): back to the board.
     if (paneOn === 'objective' && !selected) paneOn = 'board';

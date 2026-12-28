@@ -142,6 +142,23 @@ const statLines = (page, rows) => page.evaluate(rows => {
   return bad;
 }, rows);
 
+// The board's PPT column inside the board with a row picked, at its longest: three digits, beside cells of two.
+async function boardFits(page, name) {
+  const rows = page.locator('.info-popover .wvw-board-row:not(.wvw-board-head)');
+  await rows.first().locator('.wvw-board-team').press('Enter');
+  await expect(rows.first(), `${name}: the row picked`).toHaveClass(/is-picked/);
+  const past = await page.locator('.info-popover .wvw-board').evaluate(board => {
+    for (const e of board.querySelectorAll('.wvw-board-row:not(.wvw-board-head) .wvw-board-ppt')) e.textContent = '+695';
+    for (const e of board.querySelectorAll('.wvw-board-cell b')) e.textContent = '88';
+    const inner = board.getBoundingClientRect().right - board.clientLeft;
+    return [...board.querySelectorAll('.wvw-board-ppt')].map(e => Math.round((e.getBoundingClientRect().right - inner) * 10) / 10).filter(over => over > 0);
+  });
+  expect(past, `${name}: px of PPT past the board`).toEqual([]);
+  // Let go: with a row picked, Escape clears the pick before it closes the map.
+  await rows.first().locator('.wvw-board-team').press('Enter');
+  await expect(rows.first(), `${name}: the row let go`).not.toHaveClass(/is-picked/);
+}
+
 // Every other popover a visitor opens, and the bubble of the relink bar, each whole inside the screen.
 async function popoversInside(page, wvw, name) {
   const pop = page.locator('.info-popover');
@@ -231,6 +248,7 @@ for (const { width, font, zoom, name } of CASES) {
     expect(box.left, `${name}: the map's left`).toBeGreaterThanOrEqual(0);
     expect(box.right, `${name}: the map's right, of ${box.vw} px`).toBeLessThanOrEqual(box.vw);
     if (!zoom) expect(box.width, `${name}: the map's width`).toBeCloseTo(box.vw * 0.94, 0);
+    await boardFits(page, name);
     await page.keyboard.press('Escape');
     await expect(page.locator('.info-popover-backdrop'), 'the map\'s popover closed').toHaveCount(0);
     if (zoom) await popoversInside(page, wvw, name);
