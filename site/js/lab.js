@@ -8,6 +8,8 @@ const LAB_ITEMS = [
     options: { lit: '1 \u00b7 Lit', band: '2 \u00b7 Color band', front: '3 \u00b7 In front', run: '4 \u00b7 Moving light' } },
   { type: 'radio', key: 'bare', label: 'Guild without an emblem', value: 'heart', picked: () => labExample('bare'),
     options: { heart: 'A \u00b7 A big heart', tag: 'B \u00b7 Its tag' } },
+  { type: 'radio', key: 'choose', label: 'How to choose', value: '1', picked: () => labShowChoice(),
+    options: { 1: '1 \u00b7 Heart', 2: '2 \u00b7 Emblem and switch' } },
   { type: 'section', label: 'Try it' },
   { type: 'button', label: 'Guild with an emblem', run: () => labExample('emblem') },
   { type: 'button', label: 'Guild without an emblem', run: () => labExample('bare') },
@@ -274,12 +276,16 @@ function labAnswerMark(card, o) {
   row.type = 'button';
   row.addEventListener('click', () => labToggleGuild(o.guild, o));
   row.dataset.guild = o.guild;
-  row.append(labHeart(), labEl('span', 'lab-pick-text'));
+  const pic = labEl('span', 'lab-pick-pic');
+  row.append(labHeart(), pic, labEl('span', 'lab-pick-text'), labEl('span', 'lab-switch'));
   card.appendChild(row);
   const zone = labEl('span', 'lab-answer-crest');
   card.prepend(zone);
   const held = {};
-  lookUp(o.guild, held).then(() => labPicture(held.id)).then((pic) => zone.appendChild(pic), () => {});
+  lookUp(o.guild, held).then(() => labPicture(held.id)).then((back) => zone.appendChild(back), () => {});
+  lookUp(o.guild, held).then(() => labEmblem(held.id, false)).then((svg) => pic.appendChild(svg), async () => {
+    pic.appendChild(labEl('span', 'lab-pick-tag', (await getGuildInfo(held.id)).tag));
+  });
   labPaintPicks(card);
   if (labMark && labSameGuild(labMark.guild, o.guild) && labMark.team !== o.team) {
     labMark = { ...labMark, team: o.team, region: o.region };
@@ -292,10 +298,20 @@ function labPaintPicks(root = document) {
   for (const row of root.querySelectorAll('.lab-pick')) {
     const on = !!labMark && labSameGuild(labMark.guild, row.dataset.guild);
     row.classList.toggle('is-on', on);
+    row.classList.toggle('is-switch', labPrefs.choose === '2');
     row.setAttribute('aria-pressed', String(on));
-    row.querySelector('.lab-pick-text').textContent = on ? 'My favorite guild' : 'Set as my favorite guild';
+    row.querySelector('.lab-pick-text').textContent = on || labPrefs.choose === '2' ? 'My favorite guild' : 'Set as my favorite guild';
     row.closest('.search-card').classList.toggle('lab-favorite', on);
   }
+}
+
+// The way to choose, picked in the panel, opened where it is.
+function labShowChoice() {
+  closePopover();
+  scrollTo({ top: 0, behavior: 'smooth' });
+  closeRecentGuilds();
+  guildInput.value = (labMark || LAB_FIRST).guild;
+  run();
 }
 
 // An example guild as the favorite, its card brought in sight.
