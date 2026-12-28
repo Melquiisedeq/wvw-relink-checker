@@ -255,6 +255,51 @@ for (const width of [1280, 360]) {
       expect(await paneH(), 'the pane height after a refresh').toBe(h0);
     });
 
+    test.describe('the window\'s height', () => {
+      test.use({ clock: 'playwright' });
+      // Beside the map, its drawing is capped by the window's height; stacked, a phone's address bar comes and goes.
+      test(stacked ? 'the stacked pane keeps its height when the window\'s changes' : 'the pane follows the window\'s height at once, and the list ends where the map does', async ({ page, wvw }) => {
+        const resize = height => (stacked ? phone(page, width, { height }) : page.setViewportSize({ width, height }));
+        if (!stacked) await resize(900);
+        await opened(page, wvw);
+        await tab(page, 'captures').click();
+        await frame(page);
+        const read = () => page.evaluate(() => {
+          const p = document.querySelector('.info-popover'), list = p.querySelector('.wvw-caps');
+          const bottom = e => Math.round(e.getBoundingClientRect().bottom);
+          return { pane: p.querySelector('.wvw-side').style.getPropertyValue('--pane-h'), list: bottom(list),
+            map: bottom(p.querySelector('.wvw-plot')), scrolls: list.scrollHeight > list.clientHeight };
+        });
+        const ends = () => expect.poll(async () => { const at = await read(); return Math.abs(at.list - at.map); }, { message: 'the list ends at the map\'s bottom' }).toBeLessThanOrEqual(6);
+        if (!stacked) await ends();
+        const tall = await read();
+        expect(tall.scrolls, `a list longer than the pane: ${JSON.stringify(tall)}`).toBe(true);
+        // No timer of the page runs from here: only the resize itself can move the pane.
+        await page.clock.pauseAt(await wvw.now() + 1000);
+        if (stacked) {
+          // A board taller than the smallest pane, as larger text makes it: a pane measured again would grow to it.
+          await tab(page, 'board').click();
+          await page.evaluate(() => { document.querySelector('.info-popover .wvw-board').style.minHeight = '200px'; });
+        }
+        await resize(600);
+        await expect.poll(() => page.evaluate(() => innerHeight)).toBe(600);
+        if (stacked) {
+          await page.clock.runFor(2000);
+          expect((await read()).pane, 'the stacked pane in a shorter window').toBe(tall.pane);
+          return;
+        }
+        await ends();
+        await resize(900);
+        await expect.poll(async () => (await read()).pane, { message: 'the pane in the taller window again' }).toBe(tall.pane);
+        // Resized with another tab up: the list comes back to the map's height.
+        await tab(page, 'board').click();
+        await resize(600);
+        await expect.poll(() => page.evaluate(() => innerHeight)).toBe(600);
+        await tab(page, 'captures').click();
+        await ends();
+      });
+    });
+
     test('three objectives picked in turn, then fifteen switches: the board and the popover as they were', async ({ page, wvw }) => {
       await opened(page, wvw);
       let st = await state(page);
