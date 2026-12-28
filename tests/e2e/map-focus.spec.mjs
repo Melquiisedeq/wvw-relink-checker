@@ -4,7 +4,7 @@
 // rule by rule.
 import { test, expect } from './support/fixtures.mjs';
 import { answer } from './support/faults.mjs';
-import { frame, recordedJson, boardOpen as opened } from './support/steps.mjs';
+import { focusWorld, frame, objectiveRows, boardOpen as opened } from './support/steps.mjs';
 import { keptMatch } from './support/page.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
@@ -13,11 +13,6 @@ test.describe.configure({ timeout: 60 * 1000 });
 const WORD = { red: 'Red', blue: 'Blue', green: 'Green' };
 const POP = '.info-popover';
 const ROW = `${POP} .wvw-board-row[data-focus-color]`;
-
-// Each objective as [id, map id, type], from the recorded bodies of the game's matches
-// (each objective once: every match holds the same ones).
-const objectiveRows = () => [...new Map(recordedJson('https://api.guildwars2.com/v2/wvw/matches?ids=all')
-  .flatMap(m => m.maps.flatMap(map => map.objectives.map(o => [o.id, [o.id, map.id, o.type]])))).values()];
 
 // Everything the focus shows, read at once.
 const state = async page => page.evaluate(types => {
@@ -187,21 +182,6 @@ for (const width of [1280, 360]) {
     for (const t of ['Camp', 'Tower', 'Keep', 'Castle']) specs.push({ color: null, type: t, sel: SEL.col(t), words: `${PLURAL[t][0].toUpperCase()}${PLURAL[t].slice(1)} only` });
     for (const c of ['red', 'blue', 'green']) for (const t of ['Camp', 'Tower', 'Keep', 'Castle']) specs.push({ color: c, type: t, sel: SEL.cell(c, t), words: `${WORD[c]} ${PLURAL[t]}` });
 
-    // The map's tabs, the objectives' catalogue and a way to count the way the page does.
-    async function world(page, tier) {
-      const cat = objectiveRows();
-      const tabs = page.locator(`${POP} .wvw-tab`);
-      const order = await tabs.evaluateAll(bs => bs.map(b => b.dataset.type));
-      const short = {};
-      for (const [i, t] of order.entries()) short[t] = await tabs.nth(i).textContent();
-      const tally = (body, spec) => Object.fromEntries(order.map(type => {
-        const m = body.maps.find(x => x.type === type);
-        const held = new Map((m.objectives || []).map(o => [o.id, o.owner]));
-        return [type, cat.filter(([id, map, t]) => map === m.id && t !== 'Spawn'
-          && (!spec.color || String(held.get(id) || 'neutral').toLowerCase() === spec.color) && (!spec.type || t === spec.type)).length];
-      }));
-      return { order, short, tally, body: await keptMatch(page, tier.id) };
-    }
     const tab = page => page.locator(`${POP} .wvw-tab.is-active`);
     const lit = page => page.locator(`${POP} .wvw-marker.is-lit`);
     const veil = page => page.locator(`${POP} .wvw-focus-veil`);
@@ -222,7 +202,7 @@ for (const width of [1280, 360]) {
     const label = (spec, start, to) => `${spec.color || 'any'}/${spec.type || 'any'} from ${start}${to ? ' to ' + to : ''}`;
 
     test("several maps hold the pick and the one in view none: the view goes to one, says so, and the note's button goes to the rest", async ({ page, wvw }) => {
-      const w = await world(page, await opened(page, wvw, width));
+      const w = await focusWorld(page, await opened(page, wvw, width));
       let c = null;
       for (const start of w.order) for (const spec of specs) {
         const n = w.tally(w.body, spec);
@@ -247,7 +227,7 @@ for (const width of [1280, 360]) {
     });
 
     test('no map holds the pick: nothing darkens and the note says so', async ({ page, wvw }) => {
-      const w = await world(page, await opened(page, wvw, width));
+      const w = await focusWorld(page, await opened(page, wvw, width));
       // A colour's castles, where the one castle is another side's or no one's.
       const spec = specs.find(sp => sp.color && sp.type === 'Castle' && Object.values(w.tally(w.body, sp)).every(x => !x));
       expect(spec, 'the recorded body has a side holding no castle').toBeTruthy();
