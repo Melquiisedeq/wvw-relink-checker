@@ -2,12 +2,12 @@
 // Loaded just before js/boot.js (check-structure wants boot.js last). Everything shown goes through textContent.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 4;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 5;          // bump when the defaults change: older saved choices are dropped
 const LAB_ITEMS = [
-  { type: 'radio', key: 'look', label: 'My favorite guild\u2019s card', value: 'front', picked: () => labShow(),
-    options: { lit: '1 \u00b7 Lit', band: '2 \u00b7 Color band', front: '3 \u00b7 In front', run: '4 \u00b7 Moving light' } },
-  { type: 'radio', key: 'bare', label: 'Guild without an emblem', value: 'heart', picked: () => labExample('bare'),
-    options: { heart: 'A \u00b7 A big heart', tag: 'B \u00b7 Its tag' } },
+  { type: 'radio', key: 'look', label: 'My favorite guild\u2019s card', value: 'comet', picked: () => labShow(),
+    options: { comet: '1 \u00b7 Comets round the frame', shine: '2 \u00b7 Shine across the card', gold: '3 \u00b7 Gold frame', amber: '4 \u00b7 Gold comets' } },
+  { type: 'radio', key: 'bare', label: 'Guild without an emblem', value: 'shield', picked: () => labExample('bare'),
+    options: { shield: 'A \u00b7 Shield with its tag', banner: 'B \u00b7 Banner with its tag' } },
   { type: 'radio', key: 'choose', label: 'How to choose', value: '1', picked: () => labShowChoice(),
     options: { 1: '1 \u00b7 Heart', 2: '2 \u00b7 Emblem and switch' } },
   { type: 'section', label: 'Try it' },
@@ -154,7 +154,7 @@ function labPaintMarks(root) {
 
 function labUndress(side) {
   delete side.dataset.labMine;
-  side.classList.remove('lab-mine', 'lab-band', 'lab-front', 'lab-run', 'lab-signed');
+  side.classList.remove('lab-mine', 'lab-comet', 'lab-shine', 'lab-gold', 'lab-amber', 'lab-signed');
   for (const e of side.querySelectorAll('.lab-part')) e.remove();
 }
 
@@ -162,25 +162,60 @@ function labDress(side, mark, key) {
   const still = () => side.dataset.labMine === key;
   side.dataset.labMine = key;
   side.classList.add('lab-mine', `lab-${labPrefs.look}`);
+  if (labPrefs.look === 'amber') side.classList.add('lab-comet');
   // In the dot: a child of the card itself would take a row of its grid.
   side.querySelector('.dot').appendChild(labEl('span', 'lab-part sr-only', `My favorite guild, ${mark.guild}, is on this team`));
   const crest = labEl('span', 'lab-part lab-crest');
   side.prepend(labGround(), crest);
-  if (labPrefs.look === 'run') {
-    const run = labEl('span', 'lab-part lab-run-edge');
-    run.appendChild(labEl('i'));
-    side.appendChild(run);
+  if (labPrefs.look === 'comet' || labPrefs.look === 'amber') {
+    // The blur sits outside the ring's mask, which would cut its edge straight.
+    const halo = labEl('span', 'lab-part lab-comet-halo');
+    halo.appendChild(labComet('lab-comet-wide', side));
+    side.append(halo, labComet('lab-comet-line', side));
+  }
+  if (labPrefs.look === 'shine') crest.appendChild(labEl('span', 'lab-sweep'));
+  if (labPrefs.look === 'gold') {
+    const metal = labEl('span', 'lab-part lab-metal');
+    metal.appendChild(labEl('i'));
+    side.append(metal, labEl('span', 'lab-part lab-metal-in'));
   }
   labSign(side, labHeart());
   labPicture(mark.id).then((pic) => { if (still()) crest.appendChild(pic); }, () => {});
 }
 
-// The guild's emblem in tones of white; for a guild without one, its tag or a heart.
+// Two lights on opposite sides of a ring. The turn is a circle's: squashed to the card's own proportions, it takes the
+// long sides and the short ones in the same time.
+function labComet(cls, side) {
+  const ring = labEl('span', `lab-part ${cls}`);
+  const squash = labEl('span', 'lab-squash');
+  squash.appendChild(labEl('i'));
+  ring.appendChild(squash);
+  const fit = () => squash.style.setProperty('--squash', String(side.offsetHeight / Math.max(1, side.offsetWidth)));
+  fit();
+  if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(ring);
+  return ring;
+}
+
+// A guild without an emblem: its tag on a shield or on a hanging banner, drawn here.
+const LAB_ARMS = {
+  shield: ['M50 4C64 12 78 15 93 15V52C93 78 76 96 50 107 24 96 7 78 7 52V15C22 15 36 12 50 4Z', 'M50 14C62 20 73 23 84 24V52C84 72 71 87 50 97 29 87 16 72 16 52V24C27 23 38 20 50 14Z', 64],
+  banner: ['M8 5H92V106L50 84 8 106Z', 'M17 14H83V91L50 74 17 91Z', 53],
+};
+function labArms(tag) {
+  const [outer, inner, y] = LAB_ARMS[labPrefs.bare];
+  const svg = svgEl('svg', { class: 'lab-emblem lab-arms', viewBox: '0 0 100 111', 'aria-hidden': 'true' });
+  svg.append(svgEl('path', { d: outer, class: 'lab-arms-field' }), svgEl('path', { d: inner, class: 'lab-arms-line' }));
+  const size = [44, 44, 40, 32, 25][Math.min(tag.length, 4)];
+  const t = svgEl('text', { x: 50, y, 'text-anchor': 'middle', 'font-size': size, class: 'lab-arms-tag' });
+  t.textContent = tag;
+  svg.appendChild(t);
+  return svg;
+}
+
+// The guild's emblem in tones of white; for a guild without one, its tag on a shield or a banner.
 async function labPicture(id) {
   try { return await labEmblem(id, true); } catch { /* no emblem */ }
-  if (labPrefs.bare === 'heart') { const h = labHeart(); h.classList.add('lab-emblem'); return h; }
-  const { tag } = await getGuildInfo(id);
-  return labEl('span', 'lab-tag', `[${tag}]`);
+  return labArms((await getGuildInfo(id)).tag);
 }
 
 // The lit card's own ground: the card clips itself to its shape, which would cut the light around it, so this layer
@@ -284,7 +319,7 @@ function labAnswerMark(card, o) {
   const held = {};
   lookUp(o.guild, held).then(() => labPicture(held.id)).then((back) => zone.appendChild(back), () => {});
   lookUp(o.guild, held).then(() => labEmblem(held.id, false)).then((svg) => pic.appendChild(svg), async () => {
-    pic.appendChild(labEl('span', 'lab-pick-tag', (await getGuildInfo(held.id)).tag));
+    pic.appendChild(labArms((await getGuildInfo(held.id)).tag));
   });
   labPaintPicks(card);
   if (labMark && labSameGuild(labMark.guild, o.guild) && labMark.team !== o.team) {
