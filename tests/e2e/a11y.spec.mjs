@@ -4,8 +4,8 @@
 // What the keyboard reaches on the map and in the search, and high contrast.
 import { test, expect } from './support/fixtures.mjs';
 import { answer, fail } from './support/faults.mjs';
-import { FOCUS, MIN, awayAndBack } from './support/scenarios.mjs';
-import { boardOpen, check, jump, later, load, phone, search, stopClock } from './support/steps.mjs';
+import { FOCUS, MIN, awayAndBack, missed } from './support/scenarios.mjs';
+import { boardOpen, check, firstTier, jump, later, load, openMap, phone, search, stopClock } from './support/steps.mjs';
 import { gw2 } from './support/gw2.mjs';
 import { keptMatch, waypointIdOf } from './support/page.mjs';
 
@@ -285,7 +285,11 @@ test('in high contrast the chosen, hovered and focused controls stay marked and 
   expect(await css(page.locator('.info-popover'), 'backgroundColor'), 'a popover is not seen through').toBe('rgb(255, 255, 255)');
 });
 
-test('in high contrast the bars keep their colours and their tracks, and the team dots theirs', async ({ page, wvw }) => {
+test('in high contrast the bars keep their colours and their tracks, and the dots theirs', async ({ page, wvw }) => {
+  const note = { day: new Date(wvw.opensAt).toISOString().slice(0, 10), update: 'Update', section: 'World vs. World', sub: '', text: 'Fixed a gate.', type: 'bug', hotfix: false, page: 'https://wiki.guildwars2.com/wiki/Game_updates', link: null };
+  await page.route('**/api/notes', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ v: 'a'.repeat(16), wiki: 1, notes: [note] }) }));
+  // A browser that has seen no line: the one served is new.
+  await page.addInitScript(() => localStorage.setItem('wvw-relink-checker:news-seen', '[]'));
   await load(page, wvw);
   const paints = (sel, props = ['backgroundColor', 'backgroundImage'], pseudo = null) => page.locator(sel)
     .evaluateAll((all, [props, pseudo]) => all.map(e => props.map(p => getComputedStyle(e, pseudo)[p]).join(' ')), [props, pseudo]);
@@ -305,7 +309,7 @@ test('in high contrast the bars keep their colours and their tracks, and the tea
       expect(own[sel], `${sel}: outside high contrast, its own`).not.toContain(GREY);
     }
   };
-  await stay(['.standing-side-top .dot', '.skirmish-bar-fill', '.hl-dot', '.hl-split .hl-seg', '.hl-mid'], ['.skirmish-bar-track']);
+  await stay(['.standing-side-top .dot', '.skirmish-bar-fill', '.hl-dot', '.hl-split .hl-seg', '.hl-mid', '.news-dot'], ['.skirmish-bar-track']);
   expect(await unique('.hl-step', undefined, '::after'), 'the step lines, on white').toEqual([GREY]);
   for (const sel of ['.hl-step-fill', '.movement-bar']) expect(await unique(sel), `${sel}: the text's colour`).toEqual([TEXT]);
   // White is also the forced colour here: its dark ring is what shows the middle mark kept.
@@ -321,7 +325,7 @@ test('in high contrast the bars keep their colours and their tracks, and the tea
   expect(await unique('.trend-time-tick'), 'its ticks, in the ground colour').toEqual(['rgb(255, 255, 255) none']);
   expect(await paints('.pop-bar-total .pop-bar-track'), 'the total has no track').toEqual(['rgba(0, 0, 0, 0) none']);
   await pop.getByRole('tab', { name: 'By map' }).click();
-  await stay(['.bymap-key', '.bymap-fill'], ['.bymap-track']);
+  await stay(['.bymap-key', '.bymap-bar.is-lead .bymap-fill'], []);
   await close();
   for (const button of ['.map-kd-btn', '.activity-info-btn']) {
     await side.locator(button).click();
@@ -330,7 +334,75 @@ test('in high contrast the bars keep their colours and their tracks, and the tea
   }
   await search(page, wvw.guilds[0]);
   await stay(['.search-rival .search-dot'], []);
+
+  const tier = await firstTier(page);
+  await openMap(page, wvw, tier.button);
+  await pop.locator('.wvw-board-row[data-focus-color] [data-focus-type]').filter({ visible: true }).first().click();
+  await stay(['.wvw-scorebar-seg', '.wvw-focus-dot'], []);
+  // A tower on its way up a tier: it has both the shields and the yak bar.
+  const body = await keptMatch(page, tier.id);
+  const tower = body.maps.find(m => m.type === 'Center').objectives.find(o => o.type === 'Tower');
+  tower.yaks_delivered = 30;
+  await answer(page, tier.url, body);
+  await later(page, wvw, 31000);
+  await pop.locator(`.wvw-marker[data-obj="${tower.id}"]`).dispatchEvent('click');
+  await stay(['.wvw-yakbar i'], ['.wvw-yakbar']);
+  expect(await unique('.wvw-tierchip i'), "the tier shields: the text's colour").toEqual([TEXT]);
+  await close();
   await wvw.settle();
+});
+
+// Against what is behind them, on a dark system ground and on a light one: the faded bars are seen, and the leader's
+// more.
+test('in high contrast the leader of a By map box stands out over the others on either ground', async ({ page, wvw }) => {
+  await load(page, wvw);
+  await page.locator('.standing-match[data-match-id="1-1"] .side-red').getByRole('button', { name: /^Show skirmish score trend for / }).click();
+  await page.locator(POP).getByRole('tab', { name: 'By map' }).click();
+  await expect(page.locator('.bymap-bar.is-lead').first()).toBeVisible();
+  for (const colorScheme of ['dark', 'light']) {
+    await page.emulateMedia({ forcedColors: 'active', colorScheme });
+    const boxes = await page.locator('.bymap-box').evaluateAll((all, ground) => {
+      const rgb = e => {
+        const c = getComputedStyle(e).backgroundColor, n = c.match(/[\d.]+/g).map(Number);
+        return { v: n.slice(0, 3).map(x => c.startsWith('color(') ? x : x / 255), a: n[3] ?? 1 };
+      };
+      const light = v => v.map(x => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4))
+        .reduce((sum, x, i) => sum + x * [0.2126, 0.7152, 0.0722][i], 0.05);
+      const against = bar => {
+        const track = rgb(bar.querySelector('.bymap-track'));
+        const under = light(track.v.map(x => x * track.a + ground * (1 - track.a)));
+        const fill = light(rgb(bar.querySelector('.bymap-fill')).v);
+        return Math.max(fill, under) / Math.min(fill, under);
+      };
+      return all.map(box => {
+        const bars = [...box.querySelectorAll('.bymap-bar')];
+        const of = lead => bars.filter(b => b.classList.contains('is-lead') === lead).map(against);
+        return { lead: of(true), rest: of(false) };
+      });
+    }, colorScheme === 'dark' ? 0 : 1);
+    expect(boxes, `${colorScheme}: one a map`).toHaveLength(4);
+    for (const { lead, rest } of boxes) {
+      expect([lead.length, rest.length], `${colorScheme}: a leader and two behind`).toEqual([1, 2]);
+      expect(Math.min(...rest), `${colorScheme}: a faded bar against the ground`).toBeGreaterThan(1.7);
+      expect(lead[0], `${colorScheme}: the leader's contrast over the next`).toBeGreaterThan(Math.max(...rest));
+    }
+  }
+});
+
+test.describe('in high contrast, after time away', () => {
+  test.use({ timeline: missed(150, 30) });
+
+  test("the summary's chips keep the dot of who held the objective", async ({ page, wvw }) => {
+    await load(page, wvw);
+    await openMap(page, wvw, (await firstTier(page)).button);
+    await awayAndBack(page, wvw, 25 * MIN);
+    await wvw.settle();
+    const dots = () => page.locator(`${POP} .wvw-chip-from`).evaluateAll(all => all.map(e => getComputedStyle(e).backgroundColor));
+    await expect(page.locator(`${POP} .wvw-chip-from`).first()).toBeAttached();
+    const own = await dots();
+    await page.emulateMedia({ forcedColors: 'active' });
+    expect(await dots()).toEqual(own);
+  });
 });
 
 // ---- a balloon gives the focus back -----------------------------------------
