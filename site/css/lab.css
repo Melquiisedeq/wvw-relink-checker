@@ -49,36 +49,64 @@
 }
 .lab-caption.is-on{visibility:visible;}
 
-/* ---- the emblem behind the numbers, cut by the card's own shape ------------------- */
+/* ---- the favorite's card, in every look: light around it, the frame closed, all in the team's own hue ---- */
 .lab-heart{display:block;width:14px;height:14px;fill:currentColor;}
-.standing-side > .lab-crest{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;}
-.lab-crest .lab-emblem{
-  position:absolute;left:50%;top:50%;height:150%;aspect-ratio:1;transform:translate(-50%,-50%);opacity:.45;
-}
-.lab-emblem-ground{opacity:.3;}
-/* The wide card has a free column between the name and the numbers: the emblem stands there whole. */
-@container tier (min-width:645px){
-  .standing-side > .lab-crest{grid-column:5 / 6;overflow:visible;}
-  .lab-crest .lab-emblem{height:100%;opacity:.6;}
-}
-
-/* ---- the lit card: light around it and inside it, the frame closed, all in the team's own hue ---- */
-.standing-side.lab-lit{
+.standing-side.lab-mine{
   --shape:polygon(var(--notch) 0,100% 0,100% calc(100% - var(--notch)),calc(100% - var(--notch)) 100%,0 100%,0 var(--notch));
   --side-fill:color-mix(in srgb,var(--side-rail) 14%,rgba(18,22,27,.8));
   background:none;clip-path:none;isolation:isolate;
 }
-.standing-side.lab-lit::after{z-index:-1;}
-.standing-side.lab-lit::before,.standing-side.lab-lit > .found-mark{clip-path:var(--shape);}
-.standing-side.lab-lit > .lab-glow{position:absolute;inset:0;z-index:-2;pointer-events:none;filter:drop-shadow(0 0 5px rgba(var(--side-rgb),.75));}
+.standing-side.lab-mine::after{z-index:-1;}
+.standing-side.lab-mine::before,.standing-side.lab-mine > .found-mark{clip-path:var(--shape);}
+.standing-side.lab-mine > .lab-glow{position:absolute;inset:0;z-index:-2;pointer-events:none;filter:drop-shadow(0 0 5px rgba(var(--side-rgb),.75));}
 .lab-ground{position:absolute;inset:0;clip-path:var(--shape);background:color-mix(in srgb,var(--side-rail) 70%,#14181d);}
-.standing-side.lab-lit > .side-frame{--arm:100%;--ink:color-mix(in srgb,var(--side-rail) 60%,#fff);clip-path:var(--shape);}
-.standing-side.lab-lit .lab-crest .lab-emblem{opacity:.15;}
-@container tier (max-width:644px){.standing-side.lab-lit > .lab-crest{clip-path:var(--shape);}}
+.standing-side.lab-mine > .side-frame{--arm:100%;--ink:color-mix(in srgb,var(--side-rail) 60%,#fff);clip-path:var(--shape);}
+
+/* ---- behind the numbers: the emblem, or the tag or a heart ---- */
+.standing-side > .lab-crest{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;clip-path:var(--shape);}
+.lab-crest .lab-emblem{position:absolute;left:50%;top:50%;width:auto;height:150%;aspect-ratio:1;transform:translate(-50%,-50%);opacity:.15;}
+.lab-crest .lab-heart{height:125%;}
+.lab-emblem-ground{opacity:.3;}
+.lab-tag{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:3.1rem;font-weight:800;line-height:1;letter-spacing:.02em;white-space:nowrap;color:#fff;text-shadow:none;opacity:.13;}
+/* The wide card has a free column between the name and the numbers: the picture stands there whole. */
+@container tier (min-width:645px){
+  .standing-side > .lab-crest{grid-column:5 / 6;overflow:visible;clip-path:none;}
+  .lab-crest .lab-emblem{height:100%;opacity:.24;}
+  .lab-crest .lab-heart{height:80%;}
+  .lab-tag{font-size:1.5rem;opacity:.3;}
+}
+
+/* 2: the team's colour full behind the name, a slanted band as the VP's plate */
+.standing-side.lab-band > .lab-crest::before{
+  content:"";position:absolute;z-index:1;left:0;top:0;width:66%;height:33px;
+  background:color-mix(in srgb,var(--side-rail) 66%,#0d1014);clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%);
+}
+@container tier (min-width:645px){
+  .standing-side.lab-band > .lab-crest{grid-column:auto;overflow:hidden;clip-path:var(--shape);}
+  .standing-side.lab-band > .lab-crest::before{z-index:0;width:37%;height:100%;clip-path:polygon(0 0,100% 0,calc(100% - 30px) 100%,0 100%);}
+  .standing-side.lab-band .lab-crest :is(.lab-emblem,.lab-tag){left:31%;}
+}
+
+/* 3: wider than the other two and lifted over them */
+.standing-side.lab-front{margin-left:-7px;margin-right:-7px;padding:12px 13px 12px 17px;--rail:5px;z-index:2;}
+.standing-side.lab-front > .lab-glow{filter:drop-shadow(0 0 4px rgba(var(--side-rgb),.8)) drop-shadow(0 5px 8px rgba(0,0,0,.8));}
+
+/* 4: a light that goes round the frame */
+.lab-run-edge{
+  position:absolute!important;inset:0;z-index:1;padding:2px;overflow:hidden;pointer-events:none;clip-path:var(--shape);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+}
+.lab-run-edge i{
+  position:absolute;left:50%;top:50%;width:130%;aspect-ratio:1;margin-left:-65%;translate:0 -50%;
+  background:conic-gradient(transparent 0 72%,var(--side-glow) 86%,#fff 93%,transparent 97%);animation:lab-turn 5s linear infinite;
+}
+@keyframes lab-turn{to{transform:rotate(1turn);}}
+@media (prefers-reduced-motion:reduce){.lab-run-edge i{animation:none;}}
 
 /* ---- the sign by the name: larger than the dot's box and out of the flow, so the name keeps its width ---- */
 .standing-side.lab-signed .dot{background:none;box-shadow:none;overflow:visible;}
-.standing-side .dot .lab-sign{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:15px;height:15px;color:#fff;opacity:1;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6));}
+.standing-side .dot .lab-sign{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:15px;height:15px;color:#fff;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6));}
 
 .found-mark.lab-once{box-shadow:none;animation:none;}
 
@@ -86,6 +114,8 @@
 .search-card:has(.lab-pick){isolation:isolate;}
 .lab-answer-crest{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden;visibility:hidden;}
 .lab-answer-crest .lab-emblem{position:absolute;left:52%;top:42%;height:105%;aspect-ratio:1;transform:translate(-50%,-50%);opacity:.18;}
+.lab-answer-crest .lab-heart{height:80%;width:auto;}
+.lab-answer-crest .lab-tag{top:41%;left:56%;font-size:3.2rem;opacity:.12;}
 .search-card.lab-favorite .lab-answer-crest{visibility:visible;}
 .search-card.lab-favorite{border-color:var(--side-glow);}
 .lab-pick{
@@ -99,14 +129,3 @@
 .lab-pick.is-on{background:color-mix(in oklab,var(--search-c) 42%,transparent);color:#fff;}
 .lab-pick.is-on > .lab-heart{fill:currentColor;animation:lab-beat .35s ease-out;}
 @keyframes lab-beat{0%{transform:scale(.7);}60%{transform:scale(1.2);}100%{transform:none;}}
-.lab-pick-pic,.lab-switch{display:none;}
-.lab-pick.is-switch > .lab-heart{display:none;}
-.lab-pick.is-switch .lab-pick-pic{display:grid;place-items:center;flex:none;width:28px;height:28px;}
-.lab-pick-pic .lab-emblem{width:32px;height:32px;}
-.lab-pick.is-switch .lab-switch{
-  display:block;position:relative;flex:none;width:40px;height:24px;margin-left:auto;border-radius:12px;box-sizing:border-box;
-  border:1.5px solid #8d97a6;background:rgba(0,0,0,.35);
-}
-.lab-switch::after{content:"";position:absolute;left:3px;top:50%;width:15px;height:15px;border-radius:50%;background:#aeb9c7;transform:translateY(-50%);transition:left .15s;}
-.lab-pick.is-on .lab-switch{border-color:#f2f6fa;background:#f2f6fa;}
-.lab-pick.is-on .lab-switch::after{left:19px;background:#14181d;}

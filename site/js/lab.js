@@ -2,18 +2,21 @@
 // Loaded just before js/boot.js (check-structure wants boot.js last). Everything shown goes through textContent.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 3;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 4;          // bump when the defaults change: older saved choices are dropped
 const LAB_ITEMS = [
-  { type: 'radio', key: 'look', label: 'My team\u2019s card', value: 'i', picked: () => labShow(),
-    options: { e: 'E \u00b7 Emblem only (last round)', g: 'G \u00b7 Emblem + heart', h: 'H \u00b7 Emblem + lit card', i: 'I \u00b7 Emblem + heart + lit card' } },
-  { type: 'radio', key: 'choose', label: 'How to choose', value: '1', picked: () => labShowChoice(),
-    options: { 1: '1 \u00b7 Heart', 2: '2 \u00b7 Emblem and switch' } },
+  { type: 'radio', key: 'look', label: 'My favorite guild\u2019s card', value: 'front', picked: () => labShow(),
+    options: { lit: '1 \u00b7 Lit', band: '2 \u00b7 Color band', front: '3 \u00b7 In front', run: '4 \u00b7 Moving light' } },
+  { type: 'radio', key: 'bare', label: 'Guild without an emblem', value: 'heart', picked: () => labExample('bare'),
+    options: { heart: 'A \u00b7 A big heart', tag: 'B \u00b7 Its tag' } },
   { type: 'section', label: 'Try it' },
+  { type: 'button', label: 'Guild with an emblem', run: () => labExample('emblem') },
+  { type: 'button', label: 'Guild without an emblem', run: () => labExample('bare') },
   { type: 'button', label: 'Simulate the relink', run: () => labSimulate() },
   { type: 'button', label: 'Reset', run: () => labReset() },
 ];
 // The guild already chosen on a first visit.
 const LAB_FIRST = { guild: 'Lion Knight', id: '0FC70DDF-8B5E-454A-B79E-728342A61782', team: '', region: 'NA' };
+const LAB_BARE = { guild: 'Please Dont Swap', id: 'E343C1EF-4B98-F111-BB16-02A062328AE3', team: '', region: '' };
 
 // Called after any change of the panel's controls.
 function labRepaint() {
@@ -139,7 +142,7 @@ function labPaintMarks(root) {
   const mark = labShown();
   for (const side of root.querySelectorAll('.standing-side')) {
     const mine = !!mark && !!mark.team && side.querySelector('.standing-side-name').textContent === mark.team;
-    const key = mine ? `${labPrefs.look} ${mark.id} ${mark.guild}` : '';
+    const key = mine ? `${labPrefs.look} ${labPrefs.bare} ${mark.id} ${mark.guild}` : '';
     if ((side.dataset.labMine || '') !== key) {
       labUndress(side);
       if (mine) labDress(side, mark, key);
@@ -149,24 +152,33 @@ function labPaintMarks(root) {
 
 function labUndress(side) {
   delete side.dataset.labMine;
-  side.classList.remove('lab-lit', 'lab-signed');
+  side.classList.remove('lab-mine', 'lab-band', 'lab-front', 'lab-run', 'lab-signed');
   for (const e of side.querySelectorAll('.lab-part')) e.remove();
 }
 
 function labDress(side, mark, key) {
-  const look = labPrefs.look;
   const still = () => side.dataset.labMine === key;
   side.dataset.labMine = key;
-  const lit = look === 'h' || look === 'i';
-  side.classList.toggle('lab-lit', lit);
+  side.classList.add('lab-mine', `lab-${labPrefs.look}`);
   // In the dot: a child of the card itself would take a row of its grid.
   side.querySelector('.dot').appendChild(labEl('span', 'lab-part sr-only', `My favorite guild, ${mark.guild}, is on this team`));
   const crest = labEl('span', 'lab-part lab-crest');
-  side.prepend(crest);
-  if (lit) side.prepend(labGround());
-  if (look === 'g' || look === 'i') labSign(side, labHeart());
-  // A guild without an emblem still gets a sign by the name.
-  labEmblem(mark.id, true).then((svg) => { if (still()) crest.appendChild(svg); }, () => { if (still()) labSign(side, labHeart()); });
+  side.prepend(labGround(), crest);
+  if (labPrefs.look === 'run') {
+    const run = labEl('span', 'lab-part lab-run-edge');
+    run.appendChild(labEl('i'));
+    side.appendChild(run);
+  }
+  labSign(side, labHeart());
+  labPicture(mark.id).then((pic) => { if (still()) crest.appendChild(pic); }, () => {});
+}
+
+// The guild's emblem in tones of white; for a guild without one, its tag or a heart.
+async function labPicture(id) {
+  try { return await labEmblem(id, true); } catch { /* no emblem */ }
+  if (labPrefs.bare === 'heart') { const h = labHeart(); h.classList.add('lab-emblem'); return h; }
+  const { tag } = await getGuildInfo(id);
+  return labEl('span', 'lab-tag', `[${tag}]`);
 }
 
 // The lit card's own ground: the card clips itself to its shape, which would cut the light around it, so this layer
@@ -262,15 +274,12 @@ function labAnswerMark(card, o) {
   row.type = 'button';
   row.addEventListener('click', () => labToggleGuild(o.guild, o));
   row.dataset.guild = o.guild;
-  const pic = labEl('span', 'lab-pick-pic');
-  const knob = labEl('span', 'lab-switch');
-  row.append(labHeart(), pic, labEl('span', 'lab-pick-text'), knob);
+  row.append(labHeart(), labEl('span', 'lab-pick-text'));
   card.appendChild(row);
   const zone = labEl('span', 'lab-answer-crest');
   card.prepend(zone);
   const held = {};
-  lookUp(o.guild, held).then(() => Promise.all([labEmblem(held.id, false), labEmblem(held.id, true)]))
-    .then(([color, mono]) => { pic.appendChild(color); zone.appendChild(mono); }, () => { pic.appendChild(labHeart()); });
+  lookUp(o.guild, held).then(() => labPicture(held.id)).then((pic) => zone.appendChild(pic), () => {});
   labPaintPicks(card);
   if (labMark && labSameGuild(labMark.guild, o.guild) && labMark.team !== o.team) {
     labMark = { ...labMark, team: o.team, region: o.region };
@@ -283,21 +292,17 @@ function labPaintPicks(root = document) {
   for (const row of root.querySelectorAll('.lab-pick')) {
     const on = !!labMark && labSameGuild(labMark.guild, row.dataset.guild);
     row.classList.toggle('is-on', on);
-    row.classList.toggle('is-switch', labPrefs.choose === '2');
     row.setAttribute('aria-pressed', String(on));
-    row.querySelector('.lab-pick-text').textContent = on && labPrefs.choose === '1' ? 'My favorite guild' : 'Set as my favorite guild';
-    if (labPrefs.choose === '2') row.querySelector('.lab-pick-text').textContent = 'My favorite guild';
+    row.querySelector('.lab-pick-text').textContent = on ? 'My favorite guild' : 'Set as my favorite guild';
     row.closest('.search-card').classList.toggle('lab-favorite', on);
   }
 }
 
-// The way to choose, picked in the panel, opened where it is.
-function labShowChoice() {
+// An example guild as the favorite, its card brought in sight.
+function labExample(kind) {
   closePopover();
-  scrollTo({ top: 0, behavior: 'smooth' });
-  closeRecentGuilds();
-  guildInput.value = (labMark || LAB_FIRST).guild;
-  run();
+  labSetMark({ ...(kind === 'bare' ? LAB_BARE : LAB_FIRST) });
+  labFollow().then(labShow);
 }
 
 function labShow() {
