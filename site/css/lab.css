@@ -1,4 +1,4 @@
-/* LAB - never merged. The panel, and my guild's mark in three looks. */
+/* LAB - never merged. The panel, and my favorite guild's mark. */
 /* ---- the panel ---------------------------------------------------- */
 .lab-panel{
   position:fixed;right:12px;bottom:12px;z-index:80;
@@ -49,17 +49,9 @@
 }
 .lab-caption.is-on{visibility:visible;}
 
-/* ---- D: the game's house where the colour dot was ---------------------------- */
-.lab-house{display:block;width:14px;height:14px;fill:currentColor;}
-.standing-side.lab-home .dot{background:none;box-shadow:none;overflow:visible;}
-/* Larger than the dot's box and out of the flow: the name keeps its width. */
-.standing-side .dot .lab-house{position:absolute;left:50%;top:50%;transform:translate(-50%,-55%);color:#fff;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6));}
-@container (max-width:644px){.standing-side .dot .lab-house{width:13px;height:13px;}}
-
-/* ---- E: the emblem behind the numbers, cut by the card's own shape ------------------- */
-.standing-side > .lab-crest{
-  position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;
-}
+/* ---- the emblem behind the numbers, cut by the card's own shape ------------------- */
+.lab-heart{display:block;width:14px;height:14px;fill:currentColor;}
+.standing-side > .lab-crest{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;}
 .lab-crest .lab-emblem{
   position:absolute;left:50%;top:50%;height:150%;aspect-ratio:1;transform:translate(-50%,-50%);opacity:.45;
 }
@@ -70,40 +62,51 @@
   .lab-crest .lab-emblem{height:100%;opacity:.6;}
 }
 
-/* ---- F: the search's strip, kept: the emblem and the guild's name --------------------- */
-.lab-strip{align-items:center;gap:6px;}
-/* Taller than its line, the strip's padding takes the rest: the strip keeps the search's height. */
-.lab-strip-pic{flex:none;display:grid;place-items:center;width:20px;height:20px;margin:-3px 0;color:#fff;}
-.lab-strip-pic .lab-emblem{width:24px;height:24px;}
+/* ---- the lit card: light around it and inside it, the frame closed, all in the team's own hue ---- */
+.standing-side.lab-lit{
+  --shape:polygon(var(--notch) 0,100% 0,100% calc(100% - var(--notch)),calc(100% - var(--notch)) 100%,0 100%,0 var(--notch));
+  --side-fill:color-mix(in srgb,var(--side-rail) 14%,rgba(18,22,27,.8));
+  background:none;clip-path:none;isolation:isolate;
+}
+.standing-side.lab-lit::after{z-index:-1;}
+.standing-side.lab-lit::before,.standing-side.lab-lit > .found-mark{clip-path:var(--shape);}
+.standing-side.lab-lit > .lab-glow{position:absolute;inset:0;z-index:-2;pointer-events:none;filter:drop-shadow(0 0 5px rgba(var(--side-rgb),.75));}
+.lab-ground{position:absolute;inset:0;clip-path:var(--shape);background:color-mix(in srgb,var(--side-rail) 70%,#14181d);}
+.standing-side.lab-lit > .side-frame{--arm:100%;--ink:color-mix(in srgb,var(--side-rail) 60%,#fff);clip-path:var(--shape);}
+.standing-side.lab-lit .lab-crest .lab-emblem{opacity:.15;}
+@container tier (max-width:644px){.standing-side.lab-lit > .lab-crest{clip-path:var(--shape);}}
+
+/* ---- the sign by the name: larger than the dot's box and out of the flow, so the name keeps its width ---- */
+.standing-side.lab-signed .dot{background:none;box-shadow:none;overflow:visible;}
+.standing-side .dot .lab-sign{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:15px;height:15px;color:#fff;opacity:1;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6));}
 
 .found-mark.lab-once{box-shadow:none;animation:none;}
 
-/* ---- choosing, 1: the line at the foot of the search's answer ------------------------- */
+/* ---- choosing: the line at the foot of the search's answer ------------------------- */
+.search-card:has(.lab-pick){isolation:isolate;}
+.lab-answer-crest{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden;visibility:hidden;}
+.lab-answer-crest .lab-emblem{position:absolute;left:52%;top:42%;height:105%;aspect-ratio:1;transform:translate(-50%,-50%);opacity:.18;}
+.search-card.lab-favorite .lab-answer-crest{visibility:visible;}
+.search-card.lab-favorite{border-color:var(--side-glow);}
 .lab-pick{
-  display:flex;align-items:center;gap:10px;min-height:44px;margin:10px -10px -12px -12px;padding:0 14px 0 14px;
-  background:rgba(0,0,0,.18);color:var(--muted);font-size:.9rem;font-weight:600;cursor:pointer;
+  display:flex;align-items:center;gap:10px;width:calc(100% + 22px);min-height:46px;margin:12px -10px -12px -12px;padding:0 14px;
+  border:0;border-top:1px solid color-mix(in oklab,var(--search-c) 40%,transparent);border-radius:0;box-shadow:none;
+  background:rgba(0,0,0,.22);color:var(--text);font:inherit;font-size:.92rem;font-weight:700;text-align:left;cursor:pointer;
 }
-.lab-pick[hidden]{display:none;}
-.lab-pick:hover{background:rgba(255,255,255,.05);}
-.lab-pick input{
-  flex:none;width:20px;height:20px;margin:0;appearance:none;-webkit-appearance:none;cursor:pointer;border-radius:5px;
-  border:1.5px solid color-mix(in oklab,var(--search-c) 55%,#cfd8e3);background:rgba(0,0,0,.35);
-  display:grid;place-items:center;
+.lab-pick:hover{background:color-mix(in oklab,var(--search-c) 18%,transparent);}
+.lab-pick:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
+.lab-pick > .lab-heart{flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;}
+.lab-pick.is-on{background:color-mix(in oklab,var(--search-c) 42%,transparent);color:#fff;}
+.lab-pick.is-on > .lab-heart{fill:currentColor;animation:lab-beat .35s ease-out;}
+@keyframes lab-beat{0%{transform:scale(.7);}60%{transform:scale(1.2);}100%{transform:none;}}
+.lab-pick-pic,.lab-switch{display:none;}
+.lab-pick.is-switch > .lab-heart{display:none;}
+.lab-pick.is-switch .lab-pick-pic{display:grid;place-items:center;flex:none;width:28px;height:28px;}
+.lab-pick-pic .lab-emblem{width:32px;height:32px;}
+.lab-pick.is-switch .lab-switch{
+  display:block;position:relative;flex:none;width:40px;height:24px;margin-left:auto;border-radius:12px;box-sizing:border-box;
+  border:1.5px solid #8d97a6;background:rgba(0,0,0,.35);
 }
-.lab-pick input::after{content:"";width:10px;height:5px;margin-top:-3px;border:solid #10151b;border-width:0 0 2.5px 2.5px;transform:rotate(-45deg);visibility:hidden;}
-.lab-pick input:checked{background:#f2f6fa;border-color:#f2f6fa;}
-.lab-pick input:checked::after{visibility:visible;}
-.lab-pick:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:-2px;}
-.lab-pick .lab-house{width:18px;height:18px;margin-left:auto;margin-right:12px;visibility:hidden;}
-.lab-pick.is-on{background:color-mix(in oklab,var(--search-c) 34%,transparent);color:#fff;}
-.lab-pick.is-on .lab-house{visibility:visible;}
-
-/* ---- choosing, 2: the house at the right of each recent guild -------------------------- */
-.recent-guild .lab-pin{
-  flex:none;display:grid;place-items:center;width:44px;height:44px;min-height:0;margin:0 -10px 0 auto;padding:0;border:0;border-radius:10px;
-  background:none;box-shadow:none;color:#5d6876;cursor:pointer;
-}
-.recent-guild .lab-pin .lab-house{width:18px;height:18px;}
-.recent-guild .lab-pin:hover{color:#aeb9c7;background:rgba(255,255,255,.06);}
-.recent-guild .lab-pin[aria-pressed=true]{color:#fff;}
-.recent-guild .lab-pin.is-at{outline:2px solid var(--accent);outline-offset:-4px;}
+.lab-switch::after{content:"";position:absolute;left:3px;top:50%;width:15px;height:15px;border-radius:50%;background:#aeb9c7;transform:translateY(-50%);transition:left .15s;}
+.lab-pick.is-on .lab-switch{border-color:#f2f6fa;background:#f2f6fa;}
+.lab-pick.is-on .lab-switch::after{left:19px;background:#14181d;}
