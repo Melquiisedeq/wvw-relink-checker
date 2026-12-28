@@ -226,7 +226,11 @@ test.describe('the week on each map', () => {
     await reads(30, 'a finger dragged sideways: the block it stopped on');
 
     // Wide enough for the window to be wider than the popover Total goes back to.
+    // The window's resize event comes after its new size, and one landing once Total has left the expanded
+    // state closes the popover: the key waits for it.
+    const resize = await page.evaluateHandle(() => ({ done: new Promise(done => addEventListener('resize', () => done(), { once: true })) }));
     await page.setViewportSize({ width: 430, height: 800 });
+    await resize.evaluate(({ done }) => done);
     await pop.getByRole('tab', { name: 'By map' }).press('ArrowLeft');
     await expect(pop.getByRole('tab', { name: 'Total', selected: true })).toBeFocused();
     await expect(pop.getByText('Average per block')).toBeVisible();
