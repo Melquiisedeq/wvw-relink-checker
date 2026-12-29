@@ -218,7 +218,7 @@ test.describe('on a touch screen', () => {
 });
 
 // ---- High contrast ------------------------------------------------------------------
-test('in high contrast the favorite\'s card is framed, without its lights, and its switch says on and off', async ({ page, wvw }) => {
+test('in high contrast the favorite\'s card is framed, without its light, and its switch says on and off', async ({ page, wvw }) => {
   const { name } = await favoriteGuild(page);
   await page.emulateMedia({ forcedColors: 'active' });
   await load(page, wvw);

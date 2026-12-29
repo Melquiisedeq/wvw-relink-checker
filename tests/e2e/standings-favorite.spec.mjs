@@ -70,7 +70,7 @@ test('who never marked a guild downloads nothing of it until a search; one witho
   await expect(page.locator('.fav-mine .fav-shield text')).toHaveText(fav.tag);
 });
 
-test('an emblem that failed leaves the heart and the lights, and comes with the next drawing', async ({ page, wvw }) => {
+test('an emblem that failed leaves the heart and the light, and comes with the next drawing', async ({ page, wvw }) => {
   wvw.allowLog(/render\.guildwars2\.com|status of 404/);
   const fav = await favoriteGuild(page, { picture: 'error' });
   const failed = page.waitForResponse(r => new URL(r.url()).hostname === 'render.guildwars2.com' && r.status() === 404);
@@ -84,7 +84,7 @@ test('an emblem that failed leaves the heart and the lights, and comes with the 
   await expect(page.locator('.fav-mine .fav-shield')).toHaveCount(0);
 });
 
-test('the board redrawn in another order keeps one card lit and its lights where they were', async ({ page, wvw }) => {
+test('the board redrawn in another order keeps one card lit and its light where it was', async ({ page, wvw }) => {
   // With moveBefore a moved card keeps its animations by itself; a browser without it starts them again.
   await page.addInitScript(() => { delete Element.prototype.moveBefore; });
   await favoriteGuild(page, { color: 'green' });
@@ -97,8 +97,12 @@ test('the board redrawn in another order keeps one card lit and its lights where
   const order = () => page.locator(`.standing-match[data-match-id="${FOCUS}"] .standing-side`).evaluateAll(all => all.map(e => /side-(red|blue|green)/.exec(e.className)[1]));
   const turns = () => page.evaluate(() => [...document.querySelectorAll('.fav-mine .fav-turn')].map(i => i.getAnimations()[0].currentTime));
   await expect.poll(order).toEqual(['red', 'blue', 'green']);
-  await expect.poll(async () => Math.min(...await turns()), 'the lights have gone some way').toBeGreaterThan(1500);
+  await expect.poll(async () => Math.min(...await turns()), 'the light has gone some way').toBeGreaterThan(1500);
   const before = await turns();
+  await page.evaluate(() => document.addEventListener('animationstart', e => {
+    if (e.animationName !== 'side-pulse' || !e.target.matches('.fav-mine')) return;
+    window.__pulseOverBorder = Number(getComputedStyle(e.target, '::before').zIndex) > Number(getComputedStyle(e.target.querySelector('.fav-ring')).zIndex);
+  }));
   focus.victory_points = { red: 200, blue: 100, green: 300 };
   focus.skirmishes.at(-1).scores = { red: 2000, blue: 1000, green: 3000 };
   await loadNow(page);
@@ -107,6 +111,7 @@ test('the board redrawn in another order keeps one card lit and its lights where
   expect(after).toHaveLength(before.length);
   for (const [i, at] of after.entries()) expect(at, 'the turn went on').toBeGreaterThanOrEqual(before[i]);
   expect(await lit(page)).toEqual([`${FOCUS} green`]);
+  await expect.poll(() => page.evaluate(() => window.__pulseOverBorder), 'the pulse of its new numbers, over the border').toBe(true);
 
   // Painted again with no drawing in between, as when another tab writes the mark.
   const [was, now] = await page.evaluate(() => {
@@ -116,8 +121,8 @@ test('the board redrawn in another order keeps one card lit and its lights where
     window.dispatchEvent(new StorageEvent('storage', { key: 'wvw-relink-checker:favorite-guild' }));
     return [was, at().map(a => a.currentTime)];
   });
-  expect(now, 'the lights do not jump back').toEqual(was);
-  expect(new Set(now).size, 'both lights in step').toBe(1);
+  expect(now, 'the light does not jump back').toEqual(was);
+  expect(now, 'one light').toHaveLength(1);
 });
 
 test.describe('across the relink', () => {
