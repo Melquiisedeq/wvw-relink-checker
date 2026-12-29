@@ -71,11 +71,11 @@ html.lab-door-track .lab-door-live,html.lab-door-track .lab-mini-track{display:b
 .lab-mini-track{position:relative;height:2px;margin:0 6px;border-radius:1px;background:rgba(255,255,255,.28);}
 .lab-mini-dot{position:absolute;top:-5px;width:12px;height:12px;margin-left:-6px;border-radius:50%;border:1.5px solid #fff;box-sizing:border-box;}
 /* 5: the fight for 1st in a word. */
-.lab-door-state{display:none;padding:2px 6px;border-radius:4px;font-size:.62rem;font-weight:800;line-height:1.2;background:rgba(255,255,255,.12);color:var(--text);}
-.lab-door-state--yes{background:var(--accent);color:#0d1014;}
-.lab-door-state--hard{background:color-mix(in srgb,var(--warn) 26%,transparent);color:var(--warn);}
+.lab-fight{display:none;padding:2px 6px;border-radius:4px;font-size:.62rem;font-weight:800;line-height:1.2;background:rgba(255,255,255,.12);color:var(--text);}
+.lab-fight--yes{background:var(--accent);color:#0d1014;}
+.lab-fight--hard{background:color-mix(in srgb,var(--warn) 26%,transparent);color:var(--warn);}
 html.lab-door-state .lab-door-icon{display:none;}
-html.lab-door-state .lab-door-live,html.lab-door-state .lab-race-btn .lab-door-state{display:block;}
+html.lab-door-state .lab-door-live,html.lab-door-state .lab-race-btn .lab-fight{display:block;}
 /* 4: the key on the seam. */
 .standing-match:has(> .lab-gap){position:relative;}
 .lab-gap{display:none;}
@@ -87,6 +87,68 @@ html.lab-door-gap .lab-gap{
 }
 .lab-gap::before{content:'';position:absolute;inset:-6px -10px;}
 .lab-gap:hover,.lab-gap.active{background:#22303a;}
+
+/* 6 to 14: at the VP. The button covers the box, less the arrow, which keeps its own explanation. */
+html.lab-at-vp .lab-race-btn{display:none;}
+.lab-vp-hit,.lab-gain-hit,.lab-vp-art > *{display:none;}
+.lab-vp-hit,.lab-vp-hit:hover,.lab-vp-hit:active,.lab-gain-hit,.lab-gain-hit:hover,.lab-gain-hit:active{
+  position:absolute;border:0;padding:0;background:none;box-shadow:none;transform:none;cursor:pointer;z-index:3;
+}
+.lab-vp-hit{inset:-7px 20px -7px -5px;}
+.lab-vp-hit:focus-visible,.lab-gain-hit:focus-visible{outline:2px solid var(--accent-bright);outline-offset:-4px;}
+html.lab-at-vp:not(.lab-door-gain) .lab-vp-hit{display:block;}
+.lab-vp-art{color:var(--accent);}
+.lab-vp-art span svg{display:block;}
+/* 6 */
+html.lab-door-chip .standing-vp::before{
+  border-color:rgba(255,255,255,.16);border-top-color:rgba(255,255,255,.34);border-bottom-color:var(--accent);border-bottom-width:2px;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--side-rail) 30%,#3a414c),color-mix(in srgb,var(--side-rail) 26%,#1c2129));
+}
+/* 7 */
+html.lab-door-glyph .standing-vp > .stat-label{display:none;}
+html.lab-door-glyph .standing-vp{display:inline-flex;align-items:center;}
+html.lab-door-glyph .lab-vp-art{order:-1;}
+html.lab-door-glyph .lab-vp-glyph{display:block;width:15px;margin-right:4px;}
+/* 8 */
+html.lab-door-corner .lab-vp-corner{
+  display:grid;place-items:center;position:absolute;left:-6px;top:-7px;width:16px;height:16px;border-radius:50%;
+  background:var(--accent);color:#0d1014;box-shadow:0 1px 2px #000;
+}
+.lab-vp-corner svg{width:10px;}
+/* 9 */
+html.lab-door-chev .lab-vp-chev{display:inline-block;margin-left:5px;font-size:1.05rem;font-weight:700;line-height:.8;vertical-align:-1px;}
+html.lab-door-chev .lab-vp-hit{right:-5px;}
+html.lab-door-chev .standing-vp::before{border-color:rgba(127,214,242,.55);}
+/* 14 */
+html.lab-door-key .standing-vp{display:inline-flex;align-items:center;gap:3px;}
+html.lab-door-key .standing-vp .lab-vp-art{order:1;}
+html.lab-door-key .standing-vp .movement-indicator{order:2;margin-left:1px;}
+html.lab-door-key .lab-vp-key{
+  display:grid;place-items:center;width:20px;height:19px;margin-left:2px;border-radius:5px;box-sizing:border-box;
+  background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.07) 55%,rgba(255,255,255,.03));
+  border:1px solid rgba(255,255,255,.14);border-top-color:rgba(255,255,255,.24);border-bottom-color:rgba(0,0,0,.4);
+}
+.lab-vp-key svg{width:12px;}
+/* 10 */
+html.lab-door-arrow .lab-vp-hit{inset:-7px -5px -7px auto;width:36px;}
+html.lab-door-arrow .standing-vp .movement-indicator{
+  width:20px;height:18px;margin:0 -2px 0 5px;border-radius:4px;border:1px solid rgba(127,214,242,.6);box-sizing:border-box;
+  background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.04));font-size:.72rem;
+}
+/* 11 */
+html.lab-door-eta .standing-vp{padding-bottom:12px;}
+html.lab-door-eta .lab-vp-eta{display:block;position:absolute;right:8px;bottom:1px;font-size:.62rem;font-weight:700;line-height:12px;color:var(--accent-bright);}
+/* 12 */
+html.lab-door-handle .lab-vp-handle{
+  display:grid;place-items:center;position:absolute;right:5px;bottom:-6px;width:20px;height:8px;border-radius:0 0 6px 6px;
+  background:var(--accent);color:#0d1014;
+}
+.lab-vp-handle svg{width:10px;}
+html.lab-door-handle .lab-vp-hit{right:-5px;}
+/* 13 */
+.skirmish-bar-row:has(.lab-gain-hit){position:relative;}
+html.lab-door-gain .lab-gain-hit{display:block;right:-5px;top:-7px;bottom:-7px;width:calc(3.15rem + 10px);}
+html.lab-door-gain .skirmish-gain{color:var(--accent-bright);background:linear-gradient(180deg,rgba(127,214,242,.34),rgba(127,214,242,.14));}
 
 .lab-tabs{display:flex;gap:4px;margin-bottom:10px;}
 .lab-tabs button{
@@ -157,3 +219,4 @@ html.lab-fav-breathe .fav-halo{animation:lab-fav-breathe 3.5s ease-in-out infini
 html.lab-fav-glint .standing-side > .fav-ring .fav-squash{display:block;}
 html.lab-fav-glint .fav-turn{animation-duration:14s;opacity:.9;background:conic-gradient(transparent 0 74%,var(--side-glow) 93%,#fff 98.8%,transparent);}
 @media (prefers-reduced-motion:reduce){html[class*="lab-fav-"] .fav-halo,html[class*="lab-fav-"] .fav-turn{animation:none;}}
+.lab-panel .lab-radios-block label{width:100%;}
