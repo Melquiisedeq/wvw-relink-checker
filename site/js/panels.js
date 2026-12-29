@@ -321,16 +321,18 @@ function openVpRace(btn, tierNum) {
     let fill = (box) => box.appendChild(popNote('Loading…'));
     let body = shown;
     const draw = popBody(popover, shown, (box, match) => fill(box, match));
-    const again = () => { if (popover.isConnected) redrawInPlace(popover, btn, () => draw(body)); };
-    popover.vpRaceAgain = again;
+    const again = () => redrawInPlace(popover, btn, () => draw(body));
+    // In place of "Loading…": the side is chosen for what is now there.
+    const arrived = () => { if (popover.isConnected) { draw(body); positionPopover(popover, btn); } };
+    popover.vpRaceAgain = arrived;
     readLate('js/vp-race.js', 'css/vp-race.css').then(() => {
       fill = showVpRace(popover, popover.lastElementChild, again);
-      again();
+      arrived();
     }).catch(() => {
       // Also a file of another deploy than the page's, which may have drawn half of it.
       while (popover.children.length > 2) popover.children[1].remove();
       fill = (box) => box.appendChild(popNote("Couldn't load, try again"));
-      again();
+      arrived();
     });
     return (next) => { body = next; draw(next); };
   });
