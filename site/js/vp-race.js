@@ -125,12 +125,14 @@ function vpRacePath(box, race) {
   const add = (tag, attrs, text) => svg.append(vpRaceSvg(tag, attrs, text));
 
   add('rect', { x: x(n), y: top, width: x(WEEK_BLOCKS) - x(n), height: foot - top, class: 'vp-race-next' });
-  for (const mark of dayMarks(race.start, WEEK_BLOCKS)) {
+  dayMarks(race.start, WEEK_BLOCKS).forEach((mark, i, days) => {
     // The last day's name would run under the places.
-    if (x(WEEK_BLOCKS) - x(mark.at) < 22) continue;
+    if (x(WEEK_BLOCKS) - x(mark.at) < 22) return;
     add('line', { x1: x(mark.at), x2: x(mark.at), y1: top, y2: foot, class: 'vp-race-day' });
+    // A name with no room before the next one is left out.
+    if (i + 1 < days.length && x(days[i + 1].at) - x(mark.at) < 20) return;
     add('text', { x: x(mark.at) + 2, y: H - 8, class: 'vp-race-small' }, mark.name);
-  }
+  });
   for (const { t, ahead } of lines) {
     const under = through(n, ahead.map((v, k) => v - wide(k))).slice(1).split('L').reverse().join('L');
     add('path', { d: `${through(n, ahead.map((v, k) => v + wide(k)))}L${under}Z`, class: `vp-race-shade vp-race-of-${t.color}` });
@@ -141,10 +143,11 @@ function vpRacePath(box, race) {
     add('circle', { cx: x(n), cy: y(past[n]), r: 4, class: `vp-race-dot vp-race-of-${t.color}` });
   }
   add('line', { x1: x(n), x2: x(n), y1: top, y2: foot, class: 'vp-race-now' });
-  add('text', { x: x(n), y: 11, class: 'vp-race-small vp-race-bright', 'text-anchor': x(n) > W - 90 ? 'end' : 'middle' }, 'now');
+  // In the last skirmishes it stops short of "at reset", off its line.
+  add('text', { x: Math.min(x(n), W - 52), y: 11, class: 'vp-race-small vp-race-bright', 'text-anchor': x(n) > W - 90 ? 'end' : 'middle' }, 'now');
   add('text', { x: W - 2, y: 11, class: 'vp-race-small vp-race-bright', 'text-anchor': 'end' }, 'at reset');
-  // The three places at the right, kept a line apart.
-  const spots = lines.map((l) => y(l.ahead[rest]));
+  // The three places at the right, kept a line apart and under "at reset".
+  const spots = lines.map((l) => Math.max(y(l.ahead[rest]), top + 3));
   for (let i = 1; i < 3; i++) spots[i] = Math.max(spots[i], spots[i - 1] + 15);
   spots[2] = Math.min(spots[2], foot - 2);
   for (let i = 1; i >= 0; i--) spots[i] = Math.min(spots[i], spots[i + 1] - 15);
