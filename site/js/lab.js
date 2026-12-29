@@ -5,19 +5,19 @@
 // .claude/tools/lab/pecas/ (README.md says what each has).
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 2;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 3;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. check: a toggle; radio: one of a few; button: an
 // action (a "Simulate…" so the owner sees what a rare event looks like); section: a title.
 const LAB_ITEMS = [
   { type: 'section', label: 'Where it opens' },
   { type: 'check', key: 'button', label: 'A · "VP race" beside Maps', on: true, cls: true },
   { type: 'check', key: 'number', label: 'B · the VP number itself', on: true, cls: true },
-  { type: 'radio', key: 'chart', label: 'Chart', options: { need: '1 · Squares', track: '2 · Track', words: '3 · Words' }, value: 'need' },
+  { type: 'radio', key: 'chart', label: 'Screen', options: { path: 'Path', finish: 'Finish', need: 'To pass' }, value: 'path' },
   { type: 'radio', key: 'when', label: 'Moment of the week (real past weeks)', value: 'live',
     options: { live: 'Live now', first: 'First hours', close: 'Day 2, close', far: 'Day 5, long shot', rare: 'Day 4, one far ahead', last: 'Last day, 1st decided' } },
   { type: 'section', label: 'My favorite guild · the card' },
-  { type: 'radio', key: 'fav', label: 'Border', value: 'breathe',
-    options: { today: '0 · As today', border: '1 · Lit border, nothing moves', breathe: '2 · Lit border, soft glow', glint: '3 · Lit border, a light now and then' } },
+  { type: 'radio', key: 'fav', label: 'Border', value: 'glint',
+    options: { today: '0 · As today', border: '1 · Lit border, nothing moves', breathe: '2 · Lit border, soft glow', glint: '3 · Lit border, one light always going round' } },
 ];
 
 // Called after any change: repaint whatever the prototypes draw.
@@ -129,47 +129,90 @@ function labPaintPanel() {
 }
 
 // ---- the VP race (221-0) ----
-// n: skirmishes finished; vp: 1st, 2nd, 3rd; won: how many of them the 2nd ended above the 1st, and the 3rd above the 2nd.
-// From past weeks of the board table (1-1 07/11, 2-4 27/11, 2-3 27/11, 2-3 13/11).
+// Past weeks of the board table, a letter per skirmish: the places of red, blue and green, 9r + 3b + g from 'A'.
+const LAB_WEEKS = {
+  '2026-11-07 1-1': 'TVVPPPVTVTTTTVVVPPVFLLTLTTPPVVTLTTVTTVPVVPPVTTTTTTPVLPPFFLTLTVPPHPTTTTTLTVPVVTHTLTTL',
+  '2026-11-13 2-3': 'VLLLFTHVFHTHLLLTHPHTFFTLPFHHHFFTVFHVLVHVFVLTHHPPHHPPHLHTTFHLVHHVPPHLHTPVFFPPHTTTPPPP',
+  '2026-11-27 2-3': 'LFFLFHHFFHHHFTVTHHFFHHHHFFHPVHHTTHHHHFLTLLHFFFHHFFPTLTFFLFHFHPHLTFFFFFFHHFVTFTFFVFVH',
+  '2026-11-27 2-4': 'TLTLFFHLPHLTLFFFFFHLPTLHVFLHFHHFTLLTTLVHHHHFPFHTTFFHHHHTVHPVLLTHFHHHTLHPLFFHHHFVPFHT',
+};
 const LAB_WHEN = {
-  first: { n: 5, vp: [90, 80, 70], won: [2, 2] },
-  close: { n: 24, vp: [563, 534, 413], won: [13, 4] }, far: { n: 60, vp: [1378, 1279, 1173], won: [35, 18] }, rare: { n: 48, vp: [1193, 964, 907], won: [12, 24] }, last: { n: 76, vp: [1713, 1612, 1608], won: [31, 34] },
+  first: { week: '2026-11-07 1-1', n: 5 },
+  close: { week: '2026-11-07 1-1', n: 24 },
+  far: { week: '2026-11-27 2-4', n: 60 },
+  rare: { week: '2026-11-27 2-3', n: 48 },
+  last: { week: '2026-11-13 2-3', n: 76 },
 };
 const LAB_SKIRMISHES = 84;
+// How far the pace missed a team's final VP, 8 times in 10, after n skirmishes; on the way there the miss grows by the
+// power below (measured on the same 72 matches: 80% of the points fall inside).
+const LAB_MISS = [[12, 158], [24, 107], [36, 76], [48, 56], [60, 46], [72, 28], [78, 17], [84, 0]];
+const LAB_GROW = 0.75;
 let labRedraw = null;
 
-const labRow = (m, id) => {
-  const hour = (Math.round(Date.parse(m.start_time) / 3600000) + 2 * (id - 1)) % 24;
-  return SKIRMISH_VP[m.id.charAt(0)][hour / 2];
-};
-// The tier as the charts read it: the sides from 1st to 3rd, and the two chases (2nd after 1st, 3rd after 2nd).
-// Null when the table does not give the week's VP.
+// The VP of each place in skirmish `id` of a week of `region` ('1' starts at 02:00 UTC, '2' at 18:00).
+const labRow = (region, id) => SKIRMISH_VP[region][(((region === '1' ? 2 : 18) + 2 * (id - 1)) % 24) / 2];
+function labMiss(n) {
+  let [a, va] = LAB_MISS[0];
+  for (const [b, vb] of LAB_MISS) {
+    if (n <= b) return b === a ? vb : va + (vb - va) * (n - a) / (b - a);
+    [a, va] = [b, vb];
+  }
+  return 0;
+}
+// The places of each finished skirmish, as { red, blue, green }: of the match, or of the past week chosen in the panel.
+function labPlaces(m) {
+  const sim = LAB_WHEN[labPrefs.when];
+  if (!sim) {
+    return { region: m.id.charAt(0), sim: false, places: m.skirmishes.slice(0, -1).map((sk) =>
+      Object.fromEntries(COLORS.map((c) => [c, COLORS.filter((o) => sk.scores[o] > sk.scores[c]).length]))) };
+  }
+  return { region: sim.week.split(' ')[1].charAt(0), sim: true, places: [...LAB_WEEKS[sim.week].slice(0, sim.n)].map((ch) => {
+    const k = ch.charCodeAt(0) - 65;
+    return { red: Math.floor(k / 9), blue: Math.floor(k % 9 / 3), green: k % 3 };
+  }) };
+}
+// The tier as the screens read it: the sides from 1st to 3rd, each with its VP after every skirmish (`past`) and where
+// the week's pace takes it (`ahead`), and the two chases (2nd after 1st, 3rd after 2nd). Null when the table does not
+// give the week's VP.
 function labRace(m) {
   if (typeof hlVpHolds !== 'function' || !hlVpHolds(m)) return null;
-  const rank = rankMatchByVictoryPoints(m);
-  const colors = [...COLORS].sort((a, b) => rank[a] - rank[b]);
-  const sim = LAB_WHEN[labPrefs.when];
-  const n = sim ? sim.n : m.skirmishes.length - 1;
-  // What a chaser wins back at most: 1st against 3rd in every skirmish left.
-  let left = 0;
-  for (let id = n + 1; id <= LAB_SKIRMISHES; id++) left += labRow(m, id)[0] - labRow(m, id)[2];
-  const teams = colors.map((color, i) => {
-    const id = matchTeamId(m, color);
-    return { color, vp: sim ? sim.vp[i] : Number(m.victory_points[color]) || 0, name: id ? getTeamName(id) : color };
-  });
+  const { region, sim, places } = labPlaces(m);
+  const n = places.length;
   const rest = LAB_SKIRMISHES - n;
+  const all = COLORS.map((color) => {
+    const past = [0];
+    places.forEach((p, i) => past.push(past[i] + labRow(region, i + 1)[p[color]]));
+    const id = matchTeamId(m, color);
+    return { color, past, vp: past[n], name: id ? getTeamName(id) : color };
+  });
+  const rank = rankMatchByVictoryPoints(m);
+  const teams = all.sort((a, b) => b.vp - a.vp || rank[a.color] - rank[b.color]);
+  let first = 0;
+  let third = 0;
+  for (let id = 1; id <= n; id++) { first += labRow(region, id)[0]; third += labRow(region, id)[2]; }
+  let left = 0;
+  for (const t of teams) {
+    const share = first > third ? (t.vp - third) / (first - third) : 0.5;
+    t.ahead = [t.vp];
+    left = 0;
+    for (let id = n + 1; id <= LAB_SKIRMISHES; id++) {
+      const [hi, , lo] = labRow(region, id);
+      left += hi - lo;
+      t.ahead.push(t.ahead[id - n - 1] + lo + share * (hi - lo));
+    }
+    t.end = Math.round(t.ahead[rest]);
+  }
   const chases = [0, 1].map((i) => {
     const [ahead, behind] = [teams[i], teams[i + 1]];
     const gap = ahead.vp - behind.vp;
-    const won = sim ? sim.won[i]
-      : m.skirmishes.slice(0, n).filter((sk) => sk.scores[behind.color] > sk.scores[ahead.color]).length;
+    const won = places.filter((p) => p[behind.color] < p[ahead.color]).length;
     // One place above in a skirmish is worth about half of 1st - 3rd: the share of the skirmishes left that wins the gap back.
     const share = left ? 0.5 + gap / left : 2;
     const of = Math.min(10, rest);
-    return { ahead, behind, gap, place: i ? '2nd' : '1st', of, need: Math.max(1, Math.ceil(share * of - 0.05)),
-      had: Math.round(n ? won / n * 10 : 0), out: gap > left, share };
+    return { ahead, behind, gap, of, need: Math.max(1, Math.ceil(share * of - 0.05)), had: Math.round(n ? won / n * 10 : 0), out: gap > left, share };
   });
-  return { n, rest, left, teams, chases, early: n < 12, sim: !!sim };
+  return { n, rest, teams, chases, early: n < 12, sim, start: Date.parse(m.start_time) };
 }
 
 // The answer in words. On 72 matches of eight past weeks, by the share needed: up to 6 in 10, 173 of 640 came back; 7, 26 of
@@ -193,7 +236,7 @@ function labReply(c) {
 }
 const labBehind = (c) => (c.gap ? `${withCommas(c.gap)} VP behind` : 'Level on VP');
 
-// 1: how often the chaser has to beat the team ahead, over how often it did.
+// 3: how often the chaser has to beat the team ahead, over how often it did.
 function labSquares(label, on, of, color, text) {
   const row = labEl('div', 'lab-tens');
   const cells = labEl('span', 'lab-cells');
@@ -216,28 +259,7 @@ function labNeedChart(box, race) {
   }
 }
 
-// 2: the three teams on one track, by VP. The striped end is too far back to pass the leader.
-function labTrackChart(box, race) {
-  const top = race.teams[0];
-  const span = Math.max(race.left, top.vp - race.teams[2].vp) || 1;
-  const track = labEl('div', 'lab-road');
-  const far = labEl('span', 'lab-road-far');
-  far.style.width = `${Math.max(0, 1 - 0.45 * race.left / span) * 100}%`;
-  track.append(far);
-  race.teams.forEach((t, i) => {
-    const gap = top.vp - t.vp;
-    const lane = labEl('div', 'lab-road-lane');
-    const at = (1 - gap / span) * 100;
-    const runner = labEl('i', `lab-runner own-${t.color}`, String(i + 1));
-    runner.style.left = `clamp(11px, ${at}%, calc(100% - 11px))`;
-    const tag = labEl('span', 'lab-road-tag');
-    tag.append(labName(t), i ? ` ${withCommas(gap)} VP behind` : ' leads');
-    lane.append(runner, tag);
-    track.append(lane);
-  });
-  const ends = labEl('p', 'lab-ends');
-  ends.append(labEl('span', null, 'Too far to catch 1st'), labEl('span', null, '1st place'));
-  box.append(track, ends);
+function labAnswers(box, race) {
   for (const c of race.chases) {
     const line = labEl('div', 'lab-pair lab-pair--tight');
     line.append(labAsk(c), labReply(c));
@@ -245,23 +267,81 @@ function labTrackChart(box, race) {
   }
 }
 
-// 3: the answer and what it takes, no drawing.
-function labWordsChart(box, race) {
-  for (const c of race.chases) {
-    const part = labEl('div', `lab-card side-${c.behind.color}`);
-    part.append(labEl('p', 'lab-card-title', `${c.place} place`), labAsk(c), labReply(c));
-    if (!c.out) {
-      const need = Math.min(c.need, c.of);
-      const say = labEl('p', 'lab-say');
-      say.append('Needs to finish ahead in about ', labEl('b', null, c.of < 10 ? `${need} of the last ${c.of}` : `${need} of every 10`),
-        ' skirmishes. So far: ', labEl('b', null, `${c.had} of every 10`), '.');
-      part.append(say);
-    }
-    box.append(part);
+// 1: the week as three lines, each team against the middle of the tier (raw VP climbs so alike that the lines would
+// lie on each other): so far, then the likely path, in the shade of where it can end.
+const labSvg = (tag, attrs, text) => {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+function labPathChart(box, race) {
+  const W = 320;
+  const H = 212;
+  const [left, right, top, bottom] = [4, 48, 16, 22];
+  const { n, rest, teams } = race;
+  const mid = (list, i) => teams.reduce((s, t) => s + t[list][i], 0) / 3;
+  const miss = labMiss(n);
+  const wide = (k) => (rest ? miss * (k / rest) ** LAB_GROW : 0);
+  const lines = teams.map((t) => ({ t, past: t.past.map((v, i) => v - mid('past', i)), ahead: t.ahead.map((v, i) => v - mid('ahead', i)) }));
+  const ys = lines.flatMap((l) => [...l.past, ...l.ahead.map((v, k) => v + wide(k)), ...l.ahead.map((v, k) => v - wide(k))]);
+  const [lo, hi] = [Math.min(...ys), Math.max(...ys)];
+  const x = (i) => left + i / LAB_SKIRMISHES * (W - left - right);
+  const y = (v) => top + (hi - v) / (hi - lo || 1) * (H - top - bottom);
+  const at = (i, v) => `${x(i).toFixed(1)} ${y(v).toFixed(1)}`;
+  const svg = labSvg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'lab-path', role: 'img',
+    'aria-label': `Likely finish: ${teams.map((t) => `${t.name} about ${withCommas(t.end)} VP`).join(', ')}` });
+  svg.append(labSvg('rect', { x: x(n), y: top, width: x(LAB_SKIRMISHES) - x(n), height: H - top - bottom, class: 'lab-path-next' }));
+  for (const mark of dayMarks(race.start, LAB_SKIRMISHES)) {
+    if (x(LAB_SKIRMISHES) - x(mark.at) < 22) continue;
+    svg.append(labSvg('line', { x1: x(mark.at), x2: x(mark.at), y1: top, y2: H - bottom, class: 'lab-path-day' }),
+      labSvg('text', { x: x(mark.at) + 2, y: H - 8, class: 'lab-path-small' }, mark.name));
   }
+  for (const { t, ahead } of lines) {
+    const edge = [...ahead.map((v, k) => at(n + k, v + wide(k))), ...ahead.map((v, k) => at(n + k, v - wide(k))).reverse()];
+    svg.append(labSvg('path', { d: `M${edge.join('L')}Z`, class: `lab-path-shade lab-path-${t.color}` }));
+  }
+  for (const { t, past, ahead } of lines) {
+    svg.append(labSvg('path', { d: `M${past.map((v, i) => at(i, v)).join('L')}`, class: `lab-path-line lab-path-${t.color}` }),
+      labSvg('path', { d: `M${ahead.map((v, k) => at(n + k, v)).join('L')}`, class: `lab-path-line lab-path-likely lab-path-${t.color}` }),
+      labSvg('circle', { cx: x(n), cy: y(past[n]), r: 4, class: `lab-path-dot lab-path-${t.color}` }));
+  }
+  svg.append(labSvg('line', { x1: x(n), x2: x(n), y1: top, y2: H - bottom, class: 'lab-path-now' }),
+    labSvg('text', { x: x(n), y: 11, class: 'lab-path-small lab-path-bright', 'text-anchor': x(n) > W - 90 ? 'end' : 'middle' }, 'now'),
+    labSvg('text', { x: W - 2, y: 11, class: 'lab-path-small lab-path-bright', 'text-anchor': 'end' }, 'at reset'));
+  // The three totals at the right, kept a line apart.
+  const spots = lines.map((l) => y(l.ahead[rest]));
+  for (let i = 1; i < 3; i++) spots[i] = Math.max(spots[i], spots[i - 1] + 15);
+  const over = Math.max(0, spots[2] - (H - bottom - 2));
+  for (let i = 2; i >= 0; i--) spots[i] = Math.min(spots[i] - (i === 2 ? over : 0), i < 2 ? spots[i + 1] - 15 : Infinity);
+  lines.forEach(({ t }, i) => svg.append(labSvg('text', { x: W - 2, y: spots[i] + 4, class: `lab-path-end lab-path-${t.color}`, 'text-anchor': 'end' },
+    `~${withCommas(t.end)}`)));
+  box.append(svg);
+  box.append(popNote('Higher is more VP. Dotted: the likely path at this pace. Shade: where it may still go.'));
+  labAnswers(box, race);
 }
 
-const LAB_CHARTS = { need: labNeedChart, track: labTrackChart, words: labWordsChart };
+// 2: the final VP if the pace holds.
+function labFinishChart(box, race) {
+  const top = race.teams.reduce((v, t) => Math.max(v, t.end), 1);
+  box.append(labEl('p', 'lab-lead', 'If the week goes on like this:'));
+  race.teams.forEach((t, i) => {
+    const part = labEl('div', 'lab-end');
+    const head = labEl('p', 'lab-line');
+    head.append(labEl('span', `rank-badge rank-${i + 1}`, String(i + 1)), labName(t), labEl('b', 'lab-total', `~${withCommas(t.end)}`));
+    const bar = labEl('div', 'lab-bar');
+    const rest = labEl('span', `lab-rest own-${t.color}`);
+    rest.style.width = `${t.end / top * 100}%`;
+    const now = labEl('span', `lab-have own-${t.color}`, withCommas(t.vp));
+    now.style.width = `${t.vp / top * 100}%`;
+    bar.append(rest, now);
+    part.append(head, bar);
+    box.append(part);
+  });
+  box.append(popNote(`Bright: VP now. Faded: what is still to come. Give or take ${Math.round(labMiss(race.n) / 5) * 5} VP per team.`));
+}
+
+const LAB_CHARTS = { path: labPathChart, finish: labFinishChart, need: labNeedChart };
 function labDraw(box, m) {
   const tabs = labEl('div', 'lab-tabs');
   for (const [k, text] of Object.entries(LAB_ITEMS.find((it) => it.key === 'chart').options)) {
