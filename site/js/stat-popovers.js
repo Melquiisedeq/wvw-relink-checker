@@ -166,7 +166,9 @@ function popBody(popover, match, fill) {
 function redrawInPlace(popover, btn, draw) {
   const tall = popover.offsetHeight;
   draw();
-  if (popover.offsetHeight !== tall) positionPopover(popover, btn);
+  if (popover.offsetHeight === tall) return;
+  popover.keepSide = 'redrawn';
+  positionPopover(popover, btn);
 }
 
 // A popover of the week's figures alone: `render` draws it and answers how to draw a newer body.

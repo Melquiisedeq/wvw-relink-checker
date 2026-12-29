@@ -168,6 +168,9 @@ function getViewportSize() {
   return { width: window.innerWidth, height: window.innerHeight };
 }
 
+// Below the trigger when it fits, else above. One redrawn at another height (`keepSide`, set by redrawInPlace,
+// js/stat-popovers.js) stays on its side, held inside the screen; once it has fitted there, only while it does or the
+// other side has no room either.
 function positionPopover(popover, triggerEl) {
   const rect = triggerEl.getBoundingClientRect();
   openedFrom.top ??= rect.top + window.scrollY;   // the first placing is the open
@@ -176,7 +179,16 @@ function positionPopover(popover, triggerEl) {
   const left = Math.max(12, Math.min(rect.left, maxLeft));
   const spaceBelow = vh - rect.bottom;
   const fitsBelow = spaceBelow >= popover.offsetHeight + 12;
-  const top = fitsBelow ? rect.bottom + 6 : rect.top - popover.offsetHeight - 6;
+  const fitsAbove = rect.top >= popover.offsetHeight + 18;
+  let below = fitsBelow;
+  if (popover.keepSide) {
+    const was = popover.isBelow;
+    const [fits, fitsOther] = was ? [fitsBelow, fitsAbove] : [fitsAbove, fitsBelow];
+    if (fits || popover.keepSide === 'redrawn' || !fitsOther) below = was;
+    if (fits) popover.keepSide = 'fitted';
+  }
+  popover.isBelow = below;
+  const top = below ? rect.bottom + 6 : rect.top - popover.offsetHeight - 6;
   popover.style.left = `${left}px`;
   popover.style.top = `${Math.max(12, Math.min(top, vh - popover.offsetHeight - 12))}px`;
 }
