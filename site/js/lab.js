@@ -11,7 +11,7 @@ const LAB_VERSION = 5;          // bump when the defaults change: older saved ch
 const LAB_ITEMS = [
   { type: 'section', label: 'Where it opens' },
   { type: 'radio', key: 'door', label: 'Button', value: 'mini',
-    options: { word: '1 · Text and icon', mini: '2 · The real lines, tiny', track: '3 · A little track', gap: '4 · The gap between two cards' } },
+    options: { word: '1 · Text and icon', mini: '2 · The real lines, tiny', track: '3 · A little track', gap: '4 · The gap between two cards', state: '5 · How the fight for 1st is' } },
   { type: 'radio', key: 'chart', label: 'Screen', options: { path: 'Path', finish: 'Finish' }, value: 'path' },
   { type: 'radio', key: 'when', label: 'Moment of the week (real past weeks)', value: 'live',
     options: { live: 'Live now', first: 'First hours', close: 'Day 2, close', far: 'Day 5, long shot', rare: 'Day 4, one far ahead', last: 'Last day, 1st decided' } },
@@ -124,7 +124,7 @@ function labPaintPanel() {
   toggle.textContent = labPrefs.open ? 'Lab ×' : 'Lab';
   for (const c of body.querySelectorAll('input[data-toggle]')) c.checked = !!labPrefs[c.dataset.toggle];
   for (const r of body.querySelectorAll('input[type=radio]')) r.checked = labPrefs[r.name.slice(4)] === r.value;
-  for (const k of ['word', 'mini', 'track', 'gap']) document.documentElement.classList.toggle(`lab-door-${k}`, labPrefs.door === k);
+  for (const k of ['word', 'mini', 'track', 'gap', 'state']) document.documentElement.classList.toggle(`lab-door-${k}`, labPrefs.door === k);
   for (const k of ['border', 'breathe', 'glint']) document.documentElement.classList.toggle(`lab-fav-${k}`, labPrefs.fav === k);
   for (const it of LAB_ITEMS) if (it.cls) document.documentElement.classList.toggle(`lab-${it.key}`, !!labPrefs[it.key]);
 }
@@ -388,6 +388,12 @@ function labDoor(btn, match) {
   }
   live.append(track);
   if (typeof hlVpHolds !== 'function' || !hlVpHolds(match) || match.skirmishes.length < 5) return;
+  const race = labRace(match);
+  if (race && !race.early) {
+    const [tone] = labAnswer(race.chases[0]);
+    const word = race.chases[0].out ? 'decided' : { yes: 'close', hard: 'hard', no: 'almost over' }[tone];
+    live.append(labEl('span', `lab-door-state lab-door-state--${tone}`, word));
+  }
   const vp = { red: 0, blue: 0, green: 0 };
   const rows = match.skirmishes.slice(0, -1).map((sk) => {
     const got = hlSkirmishVp(match, sk, sk.scores);
