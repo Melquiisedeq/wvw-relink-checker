@@ -290,6 +290,60 @@ export const newestVersionKnown = page => page.evaluate(() => Math.max(pushHeard
 // Whether the page counts the push as live.
 export const pushIsLive = page => page.evaluate(() => pushLive());
 
+// ---- the VP race -----------------------------------------------------------
+// Both screens of the window `btn` opened, drawn at every point of the week and every hour it can start: which texts of the
+// chart meet or leave it, and what does not fit the window. `font` stays on the page; without one, the page's own.
+export const vpRaceClashes = (btn, font) => btn.evaluate((b, family) => {
+  if (family) {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(`*, *::before, *::after { font-family: '${family}' !important; }`);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }
+  const pop = document.querySelector('.info-popover');
+  const host = pop.lastElementChild;
+  const shown = vpRaceOf(newestForPopover(b));
+  const longest = Object.values(TEAM_NAMES).sort((p, q) => q.length - p.length);
+  const found = {};
+  const at = (n, day, hour, apart) => {
+    const where = `${n} done, starts ${day} ${hour}:00, ${apart} VP apart`;
+    const note = (what) => { (found[what] ??= []).push(where); };
+    const teams = shown.teams.map((t, i) => {
+      const vp = Array.from({ length: WEEK_BLOCKS + 1 }, (_, k) => k * (23 - i * apart));
+      return { ...t, name: longest[i], past: vp.slice(0, n + 1), ahead: vp.slice(n), vp: vp[n], end: vp[WEEK_BLOCKS] };
+    });
+    const race = { ...shown, n, rest: WEEK_BLOCKS - n, teams, start: new Date(2026, 11, day === 'Fri' ? 4 : 5, hour).getTime(),
+      chases: shown.chases.map((c, i) => ({ ...c, ahead: teams[i], behind: teams[i + 1] })) };
+    const inside = (screen) => { if (pop.scrollWidth > pop.clientWidth) note(`${screen} scrolls sideways`); };
+
+    host.replaceChildren();
+    vpRacePath(host, race);
+    const chart = host.querySelector('.vp-race-path').getBoundingClientRect();
+    const texts = [...host.querySelectorAll('.vp-race-path text')].map((e) => {
+      // None of them has a letter under its foot; capitals and figures are up to 0.75 of the size.
+      const foot = e.y.baseVal[0].value;
+      return { says: e.textContent, box: e.getBoundingClientRect(), foot, head: foot - parseFloat(getComputedStyle(e).fontSize) * 0.75 };
+    });
+    texts.forEach(({ says, box, foot, head }, i) => {
+      if (box.left < chart.left - 1 || box.right > chart.right + 1) note(`${says} outside the chart`);
+      for (const other of texts.slice(i + 1)) {
+        const o = other.box;
+        if (box.left < o.right + 2 && o.left < box.right + 2 && head < other.foot + 2 && other.head < foot + 2) note(`${says} on ${other.says}`);
+      }
+    });
+    for (const label of ['now', 'at reset', '1st', '2nd', '3rd']) if (!texts.some((t) => t.says === label)) note(`no ${label}`);
+    if (texts.length < 5 + 6) note('a whole day without its name');
+    inside('Path');
+    host.replaceChildren();
+    vpRaceFinish(host, race);
+    inside('Finish');
+    for (const e of host.querySelectorAll('.vp-race-have')) if (e.scrollWidth > e.clientWidth) note(`${e.textContent} cut in its bar`);
+  };
+  for (let n = 12; n < WEEK_BLOCKS; n++) for (const apart of [0, 1, 4]) at(n, 'Fri', 20, apart);
+  // The week starts on a Friday or a Saturday, by the visitor's zone.
+  for (const n of [12, 48, 83]) for (const day of ['Fri', 'Sat']) for (let hour = 0; hour < 24; hour++) at(n, day, hour, 1);
+  return Object.entries(found).map(([what, where]) => `${what}: ${where.length} times, first with ${where[0]}`);
+}, font);
+
 // ---- time and the corners ------------------------------------------------------
 // How long (ms) the kill history of `id` has been silent, and the kills per 10 min the corner rates Center at (0: none).
 export const killViewOf = (page, id) => page.evaluate(i => {

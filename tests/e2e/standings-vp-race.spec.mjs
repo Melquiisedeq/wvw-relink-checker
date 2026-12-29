@@ -3,6 +3,7 @@
 import { test, expect } from './support/fixtures.mjs';
 import { FOCUS, MIN, playing } from './support/scenarios.mjs';
 import { abort, hold } from './support/faults.mjs';
+import { vpRaceClashes } from './support/page.mjs';
 import { jump, load } from './support/steps.mjs';
 
 test.use({ viewport: { width: 360, height: 660 }, hasTouch: true, isMobile: true, timeline: playing(150), clock: 'playwright', reducedMotion: 'reduce' });
@@ -58,6 +59,15 @@ test('a screen of another height leaves the VP race on the side it opened, throu
   await pop.getByRole('button', { name: 'Path' }).tap();
   await expect(pop.getByRole('img', { name: /^Likely finish/ })).toBeVisible();
   expect(await place(), 'back on Path').toEqual(opened);
+});
+
+test('whatever hour the week starts and however far it is, the VP race\'s texts keep apart and inside the window', async ({ page, wvw }) => {
+  await load(page, wvw);
+  const btn = page.getByRole('button', { name: `Show the VP race of NA Tier ${FOCUS.split('-')[1]}` });
+  await btn.tap();
+  await expect(page.locator('.vp-race-path')).toBeVisible();
+  expect(await vpRaceClashes(btn), 'in the page\'s font').toEqual([]);
+  expect(await vpRaceClashes(btn, 'DejaVu Sans'), 'in DejaVu Sans').toEqual([]);
 });
 
 test('js/highlights.js lost under the open window: it stops waiting and says so', async ({ page, wvw }) => {
