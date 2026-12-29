@@ -188,7 +188,18 @@ function fitFavorite() {
 function dressCard(side, mark, key) {
   side.classList.add('fav-mine');
   const dot = side.querySelector('.dot');
-  const heart = icon('fav-part fav-heart', '0 0 24 24', [FAVORITE_HEART]);
+  const heart = el('button', 'fav-part fav-off');
+  heart.type = 'button';
+  heart.title = `Remove ${mark.name} as my favorite guild`;
+  heart.append(icon('fav-heart', '0 0 24 24', [FAVORITE_HEART]));
+  heart.addEventListener('click', () => {
+    dropFavorite();
+    // The region's own live line: the next load that comes in empties it. A failure on show there stays.
+    const live = retryAlertOf(side);
+    if (live.querySelector('.retry-btn')) return;
+    live.classList.add('standings-alert-quiet');
+    live.textContent = `${mark.name} is no longer my favorite guild`;
+  });
   // In the dot: a child of the card itself would take a row of its grid.
   dot.append(el('span', 'fav-part sr-only', `My favorite guild, ${mark.name}, is on this team`), heart);
   const glow = el('span', 'fav-part fav-glow');
@@ -209,7 +220,9 @@ function undressCard() {
   favoriteFit.unobserve(side);
   side.classList.remove('fav-mine');
   side.style.removeProperty('--squash');
+  const focused = side.contains(document.activeElement) && document.activeElement.matches('.fav-off');
   for (const part of side.querySelectorAll('.fav-part')) part.remove();
+  if (focused) side.querySelector('button').focus({ preventScroll: true });
 }
 
 // A card moved or built again by the board starts its animations from nothing. js/boot.js's loop drives every animation's
@@ -280,9 +293,13 @@ function markFavorite(o) {
   paintFavorite();
 }
 
-function toggleFavorite(o) {
-  if (!isFavorite(o.id)) { markFavorite(o); return; }
+function dropFavorite() {
   favorite = null;
   saveFavorite();
   paintFavorite();
+}
+
+function toggleFavorite(o) {
+  if (isFavorite(o.id)) dropFavorite();
+  else markFavorite(o);
 }

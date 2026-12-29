@@ -3,6 +3,7 @@
 // just left would otherwise release on whatever is behind it, losing the click.
 import { test, expect } from './support/fixtures.mjs';
 import { load, firstTier, openMap, frame } from './support/steps.mjs';
+import { favoriteGuild } from './support/scenarios.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 test.describe.configure({ timeout: 2 * 60 * 1000 });
@@ -92,7 +93,9 @@ async function sweep(page, scope = 'button') {
 
 test('every visible button, pressed at its top edge or in a corner, is still under the cursor', async ({ page, wvw }) => {
   test.setTimeout(5 * 60 * 1000);
+  await favoriteGuild(page);
   await load(page, wvw);
+  await expect(page.locator('.fav-off')).toBeVisible();
   expect(await sweep(page), 'buttons that left the cursor in the page').toEqual([]);
   const { button } = await firstTier(page);
   await openMap(page, wvw, button);
