@@ -165,20 +165,20 @@ test('the first day has no answer, the second does; one skirmish is one', async 
   assert.match(last.text(), /^1 skirmish left/);
   const close = openOn(week(times(21, ['rgb', 'rgb', 'grb', 'grb']).flat().slice(0, 83)));
   await close.files();
-  assert.match(close.text(), /Must finish ahead in the last skirmish, so far 5 of 10Can /);
+  assert.match(close.text(), /Needs: beat them in the last skirmishSo far: 5 of 10Can /);
 });
 
 test('both screens in words, never a %', async () => {
   const open = openOn(week([...times(46, 'rgb'), ...times(32, 'grb')]));
   await open.files();
-  assert.match(open.text(), /Almost impossibleMust finish ahead in ~6 of the last 6 skirmishes, so far 4 of 10Can .+No, it is decided$/);
+  assert.match(open.text(), /Almost impossibleNeeds: beat them in ~6 of the last 6 skirmishesSo far: 4 of 10Can .+No, it is decided$/);
   assert.doesNotMatch(open.text(), /%/);
   open.pick('Finish');
   assert.match(open.text(), /If the week goes on like this:1.+~\d{4}\d+2.+~\d{4}\d+3.+~\d{4}\d+Bright: VP now\. Faded: what is still to come\. Give or take 15 VP per team\.$/);
   assert.doesNotMatch(open.text(), /%/);
   const wide = openOn(week([...times(17, 'rgb'), ...times(13, 'grb')]));
   await wide.files();
-  assert.match(wide.text(), /Must finish ahead in ~\d of 10 skirmishes, so far 4Can /);
+  assert.match(wide.text(), /Needs: beat them in ~\d of 10 skirmishesSo far: 4 of 10Can /);
 });
 
 test('the shade reaches the whole miss at reset, and grows by the power under it', async () => {

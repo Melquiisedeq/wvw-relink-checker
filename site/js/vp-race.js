@@ -89,10 +89,9 @@ function vpRaceAnswers(box, race) {
       vpRaceEl('p', 'vp-race-line', 'Can ', vpRaceName(c.behind), ' pass ', vpRaceName(c.ahead), '?'),
       vpRaceEl('p', `vp-race-answer vp-race-answer--${tone}`, words));
     if (!c.out) {
-      const last = c.of < 10;
-      const goal = c.of === 1 ? ['the last skirmish', ''] : [last ? `~${c.need} of the last ${c.of}` : `~${c.need} of 10`, ' skirmishes'];
-      pair.append(vpRaceEl('p', 'vp-race-why', 'Must finish ahead in ', vpRaceEl('b', '', goal[0]), goal[1],
-        ', so far ', vpRaceEl('b', '', last ? `${c.had} of 10` : String(c.had))));
+      const goal = c.of === 1 ? ['the last skirmish', ''] : [`~${c.need} of ${c.of < 10 ? 'the last ' : ''}${c.of}`, ' skirmishes'];
+      pair.append(vpRaceEl('p', 'vp-race-why', 'Needs: beat them in ', vpRaceEl('b', '', goal[0]), goal[1]),
+        vpRaceEl('p', 'vp-race-why', 'So far: ', vpRaceEl('b', '', `${c.had} of 10`)));
     }
     box.append(pair);
   }
