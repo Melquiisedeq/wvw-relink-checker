@@ -43,7 +43,7 @@ function renderStandingsRegion(gridEl, matches) {
     const tierNum = match.id.split('-')[1];
     const regionName = REGION_NAMES[region];
 
-    const box = buildTierBox(match.id, `Tier ${tierNum}`, buildTierMapButton(match, regionName, tierNum));
+    const box = buildTierBox(match.id, `Tier ${tierNum}`, buildTierKeys(match, regionName, tierNum));
 
     // Last week's score looks like a live one: the numbers wait, the rest stays.
     if (!matchIsLive(match)) {
@@ -107,6 +107,7 @@ function patchStandingMatch({ m, box, sides, leaderScore }) {
     tierMapButtons.set(mapBtn, { match: m, regionName: REGION_NAMES[region], tierNum });
     paintMapBadge(mapBtn);
   }
+  rebindPopoverMatch(box.querySelector(':scope > .standing-match-title .vp-race-btn'), m);
 
   const rankByColor = rankMatchByVictoryPoints(m);
   const leaders = getStatLeaders(m);
@@ -285,6 +286,61 @@ function slideFollowDeltas() {
   }
 }
 
+// The keys of a tier's top, side by side as one piece. A week that ended has no VP race: its open window, with no button
+// left, closes and lets the new week in (keepingPopover, js/standings.js).
+function buildTierKeys(match, regionName, tierNum) {
+  const keys = document.createElement('div');
+  keys.className = 'tier-keys';
+  if (matchIsLive(match)) keys.append(buildVpRaceButton(match, regionName, tierNum));
+  keys.append(buildTierMapButton(match, regionName, tierNum));
+  return keys;
+}
+
+function buildVpRaceButton(match, regionName, tierNum) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'icon-btn vp-race-btn tier-action';
+  btn.setAttribute('aria-label', `Show the VP race of ${regionName} Tier ${tierNum}`);
+  btn.title = `VP race · ${regionName} Tier ${tierNum}`;
+  markPopoverTrigger(btn);
+  btn.innerHTML = '<span class="tier-map-label">VP race</span>' +
+    '<svg aria-hidden="true" width="14" height="12" viewBox="0 0 12 10" xmlns="http://www.w3.org/2000/svg">' +
+    '<path d="M1 6h2.4v4H1zM4.8 3h2.4v7H4.8zM8.6 0H11v10H8.6z" fill="currentColor"/></svg>';
+  popoverMatches.set(btn, match);
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openVpRace(btn, tierNum);
+  });
+  return btn;
+}
+
+// js/vp-race.js draws it, read on the first tap.
+function openVpRace(btn, tierNum) {
+  openFollowed(btn, `Tier ${tierNum} VP race`, (popover, shown) => {
+    popHeader(popover, `Tier ${tierNum} · VP race`);
+    let fill = (box) => box.appendChild(popNote('Loading…'));
+    let body = shown;
+    const draw = popBody(popover, shown, (box, match) => fill(box, match));
+    const again = () => { if (popover.isConnected) redrawInPlace(popover, btn, () => draw(body)); };
+    popover.vpRaceAgain = again;
+    readLate('js/vp-race.js', 'css/vp-race.css').then(() => {
+      fill = showVpRace(popover, popover.lastElementChild, again);
+      again();
+    }).catch(() => {
+      // Also a file of another deploy than the page's, which may have drawn half of it.
+      while (popover.children.length > 2) popover.children[1].remove();
+      fill = (box) => box.appendChild(popNote("Couldn't load, try again"));
+      again();
+    });
+    return (next) => { body = next; draw(next); };
+  });
+}
+
+// What an open VP race reads besides its match has changed: js/highlights.js arrived or was lost.
+function redrawVpRace() {
+  activePopover?.vpRaceAgain?.();
+}
+
 // The box of one tier: its heading, then `extra` beside it.
 function buildTierBox(matchId, title, ...extra) {
   const box = document.createElement('div');
@@ -429,7 +485,7 @@ function paintSkirmishGainsOf(box, m) {
   }
 }
 
-// When js/highlights.js has loaded: the VP of each place.
+// When js/highlights.js has loaded: the VP of each place, and an open VP race.
 function paintSkirmishGains() {
   for (const grid of [standingsGridNA, standingsGridEU]) {
     for (const box of grid.querySelectorAll(':scope > .standing-match')) {
@@ -437,6 +493,7 @@ function paintSkirmishGains() {
       if (m) paintSkirmishGainsOf(box, m);
     }
   }
+  redrawVpRace();
 }
 
 // VP ties are common; war score breaks them.

@@ -139,6 +139,7 @@ function openOn(match) {
   doc.createElement = (tag) => Object.assign(stubEl(tag), { isConnected: true });
   doc.body.children = [];
   doc.head = { appendChild: (link) => links.push(link) };
+  page.set('loadLater', (src, done) => done());
   const popover = doc.createElement('div');
   popover.querySelector = (sel) => popover.querySelectorAll(`.${sel.split('.').pop()}`)[0];
   popover.className = 'info-popover info-popover--trend';

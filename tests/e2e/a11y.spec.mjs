@@ -379,6 +379,13 @@ test('in high contrast the bars keep their colours and their tracks, and the dot
     await stay(['.info-popover .pop-bar-fill'], [rows]);
     await close();
   }
+  await page.getByRole('button', { name: 'Show the VP race of NA Tier 1' }).click();
+  await expect(page.locator('.vp-race-now')).toBeAttached();
+  expect(await unique('.vp-race-now', ['stroke']), "the chart's line at now, the text's colour").toEqual(['rgb(0, 0, 0)']);
+  expect(await unique('.vp-race-small', ['fill']), 'the words over the chart and under it, too').toEqual(['rgb(0, 0, 0)']);
+  await pop.getByRole('button', { name: 'Finish' }).click();
+  await stay(['.vp-race-have', '.vp-race-rest'], ['.vp-race-bar']);
+  await close();
   await search(page, wvw.guilds[0]);
   await stay(['.search-rival .search-dot'], []);
 

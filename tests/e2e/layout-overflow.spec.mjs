@@ -193,6 +193,12 @@ async function popoversInside(page, wvw, name) {
   await open(page.getByRole('button', { name: /^Show skirmish score trend for / }).locator('visible=true').first(), 'the score trend');
   await noSideways(pop, `${name}: the score trend`);
   await close();
+  await open(page.getByRole('button', { name: /^Show the VP race of / }).first(), 'the VP race');
+  await noSideways(pop, `${name}: the VP race`);
+  await pop.getByRole('button', { name: 'Finish' }).click();
+  await inside(page, pop, `${name}: the VP race's finish`);
+  await noSideways(pop, `${name}: the VP race's finish`);
+  await close();
   const target = page.locator('#relinkBanner .explain-target').first();
   await target.scrollIntoViewIfNeeded();
   await target.click();

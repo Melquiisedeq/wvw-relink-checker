@@ -323,18 +323,25 @@ function skirmishTabs(shown, onPick) {
   return api;
 }
 
-// By map's script and sheet, read on its first pick; after a failure the next pick reads them again.
-let byMapFiles = null;
-function readByMap() {
-  if (byMapFiles) return byMapFiles;
-  const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'css/by-map.css' });
-  byMapFiles = Promise.all([
-    typeof showScoreByMap === 'function' || new Promise((done, lost) => loadLater('js/by-map.js', done, lost)),
-    new Promise((done, lost) => { link.onload = done; link.onerror = lost; document.head.appendChild(link); }),
-  ]);
-  byMapFiles.catch(() => { byMapFiles = null; link.remove(); });
-  return byMapFiles;
+// A script and its sheet, read on the first tap that needs them. The next tap asks again only for the one that failed: a
+// script asked for twice runs twice, and its names are declared already.
+const lateFiles = new Map(); // file -> promise
+function readLate(...files) {
+  return Promise.all(files.map((file) => {
+    if (!lateFiles.has(file)) {
+      const got = new Promise((done, lost) => {
+        if (file.endsWith('.js')) { loadLater(file, done, lost); return; }
+        const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: file, onload: done });
+        link.onerror = () => { link.remove(); lost(); };
+        document.head.appendChild(link);
+      });
+      got.catch(() => lateFiles.delete(file));
+      lateFiles.set(file, got);
+    }
+    return lateFiles.get(file);
+  }));
 }
+const readByMap = () => readLate('js/by-map.js', 'css/by-map.css');
 
 // The chart's scale, from 0 to the first round step at or above the peak.
 function trendAxis(peak) {
