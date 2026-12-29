@@ -19,7 +19,7 @@ const FAVORITE_SHIELD = [
 let favorite = null;
 let favoriteCardOn = null;   // the card dressed: { side, key, crest }
 let favoritePick = null;     // the answer's line: { card, row, pic, id }
-let favoriteTurnAt = null;   // how far round the lights are
+let favoriteTurnAt = null;   // how far round the light is
 let favoriteFit = null;      // the ResizeObserver of the card dressed
 
 // ---- the mark ----------------------------------------------------------------------------------
@@ -171,9 +171,9 @@ async function hangPicture(host, id, white) {
 
 // ---- the card on the board ---------------------------------------------------------------------
 
-// Two lights on opposite sides of a ring. The turn is a circle's, squashed to the card's own proportions (--squash).
-function favoriteRing(cls) {
-  const ring = el('span', cls);
+// The border and the light on it. The turn is a circle's, squashed to the card's own proportions (--squash).
+function favoriteRing() {
+  const ring = el('span', 'fav-part fav-ring');
   const squash = el('span', 'fav-squash');
   squash.appendChild(el('i', 'fav-turn'));
   ring.appendChild(squash);
@@ -194,11 +194,8 @@ function dressCard(side, mark, key) {
   const glow = el('span', 'fav-part fav-glow');
   glow.appendChild(el('span', 'fav-ground'));
   const crest = el('span', 'fav-part fav-crest');
-  // The blur sits outside the wide ring's mask, which would cut its edge straight.
-  const halo = el('span', 'fav-part fav-halo');
-  halo.appendChild(favoriteRing('fav-ring fav-ring-wide'));
   side.prepend(glow, crest);
-  side.append(halo, favoriteRing('fav-part fav-ring'));
+  side.append(el('span', 'fav-part fav-halo'), favoriteRing());
   favoriteCardOn = { side, key, crest };
   fitFavorite();
   favoriteFit = favoriteFit || new ResizeObserver(() => fx(fitFavorite));
@@ -217,17 +214,19 @@ function undressCard() {
 
 // A card moved or built again by the board starts its animations from nothing. js/boot.js's loop drives every animation's
 // currentTime, so the turn is carried over by it: read before the board is drawn, given back after.
-const favoriteTurns = () => [...document.querySelectorAll('.fav-turn')].flatMap((i) => i.getAnimations());
+const favoriteTurn = () => {
+  const light = document.querySelector('.fav-turn');
+  return light ? light.getAnimations()[0] : undefined;
+};
 function holdFavoriteTurn() {
-  const going = favoriteTurns().map((a) => a.currentTime).find(Number.isFinite);
-  if (going !== undefined) favoriteTurnAt = going;
+  const turn = favoriteTurn();
+  if (turn && Number.isFinite(turn.currentTime)) favoriteTurnAt = turn.currentTime;
 }
 function resumeFavoriteTurn() {
   if (favoriteTurnAt === null) return;
-  // Most paints follow no drawing: the lights are past what was read then, and are left alone.
-  const turns = favoriteTurns();
-  const at = Math.max(favoriteTurnAt, ...turns.map((a) => a.currentTime));
-  for (const a of turns) if (a.currentTime !== at) a.currentTime = at;
+  // Most paints follow no drawing: the light is past what was read then, and is left alone.
+  const turn = favoriteTurn();
+  if (turn && turn.currentTime < favoriteTurnAt) turn.currentTime = favoriteTurnAt;
 }
 
 // After every drawing of the board, and at each change of the mark: only what changed is touched.
