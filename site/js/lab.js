@@ -5,16 +5,16 @@
 // .claude/tools/lab/pecas/ (README.md says what each has).
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 8;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 9;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. check: a toggle; radio: one of a few; button: an
 // action (a "Simulate…" so the owner sees what a rare event looks like); section: a title.
 const LAB_ITEMS = [
   { type: 'section', label: 'Where it opens' },
-  { type: 'radio', key: 'door', label: 'Button', value: 'tabbars', options: {
-    tabbars: 'A · Under the VP: bars', tabboth: 'B · Under the VP: bars and arrow', tabarrow: 'C · Under the VP: arrow',
-    drawer: 'D · The whole lower edge, with an arrow', top: 'E · On the upper edge: bars', corner: 'F · Upper corner, round: bars',
-    low: 'G · Lower corner, round: bars', path: 'H · Under the VP: a line that goes on in dots', mini: 'I · Beside Maps: the real lines' } },
-  { type: 'radio', key: 'tone', label: 'Colour of the button (A to H)', value: 'calm', options: { calm: 'Calm, like the other keys', bright: 'Bright blue' } },
+  { type: 'radio', key: 'door', label: 'Button beside Maps', value: 'bars', options: {
+    bars: '1 · VP race and bars', round: '2 · Round, bars alone', way: '3 · VP race and a line that goes on in dots',
+    podium: '4 · VP race and the podium of now', share: '5 · VP race over the share of each team', flag: '6 · VP race and a finish flag',
+    wins: '7 · Who wins? and a trophy', forecast: '8 · Forecast and the line in dots', join: '9 · One key with Maps, in two halves',
+    plain: '10 · Words alone, no box' } },
   { type: 'radio', key: 'chart', label: 'Screen', options: { path: 'Path', finish: 'Finish' }, value: 'path' },
   { type: 'radio', key: 'when', label: 'Moment of the week (real past weeks)', value: 'live',
     options: { live: 'Live now', first: 'First hours', close: 'Day 2, close', far: 'Day 5, long shot', rare: 'Day 4, one far ahead', last: 'Last day, 1st decided' } },
@@ -128,8 +128,6 @@ function labPaintPanel() {
   for (const c of body.querySelectorAll('input[data-toggle]')) c.checked = !!labPrefs[c.dataset.toggle];
   for (const r of body.querySelectorAll('input[type=radio]')) r.checked = labPrefs[r.name.slice(4)] === r.value;
   for (const k of Object.keys(LAB_ITEMS.find((it) => it.key === 'door').options)) document.documentElement.classList.toggle(`lab-door-${k}`, labPrefs.door === k);
-  document.documentElement.classList.toggle('lab-tone-calm', labPrefs.tone === 'calm');
-  document.documentElement.classList.toggle('lab-at-vp', labPrefs.door !== 'mini');
   for (const k of ['border', 'breathe', 'glint']) document.documentElement.classList.toggle(`lab-fav-${k}`, labPrefs.fav === k);
   for (const it of LAB_ITEMS) if (it.cls) document.documentElement.classList.toggle(`lab-${it.key}`, !!labPrefs[it.key]);
 }
@@ -367,123 +365,52 @@ function labTrigger(match, className) {
   btn.addEventListener('click', (e) => { e.stopPropagation(); labOpen(btn, tier); });
   return btn;
 }
+// The button beside Maps, one face for each choice in the panel; the class on <html> says which one shows.
+const LAB_ICON = {
+  bars: '<svg viewBox="0 0 12 10" width="14" height="12"><path d="M1 6h2.4v4H1zM4.8 3h2.4v7H4.8zM8.6 0H11v10H8.6z" fill="currentColor"/></svg>',
+  way: '<svg viewBox="0 0 26 12" width="28" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M1.5 10 6 6l3.5 2.4L14 5"/><path d="M17.6 3.9h.01M21.2 2.8h.01M24.6 1.7h.01"/></svg>',
+  flag: '<svg viewBox="0 0 16 16" width="15" height="15"><path d="M2 1v14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' +
+    '<path d="M4 2h11v8H4z" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M4 2h2.8v2.7H4zM9.5 2h2.8v2.7H9.5zM6.8 4.7h2.7v2.6H6.8zM12.3 4.7H15v2.6h-2.7zM4 7.3h2.8V10H4zM9.5 7.3h2.8V10H9.5z" fill="currentColor"/></svg>',
+  cup: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M4.5 2h7v4.5a3.5 3.5 0 0 1-7 0zM4.5 3.2H2c0 2.6 1 3.8 2.8 4M11.5 3.2H14c0 2.6-1 3.8-2.8 4M8 10v2.6M5.2 14h5.6"/></svg>',
+};
+const LAB_FACES = { bars: ['VP race', 'bars'], round: ['', 'bars'], way: ['VP race', 'way'], podium: ['VP race', ''], share: ['VP race', ''],
+  flag: ['VP race', 'flag'], wins: ['Who wins?', 'cup'], forecast: ['Forecast', 'way'], join: ['VP race', 'bars'], plain: ['VP race', ''] };
 function labTierButton(match) {
   const btn = labTrigger(match, 'icon-btn tier-action lab-race-btn');
   btn.setAttribute('aria-label', `Show the VP race of Tier ${match.id.split('-')[1]}`);
-  btn.append(labEl('span', 'tier-map-label', 'VP race'));
-  btn.insertAdjacentHTML('beforeend', '<svg class="lab-door-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><g stroke="currentColor" ' +
-    'stroke-width="2.4" stroke-linecap="round"><path d="M3 6h17M3 12h11M3 18h6"/></g></svg>');
-  btn.append(labEl('span', 'lab-door-live'));
+  for (const [key, [words, icon]] of Object.entries(LAB_FACES)) {
+    const face = labEl('span', `lab-face lab-face-${key}`);
+    if (words) face.append(labEl('span', 'tier-map-label', words));
+    if (icon) face.insertAdjacentHTML('beforeend', LAB_ICON[icon].replace('<svg ', '<svg aria-hidden="true" '));
+    if (key === 'podium' || key === 'share') face.append(labEl('span', `lab-${key}`));
+    btn.append(face);
+  }
   labDoor(btn, match);
   return btn;
 }
-// The week so far as one small line for each colour, against the middle of the tier, in a box of w by h.
-function labLines(match, w, h) {
-  const vp = { red: 0, blue: 0, green: 0 };
-  const rows = match.skirmishes.slice(0, -1).map((sk) => {
-    const got = hlSkirmishVp(match, sk, sk.scores);
-    for (const c of COLORS) vp[c] += got[c];
-    const mid = (vp.red + vp.blue + vp.green) / 3;
-    return COLORS.map((c) => vp[c] - mid);
-  });
-  const all = rows.flat();
-  const [lo, hi] = [Math.min(...all), Math.max(...all)];
-  return Object.fromEntries(COLORS.map((c, k) => [c, `M${rows.map((row, i) =>
-    `${(1 + i / (rows.length - 1) * (w - 2)).toFixed(1)} ${(2 + (hi - row[k]) / (hi - lo || 1) * (h - 4)).toFixed(1)}`).join('L')}`]));
-}
-// A to H: the tab on the edge of each card's VP box; the choice in the panel shapes it.
-const LAB_BARS = '<svg class="lab-bars" viewBox="0 0 12 10" aria-hidden="true"><path d="M1 6h2.4v4H1zM4.8 3h2.4v7H4.8zM8.6 0H11v10H8.6z" fill="currentColor"/></svg>';
-const LAB_WAY = '<svg class="lab-way" viewBox="0 0 20 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-  '<path d="M1.5 7.5 5 4.5l3 1.6 3-2.6"/><path d="M14.3 2.7h.01M18.4 1.5h.01"/></svg>';
-const LAB_DOWN = '<svg class="lab-down" viewBox="0 0 12 6" fill="none" aria-hidden="true"><path d="m2 1.2 4 3.4 4-3.4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-function labDressVp(box, match) {
-  if (typeof hlVpHolds !== 'function' || !hlVpHolds(match) || match.skirmishes.length < 5) return;
-  for (const color of COLORS) {
-    const side = box.querySelector(`:scope > .standing-side.side-${color}`);
-    const vpEl = side && side.querySelector('.standing-vp');
-    if (!vpEl) continue;
-    if (!vpEl.querySelector('.lab-vp-hit')) {
-      const hit = labTrigger(match, 'lab-vp-hit');
-      hit.setAttribute('aria-label', 'Show the VP race of this tier');
-      const art = labEl('span', 'lab-vp-art');
-      art.setAttribute('aria-hidden', 'true');
-      art.insertAdjacentHTML('beforeend', `<span class="lab-vp-tab">${LAB_BARS}${LAB_WAY}${LAB_DOWN}</span>`);
-      vpEl.append(art, hit);
-    }
-  }
-  for (const hit of box.querySelectorAll('.lab-vp-hit')) rebindPopoverMatch(hit, match);
-}
-// The live picture in the button: the week's three lines (2) or the three teams by VP (3). js/highlights.js, with the
-// table of VP, comes after the board: until then the button has its words alone.
+// 4 and 5 draw the VP of now: the podium 2nd, 1st, 3rd, and the part of each team in a strip.
 function labDoor(btn, match) {
-  const live = btn.querySelector && btn.querySelector('.lab-door-live');
-  if (!live) return;
-  live.textContent = '';
+  if (typeof btn.querySelector !== 'function') return;
+  const [podium, share] = [btn.querySelector('.lab-podium'), btn.querySelector('.lab-share')];
+  if (!podium || !share) return;
   const teams = [...COLORS].map((color) => ({ color, vp: Number(match.victory_points?.[color]) || 0 })).sort((a, b) => b.vp - a.vp);
-  const track = labEl('span', 'lab-mini-track');
-  const span = Math.max(teams[0].vp - teams[2].vp, 60);
-  for (const t of [...teams].reverse()) {
-    const dot = labEl('i', `lab-mini-dot lab-own-${t.color}`);
-    dot.style.left = `${(1 - (teams[0].vp - t.vp) / span) * 100}%`;
-    track.append(dot);
-  }
-  live.append(track);
-  if (typeof hlVpHolds !== 'function' || !hlVpHolds(match) || match.skirmishes.length < 5) return;
-  const race = labRace(match);
-  if (race && !race.early) {
-    const [tone] = labAnswer(race.chases[0]);
-    const word = race.chases[0].out ? 'decided' : { yes: 'close', hard: 'hard', no: 'almost over' }[tone];
-    live.append(labEl('span', `lab-fight lab-fight--${tone}`, word));
-  }
-  const lines = labLines(match, 34, 18);
-  const svg = labSvg('svg', { viewBox: '0 0 34 18', width: 34, height: 18, class: 'lab-mini', 'aria-hidden': 'true' });
-  for (const c of COLORS) svg.append(labSvg('path', { class: `lab-path-${c}`, d: lines[c] }));
-  live.append(svg);
-}
-// 4: a key on the seam between two cards, with the VP between them.
-function labGaps(box, match) {
-  if (typeof box.querySelectorAll !== 'function' || typeof ResizeObserver !== 'function') return;
-  const sides = [...box.children].filter((e) => e.classList.contains('standing-side'));
-  if (sides.length !== 3) return;
-  let gaps = [...box.querySelectorAll(':scope > .lab-gap')];
-  if (!gaps.length) {
-    gaps = [0, 1].map(() => labTrigger(match, 'lab-gap'));
-    box.append(...gaps);
-    new ResizeObserver(() => labPlaceGaps(box)).observe(box);
-  }
-  const vp = Object.values(match.victory_points || {}).map(Number).sort((a, b) => b - a);
-  gaps.forEach((g, i) => {
-    g.textContent = `${withCommas(vp[i] - vp[i + 1])} VP`;
-    g.setAttribute('aria-label', `${withCommas(vp[i] - vp[i + 1])} VP between ${i ? '2nd and 3rd' : '1st and 2nd'}: show the VP race`);
-    rebindPopoverMatch(g, match);
-  });
-  labPlaceGaps(box);
-}
-function labPlaceGaps(box) {
-  const sides = [...box.children].filter((e) => e.classList.contains('standing-side')).sort((a, b) => a.offsetTop - b.offsetTop);
-  box.querySelectorAll(':scope > .lab-gap').forEach((g, i) => {
-    const [up, down] = [sides[i], sides[i + 1]];
-    if (up && down) g.style.top = `${(up.offsetTop + up.offsetHeight + down.offsetTop) / 2}px`;
-  });
+  podium.replaceChildren(...[[1, 9], [0, 13], [2, 6]].map(([i, h]) => {
+    const step = labEl('i', `lab-own-${teams[i].color}`);
+    step.style.height = `${h}px`;
+    return step;
+  }));
+  share.replaceChildren(...teams.map((t) => {
+    const part = labEl('i', `lab-own-${t.color}`);
+    part.style.flexGrow = String(t.vp || 1);
+    return part;
+  }));
 }
 function labRebind(box, match) {
   if (typeof box.querySelectorAll !== 'function') return;
   for (const btn of box.querySelectorAll('.lab-race-btn')) { rebindPopoverMatch(btn, match); labDoor(btn, match); }
-  labGaps(box, match);
-  labDressVp(box, match);
 }
-// The first drawing of a tier has no hook of its own, and the table of VP comes later still.
-function labDoors() {
-  for (const box of document.querySelectorAll('.standing-match')) {
-    const btn = box.querySelector('.lab-race-btn');
-    if (!btn) continue;
-    const match = popoverMatches.get(btn);
-    if (!box.querySelector('.lab-gap')) labGaps(box, match);
-    if (!btn.querySelector('.lab-mini')) labDoor(btn, match);
-    if (box.querySelectorAll('.lab-vp-hit').length < 3) labDressVp(box, match);
-  }
-}
-if (typeof setInterval === 'function') setInterval(labDoors, 1000);
 
 labPanel = labBuildPanel();
 labPaintPanel();

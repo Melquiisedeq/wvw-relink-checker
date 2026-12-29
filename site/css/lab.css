@@ -52,84 +52,41 @@
 
 /* ---- the VP race (221-0) ------------------------------------------- */
 .standing-match-title .lab-race-btn{margin-left:auto;margin-right:6px;color:var(--accent);}
-.lab-race-btn svg{width:14px;height:14px;}
-.lab-door-live{display:none;}
-.lab-mini-track{display:none;}
+.lab-race-btn:hover,.lab-race-btn.active{color:var(--accent-bright);}
+.lab-face{display:none;align-items:center;gap:6px;}
+.lab-face svg{display:block;width:auto;height:auto;}
 .lab-own-red{background:var(--red);}
 .lab-own-green{background:var(--green);}
 .lab-own-blue{background:var(--blue);}
-/* 2: the week's lines in the button. */
-html.lab-door-mini .lab-door-icon{display:none;}
-html.lab-door-mini .lab-door-live{display:block;}
-.lab-race-btn .lab-mini{display:none;width:34px;height:18px;filter:none;}
-html.lab-door-mini .lab-race-btn .lab-mini{display:block;}
-.lab-mini path{fill:none;stroke:var(--c);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;}
-/* 3: a track over the free width of the title. */
-html.lab-door-track .lab-door-icon{display:none;}
-html.lab-door-track .standing-match-title .lab-race-btn{flex:1;margin-left:12px;max-width:260px;gap:9px;}
-html.lab-door-track .lab-door-live,html.lab-door-track .lab-mini-track{display:block;flex:1;}
-.lab-mini-track{position:relative;height:2px;margin:0 6px;border-radius:1px;background:rgba(255,255,255,.28);}
-.lab-mini-dot{position:absolute;top:-5px;width:12px;height:12px;margin-left:-6px;border-radius:50%;border:1.5px solid #fff;box-sizing:border-box;}
-/* 5: the fight for 1st in a word. */
-.lab-fight{display:none;padding:2px 6px;border-radius:4px;font-size:.62rem;font-weight:800;line-height:1.2;background:rgba(255,255,255,.12);color:var(--text);}
-.lab-fight--yes{background:var(--accent);color:#0d1014;}
-.lab-fight--hard{background:color-mix(in srgb,var(--warn) 26%,transparent);color:var(--warn);}
-html.lab-door-state .lab-door-icon{display:none;}
-html.lab-door-state .lab-door-live,html.lab-door-state .lab-race-btn .lab-fight{display:block;}
-/* 4: the key on the seam. */
-.standing-match:has(> .lab-gap){position:relative;}
-.lab-gap{display:none;}
-html.lab-door-gap .lab-race-btn{display:none;}
-html.lab-door-gap .lab-gap{
-  display:block;position:absolute;left:50%;z-index:6;transform:translate(-50%,-50%);height:20px;padding:0 9px;border-radius:10px;
-  border:1px solid rgba(127,214,242,.6);background:#161b22;box-shadow:0 1px 4px rgba(0,0,0,.6);
-  color:var(--accent-bright);font:inherit;font-size:.68rem;font-weight:800;line-height:18px;white-space:nowrap;cursor:pointer;
-}
-.lab-gap::before{content:'';position:absolute;inset:-6px -10px;}
-.lab-gap:hover,.lab-gap.active{background:#22303a;}
-
-/* A to H: a tab on the edge of the VP box. The button covers the box and the tab. */
-html.lab-at-vp .lab-race-btn{display:none;}
-.lab-vp-hit,.lab-vp-art{display:none;}
-.lab-vp-hit,.lab-vp-hit:hover,.lab-vp-hit:active{position:absolute;border:0;padding:0;background:none;box-shadow:none;transform:none;cursor:pointer;z-index:3;}
-.lab-vp-hit{inset:-7px -5px -14px -5px;}
-.lab-vp-hit:focus-visible{outline:2px solid var(--accent-bright);outline-offset:-4px;}
-html.lab-at-vp .lab-vp-hit,html.lab-at-vp .lab-vp-art{display:block;}
-.lab-vp-tab{
-  position:absolute;right:5px;top:calc(100% - 1px);display:flex;align-items:center;justify-content:center;gap:3px;box-sizing:border-box;
-  height:13px;padding:0 6px;border-radius:0 0 6px 6px;background:var(--accent);color:#0d1014;box-shadow:0 1px 2px rgba(0,0,0,.6);
-}
-.lab-vp-tab svg{display:none;flex:none;}
-.lab-bars{width:11px;height:9px;}
-.lab-down{width:10px;height:5px;transition:transform .15s ease;}
-/* Open, the arrow points back up. */
-.standing-vp:has(.lab-vp-hit.active) .lab-down{transform:rotate(180deg);}
-.standing-vp:has(.lab-vp-hit:hover) .lab-vp-tab{background:var(--accent-bright);}
-html.lab-door-tabbars .lab-bars,html.lab-door-tabboth .lab-bars,html.lab-door-tabboth .lab-down,html.lab-door-tabarrow .lab-down,
-html.lab-door-drawer .lab-down,html.lab-door-top .lab-bars,html.lab-door-corner .lab-bars,html.lab-door-low .lab-bars{display:block;}
-html.lab-door-tabbars .lab-vp-tab{padding:0 4px;right:4px;}
-html.lab-door-tabboth .lab-vp-tab{padding:0 3px;gap:2px;right:2px;}
-html.lab-door-tabarrow .lab-vp-tab{height:10px;padding:0 5px;}
-html.lab-door-drawer .lab-vp-tab{left:-2px;right:3px;top:calc(100% - 3px);height:7px;padding:0;border-radius:0;transform:skewX(-14deg);transform-origin:top;}
-html.lab-door-top .lab-vp-tab{top:auto;bottom:calc(100% - 4px);right:auto;left:9px;border-radius:6px 6px 0 0;height:12px;}
-html.lab-door-corner .lab-vp-tab{top:-7px;right:auto;left:-4px;width:18px;height:18px;padding:0;border-radius:50%;}
-html.lab-door-low .lab-vp-tab{top:auto;bottom:-10px;right:0;width:18px;height:18px;padding:0;border-radius:50%;}
-.lab-way{width:20px;height:9px;}
-html.lab-door-path .lab-way{display:block;}
-html.lab-door-path .lab-vp-tab{padding:0 4px;right:2px;top:calc(100% - 3px);border-radius:7px;}
-/* On the narrowest phones K/D sits right under the box: the bars alone. */
-@media (max-width:340px){
-  html.lab-door-tabboth .lab-down{display:none;}
-  html.lab-door-top .lab-vp-tab{left:31px;height:11px;}
-  html.lab-door-path .lab-vp-tab{padding:0 3px;}
-  html.lab-door-path .lab-way{width:16px;}
-}
-/* Calm: the dark glass of the keys beside the numbers, the drawing in blue. */
-html.lab-tone-calm .lab-vp-tab{
-  color:var(--accent);background:linear-gradient(180deg,color-mix(in srgb,var(--side-rail) 22%,#333a44),color-mix(in srgb,var(--side-rail) 16%,#1b2027));
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.2),0 1px 2px rgba(0,0,0,.6);
-}
-html.lab-tone-calm .standing-vp:has(.lab-vp-hit:hover) .lab-vp-tab{color:#fff;background:#39424e;}
+html.lab-door-bars .lab-face-bars{display:flex;}
+html.lab-door-round .lab-face-round{display:flex;}
+html.lab-door-way .lab-face-way{display:flex;}
+html.lab-door-podium .lab-face-podium{display:flex;}
+html.lab-door-share .lab-face-share{display:flex;}
+html.lab-door-flag .lab-face-flag{display:flex;}
+html.lab-door-wins .lab-face-wins{display:flex;}
+html.lab-door-forecast .lab-face-forecast{display:flex;}
+html.lab-door-join .lab-face-join{display:flex;}
+html.lab-door-plain .lab-face-plain{display:flex;}
+/* 2 */
+html.lab-door-round .standing-match-title .lab-race-btn{width:28px;padding:0;--tier-cut:none;}
+html.lab-door-round .lab-race-btn::before,html.lab-door-round .lab-race-btn::after{border-radius:50%;}
+/* 4 */
+.lab-podium{display:flex;align-items:flex-end;gap:1px;height:14px;}
+.lab-podium i{width:6px;border-radius:1px 1px 0 0;box-shadow:inset 0 1px rgba(255,255,255,.35);}
+/* 5 */
+html.lab-door-share .standing-match-title .lab-race-btn{padding:0 10px;}
+.lab-face-share{flex-direction:column;gap:5px;align-items:stretch!important;}
+.lab-share{display:flex;gap:1px;height:4px;width:62px;}
+.lab-share i{flex:1 1 0;}
+.lab-face-share .tier-map-label{text-align:center;}
+/* 9 */
+html.lab-door-join .standing-match-title .lab-race-btn{margin-right:-4px;}
+html.lab-door-join .standing-match-title .lab-race-btn ~ .tier-map-btn{--tier-cut:none;}
+/* 10 */
+html.lab-door-plain .lab-race-btn::before,html.lab-door-plain .lab-race-btn::after{display:none;}
+html.lab-door-plain .lab-face-plain .tier-map-label{color:var(--accent);}
+html.lab-door-plain .lab-face-plain::after{content:'›';font-size:1rem;line-height:.6;margin-left:-2px;}
 
 .lab-tabs{display:flex;gap:4px;margin-bottom:10px;}
 .lab-tabs button{
