@@ -5,13 +5,13 @@
 // .claude/tools/lab/pecas/ (README.md says what each has).
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 4;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 5;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. check: a toggle; radio: one of a few; button: an
 // action (a "Simulate…" so the owner sees what a rare event looks like); section: a title.
 const LAB_ITEMS = [
   { type: 'section', label: 'Where it opens' },
-  { type: 'check', key: 'button', label: 'A · "VP race" beside Maps', on: true, cls: true },
-  { type: 'check', key: 'number', label: 'B · the VP number itself', on: true, cls: true },
+  { type: 'radio', key: 'door', label: 'Button', value: 'mini',
+    options: { word: '1 · Text and icon', mini: '2 · The real lines, tiny', track: '3 · A little track', gap: '4 · The gap between two cards' } },
   { type: 'radio', key: 'chart', label: 'Screen', options: { path: 'Path', finish: 'Finish' }, value: 'path' },
   { type: 'radio', key: 'when', label: 'Moment of the week (real past weeks)', value: 'live',
     options: { live: 'Live now', first: 'First hours', close: 'Day 2, close', far: 'Day 5, long shot', rare: 'Day 4, one far ahead', last: 'Last day, 1st decided' } },
@@ -124,6 +124,7 @@ function labPaintPanel() {
   toggle.textContent = labPrefs.open ? 'Lab ×' : 'Lab';
   for (const c of body.querySelectorAll('input[data-toggle]')) c.checked = !!labPrefs[c.dataset.toggle];
   for (const r of body.querySelectorAll('input[type=radio]')) r.checked = labPrefs[r.name.slice(4)] === r.value;
+  for (const k of ['word', 'mini', 'track', 'gap']) document.documentElement.classList.toggle(`lab-door-${k}`, labPrefs.door === k);
   for (const k of ['border', 'breathe', 'glint']) document.documentElement.classList.toggle(`lab-fav-${k}`, labPrefs.fav === k);
   for (const it of LAB_ITEMS) if (it.cls) document.documentElement.classList.toggle(`lab-${it.key}`, !!labPrefs[it.key]);
 }
@@ -365,20 +366,84 @@ function labTierButton(match) {
   const btn = labTrigger(match, 'icon-btn tier-action lab-race-btn');
   btn.setAttribute('aria-label', `Show the VP race of Tier ${match.id.split('-')[1]}`);
   btn.append(labEl('span', 'tier-map-label', 'VP race'));
-  btn.insertAdjacentHTML('beforeend', '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><g stroke="currentColor" ' +
+  btn.insertAdjacentHTML('beforeend', '<svg class="lab-door-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><g stroke="currentColor" ' +
     'stroke-width="2.4" stroke-linecap="round"><path d="M3 6h17M3 12h11M3 18h6"/></g></svg>');
+  btn.append(labEl('span', 'lab-door-live'));
+  labDoor(btn, match);
   return btn;
 }
-function labVpNumber(vpEl, match) {
-  if (typeof vpEl.append !== 'function') return;
-  const btn = labTrigger(match, 'lab-vp-hit');
-  btn.setAttribute('aria-label', 'Show the VP race of this tier');
-  vpEl.append(btn);
+// The live picture in the button: the week's three lines (2) or the three teams by VP (3). js/highlights.js, with the
+// table of VP, comes after the board: until then the button has its words alone.
+function labDoor(btn, match) {
+  const live = btn.querySelector && btn.querySelector('.lab-door-live');
+  if (!live) return;
+  live.textContent = '';
+  const teams = [...COLORS].map((color) => ({ color, vp: Number(match.victory_points?.[color]) || 0 })).sort((a, b) => b.vp - a.vp);
+  const track = labEl('span', 'lab-mini-track');
+  const span = Math.max(teams[0].vp - teams[2].vp, 60);
+  for (const t of [...teams].reverse()) {
+    const dot = labEl('i', `lab-mini-dot lab-own-${t.color}`);
+    dot.style.left = `${(1 - (teams[0].vp - t.vp) / span) * 100}%`;
+    track.append(dot);
+  }
+  live.append(track);
+  if (typeof hlVpHolds !== 'function' || !hlVpHolds(match) || match.skirmishes.length < 5) return;
+  const vp = { red: 0, blue: 0, green: 0 };
+  const rows = match.skirmishes.slice(0, -1).map((sk) => {
+    const got = hlSkirmishVp(match, sk, sk.scores);
+    for (const c of COLORS) vp[c] += got[c];
+    const mid = (vp.red + vp.blue + vp.green) / 3;
+    return COLORS.map((c) => vp[c] - mid);
+  });
+  const all = rows.flat();
+  const [lo, hi] = [Math.min(...all), Math.max(...all)];
+  const svg = labSvg('svg', { viewBox: '0 0 34 18', width: 34, height: 18, class: 'lab-mini', 'aria-hidden': 'true' });
+  COLORS.forEach((c, k) => svg.append(labSvg('path', { class: `lab-path-${c}`,
+    d: `M${rows.map((row, i) => `${(1 + i / (rows.length - 1) * 32).toFixed(1)} ${(2 + (hi - row[k]) / (hi - lo || 1) * 14).toFixed(1)}`).join('L')}` })));
+  live.append(svg);
+}
+// 4: a key on the seam between two cards, with the VP between them.
+function labGaps(box, match) {
+  if (typeof box.querySelectorAll !== 'function' || typeof ResizeObserver !== 'function') return;
+  const sides = [...box.children].filter((e) => e.classList.contains('standing-side'));
+  if (sides.length !== 3) return;
+  let gaps = [...box.querySelectorAll(':scope > .lab-gap')];
+  if (!gaps.length) {
+    gaps = [0, 1].map(() => labTrigger(match, 'lab-gap'));
+    box.append(...gaps);
+    new ResizeObserver(() => labPlaceGaps(box)).observe(box);
+  }
+  const vp = Object.values(match.victory_points || {}).map(Number).sort((a, b) => b - a);
+  gaps.forEach((g, i) => {
+    g.textContent = `${withCommas(vp[i] - vp[i + 1])} VP`;
+    g.setAttribute('aria-label', `${withCommas(vp[i] - vp[i + 1])} VP between ${i ? '2nd and 3rd' : '1st and 2nd'}: show the VP race`);
+    rebindPopoverMatch(g, match);
+  });
+  labPlaceGaps(box);
+}
+function labPlaceGaps(box) {
+  const sides = [...box.children].filter((e) => e.classList.contains('standing-side')).sort((a, b) => a.offsetTop - b.offsetTop);
+  box.querySelectorAll(':scope > .lab-gap').forEach((g, i) => {
+    const [up, down] = [sides[i], sides[i + 1]];
+    if (up && down) g.style.top = `${(up.offsetTop + up.offsetHeight + down.offsetTop) / 2}px`;
+  });
 }
 function labRebind(box, match) {
   if (typeof box.querySelectorAll !== 'function') return;
-  for (const btn of box.querySelectorAll('.lab-race-btn,.lab-vp-hit')) rebindPopoverMatch(btn, match);
+  for (const btn of box.querySelectorAll('.lab-race-btn')) { rebindPopoverMatch(btn, match); labDoor(btn, match); }
+  labGaps(box, match);
 }
+// The first drawing of a tier has no hook of its own, and the table of VP comes later still.
+function labDoors() {
+  for (const box of document.querySelectorAll('.standing-match')) {
+    const btn = box.querySelector('.lab-race-btn');
+    if (!btn) continue;
+    const match = popoverMatches.get(btn);
+    if (!box.querySelector('.lab-gap')) labGaps(box, match);
+    if (!btn.querySelector('.lab-mini')) labDoor(btn, match);
+  }
+}
+if (typeof setInterval === 'function') setInterval(labDoors, 1000);
 
 labPanel = labBuildPanel();
 labPaintPanel();

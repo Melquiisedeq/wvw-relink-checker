@@ -51,15 +51,36 @@
 
 
 /* ---- the VP race (221-0) ------------------------------------------- */
-html:not(.lab-button) .lab-race-btn,html:not(.lab-number) .lab-vp-hit{display:none;}
 .standing-match-title .lab-race-btn{margin-left:auto;margin-right:6px;color:var(--accent);}
 .lab-race-btn svg{width:14px;height:14px;}
-.lab-vp-hit,.lab-vp-hit:hover,.lab-vp-hit:active{box-shadow:none;background:none;transform:none;}
-.lab-vp-hit{position:absolute;inset:-6px 20px -6px -4px;background:none;border:0;padding:0;cursor:pointer;z-index:2;}
-.lab-vp-hit:focus-visible{outline:2px solid var(--accent-bright);outline-offset:-4px;}
-html.lab-number .standing-vp::before{border-color:rgba(127,214,242,.6);}
-html.lab-number .standing-vp > .stat-value{text-decoration:underline dotted 2px var(--accent);text-underline-offset:3px;}
-html.lab-number .standing-vp:hover::before{border-color:var(--accent-bright);}
+.lab-door-live{display:none;}
+.lab-mini-track{display:none;}
+.lab-own-red{background:var(--red);}
+.lab-own-green{background:var(--green);}
+.lab-own-blue{background:var(--blue);}
+/* 2: the week's lines in the button. */
+html.lab-door-mini .lab-door-icon{display:none;}
+html.lab-door-mini .lab-door-live{display:block;}
+.lab-race-btn .lab-mini{display:none;width:34px;height:18px;filter:none;}
+html.lab-door-mini .lab-race-btn .lab-mini{display:block;}
+.lab-mini path{fill:none;stroke:var(--c);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;}
+/* 3: a track over the free width of the title. */
+html.lab-door-track .lab-door-icon{display:none;}
+html.lab-door-track .standing-match-title .lab-race-btn{flex:1;margin-left:12px;max-width:260px;gap:9px;}
+html.lab-door-track .lab-door-live,html.lab-door-track .lab-mini-track{display:block;flex:1;}
+.lab-mini-track{position:relative;height:2px;margin:0 6px;border-radius:1px;background:rgba(255,255,255,.28);}
+.lab-mini-dot{position:absolute;top:-5px;width:12px;height:12px;margin-left:-6px;border-radius:50%;border:1.5px solid #fff;box-sizing:border-box;}
+/* 4: the key on the seam. */
+.standing-match:has(> .lab-gap){position:relative;}
+.lab-gap{display:none;}
+html.lab-door-gap .lab-race-btn{display:none;}
+html.lab-door-gap .lab-gap{
+  display:block;position:absolute;left:50%;z-index:6;transform:translate(-50%,-50%);height:20px;padding:0 9px;border-radius:10px;
+  border:1px solid rgba(127,214,242,.6);background:#161b22;box-shadow:0 1px 4px rgba(0,0,0,.6);
+  color:var(--accent-bright);font:inherit;font-size:.68rem;font-weight:800;line-height:18px;white-space:nowrap;cursor:pointer;
+}
+.lab-gap::before{content:'';position:absolute;inset:-6px -10px;}
+.lab-gap:hover,.lab-gap.active{background:#22303a;}
 
 .lab-tabs{display:flex;gap:4px;margin-bottom:10px;}
 .lab-tabs button{
