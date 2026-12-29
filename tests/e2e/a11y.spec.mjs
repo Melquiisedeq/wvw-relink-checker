@@ -4,7 +4,7 @@
 // What the keyboard reaches on the map and in the search, and high contrast.
 import { test, expect } from './support/fixtures.mjs';
 import { answer, fail } from './support/faults.mjs';
-import { FOCUS, MIN, awayAndBack, missed } from './support/scenarios.mjs';
+import { FOCUS, MIN, awayAndBack, favoriteGuild, missed } from './support/scenarios.mjs';
 import { boardOpen, check, firstTier, jump, later, load, openMap, phone, search, stopClock } from './support/steps.mjs';
 import { gw2 } from './support/gw2.mjs';
 import { keptMatch, waypointIdOf } from './support/page.mjs';
@@ -218,6 +218,22 @@ test.describe('on a touch screen', () => {
 });
 
 // ---- High contrast ------------------------------------------------------------------
+test('in high contrast the favorite\'s card is framed, without its lights, and its switch says on and off', async ({ page, wvw }) => {
+  const { name } = await favoriteGuild(page);
+  await page.emulateMedia({ forcedColors: 'active' });
+  await load(page, wvw);
+  await check(page, wvw, name);
+  await expect(page.locator('.fav-mine')).toHaveCSS('outline-style', 'solid');
+  await expect(page.locator('.fav-mine .fav-heart')).toBeVisible();
+  for (const light of await page.locator('.fav-ring, .fav-halo, .fav-glow').all()) await expect(light).toBeHidden();
+  const line = page.getByRole('button', { name: `My favorite guild: ${name}` });
+  const look = () => line.locator('.fav-switch').evaluate(e => [getComputedStyle(e).backgroundColor, getComputedStyle(e, '::after').left]);
+  const on = await look();
+  await line.press('Enter');
+  await expect(line).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(async () => (await look()).every((v, i) => v !== on[i]), 'its ground and its knob').toBe(true);
+});
+
 test('in high contrast the open map marks the chosen button, keeps its tabs\' stripes and fills what lies over it', async ({ page, wvw }) => {
   await boardOpen(page, wvw);
   const borders = () => page.evaluate(() => Object.fromEntries([['map tabs', '.wvw-tab'], ['pane', '.wvw-subtabs .wvw-subtab'],

@@ -148,6 +148,33 @@ async function idUnknown(name, maps) {
   try { await fetchJson(`${API_BASE}/guild/${known}`); return true; } catch { return false; }
 }
 
+// ---- the favorite guild's files ----------------------------------------------------------------
+// js/favorite.js and its sheet, for whoever has a favorite or an answer to mark. Forgotten on a failure: the next ask tries again.
+let favoriteFiles = null;
+let favoriteIn = false;   // both are here
+function readFavorite() {
+  if (favoriteFiles) return;
+  const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'css/favorite.css' });
+  favoriteFiles = Promise.all([
+    typeof startFavorite === 'function' || new Promise((done, lost) => loadLater('js/favorite.js', done, lost)),
+    new Promise((done, lost) => { link.onload = done; link.onerror = lost; document.head.appendChild(link); }),
+  ]);
+  favoriteFiles.then(() => {
+    favoriteIn = true;
+    fx(startFavorite);
+  }, () => { favoriteFiles = null; link.remove(); });
+}
+function readMarkedFavorite() {
+  try { if (localStorage.getItem(FAVORITE_GUILD_KEY)) readFavorite(); } catch { /* no storage, no favorite */ }
+}
+// What the page does for it: nothing until both files are here, and an error of it stops nothing else.
+function withFavorite(then) { if (favoriteIn) fx(then); }
+window.addEventListener('storage', (e) => {
+  if (e.key !== FAVORITE_GUILD_KEY && e.key !== null) return;
+  if (favoriteIn) fx(startFavorite);
+  else if (e.newValue) fx(readFavorite);
+});
+
 // What the game said, as the answer card reads it. A finished week, or one the page only
 // remembers, says nothing about the tier or the rivals: the team and its region stay.
 // `held` takes the guild's id and the end of the week the tier is of, for renewing the card.
@@ -168,7 +195,7 @@ async function lookUp(name, held = {}) {
   let match = null;
   try { match = await getMatchForTeam(link.teamId); } catch { match = null; }
   const color = match ? colorForTeam(match, link.teamId) : null;
-  const out = { ok: true, guild: info.name, teamId: link.teamId, team: getTeamName(link.teamId), region: link.region, color, tier: '', opp: [] };
+  const out = { ok: true, id: guildId, askedAt: maps.askedAt, guild: info.name, teamId: link.teamId, team: getTeamName(link.teamId), region: link.region, color, tier: '', opp: [] };
   if (match && color && !match.fromMemory && matchIsLive(match)) {
     out.tier = String(match.id).split('-')[1] || '';
     held.ends = match.end_time;
@@ -191,6 +218,7 @@ async function run() {
   if (found.spot) { found.spot.disconnect(); found.spot = null; }
   shownAnswer = null;
   paintAnswer({ asking: true });
+  fx(readFavorite);   // beside the question, so its line comes with the answer
   runBtn.disabled = true;
   runBtn.innerHTML = '<span class="btn-pips"><span></span><span></span><span></span></span>';
   closePopover();
@@ -238,6 +266,8 @@ function answerStale(a) {
 
 // Called when the teams notice goes up and by watchWeekEnd. A new reason asks at once; the same one, after its wait.
 async function renewAnswer() {
+  if (favoriteIn) fx(renewFavorite);
+  else if (document.visibilityState !== 'hidden') readMarkedFavorite();   // its files failed at the opening
   const a = shownAnswer;
   if (!a || a.busy || document.visibilityState === 'hidden') return;
   const why = answerStale(a);
@@ -271,6 +301,8 @@ function repaintAnswer(o) {
   const had = searchAnswer.contains(document.activeElement) ? document.activeElement.className : '';
   paintAnswer(o);
   if (!had) return;
+  const row = had.includes('fav-pick') && searchAnswer.querySelector('.fav-pick');
+  if (row) { row.focus({ preventScroll: true }); return; }
   const go = had === 'search-go' && searchAnswer.querySelector('.search-go');
   (go && go.style.visibility !== 'hidden' ? go : searchAnswer.querySelector('.search-close')).focus({ preventScroll: true });
 }
@@ -357,7 +389,10 @@ function answerCard(o) {
   close.setAttribute('aria-label', 'Close the search result');
   close.addEventListener('click', closeAnswer);
   card.appendChild(close);
-  if (!o.tier) return card;
+  if (!o.tier) {
+    withFavorite(() => dressAnswer(card, o));
+    return card;
+  }
   const rivals = el('div', 'search-rivals');
   rivals.appendChild(el('span', 'search-vs', 'vs'));
   for (const r of o.opp) {
@@ -373,6 +408,7 @@ function answerCard(o) {
   const foot = el('div', 'search-card-foot');
   foot.append(rivals, go);
   card.appendChild(foot);
+  withFavorite(() => dressAnswer(card, o));
   found.arrow = { o, go, close };
   showArrow();
   return card;

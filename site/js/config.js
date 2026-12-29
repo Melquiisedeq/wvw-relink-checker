@@ -81,6 +81,9 @@ const MAX_RETRIES = 2;         // for 429 / transient network errors
 // js/region.js reads it by this same literal, before this file loads.
 const RAIL_FIRST_KEY = 'wvw-rail-first';
 
+// The favorite guild (js/favorite.js, loaded at the opening only while this key is there).
+const FAVORITE_GUILD_KEY = 'wvw-relink-checker:favorite-guild';
+
 // Both refreshes below run only while the tab is visible; lockout changes least, so it is checked less often.
 const STANDINGS_REFRESH_MS = 5 * 60 * 1000;  // match scores, kills/deaths, VP, relink
 const TIMERS_REFRESH_MS = 10 * 60 * 1000;    // season lockout

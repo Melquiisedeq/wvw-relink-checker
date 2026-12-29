@@ -14,6 +14,7 @@ const teamsNotice = document.getElementById('teamsNotice');
 
 let wvwMapCache = null;              // { na: {guid: teamId}, eu: {guid: teamId} }
 let wvwMapCachedAt = 0;
+let wvwMapAsk = null;                // { askedAt, tables }: the request under way
 const guildNameCache = new Map();    // guildId -> { ok, data } | { ok: false, error }
 const teamToMatchId = new Map();     // teamId -> matchId
 const matchDataCache = new Map();    // matchId -> match object from the API

@@ -6,7 +6,7 @@
 // indicators playing.
 import { test, expect } from './support/fixtures.mjs';
 import { load, search, relinkWorld, looping, frames, LOADERS } from './support/steps.mjs';
-import { HOUR, MIN, hidden, visible } from './support/scenarios.mjs';
+import { HOUR, MIN, favoriteGuild, hidden, visible } from './support/scenarios.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
 
@@ -145,7 +145,9 @@ test('reduced motion: the still embers stay on the canvas when the window change
 test('reduced motion stops the looping animations and the canvas, and follows the setting live', async ({ page, wvw }) => {
   await countEmberDraws(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await favoriteGuild(page);
   await load(page, wvw);
+  await expect(page.locator('.fav-mine > .fav-ring'), 'the favorite\'s lights, drawn').toBeVisible();
   const draws = () => page.evaluate(() => window.__emberDraws);
   const quiet = async () => { await frames(page, 5); const n = await draws(); await frames(page, 20); return (await draws()) - n; };
 
