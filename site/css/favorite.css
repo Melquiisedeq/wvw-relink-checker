@@ -1,6 +1,6 @@
 /* The favorite guild (js/favorite.js): its team's card on the board, and the line on the search's answer. */
 
-/* ---- the card: the frame closed and dark, two lights round it, all in the team's own hue ---- */
+/* ---- the card: a bevelled border with one light going round it, over a still halo, all in the team's own hue ---- */
 /* The card does not clip itself, which would cut the light around it: each layer carries the shape. */
 .standing-side.fav-mine{
   --shape:polygon(var(--notch) 0,100% 0,100% calc(100% - var(--notch)),calc(100% - var(--notch)) 100%,0 100%,0 var(--notch));
@@ -8,22 +8,31 @@
   background:none;clip-path:none;isolation:isolate;
 }
 .standing-side.fav-mine::after{z-index:-1;}
-.standing-side.fav-mine::before,.standing-side.fav-mine > .found-mark{clip-path:var(--shape);}
-.standing-side.fav-mine > .side-frame{--arm:100%;--ink:color-mix(in srgb,var(--side-rail) 60%,#0d1014);clip-path:var(--shape);}
+/* Over the border, which would hide the ring of a changed number, the search's and the keyboard's. */
+.standing-side.fav-mine::before,.standing-side.fav-mine > .found-mark{z-index:2;clip-path:var(--shape);}
+.standing-side.fav-mine > :has(:focus-visible){z-index:2;}
+.standing-side.fav-mine > .side-frame{display:none;}
 .standing-side > .fav-glow{position:absolute;inset:0;z-index:-2;pointer-events:none;filter:drop-shadow(0 0 4px rgba(var(--side-rgb),.45));}
 .fav-ground{position:absolute;inset:0;clip-path:var(--shape);background:color-mix(in srgb,var(--side-rail) 70%,#14181d);}
 
-.standing-side > .fav-ring,.fav-ring-wide{
-  position:absolute;inset:0;z-index:1;padding:3px;overflow:hidden;pointer-events:none;clip-path:var(--shape);
-  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
-  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+/* A 3px border, the same width along the two cuts: 1.24px is 3 x (sqrt 2 - 1). */
+.standing-side > .fav-ring{
+  position:absolute;inset:0;z-index:1;overflow:hidden;pointer-events:none;
+  clip-path:polygon(evenodd,
+    var(--notch) 0,100% 0,100% calc(100% - var(--notch)),calc(100% - var(--notch)) 100%,0 100%,0 var(--notch),var(--notch) 0,
+    calc(var(--notch) + 1.24px) 3px,calc(100% - 3px) 3px,calc(100% - 3px) calc(100% - var(--notch) - 1.24px),
+    calc(100% - var(--notch) - 1.24px) calc(100% - 3px),3px calc(100% - 3px),3px calc(var(--notch) + 1.24px),calc(var(--notch) + 1.24px) 3px);
+  background:linear-gradient(115deg,color-mix(in srgb,var(--side-rail) 45%,#fff),var(--side-rail) 16%,
+    color-mix(in srgb,var(--side-rail) 62%,#0d1014) 55%,var(--side-rail) 88%,color-mix(in srgb,var(--side-rail) 65%,#fff));
 }
-.standing-side > .fav-halo{position:absolute;inset:-4px;z-index:-3;pointer-events:none;filter:blur(3.5px);}
-.fav-ring-wide{padding:8px;clip-path:none;}
+.standing-side > .fav-halo{
+  position:absolute;inset:-4px;z-index:-3;pointer-events:none;
+  border:8px solid var(--side-rail);opacity:.22;filter:blur(3.5px);
+}
 .fav-squash{position:absolute;left:-10%;top:50%;width:120%;aspect-ratio:1;transform:translateY(-50%) scaleY(calc(var(--squash,.4)*1.15));}
 .fav-turn{
-  position:absolute;inset:-22%;border-radius:50%;animation:fav-turn 6s linear infinite;
-  background:conic-gradient(transparent 0 20%,var(--side-rail) 36%,var(--side-glow) 45%,#fff 48.8%,transparent 50% 70%,var(--side-rail) 86%,var(--side-glow) 95%,#fff 98.8%,transparent);
+  position:absolute;inset:-22%;border-radius:50%;opacity:.9;animation:fav-turn 14s linear infinite;
+  background:conic-gradient(transparent 0 74%,var(--side-glow) 93%,#fff 98.8%,transparent);
 }
 @keyframes fav-turn{to{transform:rotate(1turn);}}
 @media (prefers-reduced-motion:reduce){.fav-turn{animation:none;}}
