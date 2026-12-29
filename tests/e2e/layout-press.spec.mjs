@@ -97,4 +97,8 @@ test('every visible button, pressed at its top edge or in a corner, is still und
   const { button } = await firstTier(page);
   await openMap(page, wvw, button);
   expect(await sweep(page, '.info-popover button'), 'buttons that left the cursor with the map open').toEqual([]);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^Show the VP race of / }).first().click();
+  await expect(page.locator('.vp-race-path')).toBeVisible();
+  expect(await sweep(page, '.info-popover .vp-race-tabs button'), 'buttons that left the cursor in the VP race').toEqual([]);
 });

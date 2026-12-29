@@ -232,6 +232,13 @@
 .tier-action:active::before{
   background:linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3)) padding-box,linear-gradient(180deg,rgba(255,255,255,.28),rgba(0,0,0,.5)) border-box;
 }
+/* The keys as one piece: the cut on the first alone, a line between each two. The others keep a clip, a square a hair
+   round: with none, or a true square, each tier takes three layers more (perf-paint.spec.mjs). */
+.tier-keys{display:flex;gap:1px;flex:none;}
+.tier-action:not(:first-child){--tier-cut:inset(0 round .5px);}
+.vp-race-btn{gap:6px;color:var(--accent);}
+.vp-race-btn svg{width:14px;height:12px;}
+.vp-race-btn:hover,.vp-race-btn.active{color:var(--accent-bright);}
 .tier-map-btn{color:var(--accent);}
 .tier-map-btn svg{width:16px;height:16px;}
 /* The swords say a map of this tier is busy; they take the dot's place. */

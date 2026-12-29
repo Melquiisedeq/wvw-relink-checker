@@ -1,0 +1,61 @@
+/* The VP race (js/vp-race.js): a tier's window from its "VP race" button. */
+.info-popover.vp-race{max-height:min(680px,calc(100dvh - 16px));}
+.vp-race .activity-note{margin:0 0 12px;}
+
+.vp-race-tabs{display:flex;gap:4px;margin-bottom:10px;}
+.vp-race-tabs button{
+  flex:1;min-height:32px;padding:0 4px;border-radius:7px;border:1px solid var(--border);background:rgba(255,255,255,.04);
+  color:var(--muted);font:inherit;font-size:.76rem;font-weight:700;cursor:pointer;
+}
+.vp-race-tabs button.is-on{color:var(--accent-bright);border-color:rgba(127,214,242,.55);background:var(--accent-soft);}
+.vp-race-left{margin:0 0 10px;font-size:.78rem;color:var(--muted);}
+.vp-race-line{margin:0;font-size:.92rem;line-height:1.35;color:var(--text);}
+.vp-race-ink-red{color:var(--red-ink);}
+.vp-race-ink-green{color:var(--green-ink);}
+.vp-race-ink-blue{color:var(--blue);}
+.vp-race-of-red{--team:var(--red);--team-ink:var(--red-ink);}
+.vp-race-of-green{--team:var(--green);--team-ink:var(--green-ink);}
+.vp-race-of-blue{--team:var(--blue);--team-ink:var(--blue);}
+
+.vp-race-pair{margin-bottom:14px;}
+.vp-race-answer{margin:2px 0 0;font-size:1rem;font-weight:800;color:var(--text);}
+.vp-race-answer--no{color:var(--muted);}
+.vp-race-answer--hard{color:var(--warn);}
+.vp-race-why{margin:1px 0 0;font-size:.8rem;line-height:1.4;color:var(--muted);}
+.vp-race-why b{color:var(--text);white-space:nowrap;}
+
+.vp-race-path{display:block;width:100%;max-width:350px;height:auto;margin:0 auto 8px;overflow:visible;}
+.vp-race-next{fill:rgba(255,255,255,.045);}
+.vp-race-day{stroke:rgba(255,255,255,.09);}
+.vp-race-now{stroke:#fff;stroke-opacity:.75;stroke-width:1.2;}
+.vp-race-small{font-size:10px;fill:var(--muted);}
+.vp-race-bright{fill:var(--text);font-weight:700;}
+.vp-race-done{fill:none;stroke:var(--team);stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round;}
+.vp-race-likely{stroke-dasharray:1 6;stroke-width:3;}
+.vp-race-shade{fill:var(--team);fill-opacity:.2;}
+.vp-race-dot{fill:var(--team);stroke:#fff;stroke-width:1.5;}
+.vp-race-place{font-size:12.5px;font-weight:800;fill:var(--team-ink);}
+
+.vp-race-lead{margin:0 0 10px;font-size:.96rem;font-weight:700;color:var(--text);}
+.vp-race-end{margin-bottom:14px;}
+.vp-race-end .vp-race-line{display:flex;align-items:center;gap:7px;}
+.vp-race-end .rank-badge{flex:none;width:20px;height:22px;}
+.vp-race-total{margin-left:auto;font-size:1.08rem;}
+.vp-race-bar{position:relative;height:22px;margin-top:5px;border-radius:5px;overflow:hidden;background:rgba(255,255,255,.06);}
+.vp-race-rest,.vp-race-have{position:absolute;left:0;top:0;bottom:0;background:var(--team);}
+.vp-race-rest{opacity:.32;}
+.vp-race-have{
+  display:flex;align-items:center;justify-content:flex-end;padding-right:7px;box-sizing:border-box;
+  font-size:.78rem;font-weight:800;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.75);
+}
+@media (forced-colors:active){
+  .vp-race-bar{forced-color-adjust:none;background:color-mix(in srgb,CanvasText 22%,transparent);}
+  .vp-race-now{stroke:CanvasText;}
+  .vp-race-small{fill:CanvasText;}
+  .vp-race-day{stroke:color-mix(in srgb,CanvasText 22%,transparent);}
+  .vp-race-next{fill:color-mix(in srgb,CanvasText 8%,transparent);}
+  .vp-race-dot{stroke:Canvas;}
+  .vp-race-tabs button.is-on{outline:2px solid Highlight;outline-offset:-2px;}
+  /* Wider, so the focus still shows on the chosen one. */
+  .vp-race-tabs button.is-on:focus-visible{outline-width:4px;outline-offset:1px;}
+}

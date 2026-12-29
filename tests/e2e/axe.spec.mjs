@@ -1,4 +1,4 @@
-// The page through axe-core on five screens, for contrast, accessible names,
+// The page through axe-core on six screens, for contrast, accessible names,
 // valid aria and unique ids (RULES). Tagged @advisory: it warns
 // (the warn job lists what it found in its summary) and blocks nothing.
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -80,6 +80,18 @@ test.describe('axe', { tag: '@advisory' }, () => {
     const { violations } = result;
     report('map open', result);
     expect(violations, 'axe violations with a map open').toEqual([]);
+  });
+
+  test('with a VP race open', async ({ page, wvw }) => {
+    await load(page, wvw);
+    await page.getByRole('button', { name: /^Show the VP race of / }).first().click();
+    for (const screen of ['Path', 'Finish']) {
+      await page.getByRole('button', { name: screen, exact: true }).click();
+      const result = await scan(page);
+      const { violations } = result;
+      report(`VP race, ${screen}`, result);
+      expect(violations, `axe violations with a VP race open on ${screen}`).toEqual([]);
+    }
   });
 
   test('on a narrow phone', async ({ page, wvw }) => {
