@@ -657,7 +657,10 @@ test.describe('our copy ahead at the turn', () => {
     // A load that fails is tried again within seconds: each failure is counted as it is planned.
     const failedLoads = await countFailedLoads(page);
     await load(page, wvw);
+    await page.getByRole('button', { name: 'Show the VP race of NA Tier 1' }).click();
+    await expect(page.locator('.info-popover').getByText(/ skirmish(es)? left$/)).toBeVisible();
     await pastTurn(page, wvw, 45 * 1000);
+    await expect(page.locator('.info-popover'), 'the open VP race of the week that ended').toHaveCount(0);
     const now = await wvw.now();
     const [fresh, was] = [await namesAt(page, wvw, now), await lastWeek(page, wvw)];
     const want = Object.fromEntries(NA_IDS.map(id => [id, ['1-1', '1-2'].includes(id)
