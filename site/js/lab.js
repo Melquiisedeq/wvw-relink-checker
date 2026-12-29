@@ -5,19 +5,19 @@
 // .claude/tools/lab/pecas/ (README.md says what each has).
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 1;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 2;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. check: a toggle; radio: one of a few; button: an
 // action (a "Simulate…" so the owner sees what a rare event looks like); section: a title.
 const LAB_ITEMS = [
   { type: 'section', label: 'Where it opens' },
   { type: 'check', key: 'button', label: 'A · "VP race" beside Maps', on: true, cls: true },
   { type: 'check', key: 'number', label: 'B · the VP number itself', on: true, cls: true },
-  { type: 'radio', key: 'chart', label: 'Chart', options: { gap: '1 · Gap', reach: '2 · Reach', end: '3 · Finish' }, value: 'gap' },
+  { type: 'radio', key: 'chart', label: 'Chart', options: { need: '1 · Squares', track: '2 · Track', words: '3 · Words' }, value: 'need' },
   { type: 'radio', key: 'when', label: 'Moment of the week (real past weeks)', value: 'live',
     options: { live: 'Live now', first: 'First hours', close: 'Day 2, close', far: 'Day 5, long shot', rare: 'Day 4, one far ahead', last: 'Last day, 1st decided' } },
   { type: 'section', label: 'My favorite guild · the card' },
-  { type: 'radio', key: 'fav', label: 'Light', value: 'once',
-    options: { today: '0 · As today', slow: '1 · One slow, faint light', once: '2 · One lap, then still', still: '3 · Always still' } },
+  { type: 'radio', key: 'fav', label: 'Border', value: 'breathe',
+    options: { today: '0 · As today', border: '1 · Lit border, nothing moves', breathe: '2 · Lit border, soft glow', glint: '3 · Lit border, a light now and then' } },
 ];
 
 // Called after any change: repaint whatever the prototypes draw.
@@ -124,156 +124,144 @@ function labPaintPanel() {
   toggle.textContent = labPrefs.open ? 'Lab ×' : 'Lab';
   for (const c of body.querySelectorAll('input[data-toggle]')) c.checked = !!labPrefs[c.dataset.toggle];
   for (const r of body.querySelectorAll('input[type=radio]')) r.checked = labPrefs[r.name.slice(4)] === r.value;
-  for (const k of ['slow', 'once', 'still']) document.documentElement.classList.toggle(`lab-fav-${k}`, labPrefs.fav === k);
+  for (const k of ['border', 'breathe', 'glint']) document.documentElement.classList.toggle(`lab-fav-${k}`, labPrefs.fav === k);
   for (const it of LAB_ITEMS) if (it.cls) document.documentElement.classList.toggle(`lab-${it.key}`, !!labPrefs[it.key]);
 }
 
 // ---- the VP race (221-0) ----
-// n: skirmishes finished; vp: 1st, 2nd, 3rd. Read from past weeks of the board table (2-4 07/11 and others).
+// n: skirmishes finished; vp: 1st, 2nd, 3rd; won: how many of them the 2nd ended above the 1st, and the 3rd above the 2nd.
+// From past weeks of the board table (1-1 07/11, 2-4 27/11, 2-3 27/11, 2-3 13/11).
 const LAB_WHEN = {
-  first: { n: 5, share: true },
-  close: { n: 24, vp: [563, 534, 413] },
-  far: { n: 60, vp: [1378, 1279, 1173] },
-  rare: { n: 48, vp: [1193, 964, 907] },
-  last: { n: 76, vp: [1713, 1612, 1608] },
+  first: { n: 5, vp: [90, 80, 70], won: [2, 2] },
+  close: { n: 24, vp: [563, 534, 413], won: [13, 4] }, far: { n: 60, vp: [1378, 1279, 1173], won: [35, 18] }, rare: { n: 48, vp: [1193, 964, 907], won: [12, 24] }, last: { n: 76, vp: [1713, 1612, 1608], won: [31, 34] },
 };
 const LAB_SKIRMISHES = 84;
-// Measured on 72 matches of eight past weeks: at no point did anyone come back from a gap above 43% of what was left to win back.
-const LAB_FAR = 0.45;
-// How far the pace missed a team's final VP, 8 in 10 times, after n skirmishes.
-const LAB_MISS = [[12, 158], [24, 107], [36, 76], [48, 56], [60, 46], [72, 28], [78, 17], [84, 0]];
 let labRedraw = null;
 
 const labRow = (m, id) => {
   const hour = (Math.round(Date.parse(m.start_time) / 3600000) + 2 * (id - 1)) % 24;
   return SKIRMISH_VP[m.id.charAt(0)][hour / 2];
 };
-function labSum(m, from, to, take) {
-  let s = 0;
-  for (let id = from; id <= to; id++) s += take(labRow(m, id));
-  return s;
-}
-function labMiss(n) {
-  let [a, va] = LAB_MISS[0];
-  for (const [b, vb] of LAB_MISS) {
-    if (n <= b) return b === a ? vb : va + (vb - va) * (n - a) / (b - a);
-    [a, va] = [b, vb];
-  }
-  return 0;
-}
-// The tier as the charts read it: the three sides from 1st to 3rd, each with the least and the most it can still end
-// with and where this week's pace takes it. Null when the table does not give the week's VP.
+// The tier as the charts read it: the sides from 1st to 3rd, and the two chases (2nd after 1st, 3rd after 2nd).
+// Null when the table does not give the week's VP.
 function labRace(m) {
   if (typeof hlVpHolds !== 'function' || !hlVpHolds(m)) return null;
   const rank = rankMatchByVictoryPoints(m);
-  const sides = [...COLORS].sort((a, b) => rank[a] - rank[b]);
+  const colors = [...COLORS].sort((a, b) => rank[a] - rank[b]);
   const sim = LAB_WHEN[labPrefs.when];
   const n = sim ? sim.n : m.skirmishes.length - 1;
-  const first = labSum(m, 1, n, (r) => r[0]);
-  const third = labSum(m, 1, n, (r) => r[2]);
-  const most = labSum(m, n + 1, LAB_SKIRMISHES, (r) => r[0]);
-  const least = labSum(m, n + 1, LAB_SKIRMISHES, (r) => r[2]);
-  const teams = sides.map((color, i) => {
-    let vp = Number(m.victory_points[color]) || 0;
-    if (sim) vp = sim.vp ? sim.vp[i] : [first - 6, Math.round((first + third) / 2), third + 6][i];
-    const share = first > third ? (vp - third) / (first - third) : 0.5;
+  // What a chaser wins back at most: 1st against 3rd in every skirmish left.
+  let left = 0;
+  for (let id = n + 1; id <= LAB_SKIRMISHES; id++) left += labRow(m, id)[0] - labRow(m, id)[2];
+  const teams = colors.map((color, i) => {
     const id = matchTeamId(m, color);
-    return { color, vp, name: id ? getTeamName(id) : color, low: vp + least, high: vp + most,
-      pace: Math.round(vp + least + share * (most - least)) };
+    return { color, vp: sim ? sim.vp[i] : Number(m.victory_points[color]) || 0, name: id ? getTeamName(id) : color };
   });
-  return { n, teams, left: most - least, early: n < 12, sim: !!sim };
+  const rest = LAB_SKIRMISHES - n;
+  const chases = [0, 1].map((i) => {
+    const [ahead, behind] = [teams[i], teams[i + 1]];
+    const gap = ahead.vp - behind.vp;
+    const won = sim ? sim.won[i]
+      : m.skirmishes.slice(0, n).filter((sk) => sk.scores[behind.color] > sk.scores[ahead.color]).length;
+    // One place above in a skirmish is worth about half of 1st - 3rd: the share of the skirmishes left that wins the gap back.
+    const share = left ? 0.5 + gap / left : 2;
+    const of = Math.min(10, rest);
+    return { ahead, behind, gap, place: i ? '2nd' : '1st', of, need: Math.max(1, Math.ceil(share * of - 0.05)),
+      had: Math.round(n ? won / n * 10 : 0), out: gap > left, share };
+  });
+  return { n, rest, left, teams, chases, early: n < 12, sim: !!sim };
 }
 
-// What a gap is worth against what is left: the words, and the tone of the line.
-function labVerdict(gap, left) {
-  if (gap > left) return ['out', 'is out of reach'];
-  const f = left ? gap / left : 0;
-  if (f > LAB_FAR) return ['rare', 'is almost out of reach'];
-  if (f > 0.2) return ['long', 'is a long shot'];
-  if (f > 0.1) return ['can', 'is still possible'];
-  return ['close', 'is within reach'];
+// The answer in words. On 72 matches of eight past weeks, by the share needed: up to 6 in 10, 173 of 640 came back; 7, 26 of
+// 314; 8 or 9, 15 of 296; more, 0 of 478.
+function labAnswer(c) {
+  if (c.out) return ['no', 'No, it is decided'];
+  if (c.share > 0.9) return ['no', 'Almost impossible'];
+  if (c.share > 0.7) return ['hard', 'Very hard'];
+  if (c.share > 0.6) return ['hard', 'Yes, but it is hard'];
+  return ['yes', 'Yes, it is close'];
 }
 const labName = (t) => labEl('b', `lab-ink-${t.color}`, t.name);
+function labAsk(c) {
+  const p = labEl('p', 'lab-line');
+  p.append('Can ', labName(c.behind), ' pass ', labName(c.ahead), '?');
+  return p;
+}
+function labReply(c) {
+  const [tone, words] = labAnswer(c);
+  return labEl('p', `lab-answer lab-answer--${tone}`, words);
+}
+const labBehind = (c) => (c.gap ? `${withCommas(c.gap)} VP behind` : 'Level on VP');
 
-function labGapChart(box, race) {
-  for (const i of [0, 1]) {
-    const ahead = race.teams[i];
-    const behind = race.teams[i + 1];
-    const gap = ahead.vp - behind.vp;
-    const [tone, words] = labVerdict(gap, race.left);
-    const part = labEl('div', `lab-pair lab-pair--${tone}`);
-    const top = labEl('p', 'lab-line');
-    top.append(labName(behind), gap ? ` is ${withCommas(gap)} VP behind ` : ' is level with ', labName(ahead));
-    const track = labEl('div', 'lab-track');
-    const fill = labEl('span', `lab-fill own-${behind.color}`);
-    fill.style.width = `${race.left ? Math.min(100, Math.max(1.5, gap / race.left * 100)) : 100}%`;
-    track.append(fill);
-    if (gap <= race.left) {
-      const mark = labEl('i', 'lab-mark');
-      mark.style.left = `${LAB_FAR * 100}%`;
-      track.append(mark);
+// 1: how often the chaser has to beat the team ahead, over how often it did.
+function labSquares(label, on, of, color, text) {
+  const row = labEl('div', 'lab-tens');
+  const cells = labEl('span', 'lab-cells');
+  cells.setAttribute('aria-hidden', 'true');
+  for (let k = 0; k < of; k++) cells.append(labEl('i', k < on ? `own-${color}` : ''));
+  row.append(labEl('span', 'lab-tens-label', label), cells, labEl('b', null, text));
+  return row;
+}
+function labNeedChart(box, race) {
+  for (const c of race.chases) {
+    const part = labEl('div', 'lab-pair');
+    part.append(labAsk(c), labReply(c));
+    if (!c.out) {
+      const need = Math.min(c.need, c.of);
+      part.append(labSquares('Needs to finish ahead in about', need, c.of, c.behind.color, `${need} of ${c.of < 10 ? `the last ${c.of}` : 10}`),
+        labSquares('So far, finished ahead in', c.had, 10, c.behind.color, `${c.had} of 10`));
     }
-    const under = labEl('p', 'lab-under');
-    const place = i === 0 ? '1st place' : '2nd place';
-    under.append(labEl('b', null, `${place} ${words}`),
-      labEl('span', null, gap > race.left ? `only ${withCommas(race.left)} left to win back` : `${withCommas(race.left)} left to win back`));
-    part.append(top, track, under);
+    part.append(labEl('p', 'lab-under', labBehind(c)));
     box.append(part);
   }
-  box.append(popNote('Full bar: all the VP a team can still win back before reset. White mark: no team came back from further than this in the last 8 weeks.'));
 }
 
-function labScale(race) {
-  const lo = Math.min(...race.teams.map((t) => t.low));
-  const hi = Math.max(...race.teams.map((t) => t.high));
-  return (v) => `${(hi > lo ? (v - lo) / (hi - lo) : 0.5) * 100}%`;
+// 2: the three teams on one track, by VP. The striped end is too far back to pass the leader.
+function labTrackChart(box, race) {
+  const top = race.teams[0];
+  const span = Math.max(race.left, top.vp - race.teams[2].vp) || 1;
+  const track = labEl('div', 'lab-road');
+  const far = labEl('span', 'lab-road-far');
+  far.style.width = `${Math.max(0, 1 - 0.45 * race.left / span) * 100}%`;
+  track.append(far);
+  race.teams.forEach((t, i) => {
+    const gap = top.vp - t.vp;
+    const lane = labEl('div', 'lab-road-lane');
+    const at = (1 - gap / span) * 100;
+    const runner = labEl('i', `lab-runner own-${t.color}`, String(i + 1));
+    runner.style.left = `clamp(11px, ${at}%, calc(100% - 11px))`;
+    const tag = labEl('span', 'lab-road-tag');
+    tag.append(labName(t), i ? ` ${withCommas(gap)} VP behind` : ' leads');
+    lane.append(runner, tag);
+    track.append(lane);
+  });
+  const ends = labEl('p', 'lab-ends');
+  ends.append(labEl('span', null, 'Too far to catch 1st'), labEl('span', null, '1st place'));
+  box.append(track, ends);
+  for (const c of race.chases) {
+    const line = labEl('div', 'lab-pair lab-pair--tight');
+    line.append(labAsk(c), labReply(c));
+    box.append(line);
+  }
 }
-function labReachChart(box, race) {
-  const at = labScale(race);
-  for (const t of race.teams) {
-    const part = labEl('div', 'lab-reach');
-    const head = labEl('p', 'lab-line');
-    head.append(labName(t), labEl('span', 'lab-now', `${withCommas(t.vp)} now`));
-    const lane = labEl('div', 'lab-lane');
-    const line = labEl('span', `lab-thin own-${t.color}`);
-    line.style.left = at(t.low);
-    line.style.right = `calc(100% - ${at(t.high)})`;
-    const dot = labEl('i', `lab-dot own-${t.color}`);
-    dot.style.left = at(t.pace);
-    lane.append(line, dot);
-    const ends = labEl('p', 'lab-ends');
-    ends.append(labEl('span', null, `worst ${withCommas(t.low)}`), labEl('b', null, `at this pace ${withCommas(t.pace)}`),
-      labEl('span', null, `best ${withCommas(t.high)}`));
-    part.append(head, lane, ends);
+
+// 3: the answer and what it takes, no drawing.
+function labWordsChart(box, race) {
+  for (const c of race.chases) {
+    const part = labEl('div', `lab-card side-${c.behind.color}`);
+    part.append(labEl('p', 'lab-card-title', `${c.place} place`), labAsk(c), labReply(c));
+    if (!c.out) {
+      const need = Math.min(c.need, c.of);
+      const say = labEl('p', 'lab-say');
+      say.append('Needs to finish ahead in about ', labEl('b', null, c.of < 10 ? `${need} of the last ${c.of}` : `${need} of every 10`),
+        ' skirmishes. So far: ', labEl('b', null, `${c.had} of every 10`), '.');
+      part.append(say);
+    }
     box.append(part);
   }
-  box.append(popNote('Worst: 3rd in every skirmish left. Best: 1st in every one.'));
 }
 
-function labEndChart(box, race) {
-  const miss = Math.round(labMiss(race.n) / 5) * 5;
-  const top = Math.max(...race.teams.map((t) => t.pace + miss)) || 1;
-  const pct = (v) => `${v / top * 100}%`;
-  for (const t of race.teams) {
-    const part = labEl('div', 'lab-end');
-    const head = labEl('p', 'lab-line');
-    head.append(labName(t), labEl('span', 'lab-now', `${withCommas(t.vp)} now`), labEl('b', 'lab-total', `~${withCommas(t.pace)}`));
-    const bar = labEl('div', 'lab-bar');
-    const rest = labEl('span', `lab-rest own-${t.color}`);
-    rest.style.width = pct(t.pace);
-    const now = labEl('span', `lab-have own-${t.color}`);
-    now.style.width = pct(t.vp);
-    const err = labEl('i', 'lab-err');
-    err.style.left = pct(t.pace - miss);
-    err.style.width = pct(2 * miss);
-    bar.append(rest, now, err);
-    part.append(head, bar);
-    box.append(part);
-  }
-  box.append(popNote(`Solid: VP so far. Faded: the rest of the week at this pace. In past weeks this was off by up to ${miss} VP per team, 8 times in 10.`));
-}
-
-const LAB_CHARTS = { gap: labGapChart, reach: labReachChart, end: labEndChart };
+const LAB_CHARTS = { need: labNeedChart, track: labTrackChart, words: labWordsChart };
 function labDraw(box, m) {
   const tabs = labEl('div', 'lab-tabs');
   for (const [k, text] of Object.entries(LAB_ITEMS.find((it) => it.key === 'chart').options)) {
@@ -286,9 +274,8 @@ function labDraw(box, m) {
   box.append(tabs);
   const race = labRace(m);
   if (!race) { box.append(popNote('No estimate for this week yet.')); return; }
-  const left = LAB_SKIRMISHES - race.n;
-  box.append(labEl('p', 'lab-left', `${left} skirmish${left === 1 ? '' : 'es'} left${race.sim ? ' · simulated' : ''}`));
-  if (race.early) { box.append(popNote('Too early to tell: estimates start after the first 24 hours.')); return; }
+  box.append(labEl('p', 'lab-left', `${race.rest} skirmish${race.rest === 1 ? '' : 'es'} left${race.sim ? ' · simulated' : ''}`));
+  if (race.early) { box.append(popNote('Too early to tell. Come back after the first day.')); return; }
   LAB_CHARTS[labPrefs.chart](box, race);
 }
 

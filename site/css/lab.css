@@ -72,45 +72,54 @@ html.lab-number .standing-vp:hover::before{border-color:var(--accent-bright);}
 .lab-ink-red{color:var(--red-ink);}
 .lab-ink-green{color:var(--green-ink);}
 .lab-ink-blue{color:var(--blue);}
-.lab-pair,.lab-reach,.lab-end{margin-bottom:16px;}
-.lab-track{position:relative;height:16px;margin:7px 0 6px;border-radius:4px;background:rgba(255,255,255,.09);}
-.lab-fill{position:absolute;left:0;top:0;bottom:0;border-radius:4px;}
-.lab-mark{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:#fff;border-radius:1px;}
-.lab-under{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 10px;margin:0;font-size:.8rem;color:var(--muted);}
-.lab-under b{color:var(--text);}
-.lab-pair--out .lab-track{opacity:.55;}
-.lab-now{margin-left:8px;font-size:.78rem;color:var(--muted);}
-.lab-lane{position:relative;height:20px;margin:3px 0;}
-.lab-thin{position:absolute;top:9px;height:2px;border-radius:1px;}
-.lab-thin::before,.lab-thin::after{content:'';position:absolute;top:-4px;width:2px;height:10px;background:inherit;}
-.lab-thin::before{left:0;}
-.lab-thin::after{right:0;}
-.lab-dot{position:absolute;top:3px;width:14px;height:14px;margin-left:-7px;border-radius:50%;border:2px solid #fff;}
-.lab-ends{display:flex;justify-content:space-between;gap:6px;margin:0;font-size:.76rem;color:var(--muted);}
-.lab-ends b{color:var(--text);}
-.lab-end .lab-line{display:flex;align-items:baseline;}
-.lab-total{margin-left:auto;}
-.lab-bar{position:relative;height:16px;margin-top:5px;border-radius:4px;background:rgba(255,255,255,.06);}
-.lab-rest,.lab-have{position:absolute;left:0;top:0;bottom:0;border-radius:4px;}
-.lab-rest{opacity:.35;}
-.lab-err{position:absolute;top:7px;height:2px;background:#fff;}
-.lab-err::before,.lab-err::after{content:'';position:absolute;top:-4px;width:2px;height:10px;background:#fff;}
-.lab-err::before{left:0;}
-.lab-err::after{right:0;}
+.lab-pair{margin-bottom:18px;}
+.lab-pair--tight{margin-bottom:10px;}
+.lab-answer{margin:2px 0 8px;font-size:1.12rem;font-weight:800;color:var(--text);}
+.lab-pair--tight .lab-answer{margin-bottom:0;font-size:1rem;}
+.lab-answer--no{color:var(--muted);}
+.lab-answer--hard{color:var(--warn);}
+.lab-tens{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 10px;margin-bottom:8px;font-size:.84rem;}
+.lab-tens-label{grid-column:1 / -1;color:var(--muted);}
+.lab-cells{display:flex;gap:4px;}
+.lab-cells i{flex:1;max-width:30px;height:18px;border-radius:4px;}
+.info-popover .lab-cells i:not([class*="own-"]){background:rgba(255,255,255,.1);}
+.lab-tens b{min-width:52px;text-align:right;white-space:nowrap;}
+.lab-under{margin:0;font-size:.78rem;color:var(--muted);}
+.lab-road{position:relative;border-radius:8px;overflow:hidden;background:rgba(255,255,255,.07);border-right:3px solid #fff;}
+.lab-road-far{position:absolute;left:0;top:0;bottom:0;background:repeating-linear-gradient(135deg,rgba(0,0,0,.38) 0 6px,rgba(0,0,0,.18) 6px 12px);}
+.lab-road-lane{position:relative;height:50px;}
+.lab-road-lane + .lab-road-lane{border-top:1px dashed rgba(255,255,255,.14);}
+.lab-runner{
+  position:absolute;top:24px;width:22px;height:22px;margin-left:-11px;border-radius:50%;border:2px solid #fff;box-sizing:border-box;
+  display:grid;place-items:center;font-style:normal;font-size:.72rem;font-weight:800;color:#fff;
+}
+.lab-road-tag{position:absolute;left:8px;top:3px;line-height:20px;font-size:.8rem;white-space:nowrap;color:var(--text);}
+.lab-ends{display:flex;justify-content:space-between;margin:5px 0 16px;font-size:.76rem;color:var(--muted);}
+.lab-card{margin-bottom:12px;padding:10px 12px 11px;border-radius:8px;border-left:4px solid var(--side-rail);background:rgba(255,255,255,.045);}
+.lab-card-title{margin:0 0 2px;font-size:.68rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);}
+.lab-say{margin:0;font-size:.88rem;line-height:1.45;color:var(--muted);}
+.lab-say b{color:var(--text);}
 .info-popover .own-red{background:var(--red);}
 .info-popover .own-green{background:var(--green);}
 .info-popover .own-blue{background:var(--blue);}
 
 /* ---- the favorite's card, calmer (js/favorite.js) ------------------- */
-/* 1: one light instead of two, faint and slow, no halo. */
-html.lab-fav-slow .fav-halo{display:none;}
-html.lab-fav-slow .fav-ring{padding:2px;opacity:.6;}
-html.lab-fav-slow .fav-ring .fav-turn{animation-duration:20s;background:conic-gradient(transparent 0 60%,var(--side-rail) 82%,var(--side-glow) 97%,transparent);}
-/* 2: a lap, then the lights go out over the still frame. */
-html.lab-fav-once .fav-turn{animation-iteration-count:1;animation-duration:4s;}
-html.lab-fav-once .fav-ring,html.lab-fav-once .fav-halo{animation:lab-fav-out 1.2s 3s ease-out forwards;}
-@keyframes lab-fav-out{to{opacity:0;}}
-/* 3: no light at all. */
-html.lab-fav-still .fav-ring,html.lab-fav-still .fav-halo{display:none;}
-/* The still frame of 2 and 3: the outline in the team's light. */
-html.lab-fav-once .standing-side.fav-mine > .side-frame,html.lab-fav-still .standing-side.fav-mine > .side-frame{--ink:color-mix(in srgb,var(--side-glow) 75%,transparent);}
+/* 1, 2, 3: a bevelled border in the team's hue, whole at the cut corners, over a soft halo. */
+html[class*="lab-fav-"] .standing-side > .fav-ring{
+  padding:0;-webkit-mask:none;mask:none;
+  clip-path:polygon(evenodd,10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px,10px 0,
+    11.24px 3px,calc(100% - 3px) 3px,calc(100% - 3px) calc(100% - 11.24px),calc(100% - 11.24px) calc(100% - 3px),3px calc(100% - 3px),3px 11.24px,11.24px 3px);
+  background:linear-gradient(115deg,color-mix(in srgb,var(--side-rail) 45%,#fff),var(--side-rail) 16%,color-mix(in srgb,var(--side-rail) 62%,#0d1014) 55%,var(--side-rail) 88%,color-mix(in srgb,var(--side-rail) 65%,#fff));
+}
+html[class*="lab-fav-"] .standing-side.fav-mine > .side-frame{display:none;}
+html[class*="lab-fav-"] .fav-squash{display:none;}
+html[class*="lab-fav-"] .fav-ring-wide{background:var(--side-rail);}
+html[class*="lab-fav-"] .fav-halo{opacity:.22;}
+/* 2: the halo breathes, the border stays. */
+html.lab-fav-breathe .fav-halo{animation:lab-fav-breathe 3.5s ease-in-out infinite alternate;}
+@keyframes lab-fav-breathe{from{opacity:.08;}to{opacity:.6;}}
+/* 3: one light goes round the border, then rests. */
+html.lab-fav-glint .standing-side > .fav-ring .fav-squash{display:block;}
+html.lab-fav-glint .fav-turn{background:conic-gradient(transparent 0 78%,var(--side-glow) 94%,#fff 98.8%,transparent);animation:lab-fav-glint 16s linear infinite;}
+@keyframes lab-fav-glint{0%{transform:rotate(0);opacity:0;}3%,20%{opacity:.85;}24%,100%{transform:rotate(1turn);opacity:0;}}
+@media (prefers-reduced-motion:reduce){html[class*="lab-fav-"] .fav-halo,html[class*="lab-fav-"] .fav-turn{animation:none;}}
