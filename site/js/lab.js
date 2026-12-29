@@ -5,14 +5,14 @@
 // .claude/tools/lab/pecas/ (README.md says what each has).
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 3;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 4;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. check: a toggle; radio: one of a few; button: an
 // action (a "Simulate…" so the owner sees what a rare event looks like); section: a title.
 const LAB_ITEMS = [
   { type: 'section', label: 'Where it opens' },
   { type: 'check', key: 'button', label: 'A · "VP race" beside Maps', on: true, cls: true },
   { type: 'check', key: 'number', label: 'B · the VP number itself', on: true, cls: true },
-  { type: 'radio', key: 'chart', label: 'Screen', options: { path: 'Path', finish: 'Finish', need: 'To pass' }, value: 'path' },
+  { type: 'radio', key: 'chart', label: 'Screen', options: { path: 'Path', finish: 'Finish' }, value: 'path' },
   { type: 'radio', key: 'when', label: 'Moment of the week (real past weeks)', value: 'live',
     options: { live: 'Live now', first: 'First hours', close: 'Day 2, close', far: 'Day 5, long shot', rare: 'Day 4, one far ahead', last: 'Last day, 1st decided' } },
   { type: 'section', label: 'My favorite guild · the card' },
@@ -234,35 +234,17 @@ function labReply(c) {
   const [tone, words] = labAnswer(c);
   return labEl('p', `lab-answer lab-answer--${tone}`, words);
 }
-const labBehind = (c) => (c.gap ? `${withCommas(c.gap)} VP behind` : 'Level on VP');
-
-// 3: how often the chaser has to beat the team ahead, over how often it did.
-function labSquares(label, on, of, color, text) {
-  const row = labEl('div', 'lab-tens');
-  const cells = labEl('span', 'lab-cells');
-  cells.setAttribute('aria-hidden', 'true');
-  for (let k = 0; k < of; k++) cells.append(labEl('i', k < on ? `own-${color}` : ''));
-  row.append(labEl('span', 'lab-tens-label', label), cells, labEl('b', null, text));
-  return row;
-}
-function labNeedChart(box, race) {
-  for (const c of race.chases) {
-    const part = labEl('div', 'lab-pair');
-    part.append(labAsk(c), labReply(c));
-    if (!c.out) {
-      const need = Math.min(c.need, c.of);
-      part.append(labSquares('Needs to finish ahead in about', need, c.of, c.behind.color, `${need} of ${c.of < 10 ? `the last ${c.of}` : 10}`),
-        labSquares('So far, finished ahead in', c.had, 10, c.behind.color, `${c.had} of 10`));
-    }
-    part.append(labEl('p', 'lab-under', labBehind(c)));
-    box.append(part);
-  }
-}
-
 function labAnswers(box, race) {
   for (const c of race.chases) {
     const line = labEl('div', 'lab-pair lab-pair--tight');
     line.append(labAsk(c), labReply(c));
+    if (!c.out) {
+      const why = labEl('p', 'lab-why');
+      const need = Math.min(c.need, c.of);
+      why.append('Must finish ahead in ', labEl('b', null, c.of < 10 ? `~${need} of the last ${c.of}` : `~${need} of 10`),
+        ' skirmishes, so far ', labEl('b', null, c.of < 10 ? `${c.had} of 10` : String(c.had)));
+      line.append(why);
+    }
     box.append(line);
   }
 }
@@ -278,7 +260,7 @@ const labSvg = (tag, attrs, text) => {
 function labPathChart(box, race) {
   const W = 320;
   const H = 212;
-  const [left, right, top, bottom] = [4, 48, 16, 22];
+  const [left, right, top, bottom] = [4, 32, 16, 22];
   const { n, rest, teams } = race;
   const mid = (list, i) => teams.reduce((s, t) => s + t[list][i], 0) / 3;
   const miss = labMiss(n);
@@ -309,15 +291,15 @@ function labPathChart(box, race) {
   svg.append(labSvg('line', { x1: x(n), x2: x(n), y1: top, y2: H - bottom, class: 'lab-path-now' }),
     labSvg('text', { x: x(n), y: 11, class: 'lab-path-small lab-path-bright', 'text-anchor': x(n) > W - 90 ? 'end' : 'middle' }, 'now'),
     labSvg('text', { x: W - 2, y: 11, class: 'lab-path-small lab-path-bright', 'text-anchor': 'end' }, 'at reset'));
-  // The three totals at the right, kept a line apart.
+  // The three places at the right, kept a line apart; the VP is the other screen's.
   const spots = lines.map((l) => y(l.ahead[rest]));
   for (let i = 1; i < 3; i++) spots[i] = Math.max(spots[i], spots[i - 1] + 15);
   const over = Math.max(0, spots[2] - (H - bottom - 2));
   for (let i = 2; i >= 0; i--) spots[i] = Math.min(spots[i] - (i === 2 ? over : 0), i < 2 ? spots[i + 1] - 15 : Infinity);
   lines.forEach(({ t }, i) => svg.append(labSvg('text', { x: W - 2, y: spots[i] + 4, class: `lab-path-end lab-path-${t.color}`, 'text-anchor': 'end' },
-    `~${withCommas(t.end)}`)));
+    ['1st', '2nd', '3rd'][i])));
   box.append(svg);
-  box.append(popNote('Higher is more VP. Dotted: the likely path at this pace. Shade: where it may still go.'));
+  box.append(popNote('Dotted: the likely path. Shade: where it may still go.'));
   labAnswers(box, race);
 }
 
@@ -341,7 +323,7 @@ function labFinishChart(box, race) {
   box.append(popNote(`Bright: VP now. Faded: what is still to come. Give or take ${Math.round(labMiss(race.n) / 5) * 5} VP per team.`));
 }
 
-const LAB_CHARTS = { path: labPathChart, finish: labFinishChart, need: labNeedChart };
+const LAB_CHARTS = { path: labPathChart, finish: labFinishChart };
 function labDraw(box, m) {
   const tabs = labEl('div', 'lab-tabs');
   for (const [k, text] of Object.entries(LAB_ITEMS.find((it) => it.key === 'chart').options)) {
@@ -361,6 +343,7 @@ function labDraw(box, m) {
 
 function labOpen(btn, tier) {
   openFollowed(btn, `Tier ${tier} VP race`, (popover, shown) => {
+    popover.classList.add('lab-race');
     popHeader(popover, `Tier ${tier} · VP race`);
     const draw = popBody(popover, shown, labDraw);
     let body = shown;
