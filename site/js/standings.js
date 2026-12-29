@@ -1105,6 +1105,7 @@ function appendSideHead(head, match, color, rank, serverName, vp) {
   vpEl.className = 'standing-vp';
   vpEl.innerHTML = `<span class="stat-label">VP </span><span class="stat-value">${vp}</span>`;
   vpEl.appendChild(buildMovementIndicator(regionCode, tierNum, rank));
+  if (typeof labVpNumber === 'function') labVpNumber(vpEl, match); // LAB (never merged)
   head.appendChild(vpEl);
 }
 
