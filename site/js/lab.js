@@ -1,7 +1,7 @@
 'use strict';
 // LAB (never merged).
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 6;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 7;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. check: a toggle; radio: one of a few; button: an
 // action (a "Simulate…" so the owner sees what a rare event looks like); section: a title.
 const LAB_ITEMS = [
@@ -10,6 +10,8 @@ const LAB_ITEMS = [
     cols: '1 · Columns', cards: '2 · Team cards', tiles: '3 · By objective' }, value: 'tiles' },
   { type: 'section', label: 'Where it opens' },
   { type: 'radio', key: 'cap', label: 'Place', options: { key: 'A · A key on the top of the tier', card: 'B · On each card, the points' }, value: 'card' },
+  { type: 'section', label: 'The four numbers on the card' },
+  { type: 'radio', key: 'air', label: 'Look', options: { tight: 'As it was', space: '1 · More space', line: '2 · One line, the number is the button' }, value: 'line' },
   { type: 'section', label: 'Day of the week (example numbers)' },
   { type: 'radio', key: 'day', label: 'Numbers', options: { first: 'First day', today: 'Today', last: 'Last day' }, value: 'last' },
 ];
@@ -330,6 +332,7 @@ function labActivity(box, match, color) {
 
 function labRepaint() {
   if (typeof document.querySelectorAll !== 'function') return;
+  for (const k of ['space', 'line']) document.documentElement.classList.toggle(`lab-air-${k}`, labPrefs.cap === 'card' && labPrefs.air === k);
   for (const box of document.querySelectorAll('.standing-match')) {
     let last = null;
     for (const side of box.querySelectorAll(':scope > .standing-side')) {
