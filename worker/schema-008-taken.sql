@@ -10,7 +10,7 @@ ALTER TABLE latest ADD COLUMN taken_green INTEGER;
 ALTER TABLE latest ADD COLUMN flips_red INTEGER;
 ALTER TABLE latest ADD COLUMN flips_blue INTEGER;
 ALTER TABLE latest ADD COLUMN flips_green INTEGER;
--- Each map's flips of the last 30 minutes, epoch s by the Worker's clock, by the team that took them:
+-- Each map's flips of the last 30 minutes, epoch s as the game dates them (takenAt), by the team that took them:
 -- {"<map id>": [[red], [blue], [green]]}.
 ALTER TABLE latest ADD COLUMN flip_times TEXT;
 -- Each counted objective of the stored body as [id, team (0 red, 1 blue, 2 green, -1 none),
