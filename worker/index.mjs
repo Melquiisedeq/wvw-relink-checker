@@ -8,6 +8,8 @@
 //                              skirmishes into history, and its last finished one (the week's 84th while it runs)
 //                              into board, kept for good
 //   GET  /api/health            when each last reported; nothing else
+//   GET  /api/captures-trial    each match's captures by type, counted and estimated, and how the estimate does on
+//                              stretches the Worker saw whole (trialNext); for a script, the page does not read it
 //   GET  /api/kills            the last 30 minutes of kills, each match's newest older row (up to 3 h back) and its kills' last move, for the map corner and swords
 //   GET  /api/relink           relink!A1 as numbers, for the teams notice
 //   GET  /api/latest            each match's newest body, and what each team took this week by the Worker's count (takenNext)
@@ -31,6 +33,7 @@
 // The latest entrance decides by the signed summary and the match's score, never by a reader's clock;
 // a body is checked against its summary, and its objectives' owners are counted (takenNext).
 
+import { hiddenCaptures } from './captures.mjs';
 import { acceptNotes, servedNotes } from './notes.mjs';
 
 const MAX_BYTES = 64 * 1024;
@@ -77,7 +80,7 @@ const VERSION_DOMAIN = 'latest-version:';
 // the match still.
 const LATEST_AHEAD_S = 60;
 // The objectives a capture pays for; the others (spawns, ruins, mercenary camps) are not counted.
-const TAKEN_TYPES = new Set(['Camp', 'Tower', 'Keep', 'Castle']);
+const TAKEN_TYPES = ['Camp', 'Tower', 'Keep', 'Castle'];
 const TEAMS = ['Red', 'Blue', 'Green'];
 // An objective's capture value past this counts this much: a body cannot add more per objective
 // than the game pays for a keep at its top tier.
@@ -90,6 +93,15 @@ const FLIPS_WINDOW_S = 30 * 60;
 const MAX_OBJECTIVES = 120;
 const MAX_MAPS = 8;
 const MAX_MAP_FLIPS = 300;
+// Between two bodies further apart than this an objective can be taken twice, and the captures not seen are estimated
+// (captures.mjs); past the second, nothing is: the estimate was never measured near it, and its work grows with the gap.
+// Above 5 minutes, what the score of a match with nobody in it takes to move.
+const STALL_S = 330;
+const MAX_STALL_S = 3 * 3600;
+// The stretches the trial hides, in turn.
+const TRIAL_MIN = [10, 20, 30, 45];
+const TRIAL_KEY = 'https://wvwrelink.com/api/captures-trial';
+const TRIAL_MAX_AGE = 60;
 // Past this, or not the shape takenNext writes, the stored flips start over.
 const MAX_FLIP_TIMES_BYTES = 32 * 1024;
 const HISTORY_KEY = 'https://wvwrelink.com/api/history/';
@@ -262,7 +274,7 @@ async function accept(request, env, ctx, source, path) {
 //
 // ?4, {id: at}: the stored rows the TAKEN_COLS counts were carried from; a match is written only if that row is still the
 // stored one. A match with no stored row has no `at` there, so a row another message wrote meanwhile stays.
-const TAKEN_COLS = ['taken_red', 'taken_blue', 'taken_green', 'flips_red', 'flips_blue', 'flips_green', 'flip_times', 'owners'];
+const TAKEN_COLS = ['taken_red', 'taken_blue', 'taken_green', 'flips_red', 'flips_blue', 'flips_green', 'flip_times', 'owners', 'taken_types'];
 
 const upserts = new Map();
 function latestUpsertSql(n) {
@@ -303,7 +315,7 @@ async function takenRows(db, ms, rows, now) {
 }
 
 // The counts after this body: [points of red, blue, green, flips of red, blue, green, flip
-// times, owners]. Each objective whose owner changed since the stored body gives its new owner
+// times, owners, types (typesNext)]. Each objective whose owner changed since the stored body gives its new owner
 // one flip and the capture value it had in the stored body, not the one it has now: right after
 // a flip the game shows the objective at its lowest tier. Whether the game pays that value is
 // not checked. A new week, or no stored body, starts from nothing.
@@ -311,14 +323,17 @@ function takenNext(prev, m, now) {
   const counts = [0, 0, 0, 0, 0, 0];
   const own = ownersText(m.stored.value);
   // A row with no `owners` (cleared by hand in the console) is a first reading too.
-  if (!prev || prev.start !== m.start || typeof prev.owners !== 'string') return [...counts, '{}', own];
+  if (!prev || prev.start !== m.start || typeof prev.owners !== 'string') {
+    const { r } = storedTypes(prev && prev.taken_types);
+    return [...counts, '{}', own, JSON.stringify({ ...noTypes(), r, s: m.start, f: 0 })];
+  }
   TAKEN_COLS.slice(0, 6).forEach((c, i) => { counts[i] = prev[c] || 0; });
   // No owner changed, the common case: the counts and the stored flips as they are. Flips past
   // the window stay stored until the next flip prunes them; takenOf counts by the row's `at`.
-  if (prev.owners === own) return [...counts, typeof prev.flip_times === 'string' ? prev.flip_times : '{}', own];
+  if (prev.owners === own) return [...counts, typeof prev.flip_times === 'string' ? prev.flip_times : '{}', own, typesNext(prev, m, counts, now)];
   const owners = objectivesOf(m.stored.value);
   const times = storedTimes(prev.flip_times);
-  const before = new Map(storedOwners(prev));
+  const before = storedOwners(prev.owners);
   for (const o of owners) {
     const was = before.get(o.id);
     if (!was || was.team === o.team || o.team < 0) continue;
@@ -337,15 +352,106 @@ function takenNext(prev, m, now) {
     for (const [t, team] of recent) out[team].push(t);
     kept.push(JSON.stringify(map) + ':' + JSON.stringify(out));
   }
-  return [...counts, '{' + kept.join(',') + '}', own];
+  return [...counts, '{' + kept.join(',') + '}', own, typesNext(prev, m, counts, now)];
 }
 
-// When an objective was taken, epoch s: the game's own date, since after the game's API stood still one reading brings
-// flips of up to an hour before it. The clock when that is not a date, or is ahead of it.
-function takenAt(flipped, now) {
-  const t = typeof flipped === 'string' ? Math.floor(Date.parse(flipped) / 1000) : NaN;
-  return t <= now ? t : now;
+// The text of `taken_types` after this body: {n: the flips counted by type and team (type * 3 + team), e and p: what
+// hiddenCaptures adds to the flips by type and team and to the points by team, in hundredths, t and r: the trial, s and
+// f: the week and the row's flips it was written with}. `counts` are takenNext's, this body in.
+//
+// A version of the Worker from before the column moves the row and leaves the text as it was. Back on this one, s tells
+// a text of another week, which starts over, and f one that missed flips, whose trial stretch is dropped.
+function typesNext(prev, m, counts, now) {
+  const total = (list) => list.reduce((a, b) => a + b, 0);
+  let types = storedTypes(prev.taken_types);
+  if (types.s !== m.start) types = { ...noTypes(), r: types.r };
+  if (types.f !== total([prev.flips_red, prev.flips_blue, prev.flips_green])) types.t = null;
+  const owners = objectivesOf(m.stored.value);
+  const before = storedOwners(prev.owners);
+  const seen = plainCount(before, owners);
+  types.n = types.n.map((n, i) => n + seen.flips[i]);
+  const gap = now - prev.at;
+  if (gap > STALL_S && gap <= MAX_STALL_S) {
+    const hidden = hiddenCaptures(before, owners, prev.at, now);
+    types.e = types.e.map((n, i) => n + Math.round(hidden.flips[i] * 100));
+    types.p = types.p.map((n, i) => n + Math.round(hidden.points[i] * 100));
+  }
+  trialNext(types, owners, counts, gap, now);
+  return JSON.stringify({ ...types, s: m.start, f: total(counts.slice(3)) });
 }
+
+// The trial of the estimate, until it has shown enough to be served. It keeps a body, counts as always for TRIAL_MIN
+// minutes, then asks for the estimate as if nothing had come between, and adds up in `r`, by stretch: [stretches, then for
+// each type and for the points the true count, the estimated one, how far off it was summed over the teams, the plain
+// one, how far off that was], all but the first in hundredths. A stretch with a stall in it, or left long past its end by
+// a version that did not know it, is dropped: its true count is not known, and the work of the estimate grows with it.
+function trialNext(types, owners, counts, gap, now) {
+  const { t, n } = types;
+  const points = counts.slice(0, 3);
+  let k = 0;
+  if (t) {
+    k = t.k;
+    const long = now - t.at - TRIAL_MIN[k] * 60;
+    if (gap <= STALL_S && long < 0) return;
+    if (gap <= STALL_S && long <= STALL_S) {
+      const before = ownersOf(t.o);
+      const plain = plainCount(before, owners);
+      const hidden = hiddenCaptures(before, owners, t.at, now);
+      const sums = types.r[k];
+      sums[0]++;
+      for (let what = 0; what < 5; what++) {
+        for (let team = 0; team < 3; team++) {
+          const i = what * 3 + team;
+          const real = what < 4 ? n[i] - t.n[i] : points[team] - t.p[team];
+          const least = what < 4 ? plain.flips[i] : plain.points[team];
+          const guess = least + (what < 4 ? hidden.flips[i] : hidden.points[team]);
+          [real, guess, Math.abs(guess - real), least, Math.abs(least - real)].forEach((x, j) => { sums[1 + what * 5 + j] += Math.round(x * 100); });
+        }
+      }
+    }
+    k = (k + 1) % TRIAL_MIN.length;
+  }
+  types.t = { k, at: now, n, p: points, o: owners.map((o) => [o.id, o.team, o.points, o.flipped]) };
+}
+
+// What two readings alone show was taken: a flip and the value before it to each new owner, by type and team and by team.
+function plainCount(before, owners) {
+  const flips = Array(12).fill(0);
+  const points = [0, 0, 0];
+  for (const o of owners) {
+    const b = before.get(o.id);
+    if (!b || b.team === o.team || o.team < 0) continue;
+    flips[o.type * 3 + o.team]++;
+    points[o.team] += b.points;
+  }
+  return { flips, points };
+}
+
+const noTypes = () => ({ n: Array(12).fill(0), e: Array(12).fill(0), p: [0, 0, 0], t: null, s: 0, f: 0, r: TRIAL_MIN.map(() => Array(26).fill(0)) });
+
+// The stored types, each part from nothing when it is missing or not as written.
+function storedTypes(text) {
+  const out = noTypes();
+  let x;
+  try {
+    x = JSON.parse(text);
+  } catch {
+    return out;
+  }
+  if (!x || typeof x !== 'object') return out;
+  if (['n', 'e', 'p'].every((k) => isInts(x[k], out[k].length))) Object.assign(out, { n: x.n, e: x.e, p: x.p });
+  if (Array.isArray(x.r) && x.r.length === TRIAL_MIN.length && x.r.every((l) => isInts(l, 26))) out.r = x.r;
+  if (isInt(x.s) && isInt(x.f)) Object.assign(out, { s: x.s, f: x.f });
+  const { t } = x;
+  if (t && Object.hasOwn(TRIAL_MIN, t.k) && isInt(t.at) && isInts(t.n, 12) && isInts(t.p, 3) && Array.isArray(t.o)) out.t = t;
+  return out;
+}
+
+const isInts = (list, n) => Array.isArray(list) && list.length === n && list.every(isInt);
+
+// When an objective was taken, epoch s: the game's own date, since after the game's API stood still one reading brings
+// flips of up to an hour before it. The clock when that is not a date (0), or is ahead of it.
+const takenAt = (flipped, now) => (flipped > 0 && flipped <= now ? flipped : now);
 
 // The stored flip times as a Map of map id -> [red, blue, green] lists of times, or an empty one
 // when they are too long or not the shape written: a bad row must not stop the writes that would
@@ -366,33 +472,38 @@ function storedTimes(text) {
   return out;
 }
 
-// The stored reading's objectives as [id, {team, points}], from `owners`; nothing when it is not
-// what was written.
-function storedOwners(prev) {
+// The stored reading's objectives, from `owners`, as a Map of id -> {team, points, flipped}; empty when it is not what
+// was written. `flipped` is null in a row written without it.
+function storedOwners(text) {
   try {
-    const list = JSON.parse(prev.owners);
-    if (!Array.isArray(list)) return [];
-    return list.slice(0, MAX_OBJECTIVES).filter((e) => Array.isArray(e) && typeof e[0] === 'string' && isInt(e[1]) && isInt(e[2]))
-      .map(([id, team, points]) => [id, { team, points }]);
+    return ownersOf(JSON.parse(text));
   } catch {
-    return [];
+    return new Map();
   }
 }
 
-// A body's objectives that a capture pays for: [{id, team (TEAMS, -1 for none), points, map, flipped (the game's
-// `last_flipped`, unchecked)}], each id once and on its own map ("<map id>-<n>"), at most MAX_OBJECTIVES on MAX_MAPS maps.
+function ownersOf(list) {
+  if (!Array.isArray(list)) return new Map();
+  return new Map(list.slice(0, MAX_OBJECTIVES).filter((e) => Array.isArray(e) && typeof e[0] === 'string' && isInt(e[1]) && isInt(e[2]))
+    .map(([id, team, points, flipped]) => [id, { team, points, flipped: isInt(flipped) ? flipped : null }]));
+}
+
+// A body's objectives that a capture pays for: [{id, type (TAKEN_TYPES), team (TEAMS, -1 for none), points, map,
+// flipped (the game's `last_flipped`, epoch s, 0 when it is not a date)}], each id once and on its own map ("<map id>-<n>"), at most MAX_OBJECTIVES on MAX_MAPS maps.
 // Anything out of shape is skipped: the body is the readers', checked only for its id, week and scores.
 function objectivesOf(body) {
   const out = [];
-  eachObjective(body, (id, team, points, map, flipped) => out.push({ id, team, points, map, flipped }));
+  eachObjective(body, (id, team, points, flipped, type, map) => out.push({ id, team, points, flipped, type, map }));
   return out;
 }
 
-// What JSON.stringify(objectivesOf(body).map((o) => [o.id, o.team, o.points])) gives, built straight from the
+// What JSON.stringify(objectivesOf(body).map((o) => [o.id, o.team, o.points, o.flipped])) gives, built straight from the
 // walk: the id is digits and one dash, the rest integers, so nothing needs escaping and no object is made.
 function ownersText(body) {
   let s = '[';
-  eachObjective(body, (id, team, points) => { s += (s.length > 1 ? ',["' : '["') + id + '",' + team + ',' + points + ']'; });
+  eachObjective(body, (id, team, points, flipped) => {
+    s += (s.length > 1 ? ',["' : '["') + id + '",' + team + ',' + points + ',' + flipped + ']';
+  });
   return s + ']';
 }
 
@@ -406,12 +517,14 @@ function eachObjective(body, visit) {
     const prefix = map.id + '-';
     for (const o of map.objectives) {
       if (!o || typeof o.id !== 'string' || !OBJECTIVE_ID.test(o.id) || !o.id.startsWith(prefix)) continue;
-      if (!TAKEN_TYPES.has(o.type) || seen.has(o.id)) continue;
+      const type = TAKEN_TYPES.indexOf(o.type);
+      if (type < 0 || seen.has(o.id)) continue;
       if (n === MAX_OBJECTIVES) return;
       seen.add(o.id);
       n++;
       const points = isInt(o.points_capture) && o.points_capture > 0 ? Math.min(o.points_capture, MAX_CAPTURE) : 0;
-      visit(o.id, TEAMS.indexOf(o.owner), points, String(map.id), o.last_flipped);
+      const flipped = typeof o.last_flipped === 'string' ? Math.floor(Date.parse(o.last_flipped) / 1000) : 0;
+      visit(o.id, TEAMS.indexOf(o.owner), points, flipped > 0 ? flipped : 0, type, String(map.id));
     }
   }
 }
@@ -1091,13 +1204,25 @@ const READS = {
       if (Number.isInteger(r.hist)) out[r.id].hist = r.hist;
     }
     return json(JSON.stringify(out), SUMMARY_MAX_AGE);
+  }),
+
+  // What typesNext keeps, whole but for the body the trial holds. The types count only when n adds up to `flips`: the
+  // week they began in is short.
+  '/api/captures-trial': (env, ctx) => cached(ctx, TRIAL_KEY, async () => {
+    const { results } = await env.DB.prepare('SELECT id, start, at, ' + TAKEN_COLS.slice(0, 6).join(', ') + ', taken_types FROM latest').all();
+    const matches = results.map((r) => {
+      const { n, e, p, t, r: trial } = storedTypes(r.taken_types);
+      return { id: r.id, start: r.start, at: r.at, points: [r.taken_red, r.taken_blue, r.taken_green], flips: [r.flips_red, r.flips_blue, r.flips_green],
+        n, e, p, hiding: t && { min: TRIAL_MIN[t.k], since: t.at }, trial };
+    });
+    return json(JSON.stringify({ minutes: TRIAL_MIN, matches }), TRIAL_MAX_AGE);
   })
 };
 
 // The copy /api/latest serves, and its newest `at`; null when it is stale.
 async function latestCopy(env) {
-  // What takenOf reads; `owners` is only the next message's.
-  const taken = ', ' + TAKEN_COLS.filter((c) => c !== 'owners').join(', ');
+  // What takenOf reads; `owners` and `taken_types` are the next message's.
+  const taken = ', ' + TAKEN_COLS.filter((c) => c !== 'owners' && c !== 'taken_types').join(', ');
   const { results } = await env.DB.prepare('SELECT id, start, score, at, reader, gz' + taken + ' FROM latest').all();
   const live = results.filter((r) => nowS() - r.at <= LATEST_KEEP_S);
   const newest = Math.max(0, ...live.map((r) => r.at));

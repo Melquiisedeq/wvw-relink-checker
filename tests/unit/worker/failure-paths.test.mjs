@@ -25,7 +25,7 @@ test('a body with maps and objectives out of shape, counts what is in shape and 
   ];
   assert.equal(await pushV2(w, 'latest-supa-us', [read(10, maps)]), 200);
   assert.equal(w.sql.prepare("SELECT score FROM latest WHERE id = '1-1'").get().score, 6010);
-  assert.equal(latestRow(w).o, '[["38-1",0,0],["38-2",1,0],["38-3",2,0]]', 'an objective with no usable capture value is kept at 0 points');
+  assert.equal(latestRow(w).o, '[["38-1",0,0,0],["38-2",1,0,0],["38-3",2,0,0]]', 'an objective with no usable capture value is kept at 0 points');
   w.advance(10e3);
   assert.equal(await pushV2(w, 'latest-supa-us', [read(20, [{ id: 38, objectives: [camp('38-1', 'Blue', { points_capture: 'lots' }), camp('38-2', 'Blue', { points_capture: -5 }), camp('38-3', 'Green', { points_capture: 0 })] }])]), 200);
   const r = latestRow(w);
@@ -103,7 +103,7 @@ test('a push whose read of the stored counts fails writes nothing and is a 503; 
   w.env.DB = real;
   w.advance(20e3);
   assert.equal(await pushV2(w, 'latest-supa-us', [first(10)]), 200, 'the replay guard takes the same reading signed again');
-  assert.deepEqual({ ...stored(), at: 0 }, { start: week, score: 10, at: 0, r: 0, b: 0, g: 0, fr: 0, fb: 0, fg: 0, t: '{}', o: '[["38-1",2,2]]' });
+  assert.deepEqual({ ...stored(), at: 0 }, { start: week, score: 10, at: 0, r: 0, b: 0, g: 0, fr: 0, fb: 0, fg: 0, t: '{}', o: '[["38-1",2,2,0]]' });
 });
 
 test('GET /api/latest: one failed read of the copy is a 503, never a copy without what the teams took', () => withCache(async () => {
