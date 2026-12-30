@@ -720,6 +720,7 @@ function appendActivity(box, match, color) {
 
   box.appendChild(popNote('Activity is kills + deaths this week — how much fighting there '
     + 'was, not who won it; the K/D beside it says that.'));
+  if (typeof labActivity === 'function') labActivity(box, match, color);   // LAB (never merged)
 }
 
 
