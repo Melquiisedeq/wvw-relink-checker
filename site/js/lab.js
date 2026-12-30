@@ -1,13 +1,18 @@
 'use strict';
 // LAB (never merged).
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 1;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 2;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. check: a toggle; radio: one of a few; button: an
 // action (a "Simulate…" so the owner sees what a rare event looks like); section: a title.
 const LAB_ITEMS = [
-  { type: 'section', label: 'Captures of each team' },
-  { type: 'radio', key: 'cap', label: 'Where', options: {
-    card: '1 · A 4th number on the card', key: '2 · A key on the top of the tier', act: '3 · Inside the Activity window', off: 'Today (none)' }, value: 'card' },
+  { type: 'section', label: 'Captures: the window' },
+  { type: 'radio', key: 'win', label: 'Design', options: {
+    score: '1 · Scoreboard', bars: '2 · Big bars', maps: '3 · Map by map' }, value: 'score' },
+  { type: 'section', label: 'Where it opens' },
+  { type: 'radio', key: 'cap', label: 'Place', options: {
+    key: 'A · A key on the top of the tier', card: 'B · A 4th number on the card', act: 'C · Inside the Activity window' }, value: 'key' },
+  { type: 'section', label: 'Day of the week (example numbers)' },
+  { type: 'radio', key: 'day', label: 'Numbers', options: { first: 'First day', today: 'Today', last: 'Last day' }, value: 'last' },
 ];
 
 
@@ -120,54 +125,117 @@ const LAB_FLAG = '<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24
   + 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">'
   + '<path d="M5 22V3"/><path d="M5 4h13l-3.5 4.5L18 13H5z" fill="currentColor" fill-opacity=".35"/></svg>';
 
-const labTaken = (m) => { const e = latestTakenFor(m); return e && e.taken; };
+// A preview has no /api, so the numbers travel with the lab: the real count of 30 December, and the same scaled by the
+// time the week had run to stand for its first and its last day.
+const LAB_REAL = {'1-1':{'f':[2330,2331,2475],'p':[65831,52930,55099],'by':{'38':[10,3,6],'95':[5,2,7],'96':[1,13,5],'1099':[5,7,9]}},'1-2':{'f':[2626,2321,2240],'p':[63579,72033,54927],'by':{'38':[6,5,8],'95':[8,6,7],'96':[4,8,2],'1099':[7,7,1]}},'1-3':{'f':[2184,2564,2212],'p':[55505,73500,56823],'by':{'38':[6,5,5],'95':[6,5,7],'96':[6,4,3],'1099':[3,5,3]}},'1-4':{'f':[1904,2350,2256],'p':[46294,53183,51619],'by':{'38':[2,1,4],'95':[2,4,2],'96':[2,1,6],'1099':[5,3,1]}},'2-1':{'f':[2862,2828,3010],'p':[57995,71572,76162],'by':{'38':[10,8,3],'95':[3,3,6],'96':[4,0,2],'1099':[1,0,1]}},'2-2':{'f':[2936,2855,3053],'p':[79347,72932,61165],'by':{'38':[5,4,11],'95':[4,1,0],'96':[6,3,4],'1099':[4,4,1]}},'2-3':{'f':[3061,3544,3179],'p':[82643,80249,75050],'by':{'38':[4,10,7],'95':[7,3,5],'96':[3,7,1],'1099':[3,3,1]}},'2-4':{'f':[2741,2745,2460],'p':[75946,78242,65125],'by':{'38':[3,4,8],'95':[4,1,0],'96':[2,3,1],'1099':[0,5,1]}},'2-5':{'f':[2714,3079,2802],'p':[62061,81145,68948],'by':{'38':[3,2,3],'95':[6,1,2],'96':[1,4,6],'1099':[1,1,0]}}};
+const LAB_DAY = { first: { 1: 0.18, 2: 0.17 }, today: { 1: 1, 2: 1 }, last: { 1: 1.776, 2: 1.637 } };
+const labSided = (list, times) => Object.fromEntries(['red', 'blue', 'green'].map((c, i) => [c, Math.round(list[i] * times)]));
+function labTaken(m) {
+  const real = LAB_REAL[m.id];
+  if (!real) return null;
+  const times = LAB_DAY[labPrefs.day][m.id.charAt(0)];
+  return { flips: labSided(real.f, times), points: labSided(real.p, times),
+    by: Object.fromEntries(Object.entries(real.by).map(([id, n]) => [id, labSided(n, 1)])) };
+}
 const labMatchOf = (side) => popoverMatches.get(side.querySelector('.map-kd-btn'));
 const labNameOf = (m, c) => getTeamName(matchTeamId(m, c));
-const labPer = (t, c) => (t.flips[c] ? String(Math.round(t.points[c] / t.flips[c])) : '–');
 const labLeader = (o) => {
   const top = Math.max(...COLORS.map((c) => o[c]));
   const at = COLORS.filter((c) => o[c] === top);
   return top > 0 && at.length === 1 ? at[0] : null;
 };
-const LAB_COLOR_WORD = { red: 'Red', blue: 'Blue', green: 'Green' };
 const LAB_MAP_IDS = { 38: 'Center', 95: 'GreenHome', 96: 'BlueHome', 1099: 'RedHome' };
 
-// The three teams side by side, each with its count, its points and the points a capture gave it.
-function labTeamsTable(box, match, taken, mine) {
-  box.appendChild(popSection('This week', [popCell('pop-bar-value', 'Captures'), popCell('lab-cap-pts', 'Points'), popCell('lab-cap-per', 'Each')]));
-  for (const c of COLORS.slice().sort((a, b) => taken.flips[b] - taken.flips[a])) {
-    const row = labEl('div', 'pop-bar-row lab-cap-row');
-    if (c === mine) row.classList.add('is-mine');
-    const name = labEl('span', 'pop-bar-label lab-cap-name', labNameOf(match, c));
-    row.append(labEl('span', `lab-cap-dot own-${c}`), name, popCell('pop-bar-value', withCommas(taken.flips[c])),
-      popCell('lab-cap-pts', withCommas(taken.points[c])), popCell('lab-cap-per', labPer(taken, c)));
-    box.appendChild(row);
+const labRanked = (o) => COLORS.slice().sort((a, b) => o[b] - o[a]);
+const labRecent = (taken) => Object.fromEntries(COLORS.map((c) => [c, Object.values(taken.by).reduce((a, by) => a + by[c], 0)]));
+function labGap(o, c) {
+  const top = Math.max(...COLORS.map((x) => o[x]));
+  if (o[c] < top) return `${withCommas(top - o[c])} behind`;
+  return top === 0 ? '–' : labLeader(o) === c ? 'Most' : 'Tied';
+}
+const labTitle = (box, text) => box.appendChild(labEl('div', 'lab-w-title', text));
+
+// 1: three columns, a team each, the same three all the way down.
+function labScoreboard(box, match, taken, mine) {
+  const order = labRanked(taken.flips);
+  const recent = labRecent(taken);
+  const row = labEl('div', 'lab-sb');
+  for (const c of order) {
+    const col = labEl('div', `lab-sb-col lab-of-${c}${c === mine ? ' is-mine' : ''}`);
+    col.append(labEl('span', 'lab-sb-name', labNameOf(match, c)), labEl('b', 'lab-sb-num', withCommas(taken.flips[c])),
+      labEl('span', `lab-sb-gap${labLeader(taken.flips) === c ? ' is-top' : ''}`, labGap(taken.flips, c)));
+    row.appendChild(col);
   }
+  box.appendChild(row);
+  const line = (title, o, sign) => {
+    labTitle(box, title);
+    const r = labEl('div', 'lab-sb lab-sb--line');
+    for (const c of order) r.appendChild(labEl('b', `lab-sb-small lab-of-${c}${labLeader(o) === c ? ' is-top' : ''}`, sign + withCommas(o[c])));
+    box.appendChild(r);
+  };
+  line('Points from them', taken.points, '');
+  line('Captures in the last 30 min', recent, '+');
 }
 
-// The last 30 minutes, map by map: how many each team took.
-function labLastHalfHour(box, taken) {
-  const head = COLORS.map((c) => popCell(`lab-cap-n lab-ink-${c}`, LAB_COLOR_WORD[c]));
-  box.appendChild(popSection('Last 30 min', head));
-  for (const type of MAP_ORDER) {
-    const id = Object.keys(LAB_MAP_IDS).find((k) => LAB_MAP_IDS[k] === type);
-    const by = taken.by[id] || { red: 0, blue: 0, green: 0 };
-    const all = COLORS.reduce((a, c) => a + by[c], 0);
-    const row = labEl('div', 'pop-bar-row');
-    row.appendChild(popBarLabel(MAP_LABELS[type], MAP_LABEL_CLASS[type]));
-    const track = labEl('span', 'pop-bar-track lab-cap-stack');
-    for (const c of COLORS) {
-      const part = labEl('span', `pop-bar-fill own-${c}`);
-      part.style.width = `${all ? (by[c] / all) * 100 : 0}%`;
-      track.appendChild(part);
+// 2: one question at a time, three thick bars from zero, as the VP race's "Finish".
+let labTab = 'flips';
+function labBars(box, match, taken, mine) {
+  const tabs = labEl('div', 'pop-tabs lab-tabs');
+  const body = labEl('div');
+  const draw = () => {
+    const o = labTab === 'flips' ? taken.flips : labTab === 'points' ? taken.points : labRecent(taken);
+    const top = Math.max(...COLORS.map((c) => o[c])) || 1;
+    for (const b of tabs.children) { b.classList.toggle('is-on', b.dataset.tab === labTab); b.setAttribute('aria-pressed', String(b.dataset.tab === labTab)); }
+    body.textContent = '';
+    for (const c of labRanked(o)) {
+      const one = labEl('div', `lab-b lab-of-${c}${c === mine ? ' is-mine' : ''}`);
+      const head = labEl('div', 'lab-b-head');
+      head.append(labEl('span', 'lab-b-name', labNameOf(match, c)), labEl('span', `lab-b-gap${labLeader(o) === c ? ' is-top' : ''}`, labGap(o, c)));
+      const track = labEl('div', 'lab-b-track');
+      const fill = labEl('div', 'lab-b-fill');
+      fill.style.width = `${(o[c] / top) * 100}%`;
+      track.append(fill, labEl('b', 'lab-b-num', withCommas(o[c])));
+      one.append(head, track);
+      body.appendChild(one);
     }
-    row.appendChild(track);
-    for (const c of COLORS) row.appendChild(popCell('lab-cap-n', String(by[c])));
+  };
+  for (const [k, text] of [['flips', 'Captures'], ['points', 'Points'], ['recent', 'Last 30 min']]) {
+    const b = labEl('button', 'pop-tab', text);
+    b.type = 'button';
+    b.dataset.tab = k;
+    b.addEventListener('click', () => { labTab = k; draw(); });
+    tabs.appendChild(b);
+  }
+  box.append(tabs, body);
+  draw();
+}
+
+// 3: the maps first, each in the colour of who took most there; the week in three lines under them.
+function labMaps(box, match, taken, mine) {
+  labTitle(box, 'Who took most in the last 30 min');
+  const grid = labEl('div', 'lab-m-grid');
+  for (const type of MAP_ORDER) {
+    const by = taken.by[Object.keys(LAB_MAP_IDS).find((k) => LAB_MAP_IDS[k] === type)] || { red: 0, blue: 0, green: 0 };
+    const all = COLORS.reduce((a, c) => a + by[c], 0);
+    const lead = labLeader(by);
+    const cell = labEl('div', `lab-m${lead ? ` lab-of-${lead}` : ''}`);
+    cell.append(labEl('span', 'lab-m-map', LAB_MAP_WORDS[type]), labEl('b', 'lab-m-num', String(Math.max(...COLORS.map((c) => by[c])))),
+      labEl('span', 'lab-m-who', lead ? `of ${all} · ${labNameOf(match, lead)}` : all ? `of ${all} · tied` : 'No captures'));
+    grid.appendChild(cell);
+  }
+  box.appendChild(grid);
+  labTitle(box, 'This week');
+  for (const c of labRanked(taken.flips)) {
+    const row = labEl('div', `lab-m-row lab-of-${c}${c === mine ? ' is-mine' : ''}`);
+    row.append(labEl('i', 'lab-m-dot'), labEl('span', 'lab-m-name', labNameOf(match, c)), labEl('b', 'lab-m-week', withCommas(taken.flips[c])),
+      labEl('span', 'lab-m-pts', `${withCommas(taken.points[c])} pts`));
     box.appendChild(row);
   }
 }
+const LAB_MAP_WORDS = { Center: 'EBG', GreenHome: 'Green BL', BlueHome: 'Blue BL', RedHome: 'Red BL' };
+const labView = (box, match, taken, mine) => ({ score: labScoreboard, bars: labBars, maps: labMaps })[labPrefs.win](box, match, taken, mine);
 
-const LAB_CAP_NOTE = 'Camps, towers, keeps and castles taken. "Each" is the points one capture gave: higher means bigger objectives.';
+const LAB_CAP_NOTE = 'Camps, towers, keeps and castles taken.';
 const labNothing = (box) => box.appendChild(popNote('No captures counted yet this week.'));
 
 function labOpenTeam(btn, color) {
@@ -177,8 +245,7 @@ function labOpenTeam(btn, color) {
     return popBody(popover, shown, (box, match) => {
       const taken = labTaken(match);
       if (!taken) { labNothing(box); return; }
-      labTeamsTable(box, match, taken, color);
-      labLastHalfHour(box, taken);
+      labView(box, match, taken, color);
       box.appendChild(popNote(LAB_CAP_NOTE));
     });
   });
@@ -190,8 +257,7 @@ function labOpenTier(btn, tierNum) {
     return popBody(popover, shown, (box, match) => {
       const taken = labTaken(match);
       if (!taken) { labNothing(box); return; }
-      labTeamsTable(box, match, taken, null);
-      labLastHalfHour(box, taken);
+      labView(box, match, taken, null);
       box.appendChild(popNote(LAB_CAP_NOTE));
     });
   });
@@ -248,8 +314,8 @@ function labActivity(box, match, color) {
   if (!taken) return;
   const part = labEl('div', 'lab-cap-part');
   box.insertBefore(part, box.querySelector('.activity-note'));
-  labTeamsTable(part, match, taken, color);
-  part.querySelector('.pop-section-title').textContent = 'Captures';
+  labTitle(part, 'Captures');
+  labView(part, match, taken, color);
 }
 
 function labRepaint() {
