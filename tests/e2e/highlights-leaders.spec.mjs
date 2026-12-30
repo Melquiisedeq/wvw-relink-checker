@@ -3,7 +3,7 @@
 // so "5 s" is what runFor says, never what the machine took. Which metrics there are, what each slide says, what holds the
 // turning and how far a frame moves it are the rules' (tests/unit/page/highlights.test.mjs).
 import { test, expect } from './support/fixtures.mjs';
-import { load, play } from './support/steps.mjs';
+import { load, play, quiet } from './support/steps.mjs';
 import { loadNow, loadSettled } from './support/page.mjs';
 import { MIN, copyTaken, hidden, playing, visible, weekAtZero, weekFirstKill } from './support/scenarios.mjs';
 
@@ -75,6 +75,25 @@ test('five metrics, one every 5 s, round to the first again; the screen reader h
     await play(page, 5200);
     await expect(shown(page, next(k))).toBeVisible();
   }
+});
+
+test('the first copy later than the page waits for it: Capture points comes with it, the page\'s clock standing still', async ({ page, wvw }) => {
+  let land;
+  const landed = new Promise(r => { land = r; });
+  await page.route(/\/api\/latest(\?|$)/, async route => { await landed; await route.fallback(); });
+  // Stopped from the start: the read gives up at 4 s of the page's clock, however slow the machine.
+  await page.clock.pauseAt(await wvw.now() + 1000);
+  await page.goto(wvw.url);
+  const box = leaders(page).getByRole('button', { name: 'Most kills' });
+  for (let i = 0; i < 13 && !(await box.count()); i++) {
+    await page.clock.runFor(250);
+    await quiet();
+  }
+  await expect(box, 'the state: the box is up without the copy').toHaveCount(1);
+  const points = leaders(page).getByRole('button', { name: 'Capture points' });
+  await expect(points, 'the state: no count yet').toHaveCount(0);
+  land();
+  await expect(points).toHaveCount(1);
 });
 
 test('a number counts up on a turn, and is whole after', async ({ page, wvw }) => {

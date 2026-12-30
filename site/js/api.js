@@ -270,11 +270,13 @@ function dateKeptBack(kept, at, withKills = kept.killsAt <= kept.at) {
 }
 // Body from /api/latest -> when our readers saw its score go up (ms), which can be before the moment it wins here.
 const latestBodyAt = new WeakMap();
-// Match id -> { start, at, taken }: the last count our copy served, for the week that starts at `start` (ms), as of
-// `at` (ms). `taken`: {points, flips} by colour, `maps` {map id: objectives taken in the 30 min up to `at`} and `by`,
+// "match id:start" (ms) -> { at, taken }: the newest count our copy served for that week, as of `at` (ms, 0 unreadable).
+// `taken`: {points, flips} by colour, `maps` {map id: objectives taken in the 30 min up to `at`} and `by`,
 // {map id: those of them by colour}, when it came. Kept by the match and its week, not by the body: a body the game
-// gives later, further along, has no count of its own (latestTakenFor). A copy's body with no count drops it.
+// gives later, further along, has no count of its own (latestTakenFor), and a new week's count can come while the body
+// of the last one is on show. `taken` null: the copy's entry had no count.
 const latestTaken = new Map();
+let latestTakenMoved = false;   // a count changed since the last offer (offerLatest)
 const TAKEN_MAPS_MAX = 12;
 function latestTakenOf(t) {
   const count = (o, max) => !!o && typeof o === 'object' && COLORS.every((c) => Number.isSafeInteger(o[c]) && o[c] >= 0 && o[c] <= max);
@@ -294,14 +296,18 @@ function latestTakenOf(t) {
 }
 // `e`: a copy's entry, its id and start already checked.
 function latestTakenKeep(e) {
+  const key = e.id + ':' + e.start;
+  const had = latestTaken.get(key) || { at: 0, taken: null };
+  const at = Number.isFinite(e.at) && e.at > 0 ? e.at * 1000 : 0;
+  if (at < had.at) return;
   const taken = latestTakenOf(e.taken);
-  if (taken) latestTaken.set(e.id, { start: e.start, at: Number.isFinite(e.at) && e.at > 0 ? e.at * 1000 : 0, taken });
-  else latestTaken.delete(e.id);
+  latestTaken.set(key, { at, taken });
+  if (JSON.stringify(taken) !== JSON.stringify(had.taken)) latestTakenMoved = true;
 }
 // The count kept for `m`'s match in `m`'s week, with its `at`; null when there is none: never another week's.
 function latestTakenFor(m) {
-  const e = m && latestTaken.get(m.id);
-  return e && e.start === Date.parse(m.start_time) ? e : null;
+  const e = m && latestTaken.get(m.id + ':' + Date.parse(m.start_time));
+  return e && e.taken ? e : null;
 }
 // When this page last got an answer for each match, any body, a frozen repeat
 // included (newestMatches keeps only when the score rose).
@@ -793,7 +799,7 @@ const LATEST_GAP_MS = 30 * 1000;
 // above judges instead, and the five-minute refresh reads the game (copyHolds): all of
 // it, or only the matches whose own `at` is older than this.
 const LATEST_SUMMARY_FRESH_MS = 90 * 1000;
-const LATEST_WAIT_MS = 1200;           // how long a read holds the paint; a late answer waits for the next one
+const LATEST_WAIT_MS = 1200;           // how long a read holds the paint; a late body waits for the next one
 const LATEST_BODY_MAX = 256 * 1024;    // per part: characters
 const LATEST_MATCHES_MAX = 20;
 const WEEK_SKIRMISHES = 84;
@@ -1019,11 +1025,16 @@ function latestWanted(ids, behind = false) {
 }
 
 // Offers the bodies of ids this visit already read from the game, but a new week inside the reset
-// window that copyWeekHeldBack (js/standings.js) holds back; returns id -> the body kept.
+// window that copyWeekHeldBack (js/standings.js) holds back; returns id -> the body kept. A count that changed is
+// painted here: it can come with no body further along, and then no load draws it.
 function offerLatest(bodies) {
   const out = new Map();
   const offered = bodies.filter((b) => newestMatches.has(b.id) && !copyWeekHeldBack(b, bodies));
   for (const body of offered) out.set(body.id, keepNewestMatch(body));
+  if (latestTakenMoved && typeof paintHighlights === 'function') { // js/highlights.js, once loaded
+    latestTakenMoved = false;
+    queueMicrotask(paintHighlights);
+  }
   return out;
 }
 

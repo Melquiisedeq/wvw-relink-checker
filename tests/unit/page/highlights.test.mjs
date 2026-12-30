@@ -428,6 +428,70 @@ test('the copy\'s count stays with a later body of the same week, never with ano
   assert.equal(shown(), false);
 });
 
+const redTook = (n) => ({ points: { red: n, blue: 0, green: 0 }, flips: { red: n, blue: 0, green: 0 }, maps: {}, by: {} });
+const redPoints = (p, m) => { p.ctx.__b = m; return p.run('latestTakenFor(__b)?.taken.points.red ?? null'); };
+
+test('the copy\'s count never goes back: an entry read before the one kept changes nothing, with a count or without (js/api.js)', () => {
+  const p = fresh();
+  const m = naTiers()[0];
+  const at = p.clock.now / 1000;
+  takenFor(p, m, redTook(20), at);
+  takenFor(p, m, redTook(10), at - 60);
+  assert.equal(redPoints(p, m), 20, 'an older count');
+  takenFor(p, m, undefined, at - 60);
+  assert.equal(redPoints(p, m), 20, 'an older entry with no count');
+  for (const bad of [null, 'soon', -1]) {
+    takenFor(p, m, redTook(10), bad);
+    assert.equal(redPoints(p, m), 20, `an entry of ${bad}`);
+  }
+  // A newer entry with no count: none, and an older one does not bring it back.
+  takenFor(p, m, undefined, at + 60);
+  assert.equal(redPoints(p, m), null, 'the newer entry has no count');
+  takenFor(p, m, redTook(20), at);
+  assert.equal(redPoints(p, m), null, 'the older count came back');
+  // With no time to read, a count is taken only where none is dated.
+  const other = naTiers()[1];
+  takenFor(p, other, redTook(5), 'soon');
+  assert.equal(redPoints(p, other), 5);
+});
+
+test('the copy\'s count is kept week by week: last week\'s entry and this week\'s leave each other alone (js/api.js)', () => {
+  const p = fresh();
+  const old = naTiers()[0];
+  const week = clone(old);
+  week.start_time = old.end_time;
+  const at = p.clock.now / 1000;
+  takenFor(p, old, redTook(900), at);
+  takenFor(p, week, redTook(3), at + 60);
+  assert.deepEqual([redPoints(p, old), redPoints(p, week)], [900, 3], 'the new week came with the old still on show');
+  takenFor(p, old, redTook(901), at + 120);
+  takenFor(p, old, undefined, at + 180);
+  assert.deepEqual([redPoints(p, old), redPoints(p, week)], [null, 3], 'the old week came late');
+});
+
+test('offerLatest: a count that changed paints the highlights, once, with no body further along; the same again does not (js/api.js)', () => {
+  const p = fresh();
+  p.ctx.queueMicrotask = (f) => f();
+  const list = naTiers();
+  keep(p, list);
+  p.run('var __paints = 0; paintHighlights = () => { __paints++; }');
+  // As a read hands them: the counts first, then the bodies, none ahead of the kept.
+  const offer = (how, n, at) => {
+    for (const m of list) takenFor(p, m, n === null ? undefined : redTook(n), at);
+    p.call(how, clone(list));
+    return p.run('__paints');
+  };
+  const at = p.clock.now / 1000;
+  assert.equal(offer('offerLate', 5, at), 1, 'the first count, late');
+  assert.equal(offer('offerLate', 5, at + 10), 1, 'a newer entry, the same count');
+  assert.equal(offer('offerLate', 4, at), 1, 'an older entry');
+  assert.equal(offer('offerLatest', 6, at + 20), 2, 'a new count, on a peek or a cycle');
+  assert.equal(offer('offerLatest', null, at + 30), 3, 'the count gone');
+  // js/highlights.js not there yet, or lost: the bodies are taken all the same.
+  p.run('paintHighlights = undefined');
+  assert.doesNotThrow(() => offer('offerLatest', 7, at + 40));
+});
+
 test('the Busiest map: the server\'s split when it adds up to its number, said as taken; else the number alone', () => {
   const p = fresh();
   const now = p.clock.now;
@@ -480,6 +544,7 @@ test('the Busiest map says the hour of a count older than the map\'s corner allo
   // Both old: the older of the body and the count, each way round.
   const bodyAt = (t0) => p.run(`newestMatches.get(${JSON.stringify(list[0].id)}).at = ${t0}`);
   bodyAt(now - 30 * MIN);
+  p.run('latestTaken.clear()');
   takenFor(p, list[0], t, (now - 20 * MIN) / 1000);
   assert.equal(from(), ' · data from ' + p.call('hlHhmm', now - 30 * MIN), 'the body older');
   bodyAt(now - 15 * MIN);
@@ -645,6 +710,7 @@ test('the Busiest map\'s tile: what it says and shows, taken by, held now by, th
   p.run(`newestMatches.get(${JSON.stringify(m.id)}).at = ${w.now - 20 * MIN}`);
   const from = ` · data from ${p.call('hlHhmm', w.now - 20 * MIN)}`;
   assert.deepEqual([tile().line, tile().ring, tile().split], [[`${where} · last 30 min${from}`], 0, 1]);
+  p.run('latestTaken.clear()');
   takenFor(p, m, { ...one, maps: { [id]: 8 } }, (w.now - 20 * MIN) / 1000);
   assert.deepEqual([tile().line, tile().ring, tile().split], [[`${where} · last 30 min${from}`], 0, 0]);
   // Nothing taken this week: the new week's line.
