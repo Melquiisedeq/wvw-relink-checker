@@ -1199,7 +1199,7 @@ function patchStandingSide(match, color, side, rankByColor, leaders, leaderScore
     if (focused) move.focus({ preventScroll: true });
   }
 
-  const values = side.querySelectorAll('.standing-side-stats .stat-value');
+  const values = [...side.querySelectorAll('.standing-side-stats .stat-value')].filter((v) => !v.parentNode?.classList.contains('lab-cap-cell'));   // LAB (never merged)
   let i = 0;
   const skirmishValue = skirmish !== null ? values[i++] : null;
   const activityValue = values[i++];

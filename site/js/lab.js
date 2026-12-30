@@ -1,7 +1,7 @@
 'use strict';
 // LAB (never merged).
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 5;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 6;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. check: a toggle; radio: one of a few; button: an
 // action (a "Simulate…" so the owner sees what a rare event looks like); section: a title.
 const LAB_ITEMS = [
@@ -9,7 +9,7 @@ const LAB_ITEMS = [
   { type: 'radio', key: 'win', label: 'Design', options: {
     cols: '1 · Columns', cards: '2 · Team cards', tiles: '3 · By objective' }, value: 'tiles' },
   { type: 'section', label: 'Where it opens' },
-  { type: 'radio', key: 'cap', label: 'Place', options: { key: 'A · A key on the top of the tier', card: 'B · On each card, the points' }, value: 'key' },
+  { type: 'radio', key: 'cap', label: 'Place', options: { key: 'A · A key on the top of the tier', card: 'B · On each card, the points' }, value: 'card' },
   { type: 'section', label: 'Day of the week (example numbers)' },
   { type: 'radio', key: 'day', label: 'Numbers', options: { first: 'First day', today: 'Today', last: 'Last day' }, value: 'last' },
 ];
@@ -285,7 +285,7 @@ function labButton(cls, label, match, open) {
 
 // From 100k on, no decimal: "116.9k" does not fit a phone's cell.
 const labShort = (n) => (n >= 99950 ? `${Math.round(n / 1000)}k` : formatCompact(n));
-// 1: the 4th number, after the K/D.
+// The number on the card, after the skirmish.
 function labCard(side, match, color, taken) {
   const stats = side.querySelector('.standing-side-stats');
   let cell = stats.querySelector('.lab-cap-cell');
@@ -295,7 +295,8 @@ function labCard(side, match, color, taken) {
     cell.classList.add('lab-cap-cell');
     appendStatKey(cell.querySelector('.stat-value'),
       labButton('lab-cap-btn', `Show captures of ${labNameOf(match, color)}`, match, (btn) => labOpenTeam(btn, color)));
-    stats.appendChild(cell);
+    // Skirmish, Captures, Activity, K/D.
+    stats.insertBefore(cell, side.querySelector('.activity-info-btn').closest('.stat-cell'));
     stats.classList.add('lab-four');
   }
   const value = cell.querySelector('.stat-value');
