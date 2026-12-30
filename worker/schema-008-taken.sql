@@ -14,5 +14,5 @@ ALTER TABLE latest ADD COLUMN flips_green INTEGER;
 -- {"<map id>": [[red], [blue], [green]]}.
 ALTER TABLE latest ADD COLUMN flip_times TEXT;
 -- Each counted objective of the stored body as [id, team (0 red, 1 blue, 2 green, -1 none),
--- capture value]: what the next body is compared with, without parsing the stored one.
+-- capture value, when it was last taken (epoch s, 0 with no date)]: what the next body is compared with, without parsing the stored one.
 ALTER TABLE latest ADD COLUMN owners TEXT;
