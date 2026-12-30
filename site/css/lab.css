@@ -148,3 +148,20 @@
 .lab-k-list{grid-template-columns:1.22fr 1.16fr .95fr .7fr;}
 .lab-k-n b{font-size:clamp(.66rem,3.75vw,.9rem);}
 @media (max-width:300px){.lab-k-list{grid-template-columns:repeat(2,auto);justify-content:start;gap:6px 22px;}.lab-k-n b{font-size:.8rem;}.lab-k-n .lab-ico{width:18px;height:18px;}}
+@container tier (max-width:290px){
+  .standings-grid .lab-four .stat-cell{gap:2px;padding:0 1px 0 6px;}
+  .standings-grid .lab-four .stat-cell > .stat-label{font-size:.53rem;letter-spacing:0;}
+  .standings-grid .lab-four .stat-cell > .stat-value{gap:3px;font-size:.76rem;}
+}
+@container tier (max-width:240px){
+  .standings-grid .lab-four .stat-cell{gap:3px;padding:0 1px 0 5px;}
+  .standings-grid .lab-four .stat-cell > .stat-label{font-size:.6rem;}
+  .standings-grid .lab-four .stat-cell > .stat-value{gap:1px;font-size:.64rem;}
+}
+/* Enlarged text on a phone: the label over its number. */
+@container tier (max-width:210px){
+  .standings-grid .lab-four .stat-cell{flex-direction:column;align-items:stretch;gap:1px;padding:1px 1px 2px 4px;}
+  .standings-grid .lab-four .stat-cell > .stat-label{margin-right:0;}
+  .standings-grid .lab-four .stat-cell.has-key > .stat-label::after{content:'';}
+  .standings-grid .lab-four .stat-cell > .stat-value{align-self:flex-end;}
+}

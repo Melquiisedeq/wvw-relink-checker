@@ -1,13 +1,15 @@
 'use strict';
 // LAB (never merged).
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 4;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 5;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. check: a toggle; radio: one of a few; button: an
 // action (a "Simulate…" so the owner sees what a rare event looks like); section: a title.
 const LAB_ITEMS = [
   { type: 'section', label: 'Captures: the window' },
   { type: 'radio', key: 'win', label: 'Design', options: {
-    cols: '1 · Columns', cards: '2 · Team cards', tiles: '3 · By objective' }, value: 'cols' },
+    cols: '1 · Columns', cards: '2 · Team cards', tiles: '3 · By objective' }, value: 'tiles' },
+  { type: 'section', label: 'Where it opens' },
+  { type: 'radio', key: 'cap', label: 'Place', options: { key: 'A · A key on the top of the tier', card: 'B · On each card, the points' }, value: 'key' },
   { type: 'section', label: 'Day of the week (example numbers)' },
   { type: 'radio', key: 'day', label: 'Numbers', options: { first: 'First day', today: 'Today', last: 'Last day' }, value: 'last' },
 ];
@@ -281,11 +283,13 @@ function labButton(cls, label, match, open) {
   return btn;
 }
 
+// From 100k on, no decimal: "116.9k" does not fit a phone's cell.
+const labShort = (n) => (n >= 99950 ? `${Math.round(n / 1000)}k` : formatCompact(n));
 // 1: the 4th number, after the K/D.
 function labCard(side, match, color, taken) {
   const stats = side.querySelector('.standing-side-stats');
   let cell = stats.querySelector('.lab-cap-cell');
-  if (true) { if (cell) cell.remove(); stats.classList.remove('lab-four'); return; }
+  if (labPrefs.cap !== 'card') { if (cell) cell.remove(); stats.classList.remove('lab-four'); return; }
   if (!cell) {
     cell = buildStatsLine([['Captures', '–']]).firstChild;
     cell.classList.add('lab-cap-cell');
@@ -295,9 +299,9 @@ function labCard(side, match, color, taken) {
     stats.classList.add('lab-four');
   }
   const value = cell.querySelector('.stat-value');
-  const text = taken ? formatCompact(taken.flips[color]) : '–';
+  const text = taken ? labShort(taken.points[color]) : '–';
   if (value.firstChild.data !== text) value.firstChild.data = text;
-  value.classList.toggle('stat-leader', !!taken && labLeader(taken.flips) === color);
+  value.classList.toggle('stat-leader', !!taken && labLeader(taken.points) === color);
   popoverMatches.set(cell.querySelector('.lab-cap-btn'), match);
 }
 
@@ -306,7 +310,7 @@ function labTierKey(box, match) {
   const keys = box.querySelector('.tier-keys');
   if (!keys) return;
   const had = keys.querySelector('.lab-cap-key');
-  if (false) { if (had) had.remove(); return; }
+  if (labPrefs.cap !== 'key') { if (had) had.remove(); return; }
   if (had) { popoverMatches.set(had, match); return; }
   const tierNum = match.id.split('-')[1];
   const btn = labButton('tier-action lab-cap-key', `Show the captures of Tier ${tierNum}`, match, (b) => labOpenTier(b, tierNum));
