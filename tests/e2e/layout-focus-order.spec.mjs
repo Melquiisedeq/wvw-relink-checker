@@ -1,7 +1,15 @@
 // Tab follows what the screen shows (WCAG 2.4.3): left column, the middle, right column
-// on a wide screen, top to bottom on a narrow one, whichever column the visitor put first.
+// on a wide screen, top to bottom on a narrow one, whichever column the visitor put first, a favorite guild marked.
 import { test, expect } from './support/fixtures.mjs';
+import { favoriteGuild } from './support/scenarios.mjs';
 import { load, phone } from './support/steps.mjs';
+
+const loadMarked = async (page, wvw) => {
+  await favoriteGuild(page);
+  await load(page, wvw);
+  await expect(page.locator('.fav-off')).toBeVisible();
+};
+const hearts = stops => stops.filter(s => s.name.includes('fav-off')).length;
 
 // Every Tab stop from the top of the page until focus leaves it, as where it sits on the
 // screen: the column (by the rails' boxes) and the top in page coordinates.
@@ -37,7 +45,7 @@ test.describe('wide', () => {
   test.use({ viewport: { width: 1600, height: 900 } });
 
   test('Tab goes left, middle, right, and stays so after the swap and after the window passes through a narrow width', async ({ page, wvw }) => {
-    await load(page, wvw);
+    await loadMarked(page, wvw);
     expect(columns(await tabStops(page)), 'from the first load').toEqual(['left', 'middle', 'right']);
     await page.getByRole('button', { name: 'Swap the NA and EU columns' }).first().click();
     // The columns slide for a while: a box measured in flight is on neither side.
@@ -62,8 +70,9 @@ test.describe('wide', () => {
 for (const [width, wide] of [[1399, false], [1400, true]]) {
   test(`the DOM order matches the screen at ${width} px`, async ({ page, wvw }) => {
     await page.setViewportSize({ width, height: 900 });
-    await load(page, wvw);
+    await loadMarked(page, wvw);
     const stops = await tabStops(page);
+    expect(hearts(stops), 'the heart, a stop').toBe(1);
     if (wide) expect(columns(stops)).toEqual(['left', 'middle', 'right']);
     else {
       expect(stops.filter(s => s.column !== 'outside').length, 'stops in the page').toBeGreaterThan(20);
@@ -75,10 +84,11 @@ for (const [width, wide] of [[1399, false], [1400, true]]) {
 
 test('Tab goes top to bottom at 360 px', async ({ page, wvw }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await load(page, wvw);
+  await loadMarked(page, wvw);
   await phone(page, 360);
   await wvw.settle();
   const stops = await tabStops(page);
+  expect(hearts(stops), 'the heart, a stop').toBe(1);
   expect(stops.filter(s => s.column !== 'outside').length, 'stops in the page').toBeGreaterThan(20);
   expect(risers(stops), 'stops that sit above the one before').toEqual([]);
 });

@@ -2,10 +2,11 @@
 // lit through the board's redraws and dark while the week's team is not known, and nothing of it downloaded by whoever
 // never marked one. What is believed of the mark, which card and when it is asked for: tests/unit/page/favorite.test.mjs.
 import { test, expect } from './support/fixtures.mjs';
-import { answer } from './support/faults.mjs';
+import { answer, hold } from './support/faults.mjs';
+import { gw2 } from './support/gw2.mjs';
 import { FOCUS, favoriteGuild, plainReset } from './support/scenarios.mjs';
-import { check, jump, load, recordedJson, relinkWorld, serveList } from './support/steps.mjs';
-import { loadNow } from './support/page.mjs';
+import { check, iso, jump, load, recordedJson, relinkWorld, serveList, stopClock } from './support/steps.mjs';
+import { loadNow, loadSettled } from './support/page.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 const GAME = 'https://api.guildwars2.com/v2/';
@@ -157,6 +158,151 @@ test('the board redrawn in another order keeps one card lit and its light where 
   expect(now, 'one light').toHaveLength(1);
 });
 
+// ---- the keyboard on the board while it is drawn again (keepingFocus, js/standings.js) ----------
+
+const control = (page, id, card, name) => page.locator(`.standing-match[data-match-id="${id}"] ${card}`).getByRole('button', { name });
+const TREND = /^Show skirmish score trend for /, KD = /^Show K\/D by map for /, GUILDS = /^Show guilds on /, HEART = /^Remove .* as my favorite guild$/;
+const ARROW = /next reset$|tier$/;
+
+test('a card that overtakes in a browser without moveBefore keeps the keyboard on its heart, its key and its arrow', async ({ page, wvw }) => {
+  await page.addInitScript(() => { delete Element.prototype.moveBefore; });
+  await favoriteGuild(page, { color: 'green' });
+  const list = recordedJson(GAME + 'wvw/matches?ids=all');
+  const focus = list.find(m => m.id === FOCUS);
+  focus.victory_points = { red: 300, blue: 200, green: 100 };
+  await serveList(page, list);
+  await load(page, wvw);
+  // The side that climbs is the one taken off the page and put back.
+  for (const [color, name, points] of [['green', HEART, 400], ['blue', KD, 500], ['red', ARROW, 600]]) {
+    const held = control(page, FOCUS, `.side-${color}`, name);
+    await held.focus();
+    focus.victory_points[color] = points;
+    await loadNow(page);
+    await expect(page.locator(`.standing-match[data-match-id="${FOCUS}"] .standing-side`).first(), `${color} overtook`).toHaveClass(new RegExp(`side-${color}`));
+    await expect(held, `the keyboard on ${name} of ${color}`).toBeFocused();
+  }
+});
+
+test('a board built again gives the keyboard back to the same control of the same team, or to what is in its place', async ({ page, wvw }) => {
+  const list = recordedJson(GAME + 'wvw/matches?ids=all');
+  const of = id => list.find(m => m.id === id);
+  // Red last in the tier it lands on, so that its place is not the first one.
+  of('1-3').victory_points = { red: 100, blue: 300, green: 200 };
+  await serveList(page, list);
+  await load(page, wvw);
+  const nameIn = (id, color) => page.locator(`.standing-match[data-match-id="${id}"] .side-${color} .standing-side-name`).textContent();
+  const swap = (a, b) => { [of(a).all_worlds.red, of(b).all_worlds.red] = [of(b).all_worlds.red, of(a).all_worlds.red]; };
+
+  const team = await nameIn('1-2', 'red');
+  await control(page, '1-2', '.side-red', KD).focus();
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  const scrolled = await page.evaluate(() => scrollY);
+  swap('1-2', '1-3');
+  await loadNow(page);
+  const moved = control(page, '1-3', '.side-red', KD);
+  await expect(moved, 'the team, in its new tier').toHaveAccessibleName(`Show K/D by map for ${team}`);
+  await expect(moved).toBeFocused();
+  await expect(moved, 'control: off the screen').not.toBeInViewport();
+  expect(await page.evaluate(() => scrollY), 'the page left where it was read').toBe(scrolled);
+
+  // Its tier on another line-up, its own not in yet.
+  const row = await moved.evaluate(b => [...b.closest('.standing-match').querySelectorAll('.standing-side')].indexOf(b.closest('.standing-side')));
+  of('1-3').all_worlds.red = [12999];
+  await loadNow(page);
+  await expect(page.locator('.standing-side-name', { hasText: team })).toHaveCount(0);
+  await expect(page.locator('.standing-match[data-match-id="1-3"] .standing-side').nth(row).getByRole('button', { name: KD }), 'the team off the board: the card in its place').toBeFocused();
+
+  // A window open: the keyboard on its button, then in it.
+  const opener = control(page, '1-2', '.side-blue', GUILDS);
+  await opener.press('Enter');
+  await opener.focus();
+  of('1-3').all_worlds.red = [12996];
+  await loadNow(page);
+  await expect(page.locator('.standing-match[data-match-id="1-3"]')).toContainText('12996');
+  await expect(opener, 'its window open').toBeFocused();
+  const expand = page.getByRole('button', { name: 'Expand for a full-list screenshot' });
+  await expand.focus();
+  of('1-3').all_worlds.red = [12997];
+  await loadNow(page);
+  await expect(page.locator('.standing-match[data-match-id="1-3"]')).toContainText('12997');
+  await expect(expand, 'a window open over the drawing').toBeFocused();
+  await page.keyboard.press('Escape');
+
+  // The score gone, its key with it.
+  await control(page, '1-3', '.side-blue', TREND).focus();
+  for (const m of list) m.skirmishes = [];
+  await loadNow(page);
+  await expect(control(page, '1-3', '.side-blue', GUILDS), 'the key gone: the first of the card').toBeFocused();
+
+  // A week that ended leaves an EU card no control.
+  await control(page, '2-3', '.side-blue', KD).focus();
+  const ended = iso(await wvw.now() - MIN);
+  for (const m of list) if (m.id[0] === '2') m.end_time = ended;
+  await loadNow(page);
+  await expect(page.locator('.standing-match[data-match-id="2-3"] .standing-stale').first()).toBeVisible();
+  await expect(control(page, '2-3', '.tier-keys', /^Show the live map for /), 'no control on the card: the tier\'s').toBeFocused();
+
+  await page.evaluate(() => document.activeElement.blur());
+  of('1-3').all_worlds.red = [12998];
+  await loadNow(page);
+  await expect(page.locator('.standing-match[data-match-id="1-3"]')).toContainText('12998');
+  expect(await page.evaluate(() => document.activeElement === document.body), 'a keyboard that was not on the board is not brought to it').toBe(true);
+
+  // A region left with nothing to hold the keyboard.
+  await control(page, '1-3', '.side-blue', GUILDS).focus();
+  list.splice(0, list.length, ...list.filter(m => m.id[0] !== '1'));
+  await loadNow(page);
+  await expect(page.locator('#standingsGridNA .standing-match')).toHaveCount(0);
+  await expect(page.locator('#standingsStatusNA')).toHaveText("Couldn't load NA standings.");
+});
+
+test.describe('over the week turn', () => {
+  // Nothing brings the new week until the read held is let go.
+  test.use({ clock: 'playwright', timeline: gw2.match(FOCUS).resetOnTime().latestStatus(503).advance(12).pageOpens().advance(5).newWeek({ relink: true }).advance(6), reducedMotion: 'reduce' });
+  const NA = '#standingsGridNA .standing-match';
+  const opened = async (page, wvw) => {
+    await plainReset(page);
+    await load(page, wvw);
+    await stopClock(page, wvw);
+    const release = await hold(page, /\/v2\/wvw\/matches/);
+    await loadNow(page);
+    await expect.poll(() => release.reads, 'the read out').toBeGreaterThan(0);
+    return release;
+  };
+  const weekEnds = async (page, wvw) => {
+    await page.clock.setSystemTime(wvw.recordedAt + wvw.timeline.end - 6 * MIN + 1000);
+    await page.clock.runFor(31 * 1000);
+    await expect(page.locator(`${NA} .standing-stale`).first()).toBeVisible();
+  };
+
+  test('the keyboard on the heart stays with the team while the week ends and when the new one comes', async ({ page, wvw }) => {
+    await favoriteGuild(page);
+    const release = await opened(page, wvw);
+    const heart = control(page, FOCUS, '.fav-mine', HEART);
+    await heart.focus();
+    const team = await page.locator('.fav-mine .standing-side-name').textContent();
+    const guilds = page.getByRole('button', { name: `Show guilds on ${team}`, exact: true });
+    await weekEnds(page, wvw);
+    await expect(heart).toHaveCount(0);
+    await expect(guilds, 'the week ended').toBeFocused();
+    await page.clock.setSystemTime(wvw.recordedAt + wvw.timeline.end - 3 * MIN);
+    release();
+    await loadNow(page);   // the read held is given up on by now
+    await loadSettled(page);
+    expect(await guilds.evaluate(b => b.closest('.standing-match').dataset.matchId), 'the new week').not.toBe(FOCUS);
+    await expect(guilds).toBeFocused();
+  });
+
+  test('the VP race open when the week ends, its key gone with it, leaves the keyboard on its tier', async ({ page, wvw }) => {
+    await opened(page, wvw);
+    await page.getByRole('button', { name: 'Show the VP race of NA Tier 2' }).press('Enter');
+    await expect(page.locator('.info-popover')).toBeVisible();
+    await weekEnds(page, wvw);
+    await expect(page.locator('.info-popover')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Show the live map for NA Tier 2' })).toBeFocused();
+  });
+});
+
 test.describe('across the relink', () => {
   test.use({ clock: 'playwright', timezoneId: 'UTC', locale: 'en-US' });
 
@@ -211,10 +357,15 @@ test.describe('across the relink', () => {
     await jump(page, wvw, 31 * 1000);
     await expect.poll(() => lit(page)).toEqual([`${FOCUS} red`]);
     await wvw.settle();
+    const heart = page.getByRole('button', { name: `Remove ${fav.name} as my favorite guild` });
+    await heart.focus();
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
     fav.color = 'green';
     await answer(page, '**/api/relink', { window: windowId, published: 5 });
     for (let m = 0; m < 6 && !(await page.locator('#teamsNotice').isVisible()); m++) await jump(page, wvw, MIN);
     await expect(page.locator('#teamsNotice')).toBeVisible();
     await expect.poll(() => lit(page)).toEqual([`${FOCUS} green`]);
+    await expect(heart, 'the keyboard goes with the heart').toBeFocused();
+    await expect(heart, 'the page is not scrolled to it').not.toBeInViewport();
   });
 });
