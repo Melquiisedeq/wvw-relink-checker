@@ -225,6 +225,9 @@ test('in high contrast the favorite\'s card is framed, without its light, and it
   await check(page, wvw, name);
   await expect(page.locator('.fav-mine')).toHaveCSS('outline-style', 'solid');
   await expect(page.locator('.fav-mine .fav-heart')).toBeVisible();
+  await page.keyboard.press('Tab');
+  await page.locator('.fav-off').focus();
+  await expect(page.locator('.fav-mine .fav-heart'), 'the keyboard on it').toHaveCSS('outline-style', 'solid');
   for (const light of await page.locator('.fav-ring, .fav-halo, .fav-glow').all()) await expect(light).toBeHidden();
   const line = page.getByRole('button', { name: `My favorite guild: ${name}` });
   const look = () => line.locator('.fav-switch').evaluate(e => [getComputedStyle(e).backgroundColor, getComputedStyle(e, '::after').left]);

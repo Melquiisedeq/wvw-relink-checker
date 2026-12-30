@@ -57,6 +57,38 @@ test('marked on the answer, the guild lights its card, also on the next visit, u
   await expect(line(page)).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('a press on the card\'s heart takes the favorite off, everywhere, and the keyboard stays on the card', async ({ page, wvw }) => {
+  const fav = await favoriteGuild(page);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await load(page, wvw);
+  await check(page, wvw, fav.name);
+  await expect(line(page)).toHaveAttribute('aria-pressed', 'true');
+  const card = page.locator(`.standing-match[data-match-id="${FOCUS}"] .side-red`);
+  const heart = card.getByRole('button', { name: `Remove ${fav.name} as my favorite guild` });
+  await heart.scrollIntoViewIfNeeded();
+  expect(await heart.evaluate(b => {
+    const r = b.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+    const own = (px, py) => b.contains(document.elementFromPoint(px, py));
+    let wide = 0, high = 0;
+    for (let d = 0; d < r.width; d++) wide += own(r.x + d, y);
+    for (let d = 0; d < r.height; d++) high += own(x, r.y + d);
+    return Math.min(wide, high);
+  }), 'the finger\'s place, none of it under the name').toBeGreaterThanOrEqual(24);
+
+  await heart.press('Enter');
+  expect(await lit(page)).toEqual([]);
+  await expect(page.locator('.fav-part, .fav-answer-crest'), 'nothing left of it').toHaveCount(0);
+  await expect(card.locator('.dot'), 'the colour dot again').not.toHaveCSS('background-image', 'none');
+  await expect(line(page), 'the answer\'s switch').toHaveAttribute('aria-pressed', 'false');
+  await expect(card.locator('.server-guilds-btn'), 'the next control of the card').toBeFocused();
+  await expect(page.locator('#standingsAlertNA'), 'said').toHaveText(`${fav.name} is no longer my favorite guild`);
+  expect(await page.evaluate(() => localStorage.getItem('wvw-relink-checker:favorite-guild'))).toBeNull();
+  await page.reload();
+  await expect(card).toBeVisible();
+  await wvw.settle();
+  expect(await lit(page), 'the next visit').toEqual([]);
+});
+
 test('who never marked a guild downloads nothing of it until a search; one without an emblem has its tag on a shield', async ({ page, wvw }) => {
   const fav = await favoriteGuild(page, { kept: false, picture: 'none' });
   const files = [];

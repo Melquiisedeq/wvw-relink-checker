@@ -37,12 +37,23 @@
 @keyframes fav-turn{to{transform:rotate(1turn);}}
 @media (prefers-reduced-motion:reduce){.fav-turn{animation:none;}}
 
-/* The heart in the colour dot's place: out of the flow, so the name keeps its width. */
+/* The heart, centred on the colour dot's place: out of the flow, so the name keeps its width. */
 .standing-side.fav-mine .dot{background:none;box-shadow:none;overflow:visible;}
 .fav-heart{
-  position:absolute;left:50%;top:50%;width:15px;height:15px;transform:translate(-50%,-50%);
+  position:absolute;left:16px;top:50%;width:15px;height:15px;transform:translate(-50%,-50%);
   display:block;fill:#fff;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6));
 }
+/* It takes the favorite off. Up to the name, which would keep the presses over it; what is missing goes over the rank. */
+.fav-off{
+  position:absolute;right:-4px;top:50%;width:24px;height:32px;transform:translateY(-50%);
+  padding:0;border-radius:4px;background:none;box-shadow:none;
+}
+.fav-off:active{transform:translateY(-50%);box-shadow:none;}
+.fav-off:active::after{content:none;}
+.fav-off:hover .fav-heart{opacity:.75;}
+/* Around the heart alone: the button's own ring would cross the rank and the name. */
+.fav-off:focus-visible{outline:none;}
+.fav-off:focus-visible .fav-heart{outline:2px solid var(--accent-bright);outline-offset:1px;border-radius:3px;}
 
 /* ---- the picture behind the numbers; a stronger one takes the text below its contrast ---- */
 .standing-side > .fav-crest{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;clip-path:var(--shape);}
@@ -54,6 +65,9 @@
 .fav-shield-tag{fill:#fff;font-weight:800;text-shadow:none;}
 /* The wide card has a free column between the name and the numbers: the picture stands there whole. */
 @container tier (min-width:645px){
+  /* The name is further off here: clear of the rank. */
+  .fav-off{right:-8px;}
+  .fav-off .fav-heart{left:12px;}
   .standing-side > .fav-crest{grid-column:5 / 6;overflow:visible;clip-path:none;}
   .fav-crest .fav-emblem{height:100%;opacity:.24;}
   .fav-crest .fav-shield{height:96%;opacity:.34;}
