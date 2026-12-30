@@ -325,7 +325,7 @@ function takenNext(prev, m, now) {
     counts[o.team] += was.points;
     counts[3 + o.team] += 1;
     if (!times.has(o.map)) times.set(o.map, [[], [], []]);
-    times.get(o.map)[o.team].push(now);
+    times.get(o.map)[o.team].push(takenAt(o.flipped, now));
   }
   const kept = [];
   for (const [map, lists] of times) {
@@ -338,6 +338,13 @@ function takenNext(prev, m, now) {
     kept.push(JSON.stringify(map) + ':' + JSON.stringify(out));
   }
   return [...counts, '{' + kept.join(',') + '}', own];
+}
+
+// When an objective was taken, epoch s: the game's own date, since after the game's API stood still one reading brings
+// flips of up to an hour before it. The clock when that is not a date, or is ahead of it.
+function takenAt(flipped, now) {
+  const t = typeof flipped === 'string' ? Math.floor(Date.parse(flipped) / 1000) : NaN;
+  return t <= now ? t : now;
 }
 
 // The stored flip times as a Map of map id -> [red, blue, green] lists of times, or an empty one
@@ -372,12 +379,12 @@ function storedOwners(prev) {
   }
 }
 
-// A body's objectives that a capture pays for: [{id, team (TEAMS, -1 for none), points, map}],
-// each id once and on its own map ("<map id>-<n>"), at most MAX_OBJECTIVES on MAX_MAPS maps.
+// A body's objectives that a capture pays for: [{id, team (TEAMS, -1 for none), points, map, flipped (the game's
+// `last_flipped`, unchecked)}], each id once and on its own map ("<map id>-<n>"), at most MAX_OBJECTIVES on MAX_MAPS maps.
 // Anything out of shape is skipped: the body is the readers', checked only for its id, week and scores.
 function objectivesOf(body) {
   const out = [];
-  eachObjective(body, (id, team, points, map) => out.push({ id, team, points, map }));
+  eachObjective(body, (id, team, points, map, flipped) => out.push({ id, team, points, map, flipped }));
   return out;
 }
 
@@ -404,7 +411,7 @@ function eachObjective(body, visit) {
       seen.add(o.id);
       n++;
       const points = isInt(o.points_capture) && o.points_capture > 0 ? Math.min(o.points_capture, MAX_CAPTURE) : 0;
-      visit(o.id, TEAMS.indexOf(o.owner), points, String(map.id));
+      visit(o.id, TEAMS.indexOf(o.owner), points, String(map.id), o.last_flipped);
     }
   }
 }

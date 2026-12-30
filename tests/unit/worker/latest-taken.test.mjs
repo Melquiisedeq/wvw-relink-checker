@@ -24,10 +24,25 @@ function reading(rise, edits = {}, start = NA_WEEK) {
   body.start_time = new Date(start).toISOString().replace('.000Z', 'Z');
   body.scores = { red: 1000 + rise, blue: 2000, green: 3000 };
   for (const [id, change] of Object.entries(edits)) Object.assign(objective(body, id), change);
-  return { id: '1-1', start, scores: [1000 + rise, 2000, 3000], live: body };
+  const dated = Object.keys(edits).filter((id) => edits[id].owner && !Object.hasOwn(edits[id], 'last_flipped'));
+  return { id: '1-1', start, scores: [1000 + rise, 2000, 3000], live: body, dated };
 }
 
-const push = (w, r, source = 'latest-supa-us') => pushV2(w, source, [r]);
+const stamp = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z');
+
+// As the game dates them: an objective a reading gives an owner, and no stamp, was taken at the clock of the first
+// push that showed it theirs.
+const dates = new WeakMap();
+function push(w, r, source = 'latest-supa-us') {
+  if (!dates.has(w)) dates.set(w, new Map());
+  const seen = dates.get(w);
+  for (const id of r.dated || []) {
+    const o = objective(r.live, id);
+    if (!seen.has(id) || seen.get(id).owner !== o.owner) seen.set(id, { owner: o.owner, at: stamp(w.now) });
+    o.last_flipped = seen.get(id).at;
+  }
+  return pushV2(w, source, [r]);
+}
 const row = (w) => ({ ...w.sql.prepare("SELECT taken_red r, taken_blue b, taken_green g, flips_red fr, flips_blue fb, flips_green fg, flip_times t FROM latest WHERE id = '1-1'").get() });
 const served = async (w) => JSON.parse((await w.get('/api/latest')).body).matches.find((m) => m.id === '1-1');
 
@@ -173,6 +188,40 @@ test('the copy counts a flip of 29 minutes before the row, not one of 31', async
   await push(w, reading(40, { '38-20': { owner: 'Blue', points_capture: 4 }, '38-10': { owner: 'Red' } }));
   m = (await served(w)).taken;
   assert.deepEqual([m.maps, m.by, m.flips], [{}, {}, { red: 1, blue: 1, green: 0 }]);
+});
+
+// The game's API stands still for up to an hour, then answers with everything taken meanwhile at once.
+test('a flip is dated by the game, not by when the reading came: one of 40 minutes ago is not in the last 30', async () => {
+  const w = setup({ env: SUPA_ENV });
+  await push(w, reading(0));
+  w.advance(45 * 60e3);
+  await push(w, reading(10, {
+    '38-20': { owner: 'Blue', points_capture: 4, last_flipped: stamp(w.now - 40 * 60e3) },
+    '38-10': { owner: 'Red', last_flipped: stamp(w.now - 10 * 60e3) }
+  }));
+  const m = (await served(w)).taken;
+  assert.deepEqual([m.maps, m.by], [{ 38: 1 }, { 38: { red: 1, blue: 0, green: 0 } }]);
+  assert.deepEqual([m.flips, m.points], [{ red: 1, blue: 1, green: 0 }, { red: 2, blue: 40, green: 0 }], 'the week counts both');
+  assert.equal(row(w).t, '{"38":[[' + (w.now / 1000 - 600) + '],[],[]]}');
+  // 21 minutes on, Red's flip of 10 minutes before that reading has left the window too.
+  w.advance(21 * 60e3);
+  await push(w, reading(20, {
+    '38-20': { owner: 'Blue', points_capture: 4, last_flipped: stamp(w.now - 61 * 60e3) },
+    '38-10': { owner: 'Red', last_flipped: stamp(w.now - 31 * 60e3) }
+  }));
+  assert.deepEqual((await served(w)).taken.maps, {});
+});
+
+test('a flip whose date is missing, unreadable or ahead of the clock is dated by the clock; a fraction of a second is dropped', async () => {
+  const now = Date.parse('2026-09-30T12:00:10Z') / 1000;
+  for (const [date, t] of [[null, now], [undefined, now], ['', now], ['yesterday', now], [1790769600, now], [{}, now],
+    [stamp((now + 1) * 1000), now], ['2026-09-30T11:59:58.900Z', now - 12]]) {
+    const w = setup({ env: SUPA_ENV });
+    await push(w, reading(0));
+    w.advance(10e3);
+    await push(w, reading(10, { '38-20': { owner: 'Blue', points_capture: 4, last_flipped: date } }));
+    assert.equal(row(w).t, '{"38":[[],[' + t + '],[]]}', String(date));
+  }
 });
 
 test('a version is served the same whatever the clock: the window ends at the row, not at now', async () => {
