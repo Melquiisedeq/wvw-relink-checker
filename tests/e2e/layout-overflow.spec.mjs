@@ -1,5 +1,5 @@
 // Nothing past the screen's edge: the page at 320, 360 and 390 px, in four fonts, at rest, after a guild search, with
-// a tier's map open, and with the teams notice up; and at 360 px (and 320 in DejaVu Sans) with the text at 130 %, and
+// a tier's map open, and with the teams notice up, a favorite guild marked in all of them; and at 360 px (and 320 in DejaVu Sans) with the text at 130 %, and
 // then each popover and the relink bar's bubble open inside the screen. At 320 and 360 px each team's stats also stay
 // on one line. At 560, 640 and 720 px no team name is cut.
 //
@@ -14,7 +14,7 @@
 import { test, expect } from './support/fixtures.mjs';
 import { pastEdge } from './support/edge.mjs';
 import { openMap, phone, relinkWorld, search } from './support/steps.mjs';
-import { HOUR } from './support/scenarios.mjs';
+import { HOUR, favoriteGuild } from './support/scenarios.mjs';
 
 import { raiseNotice } from './support/page.mjs';
 
@@ -213,10 +213,12 @@ for (const { width, font, zoom, name } of CASES) {
       await phone(page, screen, { exact: false, height: Math.round(800 / zoom) });
       await relinkWorld(page, wvw, BAR);
     } else await page.setViewportSize({ width, height: 800 });
+    await favoriteGuild(page);
     await page.goto(wvw.url);
     if (zoom) await expect.poll(() => page.evaluate(() => innerWidth), { message: `the ${screen} px screen of the text at 130 %` }).toBe(screen);
     await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
     await expect(page.locator('#standingsGridEU > .standing-match')).toHaveCount(wvw.tiers.EU);
+    await expect(page.locator('.fav-mine .fav-crest svg'), 'the favorite guild on its card').toBeVisible();
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('DOM.enable');
     await cdp.send('CSS.enable');
@@ -242,6 +244,7 @@ for (const { width, font, zoom, name } of CASES) {
     else if (font.css) expect(families, `the fonts Chrome painted with under ${font.name}, the same as the default's`).not.toEqual(before);
     await fits(page, wvw, `${name}, at rest`, screen);
     if (width <= 360) expect(await statLines(page, screen < 280 ? 2 : 1), `${name}: stats past their lines`).toEqual([]);
+    await reachable(page, page.locator('.fav-off'), `${name}: the favorite guild's heart`);
     if (!zoom && width === 320) await kdRowsOnOneLine(page, name);
     await search(page, wvw.guilds[0]);
     await fits(page, wvw, `${name}, after a search`, screen);

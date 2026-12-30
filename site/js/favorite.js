@@ -213,8 +213,8 @@ function dressCard(side, mark, key) {
   favoriteFit.observe(side);
 }
 
+// Whether the keyboard was on its heart.
 function undressCard() {
-  if (!favoriteCardOn) return;
   const { side } = favoriteCardOn;
   favoriteCardOn = null;
   favoriteFit.unobserve(side);
@@ -222,7 +222,7 @@ function undressCard() {
   side.style.removeProperty('--squash');
   const focused = side.contains(document.activeElement) && document.activeElement.matches('.fav-off');
   for (const part of side.querySelectorAll('.fav-part')) part.remove();
-  if (focused) side.querySelector('button').focus({ preventScroll: true });
+  return focused;
 }
 
 // A card moved or built again by the board starts its animations from nothing. js/boot.js's loop drives every animation's
@@ -249,8 +249,10 @@ function paintFavorite() {
   const tier = at && [...document.querySelectorAll('.standing-match')].find((t) => t.dataset.matchId === at.matchId);
   const side = (tier && tier.querySelector(`.standing-side.side-${at.color}`)) || null;
   const key = side && `${mark.id} ${mark.name}`;
-  if (favoriteCardOn && (favoriteCardOn.side !== side || favoriteCardOn.key !== key)) undressCard();
+  const was = favoriteCardOn && favoriteCardOn.side;
+  const focused = was && (was !== side || favoriteCardOn.key !== key) && undressCard();
   if (side && !favoriteCardOn) dressCard(side, mark, key);
+  if (focused) (side ? side.querySelector('.fav-off') : was.querySelector('button')).focus({ preventScroll: true });
   if (side) hangPicture(favoriteCardOn.crest, mark.id, true);
   resumeFavoriteTurn();
   if (favoritePick && favoritePick.card.isConnected) paintPick();

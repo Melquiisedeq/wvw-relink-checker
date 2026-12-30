@@ -248,7 +248,7 @@ function watchWeekEnd() {
   for (const [label, { gridEl, matches, live }] of [...liveBoards]) {
     if (live.every(matchIsLive)) continue;
     ended = true;
-    keepingPopover(gridEl, () => drawRegion(gridEl, matches.map((m) => matchDataCache.get(m.id) || m), label));
+    keepingFocus(gridEl, () => keepingPopover(gridEl, () => drawRegion(gridEl, matches.map((m) => matchDataCache.get(m.id) || m), label)));
   }
   if (ended) {
     paintMapBadges();   // and the Highlights
@@ -279,12 +279,43 @@ function keepingPopover(gridEl, draw) {
   requestAnimationFrame(repositionOnScroll);
 }
 
+// A control of the board, to be found again on the next one: what it is, whose (no team: a tier's own key) and where.
+function boardSpot(el) {
+  const cards = '.standing-side, .standing-stale';
+  const box = el.closest('.standing-match');
+  const card = el.closest(cards);
+  return {
+    kind: [...el.classList].find((c) => c !== 'icon-btn'),
+    team: card?.querySelector('.standing-side-name').textContent,
+    tier: box.dataset.matchId,
+    at: [...box.querySelectorAll(cards)].indexOf(card),
+  };
+}
+
+// Draws a grid again under the keyboard. A control replaced, or moved without moveBefore, drops the focus to <body>, as
+// does a balloon that closes with no button left: it goes to the same control of the same team. With the control gone, to
+// the card's first; with the team, to the card in its place; with neither, to the tier, or to its like in the first tier
+// with one. Outside keepingPopover, which swaps buttons after the drawing.
+function keepingFocus(gridEl, draw) {
+  const on = document.activeElement;
+  const held = activePopover?.contains(on) ? activeTrigger : on;
+  const was = held?.closest('.standing-match')?.parentElement === gridEl && boardSpot(held);
+  draw();
+  if (!was || document.activeElement !== document.body) return;
+  const near = (el) => {
+    const s = boardSpot(el);
+    return 8 * (s.team === was.team) + (s.tier === was.tier) * (2 + 4 * (s.at === was.at)) + (s.kind === was.kind);
+  };
+  const [back] = [...gridEl.querySelectorAll('button, [tabindex]')].sort((a, b) => near(b) - near(a));
+  back?.focus({ preventScroll: true });
+}
+
 // One region onto the page. A failed region keeps what it last rendered, except at the first load, when only the
 // skeleton is up.
 function showRegion(gridEl, statusEl, matches, label, syncedAt, failed) {
   const resetting = regionResetting(label, steadyNow());
   if (matches && (matches.length || !resetting)) {
-    keepingPopover(gridEl, () => drawRegion(gridEl, matches, label));
+    keepingFocus(gridEl, () => keepingPopover(gridEl, () => drawRegion(gridEl, matches, label)));
     watchWeekEnd();
   } else clearSkeleton(gridEl);
   // A region filled with nothing but the week that ended (fillAfterReset) is still an empty answer.
@@ -1193,11 +1224,7 @@ function patchStandingSide(match, color, side, rankByColor, leaders, leaderScore
   const move = buildMovementIndicator(regionCode, tierNum, rank);
   const had = vpEl.querySelector('.movement-indicator');
   if (!had) vpEl.appendChild(move);
-  else if (had.className !== move.className || had.title !== move.title || had.textContent !== move.textContent) {
-    const focused = had === document.activeElement;
-    had.replaceWith(move);
-    if (focused) move.focus({ preventScroll: true });
-  }
+  else if (had.className !== move.className || had.title !== move.title || had.textContent !== move.textContent) had.replaceWith(move);
 
   const values = side.querySelectorAll('.standing-side-stats .stat-value');
   let i = 0;
