@@ -64,10 +64,19 @@ test('a screen of another height leaves the VP race on the side it opened, throu
 test('whatever hour the week starts and however far it is, the VP race\'s texts keep apart and inside the window', async ({ page, wvw }) => {
   await load(page, wvw);
   const btn = page.getByRole('button', { name: `Show the VP race of NA Tier ${FOCUS.split('-')[1]}` });
-  await btn.tap();
-  await expect(page.locator('.vp-race-path')).toBeVisible();
-  expect(await vpRaceClashes(btn), 'in the page\'s font').toEqual([]);
-  expect(await vpRaceClashes(btn, 'DejaVu Sans'), 'in DejaVu Sans').toEqual([]);
+  const chart = page.getByRole('img', { name: /^Likely finish/ });
+  for (const width of [360, 1280]) {
+    await page.setViewportSize({ width, height: 660 });
+    await expect(chart, 'another width closes the window').toHaveCount(0);
+    await btn.tap();
+    await expect(chart).toBeVisible();
+    const [drawn, text] = [await chart.boundingBox(), await page.getByText(/^Dotted: /).boundingBox()];
+    expect(Math.abs(drawn.x - text.x), `${width}: starts with the text`).toBeLessThan(2);
+    expect(Math.abs(drawn.width - text.width), `${width}: ends with the text`).toBeLessThan(2);
+    expect(drawn.height, `${width}: no taller for being wider`).toBeLessThan(232);
+    expect(await vpRaceClashes(btn), `${width}, in the page's font`).toEqual([]);
+    expect(await vpRaceClashes(btn, 'DejaVu Sans'), `${width}, in DejaVu Sans`).toEqual([]);
+  }
 });
 
 test('js/highlights.js lost under the open window: it stops waiting and says so', async ({ page, wvw }) => {
