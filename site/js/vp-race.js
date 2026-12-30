@@ -107,7 +107,10 @@ function vpRaceSvg(tag, attrs, text) {
 // The week as three lines, each team against the middle of the tier: raw VP climbs so alike that the lines would lie on
 // each other.
 function vpRacePath(box, race) {
-  const [W, H, left, right, top, bottom] = [320, 212, 4, 32, 16, 22];
+  // As wide as the window's text, a unit a pixel from 320 up: the letters keep their size.
+  const W = Math.max(320, box.clientWidth || 0);
+  const H = Math.min(230, Math.round(W * 212 / 320));
+  const [left, right, top, bottom] = [4, 32, 16, 22];
   const { n, rest, teams } = race;
   const miss = vpRaceMiss(n);
   const wide = (k) => (rest ? miss * (k / rest) ** VP_RACE_GROW : 0);

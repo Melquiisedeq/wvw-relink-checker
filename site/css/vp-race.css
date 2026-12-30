@@ -18,13 +18,14 @@
 .vp-race-of-blue{--team:var(--blue);--team-ink:var(--blue);}
 
 .vp-race-pair{margin-bottom:14px;}
+.vp-race-pair:last-child{margin-bottom:0;}
 .vp-race-answer{margin:2px 0 0;font-size:1rem;font-weight:800;color:var(--text);}
 .vp-race-answer--no{color:var(--muted);}
 .vp-race-answer--hard{color:var(--warn);}
 .vp-race-why{margin:1px 0 0;font-size:.8rem;line-height:1.4;color:var(--muted);}
 .vp-race-why b{color:var(--text);white-space:nowrap;}
 
-.vp-race-path{display:block;width:100%;max-width:350px;height:auto;margin:0 auto 8px;overflow:visible;}
+.vp-race-path{display:block;width:100%;height:auto;margin:0 0 8px;overflow:visible;}
 .vp-race-next{fill:rgba(255,255,255,.045);}
 .vp-race-day{stroke:rgba(255,255,255,.09);}
 .vp-race-now{stroke:#fff;stroke-opacity:.75;stroke-width:1.2;}

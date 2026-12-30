@@ -292,13 +292,11 @@ export const pushIsLive = page => page.evaluate(() => pushLive());
 
 // ---- the VP race -----------------------------------------------------------
 // Both screens of the window `btn` opened, drawn at every point of the week and every hour it can start: which texts of the
-// chart meet or leave it, and what does not fit the window. `font` stays on the page; without one, the page's own.
+// chart meet or leave it, and what does not fit the window, in `font` or, without one, in the page's own.
 export const vpRaceClashes = (btn, font) => btn.evaluate((b, family) => {
-  if (family) {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(`*, *::before, *::after { font-family: '${family}' !important; }`);
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-  }
+  const sheet = new CSSStyleSheet();
+  if (family) sheet.replaceSync(`*, *::before, *::after { font-family: '${family}' !important; }`);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   const pop = document.querySelector('.info-popover');
   const host = pop.lastElementChild;
   const shown = vpRaceOf(newestForPopover(b));
@@ -341,6 +339,7 @@ export const vpRaceClashes = (btn, font) => btn.evaluate((b, family) => {
   for (let n = 12; n < WEEK_BLOCKS; n++) for (const apart of [0, 1, 4]) at(n, 'Fri', 20, apart);
   // The week starts on a Friday or a Saturday, by the visitor's zone.
   for (const n of [12, 48, 83]) for (const day of ['Fri', 'Sat']) for (let hour = 0; hour < 24; hour++) at(n, day, hour, 1);
+  document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet);
   return Object.entries(found).map(([what, where]) => `${what}: ${where.length} times, first with ${where[0]}`);
 }, font);
 
