@@ -1,16 +1,13 @@
 'use strict';
 // LAB (never merged).
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 2;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 3;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. check: a toggle; radio: one of a few; button: an
 // action (a "Simulate…" so the owner sees what a rare event looks like); section: a title.
 const LAB_ITEMS = [
   { type: 'section', label: 'Captures: the window' },
   { type: 'radio', key: 'win', label: 'Design', options: {
-    score: '1 · Scoreboard', bars: '2 · Big bars', maps: '3 · Map by map' }, value: 'score' },
-  { type: 'section', label: 'Where it opens' },
-  { type: 'radio', key: 'cap', label: 'Place', options: {
-    key: 'A · A key on the top of the tier', card: 'B · A 4th number on the card', act: 'C · Inside the Activity window' }, value: 'key' },
+    teams: '1 · Team by team', types: '2 · Objective by objective' }, value: 'teams' },
   { type: 'section', label: 'Day of the week (example numbers)' },
   { type: 'radio', key: 'day', label: 'Numbers', options: { first: 'First day', today: 'Today', last: 'Last day' }, value: 'last' },
 ];
@@ -144,98 +141,77 @@ const labLeader = (o) => {
   const at = COLORS.filter((c) => o[c] === top);
   return top > 0 && at.length === 1 ? at[0] : null;
 };
-const LAB_MAP_IDS = { 38: 'Center', 95: 'GreenHome', 96: 'BlueHome', 1099: 'RedHome' };
 
 const labRanked = (o) => COLORS.slice().sort((a, b) => o[b] - o[a]);
-const labRecent = (taken) => Object.fromEntries(COLORS.map((c) => [c, Object.values(taken.by).reduce((a, by) => a + by[c], 0)]));
-function labGap(o, c) {
-  const top = Math.max(...COLORS.map((x) => o[x]));
-  if (o[c] < top) return `${withCommas(top - o[c])} behind`;
-  return top === 0 ? '–' : labLeader(o) === c ? 'Most' : 'Tied';
-}
-const labTitle = (box, text) => box.appendChild(labEl('div', 'lab-w-title', text));
 
-// 1: three columns, a team each, the same three all the way down.
-function labScoreboard(box, match, taken, mine) {
-  const order = labRanked(taken.flips);
-  const recent = labRecent(taken);
-  const row = labEl('div', 'lab-sb');
-  for (const c of order) {
-    const col = labEl('div', `lab-sb-col lab-of-${c}${c === mine ? ' is-mine' : ''}`);
-    col.append(labEl('span', 'lab-sb-name', labNameOf(match, c)), labEl('b', 'lab-sb-num', withCommas(taken.flips[c])),
-      labEl('span', `lab-sb-gap${labLeader(taken.flips) === c ? ' is-top' : ''}`, labGap(taken.flips, c)));
-    row.appendChild(col);
-  }
-  box.appendChild(row);
-  const line = (title, o, sign) => {
-    labTitle(box, title);
-    const r = labEl('div', 'lab-sb lab-sb--line');
-    for (const c of order) r.appendChild(labEl('b', `lab-sb-small lab-of-${c}${labLeader(o) === c ? ' is-top' : ''}`, sign + withCommas(o[c])));
-    box.appendChild(r);
-  };
-  line('Points from them', taken.points, '');
-  line('Captures in the last 30 min', recent, '+');
+// Our server does not count the week by type yet: this split is an example that adds up to the real captures and points.
+const LAB_TYPES = ['Camp', 'Tower', 'Keep', 'Castle'];
+const LAB_WORTH = { Camp: 4, Tower: 45, Keep: 130, Castle: 210 };
+const LAB_SHARE = { Tower: 0.27, Keep: 0.09, Castle: 0.02 };
+function labByType(taken, c) {
+  const all = taken.flips[c];
+  const lean = Math.max(0, Math.min(2, (taken.points[c] / (all || 1) - 4) / 26.5));
+  const n = {};
+  for (const t of ['Tower', 'Keep', 'Castle']) n[t] = Math.round(all * LAB_SHARE[t] * lean);
+  n.Camp = all - n.Tower - n.Keep - n.Castle;
+  const sum = LAB_TYPES.reduce((a, t) => a + n[t] * LAB_WORTH[t], 0) || 1;
+  return { n, share: Object.fromEntries(LAB_TYPES.map((t) => [t, (n[t] * LAB_WORTH[t]) / sum])) };
+}
+function labIcon(type, c) {
+  const img = labEl('img', 'lab-ico');
+  img.src = `assets/icons/Event_${type}${c ? `_${c}` : ''}.webp`;
+  img.alt = type;
+  img.title = type;
+  return img;
 }
 
-// 2: one question at a time, three thick bars from zero, as the VP race's "Finish".
-let labTab = 'flips';
-function labBars(box, match, taken, mine) {
-  const tabs = labEl('div', 'pop-tabs lab-tabs');
-  const body = labEl('div');
-  const draw = () => {
-    const o = labTab === 'flips' ? taken.flips : labTab === 'points' ? taken.points : labRecent(taken);
-    const top = Math.max(...COLORS.map((c) => o[c])) || 1;
-    for (const b of tabs.children) { b.classList.toggle('is-on', b.dataset.tab === labTab); b.setAttribute('aria-pressed', String(b.dataset.tab === labTab)); }
-    body.textContent = '';
-    for (const c of labRanked(o)) {
-      const one = labEl('div', `lab-b lab-of-${c}${c === mine ? ' is-mine' : ''}`);
-      const head = labEl('div', 'lab-b-head');
-      head.append(labEl('span', 'lab-b-name', labNameOf(match, c)), labEl('span', `lab-b-gap${labLeader(o) === c ? ' is-top' : ''}`, labGap(o, c)));
-      const track = labEl('div', 'lab-b-track');
-      const fill = labEl('div', 'lab-b-fill');
-      fill.style.width = `${(o[c] / top) * 100}%`;
-      track.append(fill, labEl('b', 'lab-b-num', withCommas(o[c])));
-      one.append(head, track);
-      body.appendChild(one);
+// 1: a block a team, by the points. The bar is the points, cut by what gave them; under it, how many of each.
+function labTeams(box, match, taken, mine) {
+  const top = Math.max(...COLORS.map((c) => taken.points[c])) || 1;
+  for (const c of labRanked(taken.points)) {
+    const { n, share } = labByType(taken, c);
+    const one = labEl('div', `lab-t lab-of-${c}${c === mine ? ' is-mine' : ''}`);
+    const head = labEl('div', 'lab-t-head');
+    const pts = labEl('span', 'lab-t-pts');
+    pts.append(labEl('b', null, withCommas(taken.points[c])), ' points');
+    head.append(labEl('span', 'lab-t-name', labNameOf(match, c)), pts);
+    const bar = labEl('div', 'lab-t-bar');
+    const counts = labEl('div', 'lab-t-counts');
+    for (const t of LAB_TYPES) {
+      const part = labEl('i', `lab-tint-${t}`);
+      part.style.width = `${share[t] * (taken.points[c] / top) * 100}%`;
+      bar.appendChild(part);
+      const cell = labEl('span', `lab-t-count lab-tint-line-${t}`);
+      cell.append(labIcon(t, c), withCommas(n[t]));
+      counts.appendChild(cell);
     }
+    one.append(head, bar, counts);
+    box.appendChild(one);
+  }
+}
+
+// 2: what each team took, objective by objective, the team that took most of it lit; the points on top.
+function labTypes(box, match, taken, mine) {
+  const order = labRanked(taken.points);
+  const of = Object.fromEntries(COLORS.map((c) => [c, labByType(taken, c).n]));
+  const grid = labEl('div', 'lab-g');
+  const add = (cls, ...kids) => { const e = labEl('div', cls); e.append(...kids); grid.appendChild(e); };
+  add('lab-g-side', '');
+  for (const c of order) add(`lab-g-team lab-of-${c}${c === mine ? ' is-mine' : ''}`, labNameOf(match, c));
+  const line = (cls, side, o) => {
+    add(`lab-g-side ${cls}`, ...side);
+    const lead = labLeader(o);
+    for (const c of order) add(`lab-g-n lab-of-${c} ${cls}${lead === c ? ' is-top' : ''}`, withCommas(o[c]));
   };
-  for (const [k, text] of [['flips', 'Captures'], ['points', 'Points'], ['recent', 'Last 30 min']]) {
-    const b = labEl('button', 'pop-tab', text);
-    b.type = 'button';
-    b.dataset.tab = k;
-    b.addEventListener('click', () => { labTab = k; draw(); });
-    tabs.appendChild(b);
-  }
-  box.append(tabs, body);
-  draw();
-}
-
-// 3: the maps first, each in the colour of who took most there; the week in three lines under them.
-function labMaps(box, match, taken, mine) {
-  labTitle(box, 'Who took most in the last 30 min');
-  const grid = labEl('div', 'lab-m-grid');
-  for (const type of MAP_ORDER) {
-    const by = taken.by[Object.keys(LAB_MAP_IDS).find((k) => LAB_MAP_IDS[k] === type)] || { red: 0, blue: 0, green: 0 };
-    const all = COLORS.reduce((a, c) => a + by[c], 0);
-    const lead = labLeader(by);
-    const cell = labEl('div', `lab-m${lead ? ` lab-of-${lead}` : ''}`);
-    cell.append(labEl('span', 'lab-m-map', LAB_MAP_WORDS[type]), labEl('b', 'lab-m-num', String(Math.max(...COLORS.map((c) => by[c])))),
-      labEl('span', 'lab-m-who', lead ? `of ${all} · ${labNameOf(match, lead)}` : all ? `of ${all} · tied` : 'No captures'));
-    grid.appendChild(cell);
-  }
+  line('lab-g-points', ['Points'], taken.points);
+  for (const t of LAB_TYPES) line('', [labIcon(t), LAB_PLURAL[t]], Object.fromEntries(COLORS.map((c) => [c, of[c][t]])));
+  line('lab-g-all', ['All'], taken.flips);
   box.appendChild(grid);
-  labTitle(box, 'This week');
-  for (const c of labRanked(taken.flips)) {
-    const row = labEl('div', `lab-m-row lab-of-${c}${c === mine ? ' is-mine' : ''}`);
-    row.append(labEl('i', 'lab-m-dot'), labEl('span', 'lab-m-name', labNameOf(match, c)), labEl('b', 'lab-m-week', withCommas(taken.flips[c])),
-      labEl('span', 'lab-m-pts', `${withCommas(taken.points[c])} pts`));
-    box.appendChild(row);
-  }
 }
-const LAB_MAP_WORDS = { Center: 'EBG', GreenHome: 'Green BL', BlueHome: 'Blue BL', RedHome: 'Red BL' };
-const labView = (box, match, taken, mine) => ({ score: labScoreboard, bars: labBars, maps: labMaps })[labPrefs.win](box, match, taken, mine);
+const LAB_PLURAL = { Camp: 'Camps', Tower: 'Towers', Keep: 'Keeps', Castle: 'Castle' };
+const labView = (box, match, taken, mine) => (labPrefs.win === 'types' ? labTypes : labTeams)(box, match, taken, mine);
 
-const LAB_CAP_NOTE = 'Camps, towers, keeps and castles taken.';
+const LAB_CAP_NOTE = 'A camp gives 2 to 25 points, a tower 25 to 250, a keep 100 to 500: the more upgraded, the more it gives.';
 const labNothing = (box) => box.appendChild(popNote('No captures counted yet this week.'));
 
 function labOpenTeam(btn, color) {
@@ -279,7 +255,7 @@ function labButton(cls, label, match, open) {
 function labCard(side, match, color, taken) {
   const stats = side.querySelector('.standing-side-stats');
   let cell = stats.querySelector('.lab-cap-cell');
-  if (labPrefs.cap !== 'card') { if (cell) cell.remove(); stats.classList.remove('lab-four'); return; }
+  if (true) { if (cell) cell.remove(); stats.classList.remove('lab-four'); return; }
   if (!cell) {
     cell = buildStatsLine([['Captures', '–']]).firstChild;
     cell.classList.add('lab-cap-cell');
@@ -300,7 +276,7 @@ function labTierKey(box, match) {
   const keys = box.querySelector('.tier-keys');
   if (!keys) return;
   const had = keys.querySelector('.lab-cap-key');
-  if (labPrefs.cap !== 'key') { if (had) had.remove(); return; }
+  if (false) { if (had) had.remove(); return; }
   if (had) { popoverMatches.set(had, match); return; }
   const tierNum = match.id.split('-')[1];
   const btn = labButton('tier-action lab-cap-key', `Show the captures of Tier ${tierNum}`, match, (b) => labOpenTier(b, tierNum));
@@ -310,11 +286,10 @@ function labTierKey(box, match) {
 
 // 3: under the activity of the open window (called by its hook in js/stat-popovers.js).
 function labActivity(box, match, color) {
-  const taken = labPrefs.cap === 'act' && labTaken(match);
+  const taken = false && labTaken(match);
   if (!taken) return;
   const part = labEl('div', 'lab-cap-part');
   box.insertBefore(part, box.querySelector('.activity-note'));
-  labTitle(part, 'Captures');
   labView(part, match, taken, color);
 }
 
