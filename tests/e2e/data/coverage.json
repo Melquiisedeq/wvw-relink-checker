@@ -1,47 +1,55 @@
 {
   "site/js/api.js": {
-    "lines": 90.8,
-    "branches": 90.3
+    "lines": 92.1,
+    "branches": 91.7
+  },
+  "site/js/by-map.js": {
+    "lines": 90.2,
+    "branches": 76.5
   },
   "site/js/config.js": {
     "lines": 100,
     "branches": 100
   },
   "site/js/dom.js": {
-    "lines": 39.6,
-    "branches": 18.5
+    "lines": 46.3,
+    "branches": 26.7
+  },
+  "site/js/favorite.js": {
+    "lines": 36.2,
+    "branches": 44.9
   },
   "site/js/guilds-popover.js": {
-    "lines": 19.1,
-    "branches": 20.6
+    "lines": 90.2,
+    "branches": 93.1
   },
   "site/js/highlights.js": {
-    "lines": 74.5,
-    "branches": 75.9
+    "lines": 74.6,
+    "branches": 77
   },
   "site/js/maps-early.js": {
-    "lines": 80.8,
-    "branches": 85.3
+    "lines": 81.1,
+    "branches": 85.6
   },
   "site/js/maps.js": {
     "lines": 36.6,
     "branches": 32.2
   },
   "site/js/news.js": {
-    "lines": 89.8,
-    "branches": 89.4
+    "lines": 91.3,
+    "branches": 90.3
   },
   "site/js/panels.js": {
-    "lines": 22.3,
-    "branches": 31.3
+    "lines": 38.2,
+    "branches": 38.9
   },
   "site/js/popover-parts.js": {
-    "lines": 92.6,
-    "branches": 62.5
+    "lines": 100,
+    "branches": 100
   },
   "site/js/popover.js": {
-    "lines": 22.9,
-    "branches": 6.5
+    "lines": 64.9,
+    "branches": 46.1
   },
   "site/js/region.js": {
     "lines": 38.5,
@@ -49,23 +57,27 @@
   },
   "site/js/relink.js": {
     "lines": 91.4,
-    "branches": 88.8
+    "branches": 89.2
   },
   "site/js/search.js": {
-    "lines": 35.6,
-    "branches": 32
+    "lines": 46.3,
+    "branches": 45.3
   },
   "site/js/sheet.js": {
     "lines": 92.6,
     "branches": 89.1
   },
   "site/js/standings.js": {
-    "lines": 45.8,
-    "branches": 52
+    "lines": 61.3,
+    "branches": 65.7
   },
   "site/js/stat-popovers.js": {
-    "lines": 60,
-    "branches": 73.9
+    "lines": 91.6,
+    "branches": 90.4
+  },
+  "site/js/vp-race.js": {
+    "lines": 97.7,
+    "branches": 94.4
   },
   "site/js/wvw-static.js": {
     "lines": 100,
