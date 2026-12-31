@@ -69,7 +69,11 @@
 @container plot (max-width:480px){
   .lab-lines{font-size:.7rem;}
   .lab-lines .lab-zerg{font-size:.62rem;padding:0 4px;}
-  .has-counts .lab-line{gap:4px;}
+  .has-counts .lab-line{gap:3px;}
+  .has-counts .lab-zerg{font-size:.58rem;padding:0 3px;}
+  .has-counts.lab-lines{font-size:.66rem;}
+  .wvw-hud-l:has(.has-counts){padding-left:2px;}
+  .wvw-hud-btn:has(.has-counts){padding-left:4px;padding-right:3px;}
   .wvw-hud-btn.lab-has-lines{max-width:none;}
 }
 
@@ -175,3 +179,8 @@
   .lab-scope,.lab-under-body{padding-left:10px;padding-right:10px;}
 }
 @media (max-width:345px){.lab-scope{gap:6px;padding-left:8px;padding-right:8px;}.lab-scope-name{font-size:.78rem;}.lab-scope-what{font-size:.62rem;}}
+@container plot (max-width:290px){
+  .has-counts.lab-lines{font-size:.6rem;}
+  .has-counts .lab-zerg{font-size:.52rem;padding:0 2px;}
+  .has-counts .lab-line{gap:2px;}
+}
