@@ -2,7 +2,7 @@
 // LAB (never merged). Who fights whom on each map, the skirmish's K/D and the zerg sign.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 6;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 7;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. check: a toggle; radio: one of a few; button: an
 // action (a "Simulate…" so the owner sees what a rare event looks like); section: a title.
 const LAB_ITEMS = [
@@ -70,28 +70,28 @@ function labChanged() { labSave(); labPaintPanel(); labRepaint(); }
 const LAB_SIDES = ['red', 'blue', 'green'];
 const LAB_MOMENTS = {
   duel: {
-    Center: [[71, 8, 37], [35, 7, 74], [231, 41, 138], [134, 82, 194], [[2, 0, 23], [0, 2, 59]]],
+    Center: [[71, 8, 37], [35, 7, 74], [231, 41, 138], [134, 82, 194], [[2, 0, 23, 31], [0, 2, 59, 66]]],
     RedHome: [[1, 3, 9], [3, 7, 4], [48, 3, 168], [161, 10, 53], []],
     BlueHome: [[0, 2, 2], [0, 2, 2], [0, 22, 89], [9, 82, 22], []],
-    GreenHome: [[33, 5, 30], [27, 4, 38], [34, 7, 69], [59, 12, 42], [[0, 2, 26], [2, 0, 26]]],
+    GreenHome: [[33, 5, 30], [27, 4, 38], [34, 7, 69], [59, 12, 42], [[0, 2, 26, 33], [2, 0, 26, 26]]],
   },
   one: {
-    Center: [[32, 16, 9], [13, 36, 8], [582, 484, 1016], [528, 1068, 507], [[0, 1, 18]]],
-    RedHome: [[2, 54, 0], [54, 1, 1], [78, 122, 63], [160, 92, 36], [[1, 0, 27]]],
+    Center: [[32, 16, 9], [13, 36, 8], [582, 484, 1016], [528, 1068, 507], [[0, 1, 18, 27]]],
+    RedHome: [[2, 54, 0], [54, 1, 1], [78, 122, 63], [160, 92, 36], [[1, 0, 27, 54]]],
     BlueHome: [[5, 1, 0], [0, 5, 1], [19, 74, 133], [34, 117, 83], []],
-    GreenHome: [[0, 21, 40], [0, 40, 21], [27, 55, 138], [31, 135, 60], [[2, 1, 20], [1, 2, 19]]],
+    GreenHome: [[0, 21, 40], [0, 40, 21], [27, 55, 138], [31, 135, 60], [[2, 1, 20, 40], [1, 2, 19, 21]]],
   },
   three: {
     Center: [[24, 3, 9], [10, 8, 18], [622, 65, 231], [209, 181, 535], []],
-    RedHome: [[5, 6, 20], [22, 7, 5], [53, 16, 234], [192, 64, 63], [[2, 0, 17]]],
-    BlueHome: [[20, 78, 24], [69, 14, 39], [114, 275, 175], [195, 247, 128], [[1, 0, 28], [1, 2, 20]]],
-    GreenHome: [[0, 28, 16], [11, 5, 29], [65, 60, 214], [175, 50, 123], [[1, 2, 15]]],
+    RedHome: [[5, 6, 20], [22, 7, 5], [53, 16, 234], [192, 64, 63], [[2, 0, 17, 17]]],
+    BlueHome: [[20, 78, 24], [69, 14, 39], [114, 275, 175], [195, 247, 128], [[1, 0, 28, 45], [1, 2, 20, 20]]],
+    GreenHome: [[0, 28, 16], [11, 5, 29], [65, 60, 214], [175, 50, 123], [[1, 2, 15, 28]]],
   },
   big: {
     Center: [[29, 3, 22], [12, 36, 7], [189, 427, 322], [212, 374, 359], []],
     RedHome: [[8, 2, 1], [3, 4, 4], [92, 105, 7], [120, 67, 33], []],
     BlueHome: [[1, 3, 0], [3, 1, 0], [11, 30, 3], [23, 10, 13], []],
-    GreenHome: [[6, 121, 54], [1, 59, 121], [63, 155, 89], [21, 119, 171], [[1, 2, 67], [2, 1, 45]]],
+    GreenHome: [[6, 121, 54], [1, 59, 121], [63, 155, 89], [21, 119, 171], [[1, 2, 67, 120], [2, 1, 45, 54]]],
   },
   calm: {
     Center: [[23, 4, 7], [10, 18, 6], [198, 399, 212], [352, 163, 306], [[0, 1, 17]]],
@@ -186,7 +186,8 @@ function labZerg(r) {
   box.append(labEl('span', 'lab-zerg', 'Zerg fight'));
   if (labPrefs.sign === 'line') {
     const says = labEl('span', 'lab-zsays');
-    for (const [killer, killed, n] of r.zerg) {
+    // Lit by one step of the count (h[2]); the number said is the corner's own ten minutes (h[3]).
+    for (const [killer, killed, step, n = step] of r.zerg) {
       const line = labEl('span', 'lab-zline');
       line.append(labWord(killer), ' killed ', labEl('b', 'lab-count', String(n)), ' ', labWord(killed));
       says.append(line);
