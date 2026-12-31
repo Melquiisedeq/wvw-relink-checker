@@ -39,7 +39,7 @@ function resetTimeLines(now) {
   return `${regionOrder().map((r) => `${r}: ${dayHourText(nextResetOf(r, now))}`).join('\n')} (your time)`;
 }
 
-// The reset times block above the footer (index.html). Writes only what changed: the bar calls it every minute.
+// The reset times block in the footer (index.html). Writes only what changed: the bar calls it every minute.
 function updateResetTimes(now) {
   const [first, second] = regionOrder().map((r) => document.getElementById(`resetRow${r}`));
   if (first.nextElementSibling !== second) second.before(first);
@@ -54,6 +54,14 @@ function updateResetTimes(now) {
   }
   if (relink.hidden === known) relink.hidden = !known;
 }
+
+// The footer's button that opens and closes that block.
+document.getElementById('resetToggle').addEventListener('click', (e) => {
+  const box = document.getElementById('resetTimes');
+  box.hidden = !box.hidden;
+  e.currentTarget.setAttribute('aria-expanded', String(!box.hidden));
+  if (!box.hidden) box.scrollIntoView({ block: 'nearest' });
+});
 
 function regionResetting(region, now, start = region === 'NA' ? resetNA : resetEU) {
   const last = lastResetOf(region, now);
