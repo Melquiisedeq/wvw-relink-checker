@@ -3035,7 +3035,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     if (!corners) return;
     const rose = matchScoreRoseAt(match.id);
     const known = firstReadDone || (rose > 0 && scoreFresh(rose, HUD_STALE_MS));
-    corners.paint(hotView, current, known ? rose : 0);
+    corners.paint(labView(hotView), current, known ? labRose(rose) : 0); // LAB (never merged)
     // Orange swords on every map with a fight, striking on the busiest; elsewhere they are neutral.
     const l = plotWrap && plotWrap.querySelector('.wvw-hud-l');
     if (!l) return;
