@@ -52,13 +52,15 @@ function el(tag) {
   return n;
 }
 
-function relinkPage(now = NOW) {
-  const els = { relinkBanner: el('div'), teamsNotice: el('div') };
+function relinkPage(now = NOW, { extra = {}, railFirst } = {}) {
+  const els = { relinkBanner: el('div'), teamsNotice: el('div'), ...extra };
   const shown = { hidden: false, loaded: false };
+  const root = { dataset: { railFirst } };
   const rest = dummy();
   const document = new Proxy({}, {
     get(t, k) {
       if (k === 'getElementById') return (id) => els[id] || rest;
+      if (shown.loaded && railFirst && k === 'documentElement') return root;
       if (k === 'visibilityState') return shown.hidden ? 'hidden' : 'visible';
       if (shown.loaded && k === 'createElement') return el;
       if (shown.loaded && k === 'createDocumentFragment') return () => el('#fragment');
@@ -767,4 +769,111 @@ test('timerAnswerAgeMs: now minus (Expires minus max-age); null without either (
   assert.equal(age({ 'Cache-Control': 'private,max-age=3600' }), null);
   assert.equal(age({ Expires: exp, 'Cache-Control': 'no-store' }), null);
   assert.equal(age({ Expires: 'junk', 'Cache-Control': 'max-age=3600' }), null);
+});
+
+// ---- The reset on the visitor's own clock: the Next Reset block's sentence and the reset times block ------------------
+// The zone is the visitor's (`TZ`); the clock face is pinned to en-US, whatever the machine's language.
+function inZone(zone, run) {
+  const was = process.env.TZ;
+  process.env.TZ = zone;
+  try { run(); } finally { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; }
+}
+const spaced = (text) => text.replace(/[^\S\n]/g, ' ');
+const englishClock = (p) => p.run(`Intl.DateTimeFormat = class extends Intl.DateTimeFormat { constructor(l, o) { super('en-US', o); } }`);
+
+// The block's two rows in the order the page has them, its two spans and its relink line.
+function timesBlock(now, railFirst) {
+  const rows = [];
+  const row = (name) => ({ name,
+    get nextElementSibling() { return rows[rows.indexOf(this) + 1] || null; },
+    before(other) { rows.splice(rows.indexOf(other), 1); rows.splice(rows.indexOf(this), 0, other); },
+  });
+  rows.push(row('NA'), row('EU'));
+  const writes = [];
+  const text = (id) => {
+    let t = '';
+    return { hidden: false, get textContent() { return t; }, set textContent(v) { writes.push(id); t = v; } };
+  };
+  const extra = { resetRowNA: rows[0], resetRowEU: rows[1],
+    resetYoursNA: text('resetYoursNA'), resetYoursEU: text('resetYoursEU'), nextRelink: text('nextRelink') };
+  extra.nextRelink.hidden = true;
+  const p = relinkPage(now, { extra, railFirst });
+  englishClock(p);
+  const read = () => ({ order: rows.map((r) => r.name), na: spaced(extra.resetYoursNA.textContent), eu: spaced(extra.resetYoursEU.textContent),
+    relink: extra.nextRelink.hidden ? null : extra.nextRelink.textContent });
+  return { p, read, writes };
+}
+
+const firstTip = (p) => spaced(p.banner.querySelectorAll('.relink-stat')[0].title).split('\n');
+
+test('the Next Reset sentence opens with each region\'s reset on the visitor\'s clock, the column on the left first (js/relink.js)', () => {
+  inZone('America/Sao_Paulo', () => {
+    for (const [railFirst, lines] of [['na', ['NA: Fri 11:00 PM', 'EU: Fri 03:00 PM (your time)']],
+      ['eu', ['EU: Fri 03:00 PM', 'NA: Fri 11:00 PM (your time)']]]) {
+      const p = relinkPage(NOW, { railFirst });
+      englishClock(p);
+      for (const [k, v] of Object.entries(figures({ ...far, na: week, eu: week }))) p.set(k, v);
+      p.run('updateRelinkBanner()');
+      const tip = firstTip(p);
+      assert.deepEqual(tip.slice(0, 2), lines, railFirst);
+      assert.equal(tip[2], '', 'a blank line between the hours and the sentence');
+      assert.match(tip[3], /^When the current matchups end/, 'the explanation follows');
+    }
+  });
+});
+
+test('a reset past a clock change is told in the zone of its own instant; at the reset\'s minute, the next one (js/relink.js)', () => {
+  // EU's reset of Oct 30, 2026; New York leaves daylight time on Nov 1.
+  const reset = Date.UTC(2026, 9, 30, 18);
+  inZone('America/New_York', () => {
+    const tipAt = (now) => {
+      const p = relinkPage(now);
+      englishClock(p);
+      for (const [k, v] of Object.entries(figures({ ...far, na: week, eu: week }))) p.set(k, v);
+      p.run('updateRelinkBanner()');
+      return firstTip(p).slice(0, 2);
+    };
+    assert.deepEqual(tipAt(reset - MIN), ['NA: Fri 10:00 PM', 'EU: Fri 02:00 PM (your time)'], 'both before the change');
+    assert.deepEqual(tipAt(reset), ['NA: Fri 10:00 PM', 'EU: Fri 01:00 PM (your time)'], 'EU at its own minute');
+    // Both regions' next resets are past the change, the visitor's clock is not yet.
+    assert.deepEqual(tipAt(Date.UTC(2026, 9, 31, 12)), ['NA: Fri 09:00 PM', 'EU: Fri 01:00 PM (your time)']);
+  });
+});
+
+test('the reset times block: the visitor\'s hours and order, and the next relink only with both dates ahead (js/relink.js)', () => {
+  inZone('America/Sao_Paulo', () => {
+    const { p, read, writes } = timesBlock(NOW, 'eu');
+    // 02:00 UTC on Jan 9 is still Jan 8 in Sao Paulo.
+    const assign = { assignNA: Date.UTC(2027, 0, 9, 2), assignEU: Date.UTC(2027, 0, 8, 18) };
+    for (const [k, v] of Object.entries(assign)) p.set(k, v);
+    p.run('updateRelinkBanner()');
+    assert.deepEqual(read(), { order: ['EU', 'NA'], na: 'Fri 11:00 PM your time', eu: 'Fri 03:00 PM your time',
+      relink: 'Next relink: EU Jan 8 \u00b7 NA Jan 8' });
+    p.run("document.documentElement.dataset.railFirst = 'na'; updateRelinkBanner()");
+    assert.deepEqual(read().order, ['NA', 'EU'], 'the columns swapped back');
+    assert.equal(read().relink, 'Next relink: NA Jan 8 \u00b7 EU Jan 8');
+    writes.length = 0;
+    p.run('updateRelinkBanner()');
+    assert.deepEqual(writes, [], 'nothing written when nothing changed');
+    for (const [k, v] of [['assignNA', null], ['assignEU', NOW]]) {
+      p.set(k, v);
+      p.run('updateRelinkBanner()');
+      assert.equal(read().relink, null, `${k} without a date ahead`);
+      p.set(k, assign[k]);
+      p.run('updateRelinkBanner()');
+    }
+  });
+});
+
+test('the reset times block is written under a rebuild bar and with no bar at all (js/relink.js)', () => {
+  inZone('America/Sao_Paulo', () => {
+    const rebuild = { lockout: -DAY, assign: { na: 1 * HOUR, eu: 1 * HOUR }, na: week, eu: week };
+    for (const [state, kind] of [[rebuild, 'rebuild'], [{ timersLoaded: false }, 'none']]) {
+      const { p, read } = timesBlock(NOW);
+      for (const [k, v] of Object.entries(figures(state))) p.set(k, v);
+      assert.equal(p.run('decideRelinkBar(Date.now(), { relinkNA, relinkEU, assignNA, assignEU, resetNA, resetEU, lockoutTime, timersLoaded }).kind'), kind);
+      p.run('updateRelinkBanner()');
+      assert.equal(read().na, 'Fri 11:00 PM your time', kind);
+    }
+  });
 });

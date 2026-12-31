@@ -15,8 +15,8 @@ function formatCountdown(msRemaining) {
   return `${minutes}m`;
 }
 
-// Each region's weekly reset, in UTC: [day of week, hour]. Copied in worker/index.mjs, supabase/reader.mjs and
-// tests/unit/page/map-corners.test.mjs: change every copy (reset-schedule.test.mjs fails if they disagree).
+// Each region's weekly reset, in UTC: [day of week, hour]. Copied in index.html (the reset times block), worker/index.mjs,
+// supabase/reader.mjs and tests/unit/page/map-corners.test.mjs: change every copy (reset-schedule.test.mjs fails if they disagree).
 const RESET_SCHEDULE = { NA: [6, 2], EU: [5, 18] };
 const RESET_ARRIVAL_MS = 15 * 60 * 1000;
 
@@ -27,6 +27,32 @@ function lastResetOf(region, now) {
   let t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - back, hour);
   if (t > now) t -= RELINK_WEEK_MS;
   return t;
+}
+
+const nextResetOf = (region, now) => lastResetOf(region, now) + RELINK_WEEK_MS;
+const regionOrder = () => (railFirst() === 'eu' ? ['EU', 'NA'] : ['NA', 'EU']);
+// Weekday and hour on the visitor's clock, in the zone as it is at `ms`, not as it is today.
+const dayHourText = (ms) => `${new Date(ms).toLocaleDateString('en-US', { weekday: 'short' })} ${hourText(ms)}`;
+
+// Each region's next reset, ahead of the sentence on the Next Reset block.
+function resetTimeLines(now) {
+  return `${regionOrder().map((r) => `${r}: ${dayHourText(nextResetOf(r, now))}`).join('\n')} (your time)`;
+}
+
+// The reset times block above the footer (index.html). Writes only what changed: the bar calls it every minute.
+function updateResetTimes(now) {
+  const [first, second] = regionOrder().map((r) => document.getElementById(`resetRow${r}`));
+  if (first.nextElementSibling !== second) second.before(first);
+  const put = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+  for (const r of ['NA', 'EU']) put(document.getElementById(`resetYours${r}`), `${dayHourText(nextResetOf(r, now))} your time`);
+  const relink = document.getElementById('nextRelink');
+  const at = { NA: assignNA, EU: assignEU };
+  const known = at.NA > now && at.EU > now;
+  if (known) {
+    const days = regionOrder().map((r) => `${r} ${new Date(at[r]).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`);
+    put(relink, `Next relink: ${days.join(' \u00b7 ')}`);
+  }
+  if (relink.hidden === known) relink.hidden = !known;
 }
 
 function regionResetting(region, now, start = region === 'NA' ? resetNA : resetEU) {
@@ -72,8 +98,8 @@ const RELINK_URGENT_MS = 2 * 60 * 60 * 1000;
 const RELINK_OPENING_MS = 5 * 60 * 1000;
 // The fuse for an API that has stopped answering.
 const RELINK_STUCK_MS = 30 * 60 * 1000;
-// One week: the step back to the previous reset in lastResetOf, and the most the assignment
-// countdown may have left for the bar to say Relink.
+// One week: the step back to the previous reset in lastResetOf, the step forward to the next one in
+// nextResetOf, and the most the assignment countdown may have left for the bar to say Relink.
 const RELINK_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 // Urgent when the countdown is inside two hours, while every tier is still on the
@@ -691,6 +717,7 @@ function decideRelinkBar(now, t) {
 function updateRelinkBanner() {
   const now = Date.now() - steadyClockLead;
   const d = decideRelinkBar(now, { relinkNA, relinkEU, assignNA, assignEU, resetNA, resetEU, lockoutTime, timersLoaded });
+  updateResetTimes(now);
   // The blocks are drawn anew: the keyboard's focus goes to the same place in the new ones.
   const focused = [...relinkBanner.querySelectorAll('.relink-stat')].indexOf(document.activeElement);
   relinkBanner.textContent = '';
@@ -719,9 +746,9 @@ function updateRelinkBanner() {
         ? buildAloneValue(naUrgent, naUrgent ? d.naLeft : d.euLeft, naUrgent ? d.naResetting : d.euResetting)
         : buildRelinkValue(d.naLeft, d.euLeft, naUrgent, euUrgent, d.naResetting, d.euResetting),
       false,
-      relinkWeek
+      `${resetTimeLines(now)}\n\n${relinkWeek
         ? 'The last reset of the season. At this one the teams themselves are rebuilt, not just the matchups.'
-        : 'When the current matchups end and every tier is redrawn for the week ahead. Weekly — the relink that rebuilds the teams themselves is monthly.'
+        : 'When the current matchups end and every tier is redrawn for the week ahead. Weekly — the relink that rebuilds the teams themselves is monthly.'}`
     );
     if (relinkWeek) {
       stat.classList.add('relink-week');

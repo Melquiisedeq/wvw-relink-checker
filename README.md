@@ -7,8 +7,8 @@
 **Find out which WvW team your guild landed on after the relink.**
 
 A web tool for Guild Wars 2 World vs World. Type a guild's name
-and see which team it landed on after a relink, its tier and rivals, plus tier
-standings and live maps that show where the fighting is, for every NA and EU match.
+and see which team it landed on after a relink, its tier and rivals, plus the NA and EU
+reset times, tier standings and live maps that show where the fighting is, for every match.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-3fa9cc?style=for-the-badge)](LICENSE)
 [![Site dependencies: none](https://img.shields.io/badge/site_dependencies-none-4caf7d?style=for-the-badge)](CONTRIBUTING.md#the-shape-of-it)
@@ -30,7 +30,7 @@ standings and live maps that show where the fighting is, for every NA and EU mat
 | 🔥 | **Highlights** — the hottest fight, busiest map, closest match and the week's leaders, per region |
 | 📰 | **Game updates** — the WvW lines of the game's update notes, from its wiki |
 | 📈 | **Match detail** — skirmish scores block by block, where each tier's VP race is heading, the week's points by map, per-map K/D, the alliances on each NA team |
-| ⏱️ | **Timers** — relink and season lockout, each with its own warning beforehand |
+| ⏱️ | **Timers** — weekly reset, relink and season lockout, each with its own warning beforehand |
 
 ## 🚀 How to use
 

@@ -4,12 +4,13 @@
 // tests/unit/page/explain-tip.test.mjs; the tier arrow's bubble is standings-vp.spec.mjs.
 import { test, expect } from './support/fixtures.mjs';
 import { relinkWorld } from './support/steps.mjs';
+import { fail } from './support/faults.mjs';
 import { HOUR, MIN } from './support/scenarios.mjs';
 
 const DAY = 24 * HOUR;
 // Past each whole minute, so a countdown does not tip over while a test works.
 const S = 45 * 1000;
-const RESET = 'When the current matchups end and every tier is redrawn for the week ahead. Weekly — the relink that rebuilds the teams themselves is monthly.';
+const RESET = 'NA: Sat 02:00 AM\nEU: Fri 06:00 PM (your time)\n\nWhen the current matchups end and every tier is redrawn for the week ahead. Weekly — the relink that rebuilds the teams themselves is monthly.';
 const LOCKOUT = 'The last moment to set your WvW guild. After it passes your team for the next month is fixed and cannot be changed.';
 const MONTH = { lockout: 6 * DAY + 6 * HOUR + S, assign: { na: 10 * DAY + S, eu: 10 * DAY - 8 * HOUR + S },
   na: { start: -2 * DAY, end: 3 * DAY + 3 * HOUR + S }, eu: { start: -2 * DAY, end: 3 * DAY + 3 * HOUR + S } };
@@ -60,11 +61,9 @@ test('a second tap, a tap elsewhere, Esc and Tab away each close it', async ({ p
 
   await reset.tap();
   await expect(bubble(page, RESET)).toBeVisible();
-  // The bubble covers the page's title at this width: the tap goes to the heading under it.
-  const under = page.getByText('Highlights · NA', { exact: true });
-  const [tip, box] = [await page.locator('.explain-tip').boundingBox(), await under.boundingBox()];
-  expect(box.y + box.height / 2, 'the tapped point is below the bubble').toBeGreaterThan(tip.y + tip.height);
-  await under.tap();
+  // The bubble covers what is under the blocks at this width: the tap goes to the page's margin below it.
+  const tip = await page.locator('.explain-tip').boundingBox();
+  await page.touchscreen.tap(4, tip.y + tip.height + 20);
   await expect(bubble(page, RESET), 'a tap elsewhere').toHaveCount(0);
   await expect(reset, 'its outline with it').toHaveCSS('outline-style', 'none');
 
@@ -131,4 +130,38 @@ test('the minute\'s redraw keeps the keyboard\'s focus on the same block', async
   await page.clock.fastForward(60 * 1000);
   await expect(banner(page).locator('[data-before]'), 'the minute drew the bar again').toHaveCount(0);
   await expect(lockout).toBeFocused();
+});
+
+test.describe('the reset on the visitor\'s clock', () => {
+  test.use({ timezoneId: 'America/Sao_Paulo' });
+  const row = (page, region) => page.locator(`#resetRow${region}`);
+  const relink = page => page.locator('#nextRelink');
+
+  test('a tap on Next Reset opens each region\'s hour before the sentence, and the block under the columns tells them and the relink, in the columns\' order', async ({ page, wvw }) => {
+    await open(page, wvw);
+    await block(page, /Next Reset/).tap();
+    await expect(page.locator('.explain-tip')).toHaveText(/^NA: Fri 11:00\sPM\nEU: Fri 03:00\sPM \(your time\)\n\nWhen the current matchups end/,
+      { useInnerText: true });
+    await expect(row(page, 'NA')).toHaveText(/^NA Saturday 02:00 UTC Fri 11:00\sPM your time$/);
+    await expect(row(page, 'EU')).toHaveText(/^EU Friday 18:00 UTC Fri 03:00\sPM your time$/);
+    const [na, eu] = [MONTH.assign.na, MONTH.assign.eu].map(ms => new Date(wvw.opensAt + ms)
+      .toLocaleDateString('en-US', { timeZone: 'America/Sao_Paulo', month: 'short', day: 'numeric' }));
+    await expect(relink(page)).toHaveText(`Next relink: NA ${na} · EU ${eu}`);
+    await page.keyboard.press('Escape');
+    const rows = page.locator('.reset-row > b');
+    await expect(rows).toHaveText(['NA', 'EU']);
+    await page.locator('.rail-swap').first().click();
+    await expect(rows).toHaveText(['EU', 'NA']);
+    await expect(relink(page)).toHaveText(`Next relink: EU ${eu} · NA ${na}`);
+  });
+
+  test('with the relink timer failing, the relink line stays out and the hours stay', async ({ page, wvw }) => {
+    await relinkWorld(page, wvw, MONTH);
+    await fail(page, wvw, /\/wvw\/timers\/teamAssignment/);
+    await page.goto(wvw.url);
+    await wvw.settle();
+    await expect(row(page, 'NA')).toHaveText(/Saturday 02:00 UTC Fri 11:00\sPM your time$/);
+    await expect(row(page, 'EU')).toHaveText(/Friday 18:00 UTC Fri 03:00\sPM your time$/);
+    await expect(relink(page)).toBeHidden();
+  });
 });

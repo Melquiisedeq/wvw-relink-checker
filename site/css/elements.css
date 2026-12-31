@@ -8,6 +8,29 @@ a{color:var(--accent);}
 }
 @keyframes spin{to{transform:rotate(360deg);}}
 
+/* The reset times, above the footer: the middle column's width (css/layout.css), beside the rails too. */
+.reset-times{
+  position:relative;z-index:1;
+  width:calc(100% - 32px);max-width:720px;
+  margin:0 auto 24px;padding:14px 16px;
+}
+@media (min-width:1400px){
+  .reset-times{width:min(720px, calc(100% - 824px));}
+}
+.reset-times h2{
+  margin:0 0 8px;font-size:.82rem;font-weight:700;color:var(--accent);
+  text-transform:uppercase;letter-spacing:.06em;
+}
+.reset-times p{margin:0;font-size:.85rem;line-height:1.5;}
+.reset-row{display:flex;flex-wrap:wrap;column-gap:8px;font-variant-numeric:tabular-nums;}
+.reset-yours{color:var(--muted);white-space:nowrap;}
+@media (max-width:460px){
+  /* A line of its own, held before the script writes it. */
+  .reset-yours{flex-basis:100%;min-height:1.5em;}
+}
+.reset-times .reset-about{margin-top:8px;color:var(--muted);}
+.reset-times .reset-relink{margin-top:8px;}
+
 /* The only footer on the page: brand left, links right, on one screen. */
 .gw2-band{
   position:relative;z-index:1;
@@ -85,6 +108,7 @@ a{color:var(--accent);}
   box-shadow:inset 0 1px 0 rgba(255,255,255,.12), inset 0 -1px 0 rgba(0,0,0,.5), 0 18px 44px -12px rgba(0,0,0,.85);
   padding:8px 12px;font-size:.78rem;line-height:1.42;font-weight:400;color:var(--text);
   text-align:left;text-shadow:0 1px 1px rgba(0,0,0,.5);
+  white-space:pre-line;
 }
 /* The ring of button:focus-visible (css/base.css) on the text that acts as one. */
 .explain-target:focus-visible{outline:2px solid var(--accent-bright);outline-offset:2px;border-radius:4px;}
