@@ -184,3 +184,17 @@
   .has-counts .lab-zerg{font-size:.52rem;padding:0 2px;}
   .has-counts .lab-line{gap:2px;}
 }
+
+/* the zerg fight, over the map under the corner or the strip */
+.lab-zfight{
+  display:flex;align-items:center;gap:6px;width:max-content;margin-top:3px;padding:3px 8px 3px 4px;border-radius:8px;
+  background:rgba(8,11,15,.86);color:#dbe3ec;font-size:.74rem;line-height:1.35;white-space:nowrap;pointer-events:none;
+}
+.lab-zfight.is-pill{padding:3px 4px;}
+.lab-zfight .own-red{--lab-ink:#ff8080;}
+.lab-zfight .own-blue{--lab-ink:#8cb8ff;}
+.lab-zfight .own-green{--lab-ink:#5fe89e;}
+.lab-zsays{display:flex;flex-direction:column;}
+.lab-has-strip > .lab-zfight{position:absolute;z-index:3;left:6px;top:calc(var(--lab-h) + 26px);margin:0;}
+.wvw-plot-wrap.is-zoomed > .lab-zfight{display:none;}
+@container plot (max-width:480px){ .lab-zfight{font-size:.7rem;gap:5px;padding-right:6px;} }

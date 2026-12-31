@@ -2,7 +2,7 @@
 // LAB (never merged). Who fights whom on each map, the skirmish's K/D and the zerg sign.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 2;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 3;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. check: a toggle; radio: one of a few; button: an
 // action (a "Simulate…" so the owner sees what a rare event looks like); section: a title.
 const LAB_ITEMS = [
@@ -19,9 +19,12 @@ const LAB_ITEMS = [
     none: '0 · As it is today', rows: '1 · Rows', cols: '2 · Three columns', sides: '3 · Kills against deaths' }, value: 'rows' },
   { type: 'section', label: 'Moment (real fights, NA, Dec 30)' },
   { type: 'radio', key: 'moment', label: 'Numbers', options: {
-    duel: 'Green BL: two teams, two zergs', three: 'Blue BL: three teams, three zergs', calm: 'A calm moment', start: 'Skirmish just started' }, value: 'duel' },
-  { type: 'section', label: 'Zerg sign (borderlands only)' },
-  { type: 'radio', key: 'limit', label: 'Kills + deaths of one team in 10 min', options: { 40: '40 or more', 60: '60 or more', off: 'No sign' }, value: '40' },
+    one: 'Red BL: Blue kills a Red zerg', duel: 'Green BL: Red and Green, one zerg each', big: 'Green BL: the biggest of the night',
+    three: 'Blue BL: three teams, one zerg', calm: 'A calm moment', start: 'Skirmish just started' }, value: 'one' },
+  { type: 'section', label: 'Zerg sign (one rule for every map)' },
+  { type: 'radio', key: 'sign', label: 'How it says it', options: {
+    line: 'Z1 · Who killed whom', tag: 'Z2 · "Zerg" on the team that lost it', pill: 'Z3 · Only "Zerg fight"', off: 'No sign' }, value: 'line' },
+  { type: 'radio', key: 'limit', label: 'Kills of one team on another in 5 min', options: { 20: '20 or more', 25: '25 or more', 30: '30 or more', 40: '40 or more' }, value: '25' },
   { type: 'section', label: 'The window of the K/D button' },
   { type: 'check', key: 'kdwin', label: 'With "This skirmish" beside the week', on: true },
 ];
@@ -58,26 +61,39 @@ function labChanged() { labSave(); labPaintPanel(); labRepaint(); }
 
 // ---- the numbers -----------------------------------------------------------
 // Recorded from the game's API on the NA evening of Dec 30 2026, sides in red, blue, green. Per map: kills and deaths
-// over ten minutes, then kills and deaths since the skirmish began. The preview has no /api.
+// over ten minutes, kills and deaths since the skirmish began, then [killer, killed, kills] for the most one side
+// surely killed of another inside one step of the game's count (about five minutes). The preview has no /api.
 const LAB_SIDES = ['red', 'blue', 'green'];
 const LAB_MOMENTS = {
   duel: {
-    Center: [[71, 8, 37], [35, 7, 74], [231, 41, 138], [134, 82, 194]],
-    RedHome: [[1, 3, 9], [3, 7, 4], [48, 3, 168], [161, 10, 53]],
-    BlueHome: [[0, 2, 2], [0, 2, 2], [0, 22, 89], [9, 82, 22]],
-    GreenHome: [[33, 5, 30], [27, 4, 38], [34, 7, 69], [59, 12, 42]],
+    Center: [[71, 8, 37], [35, 7, 74], [231, 41, 138], [134, 82, 194], [[2, 0, 23], [0, 2, 59]]],
+    RedHome: [[1, 3, 9], [3, 7, 4], [48, 3, 168], [161, 10, 53], []],
+    BlueHome: [[0, 2, 2], [0, 2, 2], [0, 22, 89], [9, 82, 22], []],
+    GreenHome: [[33, 5, 30], [27, 4, 38], [34, 7, 69], [59, 12, 42], [[0, 2, 26], [2, 0, 26]]],
+  },
+  one: {
+    Center: [[32, 16, 9], [13, 36, 8], [582, 484, 1016], [528, 1068, 507], [[0, 1, 18]]],
+    RedHome: [[2, 54, 0], [54, 1, 1], [78, 122, 63], [160, 92, 36], [[1, 0, 27]]],
+    BlueHome: [[5, 1, 0], [0, 5, 1], [19, 74, 133], [34, 117, 83], []],
+    GreenHome: [[0, 21, 40], [0, 40, 21], [27, 55, 138], [31, 135, 60], [[2, 1, 20], [1, 2, 19]]],
   },
   three: {
-    Center: [[24, 3, 9], [10, 8, 18], [622, 65, 231], [209, 181, 535]],
-    RedHome: [[5, 6, 20], [22, 7, 5], [53, 16, 234], [192, 64, 63]],
-    BlueHome: [[20, 78, 24], [69, 14, 39], [114, 275, 175], [195, 247, 128]],
-    GreenHome: [[0, 28, 16], [11, 5, 29], [65, 60, 214], [175, 50, 123]],
+    Center: [[24, 3, 9], [10, 8, 18], [622, 65, 231], [209, 181, 535], []],
+    RedHome: [[5, 6, 20], [22, 7, 5], [53, 16, 234], [192, 64, 63], [[2, 0, 17]]],
+    BlueHome: [[20, 78, 24], [69, 14, 39], [114, 275, 175], [195, 247, 128], [[1, 0, 28], [1, 2, 20]]],
+    GreenHome: [[0, 28, 16], [11, 5, 29], [65, 60, 214], [175, 50, 123], [[1, 2, 15]]],
+  },
+  big: {
+    Center: [[29, 3, 22], [12, 36, 7], [189, 427, 322], [212, 374, 359], []],
+    RedHome: [[8, 2, 1], [3, 4, 4], [92, 105, 7], [120, 67, 33], []],
+    BlueHome: [[1, 3, 0], [3, 1, 0], [11, 30, 3], [23, 10, 13], []],
+    GreenHome: [[6, 121, 54], [1, 59, 121], [63, 155, 89], [21, 119, 171], [[1, 2, 67], [2, 1, 45]]],
   },
   calm: {
-    Center: [[23, 4, 7], [10, 18, 6], [198, 399, 212], [352, 163, 306]],
-    RedHome: [[5, 2, 1], [2, 5, 4], [15, 9, 8], [11, 16, 10]],
-    BlueHome: [[0, 5, 0], [1, 1, 4], [22, 15, 16], [11, 27, 20]],
-    GreenHome: [[0, 3, 22], [0, 22, 3], [4, 32, 33], [5, 37, 28]],
+    Center: [[23, 4, 7], [10, 18, 6], [198, 399, 212], [352, 163, 306], [[0, 1, 17]]],
+    RedHome: [[5, 2, 1], [2, 5, 4], [15, 9, 8], [11, 16, 10], []],
+    BlueHome: [[0, 5, 0], [1, 1, 4], [22, 15, 16], [11, 27, 20], []],
+    GreenHome: [[0, 3, 22], [0, 22, 3], [4, 32, 33], [5, 37, 28], [[2, 1, 22]]],
   },
   start: {
     Center: [[24, 3, 9], [10, 8, 18], [4, 0, 2], [2, 1, 3]],
@@ -118,9 +134,10 @@ function labFight(kills, deaths) {
 
 // One map as the prototypes read it.
 function labRead(type) {
-  const [kills, deaths, skKills, skDeaths] = LAB_MOMENTS[labPrefs.moment][type];
-  const big = kills.map((k, i) => type !== 'Center' && labPrefs.limit !== 'off' && k + deaths[i] >= Number(labPrefs.limit));
-  return { type, kills, deaths, skKills, skDeaths, all: labSum(kills), fight: labFight(kills, deaths), big };
+  const [kills, deaths, skKills, skDeaths, hits = []] = LAB_MOMENTS[labPrefs.moment][type];
+  const zerg = labPrefs.sign === 'off' ? [] : hits.filter((h) => h[2] >= Number(labPrefs.limit));
+  const big = kills.map((k, i) => labPrefs.sign === 'tag' && zerg.some((h) => h[1] === i));
+  return { type, kills, deaths, skKills, skDeaths, all: labSum(kills), fight: labFight(kills, deaths), big, zerg };
 }
 const labKd = (r, i) => (r.skKills[i] && !r.skDeaths[i] ? r.skKills[i].toFixed(2) : formatKd(r.skKills[i], r.skDeaths[i]));
 const LAB_COLOR_WORD = ['Red', 'Blue', 'Green'];
@@ -130,11 +147,11 @@ const labName = (i) => {
 };
 const labBigTag = () => {
   const t = labEl('span', 'lab-zerg', 'Zerg');
-  t.title = 'Many kills and deaths of this team in 10 minutes: a big group is there';
+  t.title = 'One other team killed many of this team within 5 minutes';
   return t;
 };
 // The sides in the fight, in the fixed order: the pair, all three, or one with a zerg of its own.
-const labIn = (r) => [0, 1, 2].filter((i) => r.big[i] || r.fight === 'three' || (Array.isArray(r.fight) && r.fight.includes(i)));
+const labIn = (r) => [0, 1, 2].filter((i) => r.zerg.some((h) => h[0] === i || h[1] === i) || r.fight === 'three' || (Array.isArray(r.fight) && r.fight.includes(i)));
 
 // The sides in the order of the Board above: points per tick, then colour.
 function labOrder() {
@@ -154,6 +171,23 @@ function labCornerLines(r, counts) {
     line.append(labWord(i));
     if (r.big[i]) line.append(labBigTag());
     box.append(line);
+  }
+  return box;
+}
+
+// The zerg fight, on its own line over the map: who killed how many of whom, or the bare words.
+function labZerg(r) {
+  if (!r.zerg.length || labPrefs.sign === 'tag') return null;
+  const box = labEl('div', `lab-zfight${labPrefs.sign === 'pill' ? ' is-pill' : ''}`);
+  box.append(labEl('span', 'lab-zerg', 'Zerg fight'));
+  if (labPrefs.sign === 'line') {
+    const says = labEl('span', 'lab-zsays');
+    for (const [killer, killed, n] of r.zerg) {
+      const line = labEl('span', 'lab-zline');
+      line.append(labWord(killer), ' killed ', labEl('b', 'lab-count', String(n)), ' ', labWord(killed));
+      says.append(line);
+    }
+    box.append(says);
   }
   return box;
 }
@@ -328,9 +362,11 @@ function labCorner(corner, type) {
   if (!btn || !wrap || !type) return;
   const r = labRead(type);
   const { top } = labPrefs;
-  const key = JSON.stringify([top, type, r.kills, r.big]);
+  const key = JSON.stringify([top, type, r.kills, r.big, r.zerg, labPrefs.sign]);
   if (wrap.dataset.lab === key) return;
   wrap.dataset.lab = key;
+  const had = wrap.querySelector('.lab-zfight');
+  if (had) had.remove();
   const strip = wrap.querySelector('.lab-strip');
   // The corner itself moves into the strip and back: its swords, its balloon and its age come along.
   if (strip) { wrap.append(corner); strip.remove(); }
@@ -345,6 +381,8 @@ function labCorner(corner, type) {
     next.append(head, LAB_STRIPS[top](r));
     wrap.prepend(next);
   } else if (btn.classList.contains('lab-has-lines')) btn.append(labCornerLines(r, top === 'kills'));
+  const zfight = labZerg(r);
+  if (zfight) (LAB_STRIPS[top] ? wrap : corner).append(zfight);
 }
 
 // ---- the K/D button's window ------------------------------------------------------
