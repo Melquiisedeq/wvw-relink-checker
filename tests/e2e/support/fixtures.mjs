@@ -75,7 +75,7 @@ export const test = base.extend({
     await site.close();
   }, { scope: 'worker' }],
 
-  wvw: async ({ page, context, site, timeline, clock, origin, httpCache }, use, testInfo) => {
+  wvw: async ({ page, context, site, timeline, clock, origin, httpCache, javaScriptEnabled }, use, testInfo) => {
     const problems = [];
     // One line each, whitespace folded: page text must never start a line.
     const problem = text => {
@@ -89,8 +89,8 @@ export const test = base.extend({
     // logs each refused read as an error, and that one is expected.
     const allowed = [];
 
-    // V8 coverage of the page's scripts, only under E2E_COVERAGE (support/coverage.mjs).
-    const covering = await startCoverage(page);
+    // V8 coverage of the page's scripts, only under E2E_COVERAGE (support/coverage.mjs). With JavaScript off, starting it throws.
+    const covering = javaScriptEnabled ? await startCoverage(page) : null;
 
     const cdp = await context.newCDPSession(page);
     cdp.on('Runtime.exceptionThrown', ({ exceptionDetails: d }) => {
