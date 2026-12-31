@@ -136,23 +136,49 @@ test.describe('the reset on the visitor\'s clock', () => {
   test.use({ timezoneId: 'America/Sao_Paulo' });
   const row = (page, region) => page.locator(`#resetRow${region}`);
   const relink = page => page.locator('#nextRelink');
+  const toggle = page => page.getByRole('button', { name: 'WvW reset times' });
+  const box = page => page.locator('#resetTimes');
+  const shut = async (page, why) => {
+    await expect(box(page), why).toBeHidden();
+    await expect(toggle(page), why).toHaveAttribute('aria-expanded', 'false');
+  };
+  const opened = async (page, why) => {
+    await expect(box(page), why).toBeInViewport({ ratio: .99 });
+    await expect(toggle(page), why).toHaveAttribute('aria-expanded', 'true');
+  };
 
-  test('a tap on Next Reset opens each region\'s hour before the sentence, and the block under the columns tells them and the relink, in the columns\' order', async ({ page, wvw }) => {
+  test('a tap on Next Reset opens each region\'s hour before the sentence, and the footer\'s block, closed until asked, tells them and the relink, in the columns\' order', async ({ page, wvw }) => {
     await open(page, wvw);
+    await shut(page, 'closed as the page opens');
     await block(page, /Next Reset/).tap();
     await expect(page.locator('.explain-tip')).toHaveText(/^NA: Fri 11:00\sPM\nEU: Fri 03:00\sPM \(your time\)\n\nWhen the current matchups end/,
       { useInnerText: true });
+    await page.keyboard.press('Escape');
+    // At the foot of the screen, where opening would leave the block below the fold.
+    await toggle(page).evaluate(el => el.scrollIntoView({ block: 'end' }));
+    await expect(box(page)).not.toBeInViewport();
+    await toggle(page).tap();
+    await opened(page, 'a tap opens it, brought on screen');
     await expect(row(page, 'NA')).toHaveText(/^NA Saturday 02:00 UTC Fri 11:00\sPM your time$/);
     await expect(row(page, 'EU')).toHaveText(/^EU Friday 18:00 UTC Fri 03:00\sPM your time$/);
     const [na, eu] = [MONTH.assign.na, MONTH.assign.eu].map(ms => new Date(wvw.opensAt + ms)
       .toLocaleDateString('en-US', { timeZone: 'America/Sao_Paulo', month: 'short', day: 'numeric' }));
     await expect(relink(page)).toHaveText(`Next relink: NA ${na} · EU ${eu}`);
-    await page.keyboard.press('Escape');
     const rows = page.locator('.reset-row > b');
     await expect(rows).toHaveText(['NA', 'EU']);
     await page.locator('.rail-swap').first().click();
     await expect(rows).toHaveText(['EU', 'NA']);
     await expect(relink(page)).toHaveText(`Next relink: EU ${eu} · NA ${na}`);
+    await toggle(page).tap();
+    await shut(page, 'a second tap closes it');
+    await page.locator('.rail-swap').first().click();
+    await expect(rows, 'kept up to date while closed').toHaveText(['NA', 'EU']);
+    for (const key of ['Enter', 'Space']) {
+      await toggle(page).press(key);
+      await opened(page, `${key} opens it`);
+      await toggle(page).press(key);
+      await shut(page, `${key} closes it`);
+    }
   });
 
   test('with the relink timer failing, the relink line stays out and the hours stay', async ({ page, wvw }) => {
@@ -160,8 +186,28 @@ test.describe('the reset on the visitor\'s clock', () => {
     await fail(page, wvw, /\/wvw\/timers\/teamAssignment/);
     await page.goto(wvw.url);
     await wvw.settle();
+    await toggle(page).tap();
+    await opened(page, 'open, so that the relink line can be seen missing');
     await expect(row(page, 'NA')).toHaveText(/Saturday 02:00 UTC Fri 11:00\sPM your time$/);
     await expect(row(page, 'EU')).toHaveText(/Friday 18:00 UTC Fri 03:00\sPM your time$/);
     await expect(relink(page)).toBeHidden();
+  });
+});
+
+test.describe('the reset times without JavaScript', () => {
+  // Wider than the stacked footer, where the links share the button's line.
+  test.use({ javaScriptEnabled: false, viewport: { width: 1280, height: 700 } });
+
+  test('the block is open under its title, with no button', async ({ page, wvw }) => {
+    await page.goto(wvw.url);
+    const title = page.getByRole('heading', { name: 'WvW reset times' });
+    await expect(title).toBeVisible();
+    await title.scrollIntoViewIfNeeded();
+    expect((await title.boundingBox()).width, 'the title is on screen, not only read out').toBeGreaterThan(100);
+    await expect(page.locator('#resetRowNA')).toContainText('Saturday 02:00 UTC');
+    await expect(page.locator('#resetRowNA')).toBeVisible();
+    await expect(page.locator('#resetToggle')).toBeHidden();
+    const rule = await page.locator('.gw2-band-links a').first().evaluate(a => getComputedStyle(a, '::before').display);
+    expect(rule, 'no separator ahead of the first link').toBe('none');
   });
 });

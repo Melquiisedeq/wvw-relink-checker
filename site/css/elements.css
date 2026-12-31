@@ -8,21 +8,15 @@ a{color:var(--accent);}
 }
 @keyframes spin{to{transform:rotate(360deg);}}
 
-/* The reset times, above the footer: the middle column's width (css/layout.css), beside the rails too. */
-.reset-times{
-  position:relative;z-index:1;
-  width:calc(100% - 32px);max-width:720px;
-  margin:0 auto 24px;padding:14px 16px;
-}
-@media (min-width:1400px){
-  .reset-times{width:min(720px, calc(100% - 824px));}
-}
+/* The reset times, in the footer: closed until its button among the links is pressed (js/relink.js). */
+.reset-times{max-width:560px;margin:12px auto 4px;text-align:center;}
+/* The button is the title on screen; the heading is for a screen reader. */
 .reset-times h2{
-  margin:0 0 8px;font-size:.82rem;font-weight:700;color:var(--accent);
-  text-transform:uppercase;letter-spacing:.06em;
+  position:absolute;width:1px;height:1px;overflow:hidden;
+  clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;
 }
 .reset-times p{margin:0;font-size:.85rem;line-height:1.5;}
-.reset-row{display:flex;flex-wrap:wrap;column-gap:8px;font-variant-numeric:tabular-nums;}
+.reset-row{display:flex;flex-wrap:wrap;justify-content:center;column-gap:8px;font-variant-numeric:tabular-nums;}
 .reset-yours{color:var(--muted);white-space:nowrap;}
 @media (max-width:460px){
   /* A line of its own, held before the script writes it. */
@@ -30,6 +24,17 @@ a{color:var(--accent);}
 }
 .reset-times .reset-about{margin-top:8px;color:var(--muted);}
 .reset-times .reset-relink{margin-top:8px;}
+/* Without JavaScript the button does nothing: the block is open, under its own title. */
+@media (scripting:none){
+  .reset-toggle{display:none !important;}
+  .gw2-band-links .reset-toggle + a::before{display:none;}
+  .reset-times[hidden]{display:block;}
+  .reset-times h2{
+    position:static;width:auto;height:auto;clip:auto;clip-path:none;
+    margin:0 0 8px;font-size:.82rem;font-weight:700;color:var(--accent);
+    text-transform:uppercase;letter-spacing:.06em;
+  }
+}
 
 /* The only footer on the page: brand left, links right, on one screen. */
 .gw2-band{
@@ -51,24 +56,42 @@ a{color:var(--accent);}
   font-size:.82rem;font-weight:700;color:var(--text);letter-spacing:.2px;
 }
 .gw2-band-tag{font-size:.74rem;color:var(--muted);line-height:1.35;}
-.gw2-band-links{display:flex;flex-wrap:wrap;align-items:center;}
+.gw2-band-links{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;row-gap:4px;}
 /* 24px is the WCAG 2.2 floor for a tap target outside a sentence; these are in a nav.
    Costs no height, since the crest already makes the row 28px. */
-.gw2-band-links a{
+.gw2-band-links a,
+.gw2-band-links .reset-toggle{
   position:relative;
   display:inline-flex;align-items:center;min-height:24px;
   color:#8d97a6;text-decoration:none;font-size:.78rem;
   padding:0 11px;line-height:1.2;
   transition:color .15s ease;
 }
+/* Reads as one more link: none of the raised button (css/controls.css), pressed or not. */
+.gw2-band-links .reset-toggle,
+.gw2-band-links .reset-toggle:active{
+  background:none;box-shadow:none;text-shadow:none;transform:none;filter:none;
+  border-radius:4px;font-family:inherit;font-weight:400;
+}
+/* The arrow: down while closed, up while open. The :active selector keeps the press box of
+   css/controls.css from taking it over. */
+.reset-toggle::after,
+.gw2-band-links .reset-toggle:active::after{
+  content:'';position:static;width:5px;height:5px;margin:-3px 0 0 6px;
+  border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);
+}
+.reset-toggle[aria-expanded="true"]::after,
+.gw2-band-links .reset-toggle[aria-expanded="true"]:active::after{margin-top:3px;transform:rotate(225deg);}
 /* Drawn, so the first link carries no stray dot and a wrap strands none. A pseudo-
    element, not a border, which would run the full 24px of the tap target. */
-.gw2-band-links a + a::before{
+.gw2-band-links * + a::before{
   content:'';position:absolute;left:0;top:50%;
   width:1px;height:11px;margin-top:-5.5px;
   background:rgba(154,164,178,.22);
 }
-.gw2-band-links a:hover{color:var(--accent-bright);}
+.gw2-band-links a:hover,
+.gw2-band-links .reset-toggle:hover,
+.gw2-band-links .reset-toggle[aria-expanded="true"]{color:var(--accent-bright);}
 /* Provenance and trademarks, quiet but not under the floor: #737c88 is 4.41:1 against
    the band over the photo, under AA; this is one step up. */
 .gw2-band-fine{
@@ -76,10 +99,15 @@ a{color:var(--accent);}
   border-top:1px solid rgba(255,255,255,.05);
   color:#757f8b;font-size:.68rem;line-height:1.5;text-align:center;
 }
-@media (max-width:560px){
+@media (max-width:880px){
   .gw2-band-inner{flex-direction:column;justify-content:center;gap:12px;}
   .gw2-band-brand{flex-direction:column;text-align:center;gap:7px;}
   .gw2-band-words{align-items:center;}
+}
+/* On a phone the reset times button has a line of its own, above the links. */
+@media (max-width:560px){
+  .gw2-band-links .reset-toggle{flex:0 0 100%;justify-content:center;}
+  .gw2-band-links .reset-toggle + a::before{display:none;}
 }
 
 /* "Try again" beside a failed load: a secondary button in the error's tone (the primary
