@@ -1,0 +1,4 @@
+.lab-strip { position: fixed; z-index: 2147483000; left: 50%; bottom: 8px; translate: -50% 0; display: flex; gap: 6px; width: min(344px, calc(100vw - 16px));
+  box-sizing: border-box; padding: 6px; border: 1px dashed #ffb020; border-radius: 8px; background: #14181f; }
+.lab-strip button { flex: 1; min-height: 44px; border: 0; border-radius: 6px; background: #2b3442; color: #fff; font: 600 13px/1.2 system-ui, sans-serif; cursor: pointer; }
+.lab-strip button[aria-pressed="true"] { background: #ffb020; color: #14181f; }
