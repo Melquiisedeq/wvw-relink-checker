@@ -2,20 +2,26 @@
 // LAB (never merged). Who fights whom on each map, the skirmish's K/D and the zerg sign.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 1;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 2;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. check: a toggle; radio: one of a few; button: an
 // action (a "Simulate…" so the owner sees what a rare event looks like); section: a title.
 const LAB_ITEMS = [
-  { type: 'section', label: 'Who fights, and the K/D of the skirmish' },
-  { type: 'radio', key: 'design', label: 'Design', options: {
-    none: '0 · As it is today', table: '1 · Under the Board', face: '2 · Face to face', all: '3 · All four maps (tab "Fights")' }, value: 'all' },
-  { type: 'check', key: 'chip', label: 'Also on the map, under the kills', on: true },
-  { type: 'section', label: 'Zerg sign (borderlands only)' },
-  { type: 'radio', key: 'zerg', label: 'Word', options: { none: 'None', zerg: 'Zerg', group: 'Big group' }, value: 'zerg' },
-  { type: 'radio', key: 'limit', label: 'Kills + deaths of one team in 10 min', options: { 40: '40 or more', 60: '60 or more' }, value: '40' },
+  { type: 'section', label: 'Top of the map: the last 10 minutes' },
+  { type: 'radio', key: 'top', label: 'Design', options: {
+    none: '0 · As it is today',
+    names: 'A · Corner, who fights',
+    kills: 'B · Corner, with each team\u2019s kills',
+    slots: 'C · Strip, three places',
+    versus: 'D · Strip, "vs"',
+    bar: 'E · Strip, a bar shared by kills' }, value: 'kills' },
+  { type: 'section', label: 'Under the Board: this skirmish' },
+  { type: 'radio', key: 'under', label: 'Design', options: {
+    none: '0 · As it is today', rows: '1 · Rows', cols: '2 · Three columns', sides: '3 · Kills against deaths' }, value: 'rows' },
   { type: 'section', label: 'Moment (real fights, NA, Dec 30)' },
   { type: 'radio', key: 'moment', label: 'Numbers', options: {
-    duel: 'Two zergs on Green BL', three: 'Three sides on Blue BL', calm: 'A calm moment', start: 'Skirmish just started' }, value: 'duel' },
+    duel: 'Green BL: two teams, two zergs', three: 'Blue BL: three teams, three zergs', calm: 'A calm moment', start: 'Skirmish just started' }, value: 'duel' },
+  { type: 'section', label: 'Zerg sign (borderlands only)' },
+  { type: 'radio', key: 'limit', label: 'Kills + deaths of one team in 10 min', options: { 40: '40 or more', 60: '60 or more', off: 'No sign' }, value: '40' },
   { type: 'section', label: 'The window of the K/D button' },
   { type: 'check', key: 'kdwin', label: 'With "This skirmish" beside the week', on: true },
 ];
@@ -113,140 +119,153 @@ function labFight(kills, deaths) {
 // One map as the prototypes read it.
 function labRead(type) {
   const [kills, deaths, skKills, skDeaths] = LAB_MOMENTS[labPrefs.moment][type];
-  const big = kills.map((k, i) => type !== 'Center' && labPrefs.zerg !== 'none' && k + deaths[i] >= Number(labPrefs.limit));
+  const big = kills.map((k, i) => type !== 'Center' && labPrefs.limit !== 'off' && k + deaths[i] >= Number(labPrefs.limit));
   return { type, kills, deaths, skKills, skDeaths, all: labSum(kills), fight: labFight(kills, deaths), big };
 }
 const labKd = (r, i) => (r.skKills[i] && !r.skDeaths[i] ? r.skKills[i].toFixed(2) : formatKd(r.skKills[i], r.skDeaths[i]));
-const labKdTitle = (r, i) => `${r.skKills[i]} kills, ${r.skDeaths[i]} deaths on this map since the skirmish began`;
 const LAB_COLOR_WORD = ['Red', 'Blue', 'Green'];
 const labName = (i) => {
   const id = matchTeamId(labMap.match, LAB_SIDES[i]);
   return id ? getTeamName(id) : LAB_COLOR_WORD[i];
 };
-const labBigWord = () => (labPrefs.zerg === 'group' ? 'Big group' : 'Zerg');
 const labBigTag = () => {
-  const t = labEl('span', 'lab-zerg', labBigWord());
-  t.title = 'Many kills and deaths of one team in 10 minutes: a big group is there';
+  const t = labEl('span', 'lab-zerg', 'Zerg');
+  t.title = 'Many kills and deaths of this team in 10 minutes: a big group is there';
   return t;
 };
-
-// "Red vs Green" in the sides' colours, "Three-way fight" or "Quiet".
-function labWho(r, names) {
-  const w = labEl('span', 'lab-who');
-  if (!r.fight) { w.textContent = 'No big fight'; w.classList.add('is-quiet'); return w; }
-  if (r.fight === 'three') { w.textContent = 'Three-way fight'; return w; }
-  r.fight.forEach((i, n) => {
-    if (n) w.append(labEl('span', 'lab-vs', 'vs'));
-    w.append(labEl('span', `lab-side own-${LAB_SIDES[i]}`, names ? labName(i) : LAB_COLOR_WORD[i]));
-  });
-  return w;
-}
+// The sides in the fight, in the fixed order: the pair, all three, or one with a zerg of its own.
+const labIn = (r) => [0, 1, 2].filter((i) => r.big[i] || r.fight === 'three' || (Array.isArray(r.fight) && r.fight.includes(i)));
 
 // The sides in the order of the Board above: points per tick, then colour.
 function labOrder() {
   const { by } = tallyMaps(labMap.match.maps, true);
   return [0, 1, 2].sort((a, b) => (by.get(LAB_SIDES[b]).ppt - by.get(LAB_SIDES[a]).ppt) || a - b);
 }
+const labWord = (i) => labEl('span', `lab-side own-${LAB_SIDES[i]}`, LAB_COLOR_WORD[i]);
+const labCount = (r, i) => labEl('b', 'lab-count', String(r.kills[i]));
 
-// ---- design 1: this map, three rows under the Board --------------------------
-function labTable(r) {
-  const box = labEl('div', 'lab-box lab-table');
-  const head = labEl('div', 'lab-row lab-head-row');
-  head.append(labEl('span', 'lab-map', MAP_TAB_NAME[r.type]), labEl('span', 'lab-col', 'Kills · 10 min'), labEl('span', 'lab-col lab-num', 'Skirmish K/D'));
-  const says = labEl('div', 'lab-says');
-  says.append(labWho(r, true));
-  box.append(head, says);
-  const top = Math.max(...r.kills, 1);
-  for (const i of labOrder()) {
-    const row = labEl('div', `lab-row own-${LAB_SIDES[i]}`);
-    const name = labEl('span', 'lab-team');
-    name.append(labEl('span', 'lab-team-name', labName(i)));
-    if (r.big[i]) name.append(labBigTag());
-    const bar = labEl('span', 'lab-bar');
-    const fill = labEl('span', 'lab-fill');
-    fill.style.width = `${(r.kills[i] / top) * 100}%`;
-    const track = labEl('span', 'lab-track');
-    track.append(fill);
-    bar.append(track, labEl('b', null, String(r.kills[i])));
-    const kd = labEl('b', 'lab-kd lab-num', labKd(r, i));
-    kd.title = labKdTitle(r, i);
-    row.append(name, bar, kd);
-    box.append(row);
+// ---- the top: only the last ten minutes -----------------------------------------
+// A and B: lines under the corner's kills, one per side in the fight.
+function labCornerLines(r, counts) {
+  const box = labEl('span', `lab-lines${counts ? ' has-counts' : ''}`);
+  for (const i of labIn(r)) {
+    const line = labEl('span', 'lab-line');
+    if (counts) line.append(labCount(r, i));
+    line.append(labWord(i));
+    if (r.big[i]) line.append(labBigTag());
+    box.append(line);
   }
   return box;
 }
 
-// ---- design 2: this map, the fighting sides facing each other -----------------
-function labFace(r) {
-  const box = labEl('div', 'lab-box lab-face');
-  const head = labEl('div', 'lab-face-head');
-  const where = labEl('span', 'lab-face-where');
-  where.append(labEl('span', 'lab-map', MAP_TAB_NAME[r.type]), labWho(r, false));
-  head.append(where, labEl('span', 'lab-col', `${r.all} kills · 10 min`));
-  box.append(head);
-  const duo = Array.isArray(r.fight) ? r.fight : null;
-  const order = duo ? [duo[0], 3 - duo[0] - duo[1], duo[1]] : labOrder();
-  const cols = labEl('div', `lab-face-cols${duo ? ' is-duo' : ''}`);
-  for (const i of order) {
-    const out = duo && !duo.includes(i);
-    const c = labEl('div', `lab-face-side own-${LAB_SIDES[i]}${out ? ' is-out' : ''}`);
-    c.append(labEl('span', 'lab-team-name', labName(i)));
-    const kd = labEl('b', 'lab-face-kd', labKd(r, i));
-    kd.title = labKdTitle(r, i);
-    c.append(kd, labEl('span', 'lab-col', out ? 'K/D' : 'Skirmish K/D'));
-    if (r.type !== 'Center') {
-      const tag = labEl('span', 'lab-face-tag');
-      if (r.big[i]) tag.append(labBigTag());
-      c.append(tag);
+// C: three fixed places. Who is not in the fight stays, dimmed, so nothing moves.
+function labSlots(r) {
+  const box = labEl('div', 'lab-slots');
+  const on = labIn(r);
+  for (const i of [0, 1, 2]) {
+    const c = labEl('span', `lab-slot own-${LAB_SIDES[i]}${on.includes(i) ? ' is-on' : ''}`);
+    c.append(labWord(i), labCount(r, i));
+    if (r.big[i]) c.append(labBigTag());
+    box.append(c);
+  }
+  return box;
+}
+
+// D: a sentence, two or three sides.
+function labVersus(r) {
+  const box = labEl('div', 'lab-versus');
+  const on = labIn(r);
+  if (!on.length) box.append(labEl('span', 'lab-quiet', 'No big fight'));
+  on.forEach((i, n) => {
+    if (n) box.append(labEl('span', 'lab-vs', 'vs'));
+    const c = labEl('span', 'lab-versus-side');
+    const line = labEl('span', 'lab-versus-line');
+    line.append(labWord(i), labCount(r, i));
+    c.append(line);
+    if (r.big[i]) c.append(labBigTag());
+    box.append(c);
+  });
+  return box;
+}
+
+// E: one bar, each side's part of the kills, its word and number under its part.
+function labShare(r) {
+  const box = labEl('div', 'lab-share');
+  const bar = labEl('div', 'lab-share-bar');
+  const under = labEl('div', 'lab-share-words');
+  const on = labIn(r);
+  for (const i of [0, 1, 2]) {
+    if (r.kills[i]) {
+      const seg = labEl('span', `lab-share-seg own-${LAB_SIDES[i]}`);
+      seg.style.flexGrow = String(r.kills[i]);
+      bar.append(seg);
     }
-    cols.append(c);
+    const w = labEl('span', `lab-share-word${on.includes(i) ? ' is-on' : ''}`);
+    w.append(labWord(i), labCount(r, i));
+    if (r.big[i]) w.append(labBigTag());
+    under.append(w);
   }
-  box.append(cols);
-  const split = labEl('div', 'lab-split');
-  for (const i of order) {
-    if (!r.kills[i]) continue;
-    const s = labEl('span', `lab-split-seg own-${LAB_SIDES[i]}`, r.kills[i] / r.all >= 0.09 ? String(r.kills[i]) : '');
-    s.style.flexGrow = String(r.kills[i]);
-    split.append(s);
-  }
-  box.append(split);
+  box.append(bar, under);
   return box;
 }
+const LAB_STRIPS = { slots: labSlots, versus: labVersus, bar: labShare };
 
-// ---- design 3: the four maps, the sides as columns ----------------------------
-function labAll() {
-  const box = labEl('div', 'lab-box lab-all');
+// ---- under the Board: only the skirmish, only this map ------------------------------
+// The skirmish on screen began here: two hours each, counted from the week's start.
+function labSince() {
+  const start = Date.parse(labMap.match.start_time);
+  const block = 2 * 60 * 60 * 1000;
+  return missedHhmm(start + Math.floor((steadyNow() - start) / block) * block);
+}
+function labScope(r) {
+  const head = labEl('div', 'lab-scope');
+  head.dataset.type = r.type;
+  const name = labEl('span', 'lab-scope-name', `${MAP_TAB_NAME[r.type]} only`);
+  head.append(name, labEl('span', 'lab-scope-what', `Skirmish K/D · since ${labSince()}`));
+  return head;
+}
+const labEmpty = (r) => !labSum(r.skKills) && !labSum(r.skDeaths);
+function labUnder(r, design) {
+  const box = labEl('div', `lab-under is-${design}`);
+  box.append(labScope(r));
+  const body = labEl('div', 'lab-under-body');
+  box.append(body);
+  if (labEmpty(r)) { body.append(labEl('p', 'lab-none', `No kills on ${MAP_TAB_NAME[r.type]} yet this skirmish.`)); return box; }
   const order = labOrder();
-  const head = labEl('div', 'lab-all-row lab-all-head');
-  const cap = labEl('span', 'lab-all-cap');
-  cap.append(labEl('span', 'lab-col', 'Kills: 10 min'), labEl('span', 'lab-col', 'K/D: skirmish'));
-  head.append(cap);
-  for (const i of order) {
-    const h = labEl('span', `lab-all-team own-${LAB_SIDES[i]}`, labName(i));
-    h.title = labName(i);
-    head.append(h);
-  }
-  box.append(head);
-  for (const type of MAP_PANEL_ORDER) {
-    const r = labRead(type);
-    const row = labEl('button', `lab-all-row lab-all-map${type === labMap.current ? ' is-here' : ''}`);
-    row.type = 'button';
-    row.dataset.map = type;
-    row.addEventListener('click', (e) => { e.stopPropagation(); labMap.show(type); labMap.refresh(); });
-    const where = labEl('span', 'lab-all-where');
-    const line = labEl('span', 'lab-all-line');
-    line.append(labEl('span', 'lab-map', MAP_TAB_NAME[type]), labEl('span', 'lab-all-kills', `${r.all} kills`));
-    where.append(line, labWho(r, false));
-    row.append(where);
+  const team = (i) => { const t = labEl('span', `lab-team-name own-${LAB_SIDES[i]}`, labName(i)); t.title = labName(i); return t; };
+  if (design === 'rows') {
+    const head = labEl('div', 'lab-r lab-r-head');
+    head.append(labEl('span'), labEl('span', null, 'Kills'), labEl('span', null, 'Deaths'), labEl('span', null, 'K/D'));
+    body.append(head);
     for (const i of order) {
-      const lit = r.fight === 'three' || (Array.isArray(r.fight) && r.fight.includes(i));
-      const cell = labEl('span', `lab-all-cell own-${LAB_SIDES[i]}${lit ? ' is-lit' : ''}`);
-      cell.append(labEl('b', 'lab-kd', labKd(r, i)));
-      cell.title = labKdTitle(r, i);
-      if (r.big[i]) cell.append(labBigTag());
-      row.append(cell);
+      const row = labEl('div', 'lab-r');
+      row.append(team(i), labEl('span', 'lab-raw', String(r.skKills[i])), labEl('span', 'lab-raw', String(r.skDeaths[i])), labEl('b', 'lab-kd', labKd(r, i)));
+      body.append(row);
     }
-    box.append(row);
+  } else if (design === 'cols') {
+    for (const i of order) {
+      const c = labEl('div', 'lab-c');
+      c.append(team(i), labEl('b', 'lab-kd', labKd(r, i)), labEl('span', 'lab-raw', `${r.skKills[i]} / ${r.skDeaths[i]}`));
+      body.append(c);
+    }
+    box.append(labEl('p', 'lab-foot', 'kills / deaths'));
+  } else {
+    const top = Math.max(...r.skKills, ...r.skDeaths);
+    const head = labEl('div', 'lab-s lab-r-head');
+    head.append(labEl('span'), labEl('span', 'is-l', 'Deaths'), labEl('span', 'is-r', 'Kills'), labEl('span', null, 'K/D'));
+    body.append(head);
+    for (const i of order) {
+      const row = labEl('div', `lab-s own-${LAB_SIDES[i]}`);
+      const half = (n, cls) => {
+        const h = labEl('span', `lab-half ${cls}`);
+        const f = labEl('span', 'lab-half-fill');
+        f.style.width = `${(n / top) * 100}%`;
+        h.append(f, labEl('span', 'lab-raw', String(n)));
+        return h;
+      };
+      row.append(team(i), half(r.skDeaths[i], 'is-l'), half(r.skKills[i], 'is-r'), labEl('b', 'lab-kd', labKd(r, i)));
+      body.append(row);
+    }
   }
   return box;
 }
@@ -254,7 +273,6 @@ function labAll() {
 // ---- where they go in the live map ---------------------------------------------
 let labMap = null;       // the open live map, as js/maps.js hands it over
 let labBox = null;
-let labTab = null;
 let labDrawn = '';
 
 function labMount(map) {
@@ -262,51 +280,39 @@ function labMount(map) {
   labMap = map;
   labBox = null;
   labDrawn = '';
-  labWas = '';
-  labTab = labEl('button', 'wvw-subtab', 'Fights');
-  labTab.type = 'button';
-  labTab.dataset.pane = 'fights';
-  labTab.title = 'Who fights whom on each map, and the K/D of this skirmish';
-  labTab.addEventListener('click', (e) => { e.stopPropagation(); map.showPane('fights'); });
-  map.paneTabs.insertBefore(labTab, map.paneTabs.children[1]);
-  map.paneTab.set('fights', labTab);
 }
 
-// From paintPane, before the pane is measured: builds the design on show, only when what it says moved.
-let labWas = '';
+// From paintPane, before the pane is measured: rebuilt only when what it says moved.
 function labPane() {
   if (!labMap || !labMap.pane.isConnected) return;
-  const { design } = labPrefs;
-  labTab.hidden = design !== 'all';
-  // Picking a design in the panel goes to where it is.
-  if (design !== labWas) {
-    const first = labWas === '';
-    labWas = design;
-    if (!first || design === 'all') labMap.setPane(design === 'all' ? 'fights' : 'board');
-  } else if (design !== 'all' && labMap.paneOn === 'fights') labMap.setPane('board');
-  const on = design === 'all' ? labMap.paneOn === 'fights' : design !== 'none' && labMap.paneOn === 'board';
-  const key = JSON.stringify([design, labPrefs.moment, labPrefs.zerg, labPrefs.limit, labMap.current, labOrder(), labSides()]);
-  if (key !== labDrawn || !labBox || !labBox.isConnected) {
+  const { under } = labPrefs;
+  const label = labMap.board.querySelector('.wvw-board-head .wvw-board-team');
+  // The Board adds every map up: it says so while this map's block is under it.
+  if (label && !label.children.length) {
+    const want = under === 'none' ? heldWords() : 'All maps';
+    if ((label.textContent === heldWords() || label.textContent === 'All maps') && label.textContent !== want) label.textContent = want;
+  }
+  const key = JSON.stringify([under, labPrefs.moment, labMap.current, labOrder(), labSides(), labSince()]);
+  if (key !== labDrawn || (labBox && !labBox.isConnected)) {
     labDrawn = key;
     if (labBox) labBox.remove();
-    labBox = design === 'none' ? null
-      : design === 'all' ? labAll() : (design === 'face' ? labFace : labTable)(labRead(labMap.current));
+    labBox = under === 'none' ? null : labUnder(labRead(labMap.current), under);
     if (labBox) labMap.board.after(labBox);
   }
-  if (labBox) labBox.classList.toggle('is-off', !on);
+  if (labBox) labBox.classList.toggle('is-off', labMap.paneOn !== 'board');
 }
 const labSides = () => [0, 1, 2].map(labName);
 
 // What the stacked pane must hold beyond the Board.
 function labRoom() {
-  if (!labBox || labBox.classList.contains('is-off') || labPrefs.design === 'all') return 0;
-  return Math.max(0, labBox.offsetHeight + 14 - PANE_ROOM);
+  if (!labBox || labBox.classList.contains('is-off')) return 0;
+  return Math.max(0, labBox.offsetHeight + 12 - PANE_ROOM);
 }
-const labPaneKey = () => `${labPrefs.design}`;
+const labPaneKey = () => `${labPrefs.under} ${labPrefs.top}`;
 
 // The corner and the tabs' swords, from the same numbers as the prototypes.
 function labHot(real, available) {
-  if (!labMap || labPrefs.design === 'none') return real;
+  if (!labMap) return real;
   const per = new Map(available.map((t) => [t, labRead(t).all]));
   const lit = available.filter((t) => per.get(t) >= HOT_FLOOR);
   const hot = lit.slice().sort((a, b) => per.get(b) - per.get(a))[0] || null;
@@ -317,23 +323,28 @@ function labHot(real, available) {
 }
 
 function labCorner(corner, type) {
-  const txt = corner.querySelector('.wvw-hud-btn');
-  if (!txt || !txt.querySelector('.wvw-hud-txt')) return;
-  const old = txt.querySelector('.lab-chip');
-  const on = labPrefs.chip && labPrefs.design !== 'none' && !!type;
-  const r = on ? labRead(type) : null;
-  const key = on && r.fight ? JSON.stringify([r.fight, r.big, labPrefs.zerg]) : '';
-  if (old && old.dataset.key === key) return;
-  if (old) { old.remove(); txt.classList.remove('lab-has-chip'); }
-  if (!key) return;
-  const line = labEl('span', 'lab-chip');
-  line.dataset.key = key;
-  const who = labWho(r, false);
-  if (r.fight === 'three') who.textContent = 'Three-way';
-  line.append(who);
-  if (r.big.some(Boolean)) line.append(labBigTag());
-  txt.append(line);
-  txt.classList.add('lab-has-chip');
+  const btn = corner.querySelector('.wvw-hud-btn');
+  const wrap = corner.closest('.wvw-plot-wrap');
+  if (!btn || !wrap || !type) return;
+  const r = labRead(type);
+  const { top } = labPrefs;
+  const key = JSON.stringify([top, type, r.kills, r.big]);
+  if (wrap.dataset.lab === key) return;
+  wrap.dataset.lab = key;
+  const strip = wrap.querySelector('.lab-strip');
+  // The corner itself moves into the strip and back: its swords, its balloon and its age come along.
+  if (strip) { wrap.append(corner); strip.remove(); }
+  const lines = btn.querySelector('.lab-lines');
+  if (lines) lines.remove();
+  btn.classList.toggle('lab-has-lines', (top === 'names' || top === 'kills') && labIn(r).length > 0);
+  wrap.classList.toggle('lab-has-strip', !!LAB_STRIPS[top]);
+  if (LAB_STRIPS[top]) {
+    const next = labEl('div', `lab-strip is-${top}`);
+    const head = labEl('div', 'lab-strip-head');
+    head.append(labEl('span', 'lab-strip-map', MAP_TAB_NAME[type]), corner);
+    next.append(head, LAB_STRIPS[top](r));
+    wrap.prepend(next);
+  } else if (btn.classList.contains('lab-has-lines')) btn.append(labCornerLines(r, top === 'kills'));
 }
 
 // ---- the K/D button's window ------------------------------------------------------
