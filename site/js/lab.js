@@ -2,7 +2,7 @@
 // LAB (never merged). Who fights whom on each map, the skirmish's K/D and the zerg sign.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 3;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 4;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. check: a toggle; radio: one of a few; button: an
 // action (a "Simulate…" so the owner sees what a rare event looks like); section: a title.
 const LAB_ITEMS = [
@@ -16,7 +16,7 @@ const LAB_ITEMS = [
     bar: 'E · Strip, a bar shared by kills' }, value: 'kills' },
   { type: 'section', label: 'Under the Board: this skirmish' },
   { type: 'radio', key: 'under', label: 'Design', options: {
-    none: '0 · As it is today', rows: '1 · Rows', cols: '2 · Three columns', sides: '3 · Kills against deaths' }, value: 'rows' },
+    none: '0 · As it is today', cols: '2A · Three columns', cards: '2B · Three columns, a card each', old: '2 · Three columns, before' }, value: 'cols' },
   { type: 'section', label: 'Moment (real fights, NA, Dec 30)' },
   { type: 'radio', key: 'moment', label: 'Numbers', options: {
     one: 'Red BL: Blue kills a Red zerg', duel: 'Green BL: Red and Green, one zerg each', big: 'Green BL: the biggest of the night',
@@ -255,7 +255,9 @@ function labScope(r) {
   const head = labEl('div', 'lab-scope');
   head.dataset.type = r.type;
   const name = labEl('span', 'lab-scope-name', `${MAP_TAB_NAME[r.type]} only`);
-  head.append(name, labEl('span', 'lab-scope-what', `Skirmish K/D · since ${labSince()}`));
+  const what = labEl('span', 'lab-scope-what');
+  what.append(labEl('span', 'lab-scope-kd', 'Skirmish K/D'), ` since ${labSince()}`);
+  head.append(name, what);
   return head;
 }
 const labEmpty = (r) => !labSum(r.skKills) && !labSum(r.skDeaths);
@@ -267,40 +269,26 @@ function labUnder(r, design) {
   if (labEmpty(r)) { body.append(labEl('p', 'lab-none', `No kills on ${MAP_TAB_NAME[r.type]} yet this skirmish.`)); return box; }
   const order = labOrder();
   const team = (i) => { const t = labEl('span', `lab-team-name own-${LAB_SIDES[i]}`, labName(i)); t.title = labName(i); return t; };
-  if (design === 'rows') {
-    const head = labEl('div', 'lab-r lab-r-head');
-    head.append(labEl('span'), labEl('span', null, 'Kills'), labEl('span', null, 'Deaths'), labEl('span', null, 'K/D'));
-    body.append(head);
-    for (const i of order) {
-      const row = labEl('div', 'lab-r');
-      row.append(team(i), labEl('span', 'lab-raw', String(r.skKills[i])), labEl('span', 'lab-raw', String(r.skDeaths[i])), labEl('b', 'lab-kd', labKd(r, i)));
-      body.append(row);
+  // The K/D window's own sword and skull (js/stat-popovers.js), a fixed drawing.
+  const raw = (glyph, n, word) => {
+    const e = labEl('span', 'lab-n');
+    e.innerHTML = glyph;
+    e.append(withCommas(n));
+    e.title = `${withCommas(n)} ${word}`;
+    return e;
+  };
+  for (const i of order) {
+    const c = labEl('div', `lab-c own-${LAB_SIDES[i]}`);
+    c.append(team(i), labEl('b', 'lab-kd', labKd(r, i)));
+    if (design === 'old') c.append(labEl('span', 'lab-raw', `${r.skKills[i]} / ${r.skDeaths[i]}`));
+    else {
+      const both = labEl('span', 'lab-both');
+      both.append(raw(GLYPH_SWORD, r.skKills[i], 'kills'), raw(GLYPH_SKULL, r.skDeaths[i], 'deaths'));
+      c.append(both);
     }
-  } else if (design === 'cols') {
-    for (const i of order) {
-      const c = labEl('div', 'lab-c');
-      c.append(team(i), labEl('b', 'lab-kd', labKd(r, i)), labEl('span', 'lab-raw', `${r.skKills[i]} / ${r.skDeaths[i]}`));
-      body.append(c);
-    }
-    box.append(labEl('p', 'lab-foot', 'kills / deaths'));
-  } else {
-    const top = Math.max(...r.skKills, ...r.skDeaths);
-    const head = labEl('div', 'lab-s lab-r-head');
-    head.append(labEl('span'), labEl('span', 'is-l', 'Deaths'), labEl('span', 'is-r', 'Kills'), labEl('span', null, 'K/D'));
-    body.append(head);
-    for (const i of order) {
-      const row = labEl('div', `lab-s own-${LAB_SIDES[i]}`);
-      const half = (n, cls) => {
-        const h = labEl('span', `lab-half ${cls}`);
-        const f = labEl('span', 'lab-half-fill');
-        f.style.width = `${(n / top) * 100}%`;
-        h.append(f, labEl('span', 'lab-raw', String(n)));
-        return h;
-      };
-      row.append(team(i), half(r.skDeaths[i], 'is-l'), half(r.skKills[i], 'is-r'), labEl('b', 'lab-kd', labKd(r, i)));
-      body.append(row);
-    }
+    body.append(c);
   }
+  if (design === 'old') box.append(labEl('p', 'lab-foot', 'kills / deaths'));
   return box;
 }
 
