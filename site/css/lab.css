@@ -329,3 +329,49 @@
 .wvw-hud-l.is-two .lab-has-lines{grid-template-columns:auto minmax(0,1fr);max-width:calc(29cqw - 4px);}
 .wvw-hud-l.is-two .lab-has-lines :is(.wvw-hud-txt,.wvw-hud-small2,.wvw-hud-when){min-width:0;white-space:normal;}
 .wvw-hud-l.is-two .lab-has-lines .wvw-hud-when{display:inline-block;}
+
+/* Z7 small: the same plate, a third less of the map. */
+.lab-plate.is-mini .lab-plate-bar{min-width:128px;height:22px;border-radius:6px;}
+.lab-plate.is-mini .lab-plate-half{font-size:.66rem;gap:3px;}
+.lab-plate.is-mini .lab-plate-half b{font-size:.8rem;}
+.lab-plate.is-mini .lab-plate-half.is-a{padding:0 11px 0 6px;}
+.lab-plate.is-mini .lab-plate-half.is-b{padding:0 6px 0 11px;}
+.lab-plate.is-mini .lab-plate-mid svg{width:15px;height:15px;padding:3px;}
+.lab-plate.is-mini .lab-plate-cap{margin-left:7px;padding:0 6px 1px;font-size:.56rem;}
+.lab-plate.is-mini .lab-plate-also{margin:2px 0 0 4px;padding:0 5px;font-size:.66rem;}
+/* Z4 + Z7: the corner lights up and the duel takes the lines' place, colours for names. */
+.wvw-hud-btn.lab-has-duel{display:grid;grid-template-columns:auto minmax(0,1fr);justify-content:stretch;row-gap:3px;background:rgba(8,11,15,.82);}
+.lab-plate.is-mix{grid-column:1 / -1;width:auto;margin:0;align-items:stretch;}
+.lab-plate.is-mix .lab-plate-cap,.lab-plate.is-mix .lab-plate-half > span{display:none;}
+.lab-plate.is-mix .lab-plate-bar{min-width:0;height:22px;border-radius:5px;box-shadow:none;}
+.lab-plate.is-mix .lab-plate-half{flex-basis:0;min-width:34px;justify-content:center;}
+.lab-plate.is-mix .lab-plate-half b{font-size:.86rem;}
+.lab-plate.is-mix .lab-plate-half.is-a{padding:0 9px 0 3px;}
+.lab-plate.is-mix .lab-plate-half.is-b{padding:0 3px 0 9px;justify-content:center;}
+.lab-plate.is-mix .lab-plate-mid svg{width:15px;height:15px;padding:3px;}
+.lab-plate.is-mix .lab-plate-also{margin:3px 0 0;padding:0;background:none;font-size:.7rem;opacity:.7;}
+.lab-old .wvw-hud-btn.lab-lit{box-shadow:inset 0 0 0 1.5px #4a5461;}
+.lab-old .lab-ribbon{background:#3a424d;color:#c3ccd7;}
+@container plot (max-width:480px){
+  .wvw-hud-btn.lab-has-duel{max-width:calc(29cqw - 4px);width:calc(29cqw - 4px);}
+  .lab-plate.is-mix .lab-plate-bar{height:19px;}
+  .lab-plate.is-mix .lab-plate-half{min-width:27px;}
+  .lab-plate.is-mix .lab-plate-half b{font-size:.74rem;}
+  .lab-plate.is-mix .lab-plate-half.is-a{padding:0 7px 0 1px;}
+  .lab-plate.is-mix .lab-plate-half.is-b{padding:0 1px 0 7px;}
+  .lab-plate.is-mix .lab-plate-mid svg{width:13px;height:13px;padding:2.5px;}
+  .lab-plate.is-mix .lab-plate-also{font-size:.66rem;}
+  .lab-plate.is-mini .lab-plate-bar{min-width:112px;height:20px;}
+  .lab-plate.is-mini .lab-plate-half{font-size:.62rem;}.lab-plate.is-mini .lab-plate-half b{font-size:.74rem;}
+  .lab-plate.is-mini .lab-plate-half.is-a{padding:0 10px 0 5px;}.lab-plate.is-mini .lab-plate-half.is-b{padding:0 5px 0 10px;}
+}
+
+/* Three zergs: three parts, thin seams, no swords between them. */
+.lab-plate.is-three .lab-plate-half,.lab-plate.is-three.is-mini .lab-plate-half{padding:0 8px;justify-content:center;}
+.lab-plate.is-three.is-mix .lab-plate-half{padding:0 2px;min-width:0;flex-basis:auto;}
+@container plot (max-width:480px){
+  .lab-plate.is-three.is-mini .lab-plate-half{padding:0 6px;}
+  .lab-plate.is-three.is-mix .lab-plate-half{padding:0 1px;}
+  .lab-plate.is-three.is-mix .lab-plate-half b{font-size:.68rem;letter-spacing:-.01em;}
+}
+@container plot (max-width:480px){.lab-plate.is-three.is-mix.is-long .lab-plate-half{padding:0;}.lab-plate.is-three.is-mix.is-long .lab-plate-half b{font-size:.58rem;letter-spacing:-.03em;}}
