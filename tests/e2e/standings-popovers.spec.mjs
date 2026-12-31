@@ -2,7 +2,7 @@
 // popover holds its content once loaded, it closes. A tier's map also shows
 // every one of its tabs with the objectives drawn, the Seared Borderlands too.
 import { test, expect } from './support/fixtures.mjs';
-import { seared } from './support/scenarios.mjs';
+import { copyTaken, opened, seared } from './support/scenarios.mjs';
 import { load, firstTier, openMap } from './support/steps.mjs';
 import { recording } from './support/recordings.mjs';
 
@@ -14,6 +14,7 @@ const CONTENT = {
   'vp-race-btn': '.info-popover .vp-race-path',
   'tier-map-btn': ".info-popover .wvw-plot g[role='button']",
   'server-guilds-btn': '.info-popover .info-popover-body',
+  'captures-btn': '.info-popover .captures-team',
   'map-kd-btn': '.info-popover .pop-kd-row',
   'activity-btn': '.info-popover .pop-figures',
   'activity-info-btn': '.info-popover .pop-bar-row',
@@ -22,7 +23,7 @@ const CONTENT = {
 // the longest of them short.
 const SETS = [
   ['tier-map-btn', '#standingsGridNA '], ['tier-map-btn', '#standingsGridEU '],
-  ['vp-race-btn', ''], ['server-guilds-btn', ''], ['map-kd-btn', ''], ['activity-btn', ''], ['activity-info-btn', ''],
+  ['vp-race-btn', ''], ['server-guilds-btn', ''], ['captures-btn', ''], ['map-kd-btn', ''], ['activity-btn', ''], ['activity-info-btn', ''],
 ];
 
 // A tab of the community sheet as recorded, read apart from the page's own parser: a row is { header: cell }.
@@ -50,44 +51,49 @@ function listed(team) {
 }
 
 for (const [kind, scope] of SETS) {
-  test(`${kind}${scope ? ' in ' + scope.trim() : ''}: open, content, close`, async ({ page, wvw }) => {
-    await page.goto(wvw.url);
-    await expect(page.locator('#standingsGridNA > .standing-match').first()).toBeVisible();
-    await expect(page.locator('#standingsGridEU > .standing-match').first()).toBeVisible();
-    await wvw.settle();
-    const buttons = page.locator(`${scope}.icon-btn.${kind}`);
-    const count = await buttons.count();
-    let pressed = 0;
-    for (let i = 0; i < count; i++) {
-      const button = buttons.nth(i);
-      // Folded away at this width: a visitor cannot press it either.
-      if (!(await button.evaluate(b => !!b.offsetParent))) continue;
-      const name = `${kind} '${await button.getAttribute('aria-label')}'`;
-      await button.click();
-      pressed++;
-      await expect(page.locator(CONTENT[kind]).first(), `${name}: popover content`).toBeAttached();
-      // The other popovers are drawn whole on the click: nothing to wait for.
-      if (kind === 'tier-map-btn' || kind === 'server-guilds-btn') await wvw.settle();
-      if (kind === 'server-guilds-btn') {
-        const team = await button.locator('xpath=..').locator('.standing-side-name').textContent();
-        await expect(button, 'the button names its team').toHaveAccessibleName(`Show guilds on ${team}`);
-        const text = await page.locator(CONTENT[kind]).innerText();
-        expect(text.split('\n').map(l => l.trim()).filter(Boolean), `${team}: the sheet's own rows`).toEqual(listed(team));
-      }
-      if (kind === 'tier-map-btn') {
-        const types = await page.$$eval('.info-popover .wvw-tab', tabs => tabs.map(b => b.dataset.type));
-        for (const type of types) {
-          const tab = page.locator('.info-popover .wvw-tab').and(page.locator(`[data-type="${type}"]`));
-          await tab.click();
-          await expect(tab, `${name} ${type}: drawn objectives`).toHaveClass(/is-active/);
-          await expect(page.locator(CONTENT[kind]).first()).toBeAttached();
-          await wvw.settle();
+  test.describe(kind + scope, () => {
+    // Only a timeline serves our copy, which brings the count.
+    if (kind === 'captures-btn') test.use({ timeline: opened() });
+    test(`${kind}${scope ? ' in ' + scope.trim() : ''}: open, content, close`, async ({ page, wvw }) => {
+      if (kind === 'captures-btn') await copyTaken(page, wvw);
+      await page.goto(wvw.url);
+      await expect(page.locator('#standingsGridNA > .standing-match').first()).toBeVisible();
+      await expect(page.locator('#standingsGridEU > .standing-match').first()).toBeVisible();
+      await wvw.settle();
+      const buttons = page.locator(`${scope}.icon-btn.${kind}`);
+      const count = await buttons.count();
+      let pressed = 0;
+      for (let i = 0; i < count; i++) {
+        const button = buttons.nth(i);
+        // Folded away at this width: a visitor cannot press it either.
+        if (!(await button.evaluate(b => !!b.offsetParent))) continue;
+        const name = `${kind} '${await button.getAttribute('aria-label')}'`;
+        await button.click();
+        pressed++;
+        await expect(page.locator(CONTENT[kind]).first(), `${name}: popover content`).toBeAttached();
+        // The other popovers are drawn whole on the click: nothing to wait for.
+        if (kind === 'tier-map-btn' || kind === 'server-guilds-btn') await wvw.settle();
+        if (kind === 'server-guilds-btn') {
+          const team = await button.locator('xpath=..').locator('.standing-side-name').textContent();
+          await expect(button, 'the button names its team').toHaveAccessibleName(`Show guilds on ${team}`);
+          const text = await page.locator(CONTENT[kind]).innerText();
+          expect(text.split('\n').map(l => l.trim()).filter(Boolean), `${team}: the sheet's own rows`).toEqual(listed(team));
         }
+        if (kind === 'tier-map-btn') {
+          const types = await page.$$eval('.info-popover .wvw-tab', tabs => tabs.map(b => b.dataset.type));
+          for (const type of types) {
+            const tab = page.locator('.info-popover .wvw-tab').and(page.locator(`[data-type="${type}"]`));
+            await tab.click();
+            await expect(tab, `${name} ${type}: drawn objectives`).toHaveClass(/is-active/);
+            await expect(page.locator(CONTENT[kind]).first()).toBeAttached();
+            await wvw.settle();
+          }
+        }
+        await page.locator('.info-popover .info-popover-close').click();
+        await expect(page.locator('.info-popover'), `${name}: the popover closing`).toHaveCount(0);
       }
-      await page.locator('.info-popover .info-popover-close').click();
-      await expect(page.locator('.info-popover'), `${name}: the popover closing`).toHaveCount(0);
-    }
-    expect(pressed, `visible ${kind} to press`).toBeGreaterThan(0);
+      expect(pressed, `visible ${kind} to press`).toBeGreaterThan(0);
+    });
   });
 }
 

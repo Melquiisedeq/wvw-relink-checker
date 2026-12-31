@@ -18,7 +18,7 @@ export const FOCUS = '1-1';
 
 // Twelve minutes of a fight on EBG (30 kills a minute) before the page opens,
 // so the kill window has a base and the swords can show on the first read.
-const opened = (id = FOCUS) => gw2.match(id).advance(12).pageOpens();
+export const opened = (id = FOCUS) => gw2.match(id).advance(12).pageOpens();
 
 // One objective of the focus match taken `ago` minutes before the page opens, every other take in the region
 // older than 40 min: the Busiest map's window, with no count of our copy's.

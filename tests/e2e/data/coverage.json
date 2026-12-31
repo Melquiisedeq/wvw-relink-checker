@@ -7,6 +7,10 @@
     "lines": 90.2,
     "branches": 76.5
   },
+  "site/js/captures.js": {
+    "lines": 98.2,
+    "branches": 95
+  },
   "site/js/config.js": {
     "lines": 100,
     "branches": 100

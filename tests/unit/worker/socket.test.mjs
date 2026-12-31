@@ -461,6 +461,7 @@ test('the matches of a push: only a ?v=2 socket gets them, after the notice, eac
     const entries = text.slice(head.length, -2);
     assert.ok((await copy()).startsWith(`{"at":${at},"matches":[${entries},{"id":"1-3"`), 'byte for byte, and only the two that moved');
     assert.equal(JSON.parse(text).matches[0].taken.points.blue, 4);
+    assert.equal(JSON.parse(text).matches[0].taken.types.tower.blue, 1);
     assert.equal(JSON.parse(text).matches[0].fights.reads.length, 2);
     assert.equal(binaries(b)[0], a.sent[1], 'the same buffer to each');
     assert.equal(binaries(old).length, 0);

@@ -92,18 +92,18 @@ test('a side\'s K/D written 1.00 has no colour, on the card as built and after a
   p.run('appendStatKey = () => {}');
   const built = (kills, deaths) => p.call('buildStandingStats', { id: '1-1' }, 'red',
     { kills, deaths, kd: p.call('formatKd', kills, deaths), skirmish: null, serverName: 'Server', leaders: {} })
-    .querySelectorAll('.stat-value')[1].className;
+    .querySelectorAll('.stat-value')[2].className;
   assert.equal(built(999, 1000), 'stat-value');
   assert.equal(built(1001, 999), 'stat-value', '1.00 above one');
   assert.equal(built(900, 1000), 'stat-value kd-bad', 'control');
 
-  const values = ['Activity', 'K/D'].map((text) => Object.assign(stubEl('span'), { textContent: text }));
+  const values = ['Captures', 'Activity', 'K/D'].map((text) => Object.assign(stubEl('span'), { textContent: text }));
   const vp = stubEl('span');
   const side = { querySelector: (sel) => (sel === '.standing-vp' ? vp : stubEl('span')), querySelectorAll: () => values };
   vp.appendChild(Object.assign(stubEl('span'), { className: 'stat-value' }));
   const painted = (kills, deaths) => {
     p.call('patchStandingSide', { id: '1-1', kills: { red: kills }, deaths: { red: deaths } }, 'red', side, { red: 1 }, {}, null, false);
-    return values[1].className;
+    return values[2].className;
   };
   assert.equal(painted(1200, 1000), 'kd-good', 'control');
   assert.equal(painted(1001, 1000), '');

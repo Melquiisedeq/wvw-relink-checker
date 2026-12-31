@@ -44,6 +44,8 @@ function push(w, r, source = 'latest-supa-us') {
   return pushV2(w, source, [r]);
 }
 const row = (w) => ({ ...w.sql.prepare("SELECT taken_red r, taken_blue b, taken_green g, flips_red fr, flips_blue fb, flips_green fg, flip_times t FROM latest WHERE id = '1-1'").get() });
+// A week's captures as served by type, from [camps of red, blue, green, towers, keeps, castles].
+const typed = (n) => Object.fromEntries(['camp', 'tower', 'keep', 'castle'].map((t, i) => [t, { red: n[i * 3], blue: n[i * 3 + 1], green: n[i * 3 + 2] }]));
 const served = async (w) => JSON.parse((await w.get('/api/latest')).body).matches.find((m) => m.id === '1-1');
 
 // The objectives the Worker counts in the recorded body: every id is "<its map>-<n>".
@@ -68,7 +70,7 @@ test('a flip gives the new owner a flip and the value it was taken at, not the l
   assert.deepEqual(row(w), { r: 0, b: 40, g: 0, fr: 0, fb: 1, fg: 0, t: '{"38":[[],[' + t + '],[]]}' });
   const m = await served(w);
   assert.deepEqual(m.taken, { points: { red: 0, blue: 40, green: 0 }, flips: { red: 0, blue: 1, green: 0 }, maps: { 38: 1 },
-    by: { 38: { red: 0, blue: 1, green: 0 } } });
+    by: { 38: { red: 0, blue: 1, green: 0 } }, types: typed([0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]) });
   assert.deepEqual(Object.keys(m), ['id', 'start', 'score', 'at', 'by', 'v', 'taken', 'body']);
 });
 
@@ -381,7 +383,7 @@ test('stored flips not as written, carried by a reading with no flip, do not bre
   assert.deepEqual(JSON.parse(r.body).matches.find((m) => m.id === '1-1').taken.maps, {});
 });
 
-// taken_types: what the site's window by objective is to be made of. Not served with the copy yet, only at the trial.
+// taken_types: what the site's window by objective is made of, served once it adds up to the flips.
 const trial = async (w) => JSON.parse((await w.get('/api/captures-trial')).body).matches.find((m) => m.id === '1-1');
 const zeros = (n) => Array(n).fill(0);
 const ofType = (type) => COUNTED.find((o) => o.type === type && o.owner !== 'Blue' && o.id !== '38-10').id;
@@ -422,7 +424,37 @@ test('past 5 minutes with no body the flips not seen are estimated, apart from t
     assert.deepEqual([t.n, t.flips, t.points], [[0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], [0, 1, 0], [0, 40, 0]], min + ' min');
     assert.equal(t.e[2] >= 100 && t.e[0] + t.e[1] >= 100, estimated, min + ' min');
     assert.equal(t.p.some((x) => x !== 0), estimated, min + ' min');
-    assert.deepEqual(Object.keys((await served(w)).taken), ['points', 'flips', 'maps', 'by'], 'the copy says nothing of it yet');
+    const { taken } = await served(w);
+    const whole = (hundredths) => Math.round(hundredths / 100);
+    assert.deepEqual(taken.types, typed(t.n.map((n, i) => n + whole(t.e[i]))), min + ' min: the types served');
+    assert.deepEqual(Object.values(taken.points), t.points.map((n, i) => n + whole(t.p[i])), min + ' min: the points served');
+    assert.deepEqual([Object.values(taken.flips), taken.maps], [[0, 1, 0], { 38: 1 }], min + ' min: the flips as counted');
+  }
+});
+
+test('types that are not every flip counted, or not as written, leave the copy with the points counted and nothing else', async () => {
+  const w = setupLater();
+  await push(w, reading(0));
+  w.advance(40 * 60e3);
+  await push(w, reading(10, { '38-20': { owner: 'Blue', points_capture: 4 }, '38-10': { owner: 'Red' } }));
+  const { taken } = await served(w);
+  assert.ok(taken.types && taken.points.blue > 40, 'control: the types and the estimate served');
+  const plain = { points: { red: 2, blue: 40, green: 0 }, flips: { red: 1, blue: 1, green: 0 }, maps: { 38: 2 }, by: { 38: { red: 1, blue: 1, green: 0 } } };
+  const { t: whole } = w.sql.prepare("SELECT taken_types t FROM latest WHERE id = '1-1'").get();
+  const edited = (change) => JSON.stringify(Object.assign(JSON.parse(whole), change));
+  const texts = {
+    'no text': null, 'not JSON': '{"n":', 'not an object': '7',
+    'a week that began before the types': edited({ n: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0] }),
+    'the same total, another team': edited({ n: [0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0] }),
+    'more than the flips': edited({ n: [1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1] }),
+    'a list too short': edited({ e: [0] }), 'a count that is not a number': edited({ p: [0, '9', 0] }),
+    'another week': edited({ s: NA_WEEK - 7 * 86400e3 }),
+  };
+  for (const [what, text] of Object.entries(texts)) {
+    w.sql.prepare("UPDATE latest SET taken_types = ?1 WHERE id = '1-1'").run(text);
+    w.advance(11e3);
+    const got = (await served(w)).taken;
+    assert.equal(JSON.stringify(got), JSON.stringify(plain), what);
   }
 });
 

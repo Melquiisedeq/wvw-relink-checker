@@ -12,7 +12,7 @@
 //                              stretches the Worker saw whole (trialNext); for a script, the page does not read it
 //   GET  /api/kills            the last 30 minutes of kills, each match's newest older row (up to 3 h back) and its kills' last move, for the map corner and swords
 //   GET  /api/relink           relink!A1 as numbers, for the teams notice
-//   GET  /api/latest            each match's newest body, what each team took this week by the Worker's count (takenNext),
+//   GET  /api/latest            each match's newest body, what each team took this week, by type once the week is whole (takenOf),
 //                              and the last half hour's kills and deaths of each team on each map (fights.mjs)
 //   GET  /api/latest/summary     the same without the bodies: id, start, score, at, by, hist
 //   GET  /api/latest?v=<at>.<tag>  the same, for the version a push named (tag: VERSION_KEY); 404 for any other
@@ -382,7 +382,7 @@ function typesNext(prev, m, counts, now) {
   return JSON.stringify({ ...types, s: m.start, f: total(counts.slice(3)) });
 }
 
-// The trial of the estimate, until it has shown enough to be served. It keeps a body, counts as always for TRIAL_MIN
+// The trial of the estimate, read at /api/captures-trial alone. It keeps a body, counts as always for TRIAL_MIN
 // minutes, then asks for the estimate as if nothing had come between, and adds up in `r`, by stretch: [stretches, then for
 // each type and for the points the true count, the estimated one, how far off it was summed over the teams, the plain
 // one, how far off that was], all but the first in hundredths. A stretch with a stall in it, or left long past its end by
@@ -1223,8 +1223,8 @@ const READS = {
 
 // The copy /api/latest serves, and its newest `at`; null when it is stale.
 async function latestCopy(env) {
-  // What takenOf and fightsOf read; `owners` and `taken_types` are the next message's.
-  const taken = ', ' + TAKEN_COLS.filter((c) => c !== 'owners' && c !== 'taken_types').join(', ');
+  // What takenOf and fightsOf read; `owners` is the next message's.
+  const taken = ', ' + TAKEN_COLS.filter((c) => c !== 'owners').join(', ');
   const { results } = await env.DB.prepare('SELECT id, start, score, at, reader, gz' + taken + ' FROM latest').all();
   const live = results.filter((r) => nowS() - r.at <= LATEST_KEEP_S);
   const newest = Math.max(0, ...live.map((r) => r.at));
@@ -1239,7 +1239,8 @@ function latestEntry(r) {
   return head + ',"body":' + r.gz + '}';
 }
 
-// What the teams took this week, once one of them took something: {points, flips} by team, and in the
+// What the teams took this week, once one of them took something: {points, flips} by team, `types` when they add up
+// (typesOf), {camp, tower, keep, castle} by team, the estimate then in them and in the points; and in the
 // 30 minutes up to the row's `at` {map id: flips} and `by`, {map id: {red, blue, green}}. Not up to now: a
 // version's copy never changes. Counted here, since the stored flips keep older ones until a flip prunes them.
 function takenOf(r) {
@@ -1255,7 +1256,20 @@ function takenOf(r) {
     maps[map] = all;
     by[map] = team(n);
   }
-  return { points: team([r.taken_red, r.taken_blue, r.taken_green]), flips: team(flips), maps, by };
+  const points = [r.taken_red, r.taken_blue, r.taken_green];
+  const more = typesOf(r, flips);
+  if (!more) return { points: team(points), flips: team(flips), maps, by };
+  const types = Object.fromEntries(TAKEN_TYPES.map((t, i) => [t.toLowerCase(), team(more.n.slice(i * 3, i * 3 + 3))]));
+  return { points: team(points.map((n, i) => n + more.p[i])), flips: team(flips), maps, by, types };
+}
+
+// The week's flips by type and team, the estimate in them, and what the estimate adds to each team's points. Null when the
+// types do not add up to the flips counted: some of the week's were never sorted by type.
+function typesOf(r, flips) {
+  const { n, e, p, s } = storedTypes(r.taken_types);
+  if (s !== r.start || !flips.every((f, i) => n[i] + n[i + 3] + n[i + 6] + n[i + 9] === f)) return null;
+  const whole = (hundredths) => Math.round(hundredths / 100);
+  return { n: n.map((c, i) => c + whole(e[i])), p: p.map(whole) };
 }
 
 // GET /api/notes: {wiki, notes}, the published lines and when the wiki was last read. Any query is a 404

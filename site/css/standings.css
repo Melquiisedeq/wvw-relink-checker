@@ -132,10 +132,10 @@
 @media (max-width:1499px){
   .standing-side-name{font-size:.96em;}
 }
-/* Three equal columns, each label over its number; the number and its key are one pair at the cell's
-   right, and the label ends where the number does. */
+/* Four numbers: one row from 380 px of tier, two by two under it. The number and its key are one pair at the cell's right,
+   with the label over them, ending where the number does; under 380 px the label stands at their left. */
 .standing-side-stats{
-  grid-column:1 / -1;grid-row:2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:7px;align-items:end;
+  grid-column:1 / -1;grid-row:2;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:7px;row-gap:3px;align-items:end;
   padding:0 2px 0 4px;color:#8d97a6;font-size:.72rem;
 }
 .stat-cell{position:relative;isolation:isolate;display:flex;flex-direction:column;gap:1px;min-width:0;padding:1px 5px 2px 8px;}
@@ -615,29 +615,46 @@
   text-decoration:underline solid 2px;
   text-decoration:underline solid 2px color-mix(in srgb,var(--side-rail) 55%,#fff);text-underline-offset:4px;
 }
+@container tier (max-width:379.9px){
+  .standing-side-stats{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .stat-cell{flex-direction:row;align-items:center;justify-content:flex-end;gap:3px;padding:0 2px 0 7px;}
+  .standings-grid .stat-cell > .stat-label{flex:0 1 auto;letter-spacing:.01em;font-size:.55rem;margin-right:auto;}
+  .stat-cell.has-key > .stat-label::after{content:none;}
+  .stat-cell > .stat-value{align-self:center;flex:none;max-width:none;}
+}
+@container tier (max-width:290px){
+  .standing-side-stats{grid-template-columns:repeat(2,minmax(min-content,1fr));}
+  .stat-cell{gap:4px;padding:0 1px 0 6px;}
+  .standings-grid .stat-cell > .stat-label{font-size:.53rem;letter-spacing:0;}
+  .stat-cell > .stat-value{gap:3px;font-size:.76rem;}
+}
 /* A narrow tier (320 px, or 360 px with the text at 130 %): the VP on a line of its own under the name. */
 @container tier (max-width:240px){
   .standing-side{padding:7px 3px 7px 6px;column-gap:4px;}
   .standing-vp{grid-column:1 / -1;grid-row:2;}
-  /* A number with its key wider than a third (a wide font) takes its room from the other columns. */
-  .standing-side-stats{grid-row:3;grid-template-columns:repeat(3,minmax(min-content,1fr));padding:0;column-gap:2px;}
-  .stat-cell{padding:1px 1px 2px 4px;}
+  /* A number with its key wider than a half (a wide font) takes its room from the other column. */
+  .standing-side-stats{grid-row:3;grid-template-columns:repeat(2,minmax(min-content,1fr));padding:0;column-gap:2px;}
+  .stat-cell{gap:3px;padding:0 1px 0 5px;}
   .stat-cell::before{transform:skewX(-6deg);}
   .stat-cell > .stat-value{gap:1px;font-size:.64rem;letter-spacing:-.02em;}
   .standings-grid .stat-cell > .stat-label{font-size:.6rem;letter-spacing:0;text-transform:none;}
-  .stat-cell.has-key > .stat-label::after{flex-basis:23px;}
   .skirmish-bar-row{grid-row:4;}
 }
-/* Three cells and their keys, with the side's inset and room for wide numbers and fonts, do not fit one row
-   here: two columns. A cell past the side's clip-path takes no touch. */
+/* Enlarged text on a phone: a label beside its number passes the side, whose clip-path takes the touch of what is past
+   it. The label goes over the number. */
 @container tier (max-width:210px){
-  .standing-side-stats{grid-template-columns:repeat(2,minmax(min-content,1fr));row-gap:2px;}
+  .stat-cell{flex-direction:column;align-items:stretch;gap:1px;padding:1px 1px 2px 4px;}
+  .standings-grid .stat-cell > .stat-label{margin-right:0;}
+  .stat-cell.has-key > .stat-label::after{content:'';flex-basis:23px;}
+  .stat-cell > .stat-value{align-self:flex-end;}
 }
 /* A wide tier (stacked under the centre): the name, the stats and the VP on one line, the bar under them.
    Narrower than this limit (the same in facets.css) the name gets only what the numbers leave, and is cut. */
 @container tier (min-width:645px){
-  .standing-side{--vp-last:1;grid-template-columns:auto auto minmax(0,max-content) auto minmax(0,1fr) minmax(240px,280px) auto;column-gap:8px;}
-  .standing-side-stats{grid-column:6;grid-row:1;padding:0;}
+  .standing-side{--vp-last:1;grid-template-columns:auto auto minmax(0,max-content) auto minmax(0,1fr) 304px auto;column-gap:8px;}
+  /* Each cell as wide as its widest number asks: the longest, Activity's, goes from 100k on. */
+  .standing-side-stats{grid-column:6;grid-row:1;grid-template-columns:74fr 74fr 83fr 75fr;padding:0;column-gap:2px;}
+  .stat-cell{padding:1px 2px 2px 6px;}
   .standing-vp{grid-column:7;margin-left:6px;}
   .skirmish-bar-row{grid-column:3 / -1;grid-row:2;padding:0;}
 }

@@ -127,9 +127,10 @@
 /* A row's height with its data at each tier width (the rows' @container tier in standings.css): the rows
    land where the skeleton's were. */
 .skel-match{container:tier / inline-size;}
-.skel-row{height:97.5px;margin:0 0 6px;border-radius:8px;}
+.skel-row{height:107.8px;margin:0 0 6px;border-radius:8px;}
 .skel-row:last-child{margin-bottom:0;}
-@container tier (max-width:240px){.skel-row{height:123.8px;}}
+@container tier (max-width:240px){.skel-row{height:133.8px;}}
+@container tier (min-width:380px){.skel-row{height:97.5px;}}
 @container tier (min-width:645px){.skel-row{height:71.5px;}}
 /* A team on a tier between weeks: a name and its guild list, none of the furniture of a
    standing, since the finishing order is not known. */

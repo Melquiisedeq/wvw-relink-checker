@@ -414,7 +414,9 @@ function getStatLeaders(match) {
     // No deaths, no ratio: formatKd shows a dash, so nobody leads.
     return [c, d > 0 ? k / d : null];
   });
-  return { skirmish: best(skirmishValues), activity: best(activityValues), kd: best(kdValues) };
+  const taken = latestTakenFor(match)?.taken;
+  const captures = taken ? best(COLORS.map((c) => [c, taken.points[c]])) : null;
+  return { captures, skirmish: best(skirmishValues), activity: best(activityValues), kd: best(kdValues) };
 }
 
 // One decimal, truncated: a score a point short of the leader's never reads "100.0%". Whole

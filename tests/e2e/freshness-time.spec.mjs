@@ -39,7 +39,7 @@ const look = page => page.evaluate(id => {
     const v = s.querySelectorAll('.standing-side-stats .stat-value');
     return { color: ['red', 'blue', 'green'].find(c => s.classList.contains('side-' + c)),
       vp: num(s.querySelector('.standing-vp .stat-value')),
-      skirmish: v.length === 3 ? num(v[0]) : null, activity: num(v[v.length - 2]) };
+      skirmish: v.length === 4 ? num(v[0]) : null, activity: num(v[v.length - 2]) };
   }) : [];
   const q = sel => document.querySelector('.info-popover .wvw-plot-wrap ' + sel);
   const right = q('.wvw-hud-r');
