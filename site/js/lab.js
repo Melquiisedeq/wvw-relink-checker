@@ -2,7 +2,7 @@
 // LAB (never merged). Who fights whom on each map, the skirmish's K/D and the zerg sign.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 4;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 5;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. check: a toggle; radio: one of a few; button: an
 // action (a "Simulate…" so the owner sees what a rare event looks like); section: a title.
 const LAB_ITEMS = [
@@ -14,9 +14,9 @@ const LAB_ITEMS = [
     slots: 'C · Strip, three places',
     versus: 'D · Strip, "vs"',
     bar: 'E · Strip, a bar shared by kills' }, value: 'kills' },
-  { type: 'section', label: 'Under the Board: this skirmish' },
+  { type: 'section', label: 'Above the Board: this skirmish' },
   { type: 'radio', key: 'under', label: 'Design', options: {
-    none: '0 · As it is today', cols: '2A · Three columns', cards: '2B · Three columns, a card each', old: '2 · Three columns, before' }, value: 'cols' },
+    none: '0 · As it is today', cols: '2A · Three columns', cards: '2B · Three columns, a card each', old: '2 · Three columns, before' }, value: 'cards' },
   { type: 'section', label: 'Moment (real fights, NA, Dec 30)' },
   { type: 'radio', key: 'moment', label: 'Numbers', options: {
     one: 'Red BL: Blue kills a Red zerg', duel: 'Green BL: Red and Green, one zerg each', big: 'Green BL: the biggest of the night',
@@ -319,7 +319,7 @@ function labPane() {
     labDrawn = key;
     if (labBox) labBox.remove();
     labBox = under === 'none' ? null : labUnder(labRead(labMap.current), under);
-    if (labBox) labMap.board.after(labBox);
+    if (labBox) labMap.board.before(labBox);
   }
   if (labBox) labBox.classList.toggle('is-off', labMap.paneOn !== 'board');
 }
