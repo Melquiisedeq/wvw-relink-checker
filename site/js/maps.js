@@ -3040,6 +3040,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     const l = plotWrap && plotWrap.querySelector('.wvw-hud-l');
     if (!l) return;
     l.classList.toggle('is-cold', !litTypes.includes(current));
+    if (typeof labCorner === 'function') labCorner(l, current); // LAB (never merged)
     paintStrike(l);
   };
   const paintStrike = (l) => strikeCorner(l, hotType !== null && current === hotType && litTypes.length > 1, hotType && tabByType.get(hotType));
@@ -3153,10 +3154,10 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   const sizePane = () => {
     let h;
     if (window.matchMedia(MAP_STACKED).matches) {
-      const key = `stacked ${window.innerWidth}`;
+      const key = `stacked ${window.innerWidth} ${typeof labPaneKey === 'function' ? labPaneKey() : ''}`; // LAB (never merged)
       if (!paneSize || paneSize.key !== key || paneSize.guess) {
         // From the board's own height, while it shows; a guess until it does.
-        const rows = paneOn === 'board' && !board.hidden ? board.offsetHeight : 0;
+        const rows = paneOn === 'board' && !board.hidden ? board.offsetHeight + (typeof labRoom === 'function' ? labRoom() : 0) : 0; // LAB (never merged)
         paneSize = { key, at: Math.max(rows + PANE_ROOM, PANE_MIN), guess: !rows };
       }
       h = paneSize.at;
@@ -3179,6 +3180,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   // The backdrop is as big as the window and leaves with the popover: a resize is measured at once, with no listener to remove.
   if (window.ResizeObserver) new ResizeObserver(() => sizePane()).observe(activeBackdrop);
   const paintPane = () => {
+    if (typeof labPane === 'function') labPane(); // LAB (never merged)
     // Nothing picked (a map tab change throws the pick away): back to the board.
     if (paneOn === 'objective' && !selected) paneOn = 'board';
     // A finished week lists nothing: the game has not published the next one, and the old lines would read as now.
@@ -3198,6 +3200,11 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     paintCaptures({ box: caps, match: liveMatch, goTo, spot: spotlight, over }, items);
     sizePane();
   };
+  if (typeof labMount === 'function') { // LAB (never merged)
+    labMount({ pane, paneTabs, paneTab, board, get match() { return liveMatch; }, get current() { return current; },
+      get paneOn() { return paneOn; }, setPane: (k) => { paneOn = k; }, showPane: (k) => showPane(k), show: (t) => show(t),
+      refresh: () => { markHotTab(liveMatch); paintNote(); } });
+  }
   const showPane = (key) => {
     if (key === 'objective' && !selected) return;
     paneOn = key;
@@ -3206,7 +3213,8 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
 
   let hotMarked = false;
   const markHotTab = (src) => {
-    const { hot, rates, view } = hotMapOf(newestBodyOf(src), available);
+    let { hot, rates, view } = hotMapOf(newestBodyOf(src), available);
+    if (typeof labHot === 'function') ({ hot, rates, view } = labHot({ hot, rates, view }, available)); // LAB (never merged)
     hotMarked = true;
     hotView = view;
     hotType = hot;

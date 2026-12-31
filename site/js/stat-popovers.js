@@ -35,6 +35,7 @@ function renderMapKdPopoverContent(popover, serverName, match, color) {
 }
 
 function appendMapKd(box, match, color) {
+  if (typeof labKdMatch === 'function') match = labKdMatch(box, match, color, appendMapKd); // LAB (never merged)
   const maps = Array.isArray(match.maps) ? match.maps : [];
   const rows = MAP_ORDER.map((type) => {
     const mapData = maps.find((m) => m.type === type);
