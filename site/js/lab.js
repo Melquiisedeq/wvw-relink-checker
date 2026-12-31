@@ -2,7 +2,7 @@
 // LAB (never merged). Who fights whom on each map, the skirmish's K/D and the zerg sign.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 7;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 8;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. check: a toggle; radio: one of a few; button: an
 // action (a "Simulate…" so the owner sees what a rare event looks like); section: a title.
 const LAB_ITEMS = [
@@ -23,7 +23,8 @@ const LAB_ITEMS = [
     three: 'Blue BL: three teams, one zerg', calm: 'A calm moment', start: 'Skirmish just started' }, value: 'one' },
   { type: 'section', label: 'Zerg sign (one rule for every map)' },
   { type: 'radio', key: 'sign', label: 'How it says it', options: {
-    line: 'Z1 · Who killed whom', tag: 'Z2 · "Zerg" on the team that lost it', pill: 'Z3 · Only "Zerg fight"', off: 'No sign' }, value: 'line' },
+    ribbon: 'Z4 · The corner lights up', duel: 'Z5 · Blue ⚔ Red, no number', skull: 'Z6 · A skull in the color of the team that lost it',
+    line: 'Z1 · Who killed whom', tag: 'Z2 · "Zerg" on the team that lost it', pill: 'Z3 · Only "Zerg fight"', off: 'No sign' }, value: 'ribbon' },
   { type: 'radio', key: 'limit', label: 'Kills of one team on another in 5 min', options: { 20: '20 or more', 25: '25 or more', 30: '30 or more', 40: '40 or more' }, value: '25' },
   { type: 'section', label: 'WvW reset times, at the end of the page' },
   { type: 'radio', key: 'reset', label: 'How it shows', options: {
@@ -174,15 +175,35 @@ function labCornerLines(r, counts) {
     if (counts) line.append(labCount(r, i));
     line.append(labWord(i));
     if (r.big[i]) line.append(labBigTag());
+    if (r.zerg.length && labPrefs.sign === 'ribbon' && !r.zerg.some((h) => h[0] === i || h[1] === i)) line.classList.add('is-apart');
+    if (labPrefs.sign === 'skull') for (const h of r.zerg) if (h[0] === i) line.append(labSkull(h[1]));
     box.append(line);
   }
   return box;
 }
 
 // The zerg fight, on its own line over the map: who killed how many of whom, or the bare words.
+// The site's own skull, in the colour of the side that died.
+function labSkull(i) {
+  const e = labEl('span', `lab-skull own-${LAB_SIDES[i]}`);
+  e.innerHTML = GLYPH_SKULL;
+  e.title = `Many ${LAB_COLOR_WORD[i]} died to them`;
+  return e;
+}
 function labZerg(r) {
   if (!r.zerg.length || labPrefs.sign === 'tag') return null;
-  const box = labEl('div', `lab-zfight${labPrefs.sign === 'pill' ? ' is-pill' : ''}`);
+  if (labPrefs.sign === 'ribbon') return null;
+  if (labPrefs.sign === 'duel') {
+    const box = labEl('div', 'lab-zfight');
+    const [a, b] = r.zerg[0];
+    const says = labEl('span', 'lab-zduel');
+    const mid = labEl('span', 'lab-zsword');
+    mid.innerHTML = GLYPH_SWORD;
+    says.append(labWord(a), mid, labWord(b));
+    box.append(labEl('span', 'lab-zerg', 'Zerg fight'), says);
+    return box;
+  }
+  const box = labEl('div', `lab-zfight${labPrefs.sign === 'pill' || labPrefs.sign === 'skull' ? ' is-pill' : ''}`);
   box.append(labEl('span', 'lab-zerg', 'Zerg fight'));
   if (labPrefs.sign === 'line') {
     const says = labEl('span', 'lab-zsays');
@@ -376,6 +397,11 @@ function labCorner(corner, type) {
     next.append(head, LAB_STRIPS[top](r));
     wrap.prepend(next);
   } else if (btn.classList.contains('lab-has-lines')) btn.append(labCornerLines(r, top === 'kills'));
+  const old = btn.querySelector('.lab-ribbon');
+  if (old) old.remove();
+  const lit = labPrefs.sign === 'ribbon' && r.zerg.length > 0;
+  btn.classList.toggle('lab-lit', lit);
+  if (lit) btn.append(labEl('span', 'lab-ribbon', 'Zerg fight'));
   const zfight = labZerg(r);
   if (zfight) (LAB_STRIPS[top] ? wrap : corner).append(zfight);
 }

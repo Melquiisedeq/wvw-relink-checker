@@ -246,3 +246,18 @@
   .lab-reset-slim{font-size:.74rem;}
 }
 .lab-nowrap{white-space:nowrap;}
+
+/* The zerg without a number said twice. */
+.wvw-hud-btn.lab-lit{overflow:hidden;box-shadow:inset 0 0 0 1.5px #ffac5e, 0 0 12px rgba(255,150,60,.45);}
+.lab-ribbon{
+  grid-column:1 / -1;display:block;margin:4px -12px -3px;padding:2px 12px 3px;
+  background:linear-gradient(180deg,#ffbd78,#f79a45);color:#241302;
+  font-size:.72rem;font-weight:800;line-height:1.35;text-align:center;text-shadow:none;white-space:nowrap;
+}
+.lab-line.is-apart{opacity:.62;}
+.lab-skull{display:inline-flex;color:var(--lab-ink);}
+.lab-skull svg{width:13px;height:13px;display:block;}
+.lab-zduel{display:inline-flex;align-items:center;gap:5px;font-weight:700;}
+.lab-zsword{display:inline-flex;color:#ffac5e;}
+.lab-zsword svg{width:13px;height:13px;display:block;}
+@container plot (max-width:480px){.lab-ribbon{font-size:.66rem;margin:3px -5px -2px;padding:1px 5px 2px;}.lab-skull svg{width:11px;height:11px;}}
