@@ -2,40 +2,25 @@
 // LAB (never merged). Who fights whom on each map, the skirmish's K/D and the zerg sign.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 12;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 13;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. check: a toggle; radio: one of a few; button: an
 // action (a "Simulate…" so the owner sees what a rare event looks like); section: a title.
 const LAB_ITEMS = [
-  { type: 'section', label: 'Top of the map: the last 10 minutes' },
-  { type: 'radio', key: 'top', label: 'Design', options: {
-    none: '0 · As it is today',
-    names: 'A · Corner, who fights',
-    kills: 'B · Corner, with each team\u2019s kills',
-    slots: 'C · Strip, three places',
-    versus: 'D · Strip, "vs"',
-    bar: 'E · Strip, a bar shared by kills' }, value: 'kills' },
-  { type: 'section', label: 'Above the Board: this skirmish' },
-  { type: 'radio', key: 'under', label: 'Design', options: {
-    none: '0 · As it is today', cols: '2A · Three columns', cards: '2B · Three columns, a card each', old: '2 · Three columns, before' }, value: 'cards' },
+  { type: 'section', label: 'Zerg sign: the teams in it stand out' },
+  { type: 'radio', key: 'sign', label: 'How it says it', options: {
+    rows: '1 · Their rows light up, tied together', names: '2 · Name plate, no numbers', arrow: '3 · Arrow: who is killing whom',
+    hang: '4 · Name plate under the score bar', duel: 'Z5 · before', mini: 'Z7 small · before' }, value: 'rows' },
   { type: 'section', label: 'Moment (real fights, NA, Dec 30)' },
   { type: 'radio', key: 'moment', label: 'Numbers', options: {
     one: 'Red BL: Blue kills a Red zerg', duel: 'Green BL: Red and Green, one zerg each', big: 'Green BL: the biggest of the night',
     three: 'Blue BL: three teams, one zerg', trio: 'EBG: three zergs', trioBl: 'Blue BL: three zergs', wide: 'EBG: three zergs, the biggest numbers', calm: 'A calm moment', start: 'Skirmish just started' }, value: 'one' },
   { type: 'radio', key: 'state', label: 'The data', options: {
     live: 'Arriving now', stopped: 'Stopped 22 min ago', quiet: 'A quiet map, no new kills for 12 min', gap: 'Back after a gap of 19 min' }, value: 'live' },
-  { type: 'section', label: 'Zerg sign (one rule for every map)' },
-  { type: 'radio', key: 'sign', label: 'How it says it', options: {
-    mix: 'Z4 + Z7 · The duel inside the corner', mini: 'Z7 · Duel plate, small', plate: 'Z7 · Duel plate, as before', tags: 'Z8 · Commander tags', horde: 'Z9 · The horde, one fallen per 10 kills',
-    ribbon: 'Z4 · The corner lights up', duel: 'Z5 · Blue ⚔ Red, no number', skull: 'Z6 · A skull in the color of the team that lost it',
-    line: 'Z1 · Who killed whom', tag: 'Z2 · "Zerg" on the team that lost it', pill: 'Z3 · Only "Zerg fight"', off: 'No sign' }, value: 'mix' },
-  { type: 'radio', key: 'limit', label: 'Kills of one team on another in 5 min', options: { 20: '20 or more', 25: '25 or more', 30: '30 or more', 40: '40 or more' }, value: '25' },
-  { type: 'section', label: 'WvW reset times, at the end of the page' },
-  { type: 'radio', key: 'reset', label: 'How it shows', options: {
-    now: '0 · Open, as it is today', foot: '1 · A link in the footer, opens on a tap', row: '2 · A closed bar, opens on a tap',
-    slim: '3 · One quiet line in the footer' }, value: 'foot' },
   { type: 'section', label: 'The window of the K/D button' },
   { type: 'check', key: 'kdwin', label: 'With "This skirmish" beside the week', on: true },
 ];
+// Decided on the way here, no longer a choice.
+const LAB_FIXED = { top: 'kills', under: 'cards', limit: '25', reset: 'foot' };
 
 // Called after any change: repaint whatever the prototypes draw.
 function labRepaint() { if (labMap && labMap.pane.isConnected) labMap.refresh(); if (labKdAgain) labKdAgain(); labReset(); }
@@ -48,7 +33,7 @@ const labEl = (tag, cls, text) => {
 };
 
 function labReadPrefs() {
-  const p = { open: false };
+  const p = { open: false, ...LAB_FIXED };
   for (const it of LAB_ITEMS) if ('key' in it) p[it.key] = it.type === 'check' ? !!it.on : it.value;
   try {
     const v = JSON.parse(localStorage.getItem(LAB_KEY) || 'null');
@@ -172,11 +157,6 @@ const labName = (i) => {
   const id = matchTeamId(labMap.match, LAB_SIDES[i]);
   return id ? getTeamName(id) : LAB_COLOR_WORD[i];
 };
-const labBigTag = () => {
-  const t = labEl('span', 'lab-zerg', 'Zerg');
-  t.title = 'One other team killed many of this team within 5 minutes';
-  return t;
-};
 // The sides in the fight, in the fixed order: the pair, all three, or one with a zerg of its own.
 const labIn = (r) => [0, 1, 2].filter((i) => r.zerg.some((h) => h[0] === i || h[1] === i) || r.fight === 'three' || (Array.isArray(r.fight) && r.fight.includes(i)));
 
@@ -188,81 +168,8 @@ function labOrder() {
 const labWord = (i) => labEl('span', `lab-side own-${LAB_SIDES[i]}`, LAB_COLOR_WORD[i]);
 const labCount = (r, i) => labEl('b', 'lab-count', String(r.kills[i]));
 
-// ---- the top: only the last ten minutes -----------------------------------------
-// A and B: lines under the corner's kills, one per side in the fight.
-function labCornerLines(r, counts) {
-  const box = labEl('span', `lab-lines${counts ? ' has-counts' : ''}`);
-  for (const i of labIn(r)) {
-    const line = labEl('span', 'lab-line');
-    if (counts) line.append(labCount(r, i));
-    line.append(labWord(i));
-    if (r.big[i]) line.append(labBigTag());
-    if (r.zerg.length && labPrefs.sign === 'ribbon' && !r.zerg.some((h) => h[0] === i || h[1] === i)) line.classList.add('is-apart');
-    if (labPrefs.sign === 'skull') for (const h of r.zerg) if (h[0] === i) line.append(labSkull(h[1]));
-    box.append(line);
-  }
-  return box;
-}
 
-// The zerg fight, on its own line over the map: who killed how many of whom, or the bare words.
-// The site's own skull, in the colour of the side that died.
-function labSkull(i) {
-  const e = labEl('span', `lab-skull own-${LAB_SIDES[i]}`);
-  e.innerHTML = GLYPH_SKULL;
-  e.title = `Many ${LAB_COLOR_WORD[i]} died to them`;
-  return e;
-}
 const labGlyph = (cls, svg) => { const e = labEl('span', cls); e.innerHTML = svg; return e; };
-// Z7: the pair as one plate, its seam pushed toward the side with fewer kills. It takes the place of their lines.
-// In it: every side of a lit pair, killer or killed, most kills first. A third side with no lit pair waits below.
-function labPlate(r) {
-  const sides = [0, 1, 2].filter((i) => r.zerg.some((h) => h[0] === i || h[1] === i)).sort((x, y) => r.kills[y] - r.kills[x]);
-  const kind = labPrefs.sign === 'mini' ? ' is-mini' : labPrefs.sign === 'mix' ? ' is-mix' : '';
-  const box = labEl('div', `lab-plate${kind}${sides.length === 3 ? ' is-three' : ''}${sides.map((i) => r.kills[i]).join('').length > 7 ? ' is-long' : ''}`);
-  box.append(labEl('span', 'lab-plate-cap', 'Zerg fight'));
-  const bar = labEl('span', 'lab-plate-bar');
-  sides.forEach((i, at) => {
-    const last = at === sides.length - 1;
-    if (at) bar.append(labGlyph('lab-plate-mid', sides.length === 2 ? GLYPH_SWORD : ''));
-    const h = labEl('span', `lab-plate-half ${at === 0 ? 'is-a' : last ? 'is-b' : 'is-m'} own-${LAB_SIDES[i]}`);
-    h.style.flexGrow = String(Math.max(1, r.kills[i]));
-    const parts = [labEl('b', '', String(r.kills[i])), labEl('span', '', LAB_COLOR_WORD[i])];
-    h.append(...(last && sides.length === 2 ? parts.reverse() : parts));
-    bar.append(h);
-  });
-  box.append(bar);
-  const also = labIn(r).filter((i) => !sides.includes(i));
-  for (const c of also) {
-    const line = labEl('span', 'lab-plate-also');
-    line.append(labCount(r, c), labWord(c));
-    box.append(line);
-  }
-  return box;
-}
-// Z8: two commander's tags of our own drawing, tipped into each other.
-const LAB_TAG = '<svg viewBox="0 0 24 22" aria-hidden="true"><path d="M1.5 2.5 12 6.5 22.5 2.5 12 20.5Z" fill="currentColor" stroke="#0a0d11" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.4 7.6 12 9.4 16.6 7.6 12 15.6Z" fill="#0a0d11" opacity=".55"/></svg>';
-function labTags(r) {
-  const [a, b] = r.zerg[0];
-  const box = labEl('div', 'lab-zfight lab-tags');
-  const duo = labEl('span', 'lab-tags-duo');
-  duo.append(labGlyph(`lab-tag is-a own-${LAB_SIDES[a]}`, LAB_TAG), labGlyph('lab-zsword', GLYPH_SWORD), labGlyph(`lab-tag is-b own-${LAB_SIDES[b]}`, LAB_TAG));
-  box.append(duo, labEl('span', 'lab-tags-say', 'Zerg fight'));
-  return box;
-}
-// Z9: who stands and who fell, a fallen figure for every ten kills.
-const LAB_MAN = '<svg viewBox="0 0 10 16" aria-hidden="true"><circle cx="5" cy="3.2" r="2.8" fill="currentColor"/><path d="M1 15.5V10a4 4 0 0 1 8 0v5.5Z" fill="currentColor"/></svg>';
-function labHorde(r) {
-  const box = labEl('div', 'lab-horde');
-  box.append(labEl('span', 'lab-zerg', 'Zerg fight'));
-  for (const [a, b, step, n = step] of r.zerg) {
-    const row = labEl('span', 'lab-horde-row');
-    for (let i = 0; i < 3; i++) row.append(labGlyph(`lab-man own-${LAB_SIDES[a]}`, LAB_MAN));
-    row.append(labGlyph('lab-zsword', GLYPH_SWORD));
-    for (let i = 0; i < Math.min(12, Math.round(n / 10)); i++) row.append(labGlyph(`lab-man is-down own-${LAB_SIDES[b]}`, LAB_MAN));
-    box.append(row);
-  }
-  return box;
-}
 // What killView answers in each of the corner's looks (killLook, js/maps-early.js); the site's own painter writes them.
 function labView(view) {
   const { state } = labPrefs;
@@ -280,89 +187,105 @@ const labRose = (rose) => (labPrefs.state === 'stopped' && rose ? steadyNow() - 
 // Not now: the numbers stay, the light goes out.
 const labIsOld = () => labPrefs.state === 'stopped' || labPrefs.state === 'quiet';
 
-function labZerg(r) {
-  if (!r.zerg.length || labPrefs.sign === 'tag') return null;
-  if (labPrefs.sign === 'ribbon') return null;
-  if (labPrefs.sign === 'plate' || labPrefs.sign === 'mini') return labPlate(r);
-  if (labPrefs.sign === 'mix') return null;
-  if (labPrefs.sign === 'tags') return labTags(r);
-  if (labPrefs.sign === 'horde') return labHorde(r);
-  if (labPrefs.sign === 'duel') {
+
+
+
+
+// Every side of a lit pair, killer or killed, most kills first.
+const labLit = (r) => [0, 1, 2].filter((i) => r.zerg.some((h) => h[0] === i || h[1] === i)).sort((x, y) => r.kills[y] - r.kills[x]);
+// The lit pairs: a killed b; `both` when b did it to a too.
+function labPairs(r) {
+  const out = [];
+  for (const [a, b] of r.zerg) {
+    const back = out.find((p) => p.a === b && p.b === a);
+    if (back) back.both = true; else out.push({ a, b, both: false });
+  }
+  return out;
+}
+const labCap = () => labEl('span', 'lab-cap', 'Zerg fight');
+const labPart = (i, cls, ...kids) => {
+  const e = labEl('span', `lab-part ${cls} own-${LAB_SIDES[i]}`);
+  e.append(...kids);
+  return e;
+};
+const labSeam = () => labGlyph('lab-seam', GLYPH_SWORD);
+
+// The lines under the corner's kills, one per side in the fight.
+function labCornerLines(r) {
+  const box = labEl('span', 'lab-lines has-counts');
+  const line = (i, cls = '') => {
+    const e = labEl('span', `lab-line own-${LAB_SIDES[i]} ${cls}`);
+    e.append(labCount(r, i), labWord(i));
+    return e;
+  };
+  const lit = labPrefs.sign === 'rows' ? labLit(r) : [];
+  if (lit.length) {
+    // 1: the rows of the zerg's teams in their colour, in one frame, the swords clasping them.
+    const tied = labEl('span', 'lab-tied');
+    lit.forEach((i, at) => { if (at) tied.append(labSeam()); tied.append(line(i, 'is-lit')); });
+    box.append(labCap(), tied);
+  }
+  for (const i of labIn(r)) if (!lit.includes(i)) box.append(line(i, lit.length ? 'is-apart' : ''));
+  return box;
+}
+
+const LAB_SIGNS = {
+  names(r) {
+    const box = labEl('div', 'lab-names');
+    const bar = labEl('span', 'lab-bar');
+    labLit(r).forEach((i, at) => { if (at) bar.append(labSeam()); bar.append(labPart(i, '', LAB_COLOR_WORD[i])); });
+    box.append(labCap(), bar);
+    return box;
+  },
+  hang(r) { const box = LAB_SIGNS.names(r); box.classList.add('is-hung'); return box; },
+  arrow(r) {
+    const box = labEl('div', 'lab-names is-arrow');
+    box.append(labCap());
+    for (const { a, b, both } of labPairs(r)) {
+      const bar = labEl('span', 'lab-bar');
+      if (both) bar.append(labPart(a, '', LAB_COLOR_WORD[a]), labSeam(), labPart(b, '', LAB_COLOR_WORD[b]));
+      else bar.append(labPart(a, 'is-tip', LAB_COLOR_WORD[a]), labPart(b, 'is-hit', labGlyph('lab-dead', GLYPH_SKULL), LAB_COLOR_WORD[b]));
+      box.append(bar);
+    }
+    return box;
+  },
+  duel(r) {
     const box = labEl('div', 'lab-zfight');
-    const [a, b] = r.zerg[0];
     const says = labEl('span', 'lab-zduel');
-    const mid = labEl('span', 'lab-zsword');
-    mid.innerHTML = GLYPH_SWORD;
-    says.append(labWord(a), mid, labWord(b));
+    says.append(labWord(r.zerg[0][0]), labGlyph('lab-zsword', GLYPH_SWORD), labWord(r.zerg[0][1]));
     box.append(labEl('span', 'lab-zerg', 'Zerg fight'), says);
     return box;
-  }
-  const box = labEl('div', `lab-zfight${labPrefs.sign === 'pill' || labPrefs.sign === 'skull' ? ' is-pill' : ''}`);
-  box.append(labEl('span', 'lab-zerg', 'Zerg fight'));
-  if (labPrefs.sign === 'line') {
-    const says = labEl('span', 'lab-zsays');
-    // Lit by one step of the count (h[2]); the number said is the corner's own ten minutes (h[3]).
-    for (const [killer, killed, step, n = step] of r.zerg) {
-      const line = labEl('span', 'lab-zline');
-      line.append(labWord(killer), ' killed ', labEl('b', 'lab-count', String(n)), ' ', labWord(killed));
-      says.append(line);
-    }
-    box.append(says);
-  }
-  return box;
-}
+  },
+  // It takes the place of the lines: the numbers are its own.
+  mini(r) {
+    const box = labEl('div', 'lab-names is-mini');
+    const bar = labEl('span', 'lab-bar');
+    labLit(r).forEach((i, at) => { if (at) bar.append(labSeam()); bar.append(labPart(i, '', labEl('b', '', String(r.kills[i])), LAB_COLOR_WORD[i])); });
+    box.append(labCap(), bar);
+    for (const c of labIn(r).filter((i) => !labLit(r).includes(i))) box.append(labPart(c, 'is-also', labCount(r, c), labWord(c)));
+    return box;
+  },
+};
 
-// C: three fixed places. Who is not in the fight stays, dimmed, so nothing moves.
-function labSlots(r) {
-  const box = labEl('div', 'lab-slots');
-  const on = labIn(r);
-  for (const i of [0, 1, 2]) {
-    const c = labEl('span', `lab-slot own-${LAB_SIDES[i]}${on.includes(i) ? ' is-on' : ''}`);
-    c.append(labWord(i), labCount(r, i));
-    if (r.big[i]) c.append(labBigTag());
-    box.append(c);
-  }
-  return box;
+function labCorner(corner, type) {
+  const btn = corner.querySelector('.wvw-hud-btn');
+  const wrap = corner.closest('.wvw-plot-wrap');
+  if (!btn || !wrap || !type) return;
+  const r = labRead(type);
+  const key = JSON.stringify([type, r.kills, r.zerg, labPrefs.sign, labPrefs.state]);
+  if (wrap.dataset.lab === key) return;
+  wrap.dataset.lab = key;
+  for (const e of wrap.querySelectorAll('.lab-lines, .lab-sign')) e.remove();
+  wrap.classList.toggle('lab-old', labIsOld());
+  const make = r.zerg.length ? LAB_SIGNS[labPrefs.sign] : null;
+  const lines = labIn(r).length > 0 && !(make && labPrefs.sign === 'mini');
+  btn.classList.toggle('lab-has-lines', lines);
+  if (lines) btn.append(labCornerLines(r));
+  if (!make) return;
+  const sign = make(r);
+  sign.classList.add('lab-sign');
+  (labPrefs.sign === 'hang' ? wrap : corner).append(sign);
 }
-
-// D: a sentence, two or three sides.
-function labVersus(r) {
-  const box = labEl('div', 'lab-versus');
-  const on = labIn(r);
-  if (!on.length) box.append(labEl('span', 'lab-quiet', 'No big fight'));
-  on.forEach((i, n) => {
-    if (n) box.append(labEl('span', 'lab-vs', 'vs'));
-    const c = labEl('span', 'lab-versus-side');
-    const line = labEl('span', 'lab-versus-line');
-    line.append(labWord(i), labCount(r, i));
-    c.append(line);
-    if (r.big[i]) c.append(labBigTag());
-    box.append(c);
-  });
-  return box;
-}
-
-// E: one bar, each side's part of the kills, its word and number under its part.
-function labShare(r) {
-  const box = labEl('div', 'lab-share');
-  const bar = labEl('div', 'lab-share-bar');
-  const under = labEl('div', 'lab-share-words');
-  const on = labIn(r);
-  for (const i of [0, 1, 2]) {
-    if (r.kills[i]) {
-      const seg = labEl('span', `lab-share-seg own-${LAB_SIDES[i]}`);
-      seg.style.flexGrow = String(r.kills[i]);
-      bar.append(seg);
-    }
-    const w = labEl('span', `lab-share-word${on.includes(i) ? ' is-on' : ''}`);
-    w.append(labWord(i), labCount(r, i));
-    if (r.big[i]) w.append(labBigTag());
-    under.append(w);
-  }
-  box.append(bar, under);
-  return box;
-}
-const LAB_STRIPS = { slots: labSlots, versus: labVersus, bar: labShare };
 
 // ---- under the Board: only the skirmish, only this map ------------------------------
 // The skirmish on screen began here: two hours each, counted from the week's start.
@@ -466,45 +389,6 @@ function labHot(real, available) {
   return { hot, rates, view };
 }
 
-function labCorner(corner, type) {
-  const btn = corner.querySelector('.wvw-hud-btn');
-  const wrap = corner.closest('.wvw-plot-wrap');
-  if (!btn || !wrap || !type) return;
-  const r = labRead(type);
-  const { top } = labPrefs;
-  const key = JSON.stringify([top, type, r.kills, r.big, r.zerg, labPrefs.sign, labPrefs.state]);
-  if (wrap.dataset.lab === key) return;
-  wrap.dataset.lab = key;
-  corner.classList.toggle('lab-old', labIsOld());
-  const had = wrap.querySelector('.lab-zfight, .wvw-hud-l > .lab-plate, .lab-horde');
-  if (had) had.remove();
-  const strip = wrap.querySelector('.lab-strip');
-  // The corner itself moves into the strip and back: its swords, its balloon and its age come along.
-  if (strip) { wrap.append(corner); strip.remove(); }
-  const lines = btn.querySelector('.lab-lines');
-  if (lines) lines.remove();
-  const plate = ['plate', 'mini', 'mix'].includes(labPrefs.sign) && r.zerg.length > 0;
-  const inside = btn.querySelector('.lab-plate');
-  if (inside) inside.remove();
-  btn.classList.toggle('lab-has-lines', (top === 'names' || top === 'kills') && labIn(r).length > 0 && !plate);
-  wrap.classList.toggle('lab-has-strip', !!LAB_STRIPS[top]);
-  if (LAB_STRIPS[top]) {
-    const next = labEl('div', `lab-strip is-${top}`);
-    const head = labEl('div', 'lab-strip-head');
-    head.append(labEl('span', 'lab-strip-map', MAP_TAB_NAME[type]), corner);
-    next.append(head, LAB_STRIPS[top](r));
-    wrap.prepend(next);
-  } else if (btn.classList.contains('lab-has-lines')) btn.append(labCornerLines(r, top === 'kills'));
-  const old = btn.querySelector('.lab-ribbon');
-  if (old) old.remove();
-  const lit = (labPrefs.sign === 'ribbon' || labPrefs.sign === 'mix') && r.zerg.length > 0;
-  btn.classList.toggle('lab-has-duel', labPrefs.sign === 'mix' && plate);
-  if (labPrefs.sign === 'mix' && plate) btn.append(labPlate(r));
-  btn.classList.toggle('lab-lit', lit);
-  if (lit) btn.append(labEl('span', 'lab-ribbon', 'Zerg fight'));
-  const zfight = labZerg(r);
-  if (zfight) (LAB_STRIPS[top] ? wrap : corner).append(zfight);
-}
 
 // ---- the K/D button's window ------------------------------------------------------
 let labKdOn = 'week';
