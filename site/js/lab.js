@@ -2,25 +2,12 @@
 // LAB (never merged). Who fights whom on each map, the skirmish's K/D and the zerg sign.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 13;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 14;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. check: a toggle; radio: one of a few; button: an
 // action (a "Simulate…" so the owner sees what a rare event looks like); section: a title.
-const LAB_ITEMS = [
-  { type: 'section', label: 'Zerg sign: the teams in it stand out' },
-  { type: 'radio', key: 'sign', label: 'How it says it', options: {
-    rows: '1 · Their rows light up, tied together', names: '2 · Name plate, no numbers', arrow: '3 · Arrow: who is killing whom',
-    hang: '4 · Name plate under the score bar', duel: 'Z5 · before', mini: 'Z7 small · before' }, value: 'rows' },
-  { type: 'section', label: 'Moment (real fights, NA, Dec 30)' },
-  { type: 'radio', key: 'moment', label: 'Numbers', options: {
-    one: 'Red BL: Blue kills a Red zerg', duel: 'Green BL: Red and Green, one zerg each', big: 'Green BL: the biggest of the night',
-    three: 'Blue BL: three teams, one zerg', trio: 'EBG: three zergs', trioBl: 'Blue BL: three zergs', wide: 'EBG: three zergs, the biggest numbers', calm: 'A calm moment', start: 'Skirmish just started' }, value: 'one' },
-  { type: 'radio', key: 'state', label: 'The data', options: {
-    live: 'Arriving now', stopped: 'Stopped 22 min ago', quiet: 'A quiet map, no new kills for 12 min', gap: 'Back after a gap of 19 min' }, value: 'live' },
-  { type: 'section', label: 'The window of the K/D button' },
-  { type: 'check', key: 'kdwin', label: 'With "This skirmish" beside the week', on: true },
-];
+const LAB_ITEMS = [];
 // Decided on the way here, no longer a choice.
-const LAB_FIXED = { top: 'kills', under: 'cards', limit: '25', reset: 'foot' };
+const LAB_FIXED = { top: 'kills', under: 'cards', limit: '25', reset: 'foot', sign: 'rows', moment: 'one', state: 'live', kdwin: false, turn: 0 };
 
 // Called after any change: repaint whatever the prototypes draw.
 function labRepaint() { if (labMap && labMap.pane.isConnected) labMap.refresh(); if (labKdAgain) labKdAgain(); labReset(); }
@@ -143,9 +130,33 @@ function labFight(kills, deaths) {
   return best.who.slice().sort((a, b) => kills[b] - kills[a]);
 }
 
+// A skirmish turn the game's data slept through: the data stops 5 min before it and is back 25 min after it. `at` and
+// `since` are minutes from the turn, `share` how much of the recorded skirmish the count holds, `few` a ten-minute count.
+const LAB_LATE = 25;
+const LAB_STEPS = [
+  { at: -6, since: -120, share: 1, state: 'live', say: 'Before the turn, all normal' },
+  { at: 17, since: -120, share: 1, state: 'stopped', say: 'Turned, but the game data stopped' },
+  { at: LAB_LATE, since: LAB_LATE, share: 0, state: 'gap', say: 'The data is back: counts from here' },
+  { at: LAB_LATE + 10, since: LAB_LATE, few: true, state: 'live', say: '10 min later' },
+  { at: 118, since: LAB_LATE, share: 0.7, plus: true, state: 'live', say: 'The end of that skirmish' },
+  { at: 130, since: 120, few: true, moment: 'duel', state: 'live', say: 'Next turn, on time: back to normal' },
+];
+const labStep = () => LAB_STEPS[labPrefs.turn] || LAB_STEPS[0];
+// The latest turn whose whole story is already past, so no hour shown is ahead of the clock.
+function labTurn() {
+  const block = 2 * 60 * 60 * 1000;
+  return Math.floor((Date.now() - 130 * 60000) / block) * block;
+}
+// The map's own hours, moved to the step's clock.
+const labShift = (ms) => !labMap ? ms : ms - steadyNow() + labTurn() + labStep().at * 60000;
+const labHour = (min) => hourText(labTurn() + min * 60000);
+
 // One map as the prototypes read it.
 function labRead(type) {
-  const [kills, deaths, skKills, skDeaths, hits = []] = LAB_MOMENTS[labPrefs.moment][type];
+  const [kills, deaths, all, allDeaths, hits = []] = LAB_MOMENTS[labPrefs.moment][type];
+  const step = labStep();
+  const part = (list, add) => list.map((n, i) => Math.round(n * step.share) + (step.plus ? add[i] : 0));
+  const [skKills, skDeaths] = step.few ? [kills, deaths] : [part(all, kills), part(allDeaths, deaths)];
   // Kills landing at once after a gap light nothing.
   const zerg = labPrefs.sign === 'off' || labPrefs.state === 'gap' ? [] : hits.filter((h) => h[2] >= Number(labPrefs.limit));
   const big = kills.map((k, i) => labPrefs.sign === 'tag' && zerg.some((h) => h[1] === i));
@@ -181,7 +192,7 @@ function labView(view) {
   const span = 29 * min;
   const per = new Map([...view.rates.per].map(([t, n]) => [t, (n * view.rates.span) / span]));
   return { ...view, clock: now - min, silence: min, strange: false, alive: true, still: false, long: true, longOk: true,
-    gap: { from: now - 24 * min, to: now - 5 * min }, rates: { ...view.rates, span, per } };
+    gap: { from: now - 30 * min, to: now }, rates: { ...view.rates, span, per } };
 }
 const labRose = (rose) => (labPrefs.state === 'stopped' && rose ? steadyNow() - 22 * 60000 : rose);
 // Not now: the numbers stay, the light goes out.
@@ -288,12 +299,8 @@ function labCorner(corner, type) {
 }
 
 // ---- under the Board: only the skirmish, only this map ------------------------------
-// The skirmish on screen began here: two hours each, counted from the week's start.
-function labSince() {
-  const start = Date.parse(labMap.match.start_time);
-  const block = 2 * 60 * 60 * 1000;
-  return missedHhmm(start + Math.floor((steadyNow() - start) / block) * block);
-}
+// Where the count on screen begins: the turn, or when the data came back.
+function labSince() { return labHour(labStep().since); }
 function labScope(r) {
   const head = labEl('div', 'lab-scope');
   head.dataset.type = r.type;
@@ -309,7 +316,7 @@ function labUnder(r, design) {
   box.append(labScope(r));
   const body = labEl('div', 'lab-under-body');
   box.append(body);
-  if (labEmpty(r)) { body.append(labEl('p', 'lab-none', `No kills on ${MAP_TAB_NAME[r.type]} yet this skirmish.`)); return box; }
+  if (labEmpty(r)) { body.append(labEl('p', 'lab-none', `No kills on ${MAP_TAB_NAME[r.type]} ${labStep().since === LAB_LATE ? `since ${labSince()}` : 'yet this skirmish'}.`)); return box; }
   const order = labOrder();
   const team = (i) => { const t = labEl('span', `lab-team-name own-${LAB_SIDES[i]}`, labName(i)); t.title = labName(i); return t; };
   // The K/D window's own sword and skull (js/stat-popovers.js), a fixed drawing.
@@ -359,7 +366,7 @@ function labPane() {
   const label = labMap.board.querySelector('.wvw-board-head .wvw-board-team');
   // The switch in the panel: heldWords (js/maps.js) picks the words, so nothing writes the others in between.
   if (label && !label.children.length && label.textContent !== heldWords()) label.textContent = heldWords();
-  const key = JSON.stringify([under, labPrefs.moment, labMap.current, labOrder(), labSides(), labSince()]);
+  const key = JSON.stringify([under, labPrefs.turn, labPrefs.moment, labMap.current, labOrder(), labSides(), labSince()]);
   if (key !== labDrawn || (labBox && !labBox.isConnected)) {
     labDrawn = key;
     if (labBox) labBox.remove();
@@ -551,6 +558,37 @@ function labReset() {
   }
 }
 
-labPanel = labBuildPanel();
-labPaintPanel();
-labRepaint();
+// The steps, in a strip at the foot of the screen: the only control of this round.
+function labStrip() {
+  const root = labEl('div', 'lab-strip');
+  root.setAttribute('role', 'group');
+  root.setAttribute('aria-label', 'Lab: skirmish turn with the game data stopped');
+  root.addEventListener('click', (e) => e.stopPropagation());
+  // The map pop-over marks the rest of <body> inert while it is open.
+  new MutationObserver(() => { if (root.inert) root.inert = false; }).observe(root, { attributes: true, attributeFilter: ['inert'] });
+  const say = labEl('p', 'lab-strip-say');
+  say.setAttribute('role', 'status');
+  const paint = () => {
+    const n = labPrefs.turn;
+    labPrefs.state = labStep().state;
+    labPrefs.moment = labStep().moment || 'one';
+    say.replaceChildren(labEl('b', '', `${n + 1}/${LAB_STEPS.length} · ${labHour(labStep().at)}`), labEl('span', '', labStep().say));
+    back.disabled = n === 0;
+    next.disabled = n === LAB_STEPS.length - 1;
+    labRepaint();
+  };
+  const key = (text, name, by) => {
+    const b = labEl('button', 'lab-strip-key', text);
+    b.type = 'button';
+    b.tabIndex = -1;
+    b.setAttribute('aria-label', name);
+    b.addEventListener('click', () => { labPrefs.turn = Math.min(LAB_STEPS.length - 1, Math.max(0, labPrefs.turn + by)); paint(); });
+    return b;
+  };
+  const back = key('\u2039', 'Previous step', -1);
+  const next = key('\u203a', 'Next step', 1);
+  root.append(back, say, next);
+  document.body.append(root);
+  paint();
+}
+if (typeof MutationObserver === 'function') labStrip();

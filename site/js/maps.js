@@ -2375,7 +2375,7 @@ function renderObjectiveDetail(panel, p, match) {
 }
 
 // ---- the "What happened" block (its state: js/maps-early.js) -------------
-const missedHhmm = hourText;
+const missedHhmm = (ms) => hourText(labShift(ms)); // LAB (never merged)
 
 // " yesterday" (to follow the hour) when `ms` falls on the calendar day before `ref`'s, in the visitor's clock.
 function missedDay(ms, ref) {
