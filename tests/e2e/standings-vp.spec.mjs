@@ -135,7 +135,7 @@ test.describe('a skirmish ends while the tab is away', () => {
       .toBeLessThan(tl.skirmishAt(FOCUS, back));
     expect(newest.victory_points, 'the state: the mark moved the VP').not.toEqual(older.victory_points);
     const side = c => page.locator(`.standing-match[data-match-id="${FOCUS}"] .side-${c}`);
-    const activity = async c => (await side(c).locator('.standing-side-stats .stat-value').nth(1).evaluate(el => el.firstChild.nodeValue)).trim();
+    const activity = async c => (await side(c).locator('.standing-side-stats .stat-value').nth(2).evaluate(el => el.firstChild.nodeValue)).trim();
     const before = await activity('red');
     const away = wvw.recordedAt + back - await wvw.now();
     await awayAndBack(page, wvw, away, { othersSeen: true });

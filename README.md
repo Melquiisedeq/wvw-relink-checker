@@ -29,7 +29,7 @@ reset times, tier standings and live maps that show where the fighting is, for e
 | 🗺️ | **Live maps** — all four battlegrounds, showing where the fighting is |
 | 🔥 | **Highlights** — the hottest fight, busiest map, closest match and the week's leaders, per region |
 | 📰 | **Game updates** — the WvW lines of the game's update notes, from its wiki |
-| 📈 | **Match detail** — skirmish scores block by block, where each tier's VP race is heading, the week's points by map, per-map K/D, the alliances on each NA team |
+| 📈 | **Match detail** — skirmish scores block by block, where each tier's VP race is heading, the week's points by map, each team's captures, per-map K/D, the alliances on each NA team |
 | ⏱️ | **Timers** — weekly reset, relink and season lockout, each with its own warning beforehand |
 
 ## 🚀 How to use

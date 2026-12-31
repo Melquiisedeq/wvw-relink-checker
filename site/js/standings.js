@@ -1059,12 +1059,40 @@ function appendStatKey(value, key) {
   value.parentNode.classList.add('has-key');
 }
 
+// A team's points from captures this week, by our copy's count; from 100k on with no decimal, which a phone's cell has no
+// room for.
+function capturesText(match, color) {
+  const taken = latestTakenFor(match)?.taken;
+  if (!taken) return '–';
+  const n = taken.points[color];
+  return n >= 99950 ? `${Math.round(n / 1000)}k` : formatCompact(n);
+}
+
+function patchCaptures(value, match, color, leaders) {
+  setLeadText(value, capturesText(match, color));
+  value.classList.toggle('stat-leader', leaders.captures === color);
+  rebindPopoverMatch(value.querySelector('.captures-btn'), match);
+}
+
+// The count moves without a newer body, also under an open window, which holds the board still: the cards, the window
+// and the Highlights take it together, or two of them show different numbers.
+function paintTakenCounts() {
+  for (const btn of document.querySelectorAll('.captures-btn')) {
+    const match = popoverMatches.get(btn);
+    patchCaptures(btn.parentNode, match, sideColorOf(btn.closest('.standing-side')), getStatLeaders(match));
+  }
+  activePopover?.capturesAgain?.();
+  if (typeof paintHighlights === 'function') paintHighlights(); // js/highlights.js, once loaded
+}
+
 function buildStandingStats(match, color, stats) {
   const { kills, deaths, kd, skirmish, serverName, leaders } = stats;
 
   const statPairs = [];
   let skirmishIndex = -1;
   if (skirmish !== null) { skirmishIndex = statPairs.length; statPairs.push(['Skirmish', formatCompact(skirmish)]); }
+  const capturesIndex = statPairs.length;
+  statPairs.push(['Captures', capturesText(match, color)]);
   const activityIndex = statPairs.length;
   statPairs.push(['Activity', formatCompact(kills + deaths)]);
   const kdIndex = statPairs.length;
@@ -1077,6 +1105,8 @@ function buildStandingStats(match, color, stats) {
     appendStatKey(values[skirmishIndex], buildSkirmishTrendButton(serverName, match, color));
     if (leaders.skirmish === color) markStatLeader(values[skirmishIndex]);
   }
+  if (leaders.captures === color) markStatLeader(values[capturesIndex]);
+  appendStatKey(values[capturesIndex], buildCapturesButton(serverName, match));
   if (leaders.activity === color) markStatLeader(values[activityIndex]);
   appendStatKey(values[activityIndex], buildActivityInfoButton(serverName, match, color));
 
@@ -1229,6 +1259,7 @@ function patchStandingSide(match, color, side, rankByColor, leaders, leaderScore
   const values = side.querySelectorAll('.standing-side-stats .stat-value');
   let i = 0;
   const skirmishValue = skirmish !== null ? values[i++] : null;
+  const capturesValue = values[i++];
   const activityValue = values[i++];
   const kdValue = values[i++];
   if (skirmishValue) {
@@ -1236,6 +1267,7 @@ function patchStandingSide(match, color, side, rankByColor, leaders, leaderScore
     skirmishValue.classList.toggle('stat-leader', leaders.skirmish === color);
     rebindPopoverMatch(skirmishValue.querySelector('.activity-btn'), match);
   }
+  patchCaptures(capturesValue, match, color, leaders);
   setLeadText(activityValue, formatCompact(kills + deaths));
   activityValue.classList.toggle('stat-leader', leaders.activity === color);
   rebindPopoverMatch(activityValue.querySelector('.activity-info-btn'), match);

@@ -1,7 +1,8 @@
 // Nothing past the screen's edge: the page at 320, 360 and 390 px, in four fonts, at rest, after a guild search, with
 // a tier's map open, and with the teams notice up, a favorite guild marked in all of them; and at 360 px (and 320 in DejaVu Sans) with the text at 130 %, and
 // then each popover and the relink bar's bubble open inside the screen. At 320 and 360 px each team's stats also stay
-// on one line. At 560, 640 and 720 px no team name is cut.
+// on two lines. At 560, 640 and 720 px no team name is cut. A week's widest numbers stay in their cells from a phone to
+// 1920 px, and in the captures window no team name breaks inside a word.
 //
 // The text at 130 % is what a phone's browser does with it: the page zoom grows, so the viewport shrinks to width and
 // height / 1.3 CSS px, and innerWidth, vw and the popover placement follow. That is a mobile viewport of that size
@@ -14,9 +15,9 @@
 import { test, expect } from './support/fixtures.mjs';
 import { pastEdge } from './support/edge.mjs';
 import { openMap, phone, relinkWorld, search } from './support/steps.mjs';
-import { HOUR, favoriteGuild } from './support/scenarios.mjs';
+import { HOUR, copyTaken, favoriteGuild, opened } from './support/scenarios.mjs';
 
-import { raiseNotice } from './support/page.mjs';
+import { allTeamNames, raiseNotice } from './support/page.mjs';
 
 const ZOOM = 1.3;
 // The relink bar up, so that its blocks, which open the bubble, are on the page.
@@ -73,7 +74,8 @@ async function inside(page, locator, what) {
 
 // The popover does not scroll sideways, each row of headline figures fills its width with every number inside
 // its box, a total's label is whole, the K/D title takes two lines at most, the column words and a map's
-// numbers sit against the right edge, and each column of numbers ends on one line down the rows.
+// numbers sit against the right edge, each column of numbers ends on one line down the rows, and a team's
+// captures stay inside its box.
 async function noSideways(pop, what) {
   const m = await pop.evaluate(e => {
     const edge = e.getBoundingClientRect().left + e.clientLeft + e.clientWidth, bad = [];
@@ -86,6 +88,12 @@ async function noSideways(pop, what) {
       }
       const end = figures.getBoundingClientRect().right;
       for (const right of rows.values()) if (Math.abs(right - end) > 0.5) bad.push(`a row of figures ends at ${Math.round(right)}, not at ${Math.round(end)}`);
+    }
+    for (const own of e.querySelectorAll('.captures-team b, .captures-name, .captures-one b')) {
+      const r = document.createRange(), box = own.parentNode.getBoundingClientRect();
+      r.selectNodeContents(own);
+      const text = r.getBoundingClientRect();
+      if (text.left < box.left - 0.5 || text.right > box.right + 0.5 || own.scrollWidth > own.clientWidth + 1 && own.clientWidth) bad.push(`${own.textContent}: past its box, or cut`);
     }
     for (const l of e.querySelectorAll('.pop-bar-total .pop-bar-label')) if (l.scrollWidth > l.clientWidth) bad.push(`${l.textContent}: cut`);
     for (const t of e.querySelectorAll('.pop-section:has(.pop-kd-nums) .pop-section-title')) {
@@ -116,9 +124,9 @@ async function kdRowsOnOneLine(page, name) {
   await expect(page.locator('.info-popover')).toHaveCount(0);
 }
 
-// Each team's stats on one line (two rows under 280 px, where three cells and their keys do not fit one): the cells side by side, each label on one line and uncut, each number on
+// Each team's stats on two lines, two cells side by side: each label on one line and uncut, each number on
 // one line with its key beside it, both inside the cell.
-const statLines = (page, rows) => page.evaluate(rows => {
+const statLines = page => page.evaluate(() => {
   const bad = [];
   const lines = el => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map(b => Math.round(b.top))).size; };
   for (const line of document.querySelectorAll('.standing-side-stats')) {
@@ -126,7 +134,7 @@ const statLines = (page, rows) => page.evaluate(rows => {
     const cells = [...line.querySelectorAll('.stat-cell')];
     const tops = cells.map(c => c.getBoundingClientRect().top).sort((a, b) => a - b);
     const rowCount = tops.filter((t, i) => i === 0 || t - tops[i - 1] > 1).length;
-    if (rowCount > rows) bad.push(`${name}: the cells on ${rowCount} lines, ${rows} at most`);
+    if (rowCount !== 2) bad.push(`${name}: the cells on ${rowCount} lines, not 2`);
     for (const cell of cells) {
       const label = cell.querySelector('.stat-label'), value = cell.querySelector('.stat-value'), key = value.querySelector('button');
       const what = `${name}, ${label.textContent.trim()}`;
@@ -140,7 +148,7 @@ const statLines = (page, rows) => page.evaluate(rows => {
     }
   }
   return bad;
-}, rows);
+});
 
 // The board's PPT column inside the board with a row picked, at its longest: three digits, beside cells of two.
 async function boardFits(page, name) {
@@ -187,6 +195,10 @@ async function popoversInside(page, wvw, name) {
   await open(page.getByRole('button', { name: /^Show K\/D by map for / }).locator('visible=true').first(), 'K/D');
   await noSideways(pop, `${name}: K/D`);
   await close();
+  await open(page.getByRole('button', { name: /^Show captures of / }).locator('visible=true').first(), 'the captures');
+  await expect(pop.getByText('Castle'), `${name}: the captures by type`).toBeVisible();
+  await noSideways(pop, `${name}: the captures`);
+  await close();
   await open(page.getByRole('button', { name: /^What is Activity for / }).locator('visible=true').first(), 'Activity');
   await noSideways(pop, `${name}: Activity`);
   await close();
@@ -206,72 +218,84 @@ async function popoversInside(page, wvw, name) {
   await page.keyboard.press('Escape');
 }
 
-for (const { width, font, zoom, name } of CASES) {
-  test(`nothing past the edge, ${name}`, async ({ page, wvw }) => {
-    const screen = zoom ? Math.round(width / zoom) : width;
-    if (zoom) {
-      await phone(page, screen, { exact: false, height: Math.round(800 / zoom) });
-      await relinkWorld(page, wvw, BAR);
-    } else await page.setViewportSize({ width, height: 800 });
-    await favoriteGuild(page);
-    await page.goto(wvw.url);
-    if (zoom) await expect.poll(() => page.evaluate(() => innerWidth), { message: `the ${screen} px screen of the text at 130 %` }).toBe(screen);
-    await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
-    await expect(page.locator('#standingsGridEU > .standing-match')).toHaveCount(wvw.tiers.EU);
-    await expect(page.locator('.fav-mine .fav-crest svg'), 'the favorite guild on its card').toBeVisible();
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('DOM.enable');
-    await cdp.send('CSS.enable');
-    const painted = async () => {
-      // Fonts are reported for what has been laid out and painted.
-      await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-      const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
-      const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#guildInput' });
-      const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
-      return fonts.map(f => f.familyName).sort();
-    };
-    const before = await painted();
-    // A constructed sheet: the page's CSP refuses an inline <style>.
-    if (font.css) {
-      await page.evaluate(css => {
-        const sheet = new CSSStyleSheet();
-        sheet.replaceSync(css);
-        document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-      }, `*, *::before, *::after { font-family: ${font.css} !important; }`);
-    }
-    const families = await painted();
-    if (font.painted) expect(families, `the fonts Chrome painted the page with, wanted ${font.painted}`).toContain(font.painted);
-    else if (font.css) expect(families, `the fonts Chrome painted with under ${font.name}, the same as the default's`).not.toEqual(before);
-    await fits(page, wvw, `${name}, at rest`, screen);
-    if (width <= 360) expect(await statLines(page, screen < 280 ? 2 : 1), `${name}: stats past their lines`).toEqual([]);
-    await reachable(page, page.locator('.fav-off'), `${name}: the favorite guild's heart`);
-    if (!zoom && width === 320) await kdRowsOnOneLine(page, name);
-    await search(page, wvw.guilds[0]);
-    await fits(page, wvw, `${name}, after a search`, screen);
-    await openMap(page, wvw, page.locator('.tier-map-btn').first());
-    await fits(page, wvw, `${name}, map open`, screen);
-    // Whole on the screen, and at 100 % 94 % of its width: a narrower cap would shrink it.
-    const box = await page.locator('.info-popover').evaluate(e => { const b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, width: b.width, vw: innerWidth, vh: innerHeight }; });
-    expect(box.top, `${name}: the map's top`).toBeGreaterThanOrEqual(0);
-    expect(box.bottom, `${name}: the map's bottom, of ${box.vh} px`).toBeLessThanOrEqual(box.vh);
-    expect(box.left, `${name}: the map's left`).toBeGreaterThanOrEqual(0);
-    expect(box.right, `${name}: the map's right, of ${box.vw} px`).toBeLessThanOrEqual(box.vw);
-    if (!zoom) expect(box.width, `${name}: the map's width`).toBeCloseTo(box.vw * 0.94, 0);
-    await boardFits(page, name);
-    await page.keyboard.press('Escape');
-    await expect(page.locator('.info-popover-backdrop'), 'the map\'s popover closed').toHaveCount(0);
-    if (zoom) await popoversInside(page, wvw, name);
-    await raiseNotice(page);
-    await expect(page.locator('#teamsNotice')).toBeVisible();
-    await fits(page, wvw, `${name}, teams notice up`, screen);
-    await reachable(page, page.locator('.teams-notice-close'), `${name}: the notice's close button`);
-    await reachable(page, page.locator('#runBtn'), `${name}: the Check button`);
-    await reachable(page, page.locator('#standingsGridNA > .standing-match').first(), `${name}: a standings card`);
-  });
-}
+test.describe('every edge', () => {
+  // Our copy brings the captures, and only a timeline serves it.
+  test.use({ timeline: opened() });
 
-// A tier narrower than 210 px keeps two rows of stats: with wide numbers one row puts the K/D key past
-// its side's clip-path, where it takes no touch. The recorded numbers are short, so the wide ones go in the text.
+  for (const { width, font, zoom, name } of CASES) {
+    test(`nothing past the edge, ${name}`, async ({ page, wvw }) => {
+      const screen = zoom ? Math.round(width / zoom) : width;
+      if (zoom) {
+        await phone(page, screen, { exact: false, height: Math.round(800 / zoom) });
+        await relinkWorld(page, wvw, BAR);
+      } else await page.setViewportSize({ width, height: 800 });
+      await favoriteGuild(page);
+      // Numbers as wide as a week's end brings, in the cards and in the window.
+      // relinkWorld moves the week: a count of another week is not shown.
+      await copyTaken(page, wvw, { count: (e, taken) => {
+        if (zoom) e.start = Date.parse(e.body.start_time = new Date(wvw.opensAt + BAR.na.start).toISOString());
+        return { ...taken, points: { red: 188888, blue: 88888, green: 128888 },
+          types: Object.fromEntries(['camp', 'tower', 'keep', 'castle'].map(t => [t, { red: 3888, blue: 2888, green: 2088 }])) };
+      } });
+      await page.goto(wvw.url);
+      if (zoom) await expect.poll(() => page.evaluate(() => innerWidth), { message: `the ${screen} px screen of the text at 130 %` }).toBe(screen);
+      await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
+      await expect(page.locator('#standingsGridEU > .standing-match')).toHaveCount(wvw.tiers.EU);
+      await expect(page.locator('.fav-mine .fav-crest svg'), 'the favorite guild on its card').toBeVisible();
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('DOM.enable');
+      await cdp.send('CSS.enable');
+      const painted = async () => {
+        // Fonts are reported for what has been laid out and painted.
+        await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+        const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#guildInput' });
+        const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
+        return fonts.map(f => f.familyName).sort();
+      };
+      const before = await painted();
+      // A constructed sheet: the page's CSP refuses an inline <style>.
+      if (font.css) {
+        await page.evaluate(css => {
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync(css);
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+        }, `*, *::before, *::after { font-family: ${font.css} !important; }`);
+      }
+      const families = await painted();
+      if (font.painted) expect(families, `the fonts Chrome painted the page with, wanted ${font.painted}`).toContain(font.painted);
+      else if (font.css) expect(families, `the fonts Chrome painted with under ${font.name}, the same as the default's`).not.toEqual(before);
+      await fits(page, wvw, `${name}, at rest`, screen);
+      expect(await statLines(page), `${name}: stats past their lines`).toEqual([]);
+      await reachable(page, page.locator('.fav-off'), `${name}: the favorite guild's heart`);
+      if (!zoom && width === 320) await kdRowsOnOneLine(page, name);
+      await search(page, wvw.guilds[0]);
+      await fits(page, wvw, `${name}, after a search`, screen);
+      await openMap(page, wvw, page.locator('.tier-map-btn').first());
+      await fits(page, wvw, `${name}, map open`, screen);
+      // Whole on the screen, and at 100 % 94 % of its width: a narrower cap would shrink it.
+      const box = await page.locator('.info-popover').evaluate(e => { const b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, width: b.width, vw: innerWidth, vh: innerHeight }; });
+      expect(box.top, `${name}: the map's top`).toBeGreaterThanOrEqual(0);
+      expect(box.bottom, `${name}: the map's bottom, of ${box.vh} px`).toBeLessThanOrEqual(box.vh);
+      expect(box.left, `${name}: the map's left`).toBeGreaterThanOrEqual(0);
+      expect(box.right, `${name}: the map's right, of ${box.vw} px`).toBeLessThanOrEqual(box.vw);
+      if (!zoom) expect(box.width, `${name}: the map's width`).toBeCloseTo(box.vw * 0.94, 0);
+      await boardFits(page, name);
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.info-popover-backdrop'), 'the map\'s popover closed').toHaveCount(0);
+      if (zoom) await popoversInside(page, wvw, name);
+      await raiseNotice(page);
+      await expect(page.locator('#teamsNotice')).toBeVisible();
+      await fits(page, wvw, `${name}, teams notice up`, screen);
+      await reachable(page, page.locator('.teams-notice-close'), `${name}: the notice's close button`);
+      await reachable(page, page.locator('#runBtn'), `${name}: the Check button`);
+      await reachable(page, page.locator('#standingsGridNA > .standing-match').first(), `${name}: a standings card`);
+    });
+  }
+});
+
+// In a tier narrower than 210 px each label goes over its number: beside a wide one it puts the key past its
+// side's clip-path, where it takes no touch. The recorded numbers are short, so the wide ones go in the text.
 test('every stat key takes a touch on a 263 px screen, with wide numbers in DejaVu Sans', async ({ page, wvw }) => {
   await phone(page, 263, { exact: false, height: Math.round(800 / ZOOM) });
   await relinkWorld(page, wvw, BAR);
@@ -287,7 +311,7 @@ test('every stat key takes a touch on a 263 px screen, with wide numbers in Deja
   await page.evaluate(() => {
     for (const cell of document.querySelectorAll('.standing-side-stats .stat-cell')) {
       const label = cell.querySelector('.stat-label').textContent.trim();
-      const wide = { Activity: '199.9k', 'K/D': '10.25' }[label];
+      const wide = { Captures: '99.9k', Activity: '199.9k', 'K/D': '10.25' }[label];
       if (wide) cell.querySelector('.stat-value').firstChild.nodeValue = wide;
     }
   });
@@ -297,7 +321,105 @@ test('every stat key takes a touch on a 263 px screen, with wide numbers in Deja
   for (let i = 0; i < n; i++) await reachable(page, keys.nth(i), `stat key ${i + 1} of ${n}`);
   // A repaint of the rows would have wiped the wide text and let the narrow limit pass.
   const text = await page.locator('.standing-side-stats .stat-value').allTextContents();
-  expect(text.some(t => t.includes('199.9k')) && text.some(t => t.includes('10.25')), 'the wide numbers still on the page').toBe(true);
+  expect(text.some(t => t.startsWith('99.9k')) && text.some(t => t.includes('199.9k')) && text.some(t => t.includes('10.25')), 'the wide numbers still on the page').toBe(true);
+});
+
+const usingFont = (page, css) => page.evaluate(family => {
+  const sheet = new CSSStyleSheet();
+  if (family) sheet.replaceSync(`*, *::before, *::after { font-family: ${family} !important; }`);
+  document.adoptedStyleSheets = [sheet];
+}, css);
+
+// A week's widest numbers in every team's cells: each label whole, each number and key inside their cell and clear of
+// each other, of the label and of the next cell.
+const wideStats = page => page.evaluate(() => {
+  const bad = [], box = e => e.getBoundingClientRect();
+  const text = node => { const r = document.createRange(); r.selectNodeContents(node); return box(r); };
+  for (const line of document.querySelectorAll('.standing-side-stats')) {
+    const cells = [...line.querySelectorAll('.stat-cell')].map(cell => {
+      const label = cell.querySelector('.stat-label'), value = cell.querySelector('.stat-value');
+      const what = label.textContent.trim();
+      value.firstChild.nodeValue = { Skirmish: '10.4k', Captures: '99.9k', Activity: '199.9k', 'K/D': '10.25' }[what];
+      return { what, cell, label, num: value.firstChild, key: value.querySelector('button') };
+    });
+    cells.forEach(({ what, cell, label, num, key }, i) => {
+      const c = box(cell), l = text(label.firstChild), n = text(num), k = box(key), next = cells[i + 1];
+      if (label.scrollWidth > label.clientWidth) bad.push(`${what}: the label cut`);
+      if (n.left < c.left + 2 || k.right > c.right + 0.5) bad.push(`${what}: past its cell, ${Math.round(c.left + 2 - n.left)} px left, ${Math.round(k.right - c.right)} px right`);
+      if (k.left - n.right < 1) bad.push(`${what}: the number touches its key`);
+      if (l.bottom > n.top + 4 && n.left - l.right < 3) bad.push(`${what}: the number ${(n.left - l.right).toFixed(1)} px from its label`);
+      if (next && Math.abs(box(next.cell).top - c.top) < 2 && box(next.cell).left < c.right) bad.push(`${what}: its cell over the next`);
+    });
+  }
+  return [...new Set(bad)];
+});
+
+test('the widest numbers of a week stay in their cells, on a phone and in every arrangement of a computer', async ({ page, wvw }) => {
+  await page.goto(wvw.url);
+  await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
+  const tier = () => page.locator('#standingsGridNA > .standing-match').first().evaluate(e => { const cs = getComputedStyle(e); return e.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); });
+  const screens = [];
+  for (const width of [360, 390, 768, 1280, 1400, 1500, 1920]) for (const zoom of [1, ZOOM]) screens.push({ width: Math.round(width / zoom), name: `${width} px at ${zoom * 100} %` });
+  // The first width of the two arrangements in one line.
+  for (const t of [380, 645]) {
+    let width = t;
+    await expect.poll(async () => {
+      await page.setViewportSize({ width, height: 800 });
+      const left = t - await tier();
+      width += left;
+      return left;
+    }, { message: `a screen with tiers of ${t} px` }).toBe(0);
+    screens.push({ width, name: `a tier of ${t} px` });
+  }
+  const bad = {};
+  for (const font of FONTS.slice(0, 2)) {
+    await usingFont(page, font.css);
+    for (const s of screens) {
+      await page.setViewportSize({ width: s.width, height: 800 });
+      await wvw.settle();
+      const found = await wideStats(page);
+      if (found.length) bad[`${s.name}, ${font.name}`] = found;
+    }
+  }
+  expect(bad).toEqual({});
+});
+
+test.describe('the captures window', () => {
+  test.use({ timeline: opened(), clock: 'playwright' });
+
+  test('no team name breaks inside a word at 320, 360 and 390 px, nor with the text at 130 %', async ({ page, wvw }) => {
+    await copyTaken(page, wvw);
+    await page.goto(wvw.url);
+    const pop = page.locator('.info-popover');
+    const names = await allTeamNames(page), broken = {};
+    for (const zoom of [1, ZOOM]) for (const width of WIDTHS) {
+      await page.setViewportSize({ width: Math.round(width / zoom), height: Math.round(800 / zoom) });
+      await wvw.settle();
+      await page.getByRole('button', { name: /^Show captures of / }).locator('visible=true').first().click();
+      await expect(pop.locator('.captures-name')).toHaveCount(3);
+      for (const font of FONTS.slice(0, 2)) {
+        await usingFont(page, font.css);
+        const bad = await pop.locator('.captures-name').first().evaluate((el, all) => {
+          const out = [], box = el.parentNode.getBoundingClientRect();
+          for (const name of all) {
+            el.textContent = name;
+            for (const word of name.matchAll(/\S+/g)) {
+              const r = document.createRange();
+              r.setStart(el.firstChild, word.index);
+              r.setEnd(el.firstChild, word.index + word[0].length);
+              const b = r.getBoundingClientRect();
+              if (r.getClientRects().length > 1 || b.left < box.left || b.right > box.right) out.push(`${name}: ${word[0]}`);
+            }
+          }
+          return out;
+        }, names);
+        if (bad.length) broken[`${width} px at ${zoom * 100} %, ${font.name}`] = bad;
+      }
+      await page.keyboard.press('Escape');
+      await expect(pop).toHaveCount(0);
+    }
+    expect(broken).toEqual({});
+  });
 });
 
 // Between a phone and the column's full width a tier is too narrow for a row's one-line arrangement: a long team
@@ -321,9 +443,9 @@ test('no team name is cut at 560, 640 and 720 px, in DejaVu Sans', async ({ page
   }
 });
 
-// Beside the centre a tier is at its narrowest of a computer: the longest name fits whole beside a four-digit VP,
-// with room between its guilds key and the VP's box.
-test('the longest team name is whole and clear of a four-digit VP at 1400 and 1500 px, in Liberation Sans', async ({ page, wvw }) => {
+// A computer's two arrangements, the numbers beside the name (1280 px) and under it: the longest name fits whole
+// with a four-digit VP, and clear of its box.
+test('the longest team name is whole and clear of a four-digit VP at 1280, 1400 and 1500 px, in Liberation Sans', async ({ page, wvw }) => {
   await page.goto(wvw.url);
   await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
   await page.evaluate(() => {
@@ -331,7 +453,7 @@ test('the longest team name is whole and clear of a four-digit VP at 1400 and 15
     sheet.replaceSync("*, *::before, *::after { font-family: 'Liberation Sans' !important; }");
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   });
-  for (const width of [1400, 1500]) {
+  for (const width of [1280, 1400, 1500]) {
     await page.setViewportSize({ width, height: 800 });
     await wvw.settle();
     const row = await page.locator('#standingsGridNA .standing-side').first().evaluate(side => {

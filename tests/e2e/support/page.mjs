@@ -237,9 +237,10 @@ export const openMapMatchId = page => page.evaluate(() => tierMapButtons.get(act
 export const summaryReadAt = page => page.evaluate(() => latestSummaryAt);
 
 // ---- weeks and line-ups -----------------------------------------------------
-// The name the page gives the team `id` (a string), and of each of `ids`.
+// The name the page gives the team `id` (a string), of each of `ids`, and of every team.
 export const teamName = (page, id) => page.evaluate(i => getTeamName(i), id);
 export const teamNames = (page, ids) => page.evaluate(t => t.map(getTeamName), ids);
+export const allTeamNames = (page) => page.evaluate(() => Object.values(TEAM_NAMES));
 
 // The match the page keeps for team `t`, and whether it keeps one for `t` (a string or its number).
 export const teamMatchKept = (page, t) => page.evaluate(i => teamToMatchId.get(i), t);

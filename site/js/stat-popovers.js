@@ -1,5 +1,6 @@
 'use strict';
-// Stat popovers: K/D by map, the skirmish score trend chart, and what Activity means (pieces from popover-parts.js).
+// The windows of a card's numbers, from the pieces in popover-parts.js: K/D by map, the skirmish trend, what Activity means,
+// and the captures, drawn by js/captures.js.
 
 // Drawn, not typed: emoji land in different system fonts with different baselines.
 // "swords" and "skull" from Lucide (https://lucide.dev), ISC licence:
@@ -212,6 +213,43 @@ function buildMapKdButton(serverName, match, color) {
       (popover, shown) => renderMapKdPopoverContent(popover, serverName, shown, color));
   });
   return btn;
+}
+
+function buildCapturesButton(serverName, match) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'icon-btn captures-btn';
+  btn.setAttribute('aria-label', `Show captures of ${serverName}`);
+  btn.title = `Show captures of ${serverName}`;
+  markPopoverTrigger(btn);
+  btn.innerHTML = '<svg width="13" height="13"' + GLYPH_ATTRS
+    + '<path d="M5 22V3"/><path d="M5 4h13l-3.5 4.5L18 13H5z" fill="currentColor" fill-opacity=".35"/></svg>';
+  popoverMatches.set(btn, match);
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openCaptures(btn, serverName);
+  });
+  return btn;
+}
+
+// js/captures.js draws it, read on the first tap.
+function openCaptures(btn, serverName) {
+  openFollowed(btn, `${serverName} captures`, (popover, shown) => {
+    popover.classList.add('captures');
+    popHeader(popover, `${serverName} · Captures`);
+    let fill = (box) => box.appendChild(popNote('Loading…'));
+    let body = shown;
+    const draw = popBody(popover, shown, (box, match) => fill(box, match));
+    const become = (next) => {
+      fill = next;
+      if (popover.isConnected) { draw(body); positionPopover(popover, btn); }
+    };
+    // The count can move with no newer body (paintTakenCounts, js/standings.js).
+    popover.capturesAgain = () => redrawInPlace(popover, btn, () => draw(body));
+    readLate('js/captures.js', 'css/captures.css').then(() => become(showCaptures))
+      .catch(() => become((box) => box.appendChild(popNote("Couldn't load, try again"))));
+    return (next) => { body = next; draw(next); };
+  });
 }
 
 // Which skirmish block the match is in, and how far through it (blocks are two hours

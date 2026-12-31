@@ -272,12 +272,14 @@ function dateKeptBack(kept, at, withKills = kept.killsAt <= kept.at) {
 const latestBodyAt = new WeakMap();
 // "match id:start" (ms) -> { at, taken }: the newest count our copy served for that week, as of `at` (ms, 0 unreadable).
 // `taken`: {points, flips} by colour, `maps` {map id: objectives taken in the 30 min up to `at`} and `by`,
-// {map id: those of them by colour}, when it came. Kept by the match and its week, not by the body: a body the game
+// {map id: those of them by colour}, when it came, and `types`, the week's captures of each type by colour, only when
+// the copy has them whole. Kept by the match and its week, not by the body: a body the game
 // gives later, further along, has no count of its own (latestTakenFor), and a new week's count can come while the body
 // of the last one is on show. `taken` null: the copy's entry had no count.
 const latestTaken = new Map();
 let latestTakenMoved = false;   // a count changed since the last offer (offerLatest)
 const TAKEN_MAPS_MAX = 12;
+const TAKEN_TYPES = ['camp', 'tower', 'keep', 'castle'];
 function latestTakenOf(t) {
   const count = (o, max) => !!o && typeof o === 'object' && COLORS.every((c) => Number.isSafeInteger(o[c]) && o[c] >= 0 && o[c] <= max);
   const isMaps = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
@@ -292,7 +294,9 @@ function latestTakenOf(t) {
       if (/^\d{1,5}$/.test(id) && count(o, 1e4)) by[id] = { red: o.red, blue: o.blue, green: o.green };
     }
   }
-  return { points: t.points, flips: t.flips, maps, by };
+  const taken = { points: t.points, flips: t.flips, maps, by };
+  if (isMaps(t.types) && TAKEN_TYPES.every((type) => count(t.types[type], 1e9))) taken.types = t.types;
+  return taken;
 }
 // `e`: a copy's entry, its id and start already checked.
 function latestTakenKeep(e) {
@@ -1031,9 +1035,9 @@ function offerLatest(bodies) {
   const out = new Map();
   const offered = bodies.filter((b) => newestMatches.has(b.id) && !copyWeekHeldBack(b, bodies));
   for (const body of offered) out.set(body.id, keepNewestMatch(body));
-  if (latestTakenMoved && typeof paintHighlights === 'function') { // js/highlights.js, once loaded
+  if (latestTakenMoved) {
     latestTakenMoved = false;
-    queueMicrotask(paintHighlights);
+    queueMicrotask(paintTakenCounts); // js/standings.js
   }
   return out;
 }
