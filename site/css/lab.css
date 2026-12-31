@@ -136,7 +136,7 @@
 
 /* 1, 2, 3: under the Board */
 .lab-under{
-  margin-bottom:10px;max-width:420px;box-sizing:border-box;overflow:hidden;flex:none;
+  margin-bottom:4px;max-width:420px;box-sizing:border-box;overflow:hidden;flex:none;
   border:1px solid var(--border);border-radius:8px;background:rgba(14,18,24,.6);
   font-size:.78rem;line-height:1.3;font-variant-numeric:tabular-nums;
 }
@@ -198,14 +198,14 @@
 .lab-both{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:1px;}
 .lab-n{display:inline-flex;align-items:center;gap:3px;font-size:.72rem;font-weight:600;color:#c3ccd6;white-space:nowrap;}
 .lab-n svg{width:12px;height:12px;color:#9aa4b2;transform:none;}
-.is-cards .lab-under-body{gap:6px;padding:7px;}
+.is-cards .lab-under-body{gap:5px;padding:5px;}
 .is-cards .lab-c{
   padding:5px 4px 6px;border-radius:6px;border-top:2px solid var(--lab-side);
   background:color-mix(in srgb,var(--lab-side) 11%,rgba(255,255,255,.025));
 }
 @media (max-width:480px){
   .is-cols .lab-under-body{padding-left:2px;padding-right:2px;}
-  .is-cards .lab-under-body{padding:6px;gap:5px;}
+  .is-cards .lab-under-body{padding:5px;gap:4px;}
   .lab-both{gap:6px;}
   .lab-n{font-size:.68rem;gap:2px;}
   .lab-n svg{width:11px;height:11px;}

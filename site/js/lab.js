@@ -328,7 +328,7 @@ const labSides = () => [0, 1, 2].map(labName);
 // What the stacked pane must hold beyond the Board.
 function labRoom() {
   if (!labBox || labBox.classList.contains('is-off')) return 0;
-  return Math.max(0, labBox.offsetHeight + 12 - PANE_ROOM);
+  return Math.max(0, labBox.offsetHeight + 6 - PANE_ROOM);
 }
 const labPaneKey = () => `${labPrefs.under} ${labPrefs.top}`;
 
