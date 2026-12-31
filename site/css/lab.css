@@ -216,3 +216,33 @@
   .lab-n svg{width:10px;height:10px;}
   .lab-scope-kd{font-size:.56rem;}
 }
+
+/* The reset times at the end of the page. */
+.lab-reset-link{
+  position:relative;display:inline-flex;align-items:center;min-height:24px;padding:0 11px;
+  background:none;border:0;box-shadow:none;text-shadow:none;border-radius:4px;
+  color:#8d97a6;font:inherit;font-size:.78rem;font-weight:400;line-height:1.2;cursor:pointer;
+}
+.lab-reset-link:hover,.lab-reset-link[aria-expanded="true"]{color:var(--accent-bright);background:none;filter:none;}
+.lab-reset-link::after{content:'';width:5px;height:5px;margin:-3px 0 0 6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);}
+.lab-reset-link[aria-expanded="true"]::after{margin-top:3px;transform:rotate(225deg);}
+.lab-reset-link + a::before{content:'';position:absolute;left:0;top:50%;width:1px;height:11px;margin-top:-5.5px;background:rgba(154,164,178,.22);}
+.gw2-band-links:has(.lab-reset-link){justify-content:center;row-gap:4px;}
+.reset-times.is-foot{width:auto;max-width:560px;margin:12px auto 4px;padding:0;background:none;border:0;box-shadow:none;text-align:center;}
+.reset-times.is-foot h2{display:none;}
+.reset-times.is-foot .reset-row{justify-content:center;}
+.reset-times.is-foot::before,.reset-times.is-foot::after,.reset-times.is-row::before,.reset-times.is-row::after{display:none;}
+.lab-reset{position:relative;z-index:1;width:calc(100% - 32px);max-width:720px;margin:0 auto 24px;}
+.lab-reset > summary{padding:10px 16px;cursor:pointer;font-size:.82rem;font-weight:600;color:var(--muted);}
+.lab-reset[open] > summary{color:var(--text);}
+.reset-times.is-row{width:auto;max-width:none;margin:0;padding:0 16px 14px;background:none;border:0;box-shadow:none;}
+.reset-times.is-row h2{display:none;}
+.lab-reset-slim{margin:10px 0 0;text-align:center;font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums;}
+.lab-reset-slim b{color:var(--text);font-weight:600;}
+@media (min-width:1400px){.lab-reset{width:min(720px, calc(100% - 824px));}}
+@media (max-width:560px){
+  .lab-reset-link{flex:0 0 100%;justify-content:center;}
+  .lab-reset-link + a::before{display:none;}
+  .lab-reset-slim{font-size:.74rem;}
+}
+.lab-nowrap{white-space:nowrap;}

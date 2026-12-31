@@ -2,7 +2,7 @@
 // LAB (never merged). Who fights whom on each map, the skirmish's K/D and the zerg sign.
 
 const LAB_KEY = 'wvw-lab-v1';
-const LAB_VERSION = 5;          // bump when the defaults change: older saved choices are dropped
+const LAB_VERSION = 6;          // bump when the defaults change: older saved choices are dropped
 // One entry per control, in order. check: a toggle; radio: one of a few; button: an
 // action (a "Simulate…" so the owner sees what a rare event looks like); section: a title.
 const LAB_ITEMS = [
@@ -25,12 +25,16 @@ const LAB_ITEMS = [
   { type: 'radio', key: 'sign', label: 'How it says it', options: {
     line: 'Z1 · Who killed whom', tag: 'Z2 · "Zerg" on the team that lost it', pill: 'Z3 · Only "Zerg fight"', off: 'No sign' }, value: 'line' },
   { type: 'radio', key: 'limit', label: 'Kills of one team on another in 5 min', options: { 20: '20 or more', 25: '25 or more', 30: '30 or more', 40: '40 or more' }, value: '25' },
+  { type: 'section', label: 'WvW reset times, at the end of the page' },
+  { type: 'radio', key: 'reset', label: 'How it shows', options: {
+    now: '0 · Open, as it is today', foot: '1 · A link in the footer, opens on a tap', row: '2 · A closed bar, opens on a tap',
+    slim: '3 · One quiet line in the footer' }, value: 'foot' },
   { type: 'section', label: 'The window of the K/D button' },
   { type: 'check', key: 'kdwin', label: 'With "This skirmish" beside the week', on: true },
 ];
 
 // Called after any change: repaint whatever the prototypes draw.
-function labRepaint() { if (labMap && labMap.pane.isConnected) labMap.refresh(); if (labKdAgain) labKdAgain(); }
+function labRepaint() { if (labMap && labMap.pane.isConnected) labMap.refresh(); if (labKdAgain) labKdAgain(); labReset(); }
 
 const labEl = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -304,16 +308,18 @@ function labMount(map) {
   labDrawn = '';
 }
 
+// The Board adds every map up: it says so while this map's block is there.
+function labAllMaps() {
+  return labPrefs.under !== 'none';
+}
+
 // From paintPane, before the pane is measured: rebuilt only when what it says moved.
 function labPane() {
   if (!labMap || !labMap.pane.isConnected) return;
   const { under } = labPrefs;
   const label = labMap.board.querySelector('.wvw-board-head .wvw-board-team');
-  // The Board adds every map up: it says so while this map's block is under it.
-  if (label && !label.children.length) {
-    const want = under === 'none' ? heldWords() : 'All maps';
-    if ((label.textContent === heldWords() || label.textContent === 'All maps') && label.textContent !== want) label.textContent = want;
-  }
+  // The switch in the panel: heldWords (js/maps.js) picks the words, so nothing writes the others in between.
+  if (label && !label.children.length && label.textContent !== heldWords()) label.textContent = heldWords();
   const key = JSON.stringify([under, labPrefs.moment, labMap.current, labOrder(), labSides(), labSince()]);
   if (key !== labDrawn || (labBox && !labBox.isConnected)) {
     labDrawn = key;
@@ -486,6 +492,52 @@ function labPaintPanel() {
   for (const c of body.querySelectorAll('input[data-toggle]')) c.checked = !!labPrefs[c.dataset.toggle];
   for (const r of body.querySelectorAll('input[type=radio]')) r.checked = labPrefs[r.name.slice(4)] === r.value;
   for (const it of LAB_ITEMS) if (it.cls) document.documentElement.classList.toggle(`lab-${it.key}`, !!labPrefs[it.key]);
+}
+
+// The reset block of index.html, closed or moved. Its text stays in the page either way, which is what a search reads.
+let labResetHome = null;
+function labReset() {
+  const box = document.querySelector('.reset-times');
+  const foot = document.querySelector('.gw2-band');
+  if (!box || !foot) return;
+  if (!labResetHome) { labResetHome = document.createComment('reset'); box.before(labResetHome); }
+  for (const e of document.querySelectorAll('.lab-reset-link, .lab-reset-slim')) e.remove();
+  const old = document.querySelector('details.lab-reset');
+  labResetHome.after(box);
+  if (old) old.remove();
+  const how = labPrefs.reset;
+  box.hidden = how === 'slim' || how === 'foot';
+  box.classList.toggle('is-foot', how === 'foot');
+  box.classList.toggle('is-row', how === 'row');
+  if (how === 'row') {
+    const d = labEl('details', 'lab-reset frame-a');
+    d.append(labEl('summary', '', 'WvW reset times'));
+    labResetHome.after(d);
+    d.append(box);
+  }
+  if (how === 'foot') {
+    const b = labEl('button', 'lab-reset-link', 'WvW reset times');
+    b.type = 'button';
+    b.setAttribute('aria-expanded', 'false');
+    b.addEventListener('click', () => {
+      box.hidden = !box.hidden;
+      b.setAttribute('aria-expanded', String(!box.hidden));
+      if (!box.hidden) box.scrollIntoView({ block: 'nearest' });
+    });
+    foot.querySelector('.gw2-band-links').prepend(b);
+    foot.querySelector('.gw2-band-inner').after(box);
+  }
+  if (how === 'slim') {
+    const now = Date.now();
+    const p = labEl('p', 'lab-reset-slim');
+    p.append('Reset: ');
+    regionOrder().forEach((r, i) => {
+      if (i) p.append(' \u00b7 ');
+      p.append(labEl('b', '', r), ` ${dayHourText(nextResetOf(r, now))}`);
+    });
+    p.append(' ', labEl('span', 'lab-nowrap', 'your time'));
+    foot.querySelector('.gw2-band-inner').after(p);
+  }
 }
 
 labPanel = labBuildPanel();

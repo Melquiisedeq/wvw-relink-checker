@@ -1972,7 +1972,7 @@ function focusBarTeam(pick, spot) {
 // The board's header label without a pick: on a phone the name column is
 // a few letters wide, so it says "Held". The query matches maps.css.
 const BOARD_PHONE = window.matchMedia('(max-width:480px)');
-const heldWords = () => (BOARD_PHONE.matches ? 'Held' : 'Objectives held');
+const heldWords = () => (labAllMaps() ? 'All maps' : BOARD_PHONE.matches ? 'Held' : 'Objectives held'); // LAB (never merged)
 BOARD_PHONE.addEventListener('change', () => {
   for (const l of document.querySelectorAll('.wvw-board-head .wvw-board-team')) {
     if (!l.querySelector('.wvw-focus-pill')) l.textContent = heldWords();
