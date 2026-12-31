@@ -240,18 +240,8 @@
 </aside>
 </div>
 
-<section class="reset-times frame-a" aria-labelledby="resetTimesTitle">
-  <h2 id="resetTimesTitle">WvW reset times</h2>
-  <div>
-    <p class="reset-row" id="resetRowNA"><b>NA</b> <span>Saturday 02:00 UTC</span> <span class="reset-yours" id="resetYoursNA"></span></p>
-    <p class="reset-row" id="resetRowEU"><b>EU</b> <span>Friday 18:00 UTC</span> <span class="reset-yours" id="resetYoursEU"></span></p>
-  </div>
-  <p class="reset-about">Each week the reset starts new Guild Wars 2 WvW matchups, and teams can move up or down a tier. Once a month it is also the relink, which rebuilds the teams themselves.</p>
-  <p class="reset-relink" id="nextRelink" hidden></p>
-</section>
-
 <!-- The one place the page ends. Brand left, links right, a centred stack below
-     560px. The crest reuses the title row's gradients by id (document-scoped). -->
+     880px. The crest reuses the title row's gradients by id (document-scoped). -->
 <footer class="gw2-band">
   <div class="gw2-band-inner">
     <div class="gw2-band-brand">
@@ -273,12 +263,22 @@
       </span>
     </div>
     <nav class="gw2-band-links" aria-label="Guild Wars 2 resources">
+      <button type="button" class="reset-toggle" id="resetToggle" aria-expanded="false" aria-controls="resetTimes">WvW reset times</button>
       <a href="https://www.guildwars2.com/" target="_blank" rel="noopener noreferrer">Guild Wars 2</a>
       <a href="https://wiki.guildwars2.com/wiki/World_versus_World" target="_blank" rel="noopener noreferrer">WvW Wiki</a>
       <a href="https://wiki.guildwars2.com/wiki/API:Main" target="_blank" rel="noopener noreferrer">GW2 API</a>
       <a href="https://github.com/Melquiisedeq/wvw-relink-checker" target="_blank" rel="noopener noreferrer">Source</a>
     </nav>
   </div>
+  <section class="reset-times" id="resetTimes" aria-labelledby="resetTimesTitle" hidden>
+    <h2 id="resetTimesTitle">WvW reset times</h2>
+    <div>
+      <p class="reset-row" id="resetRowNA"><b>NA</b> <span>Saturday 02:00 UTC</span> <span class="reset-yours" id="resetYoursNA"></span></p>
+      <p class="reset-row" id="resetRowEU"><b>EU</b> <span>Friday 18:00 UTC</span> <span class="reset-yours" id="resetYoursEU"></span></p>
+    </div>
+    <p class="reset-about">Each week the reset starts new Guild Wars 2 WvW matchups, and teams can move up or down a tier. Once a month it is also the relink, which rebuilds the teams themselves.</p>
+    <p class="reset-relink" id="nextRelink" hidden></p>
+  </section>
   <p class="gw2-band-fine">
     Live data from the Guild Wars 2 API, team names from the official Guild Wars 2 Wiki.
     Unofficial fan site, not affiliated with or endorsed by ArenaNet.
