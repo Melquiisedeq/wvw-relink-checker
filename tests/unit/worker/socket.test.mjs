@@ -432,10 +432,12 @@ async function pushing(fn, { env = {}, skip } = {}) {
 
 const US = 'latest-supa-us';
 const EU = 'latest-supa-eu';
-// A match `rise` points up, its tower held by `owner`.
+// A match `rise` points up, its tower held by `owner`, and `rise` kills and deaths of each team on each map.
 const risen = (id, rise, owner = 'Red', extra = {}) => {
   const scores = [1000 + rise, 2000, 3000];
-  const maps = [{ id: 38, objectives: [{ id: '38-20', type: 'Tower', owner, points_capture: 4 }] }];
+  const each = { red: rise, blue: rise, green: rise };
+  const maps = ['Center', 'RedHome', 'BlueHome', 'GreenHome'].map((type) => ({ type, kills: each, deaths: each, objectives: [] }));
+  Object.assign(maps[0], { id: 38, objectives: [{ id: '38-20', type: 'Tower', owner, points_capture: 4 }] });
   return { id, scores, live: { ...liveOf(id, NA_WEEK, scores), maps, ...extra } };
 };
 const binaries = (ws) => ws.sent.filter((m) => typeof m !== 'string');
@@ -448,7 +450,7 @@ test('the matches of a push: only a ?v=2 socket gets them, after the notice, eac
     const [old, a, b] = [await tab(''), await tab(), await tab()];
     a.sent.length = 0;
     w.advance(10e3);
-    // 1-1's tower turns, so the copy carries what each team took; 1-3 comes with the score it had and moves nothing.
+    // 1-1's tower turns, so the copy carries what each team took, beside the fights; 1-3 comes with the score it had and moves nothing.
     assert.equal(await pushV2(w, US, [risen('1-1', 10, 'Blue'), risen('1-2', 10), risen('1-3', 0)]), 200);
     const { at } = JSON.parse(await copy());
     assert.deepEqual(a.sent.map((m) => typeof m), ['string', 'object'], 'the notice first');
@@ -459,6 +461,7 @@ test('the matches of a push: only a ?v=2 socket gets them, after the notice, eac
     const entries = text.slice(head.length, -2);
     assert.ok((await copy()).startsWith(`{"at":${at},"matches":[${entries},{"id":"1-3"`), 'byte for byte, and only the two that moved');
     assert.equal(JSON.parse(text).matches[0].taken.points.blue, 4);
+    assert.equal(JSON.parse(text).matches[0].fights.reads.length, 2);
     assert.equal(binaries(b)[0], a.sent[1], 'the same buffer to each');
     assert.equal(binaries(old).length, 0);
     // The same scores again: nothing moved, nothing sent.

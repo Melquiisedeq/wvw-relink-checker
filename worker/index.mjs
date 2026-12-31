@@ -12,7 +12,8 @@
 //                              stretches the Worker saw whole (trialNext); for a script, the page does not read it
 //   GET  /api/kills            the last 30 minutes of kills, each match's newest older row (up to 3 h back) and its kills' last move, for the map corner and swords
 //   GET  /api/relink           relink!A1 as numbers, for the teams notice
-//   GET  /api/latest            each match's newest body, and what each team took this week by the Worker's count (takenNext)
+//   GET  /api/latest            each match's newest body, what each team took this week by the Worker's count (takenNext),
+//                              and the last half hour's kills and deaths of each team on each map (fights.mjs)
 //   GET  /api/latest/summary     the same without the bodies: id, start, score, at, by, hist
 //   GET  /api/latest?v=<at>.<tag>  the same, for the version a push named (tag: VERSION_KEY); 404 for any other
 //   GET  /api/history/<1|2>?v=<n>  a region's finished skirmishes, n of them, this week
@@ -34,6 +35,7 @@
 // a body is checked against its summary, and its objectives' owners are counted (takenNext).
 
 import { hiddenCaptures } from './captures.mjs';
+import { fightsNext, fightsOf } from './fights.mjs';
 import { acceptNotes, servedNotes } from './notes.mjs';
 
 const MAX_BYTES = 64 * 1024;
@@ -272,9 +274,9 @@ async function accept(request, env, ctx, source, path) {
 // ingest that applies anything is a version of its own, even two in one second; none, past LATEST_AHEAD_S. SQLite runs a
 // SELECT that reads the table it inserts into to the end before writing, so the newest is the one from before this message.
 //
-// ?4, {id: at}: the stored rows the TAKEN_COLS counts were carried from; a match is written only if that row is still the
+// ?4, {id: at}: the stored rows the TAKEN_COLS were carried from; a match is written only if that row is still the
 // stored one. A match with no stored row has no `at` there, so a row another message wrote meanwhile stays.
-const TAKEN_COLS = ['taken_red', 'taken_blue', 'taken_green', 'flips_red', 'flips_blue', 'flips_green', 'flip_times', 'owners', 'taken_types'];
+const TAKEN_COLS = ['taken_red', 'taken_blue', 'taken_green', 'flips_red', 'flips_blue', 'flips_green', 'flip_times', 'owners', 'taken_types', 'fights'];
 
 const upserts = new Map();
 function latestUpsertSql(n) {
@@ -298,8 +300,8 @@ function upsertSql(n) {
     'RETURNING id, at';
 }
 
-// Each row of `rows` gets what its teams took this week (TAKEN_COLS), counted against the body
-// stored before it; returns {id: at} of the stored rows read, the lock of latestUpsertSql. A failure
+// Each row of `rows` gets its TAKEN_COLS: what its teams took this week, counted against the body stored before it,
+// and its fights (fights.mjs); returns {id: at} of the stored rows read, the lock of latestUpsertSql. A failure
 // throws: a row stored without its counts would carry last week's into a new one.
 async function takenRows(db, ms, rows, now) {
   const { results } = await db.prepare('SELECT id, start, at, ' + TAKEN_COLS.join(', ') +
@@ -309,7 +311,7 @@ async function takenRows(db, ms, rows, now) {
     const m = ms.find((x) => x.id === row[0]);
     const prev = results.find((r) => r.id === m.id);
     if (prev) read[m.id] = prev.at;
-    row.push(...takenNext(prev, m, now));
+    row.push(...takenNext(prev, m, now), fightsNext(prev && prev.fights, m.stored.value, m.start, now));
   }
   return read;
 }
@@ -1221,7 +1223,7 @@ const READS = {
 
 // The copy /api/latest serves, and its newest `at`; null when it is stale.
 async function latestCopy(env) {
-  // What takenOf reads; `owners` and `taken_types` are the next message's.
+  // What takenOf and fightsOf read; `owners` and `taken_types` are the next message's.
   const taken = ', ' + TAKEN_COLS.filter((c) => c !== 'owners' && c !== 'taken_types').join(', ');
   const { results } = await env.DB.prepare('SELECT id, start, score, at, reader, gz' + taken + ' FROM latest').all();
   const live = results.filter((r) => nowS() - r.at <= LATEST_KEEP_S);
@@ -1233,7 +1235,7 @@ async function latestCopy(env) {
 // A row of `latest` as the copy and the push serve it. The text was parsed whole by the entrance, so it
 // goes in as it is.
 function latestEntry(r) {
-  const head = JSON.stringify({ id: r.id, start: r.start, score: r.score, at: r.at, by: r.reader, v: 2, taken: takenOf(r) }).slice(0, -1);
+  const head = JSON.stringify({ id: r.id, start: r.start, score: r.score, at: r.at, by: r.reader, v: 2, taken: takenOf(r), fights: fightsOf(r.fights, r.start) }).slice(0, -1);
   return head + ',"body":' + r.gz + '}';
 }
 
