@@ -4,7 +4,7 @@ import { expect } from '@playwright/test';
 import { recording } from './recordings.mjs';
 import { boardBodies, keptMatch, loadNow, loadSettled, scoreOf } from './page.mjs';
 import { answer } from './faults.mjs';
-import { FOCUS } from './scenarios.mjs';
+import { FOCUS, livePush } from './scenarios.mjs';
 
 // A phone's screen at `width`, with the protocol's device override, mobile on.
 // A page wider than the screen makes the layout widen to fit and innerWidth then differs: `exact` (default) says so, for the steps that
@@ -357,4 +357,19 @@ export async function focusWorld(page, tier) {
       && (!spec.color || String(held.get(id) || 'neutral').toLowerCase() === spec.color) && (!spec.type || t === spec.type)).length];
   }));
   return { order, short, tally, body: await keptMatch(page, tier.id) };
+}
+
+// The map of EBG open on FOCUS's tier with our copy's push live, the way the readings of each team's kills reach an
+// open page. Returns `minutes(n)`: n minutes on, each told.
+export async function pushedMap(page, wvw) {
+  const push = await livePush(page, wvw);
+  push.data = true;
+  await load(page, wvw);
+  await openMap(page, wvw, page.locator(`.tier-map-btn[aria-label*="NA Tier ${FOCUS.split('-')[1]}"]`));
+  await page.locator('.info-popover .wvw-tab[data-type="Center"]').click();
+  return async n => {
+    for (let i = 0; i < n; i++) { await push.sync(); await jump(page, wvw, 60 * 1000, { times: 2 }); }
+    await push.sync();
+    await jump(page, wvw, 4000);
+  };
 }

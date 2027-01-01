@@ -399,7 +399,7 @@ const KILLS_CEILING = 1000;
 
 function killView(match, types, now = steadyNow()) {
   const view = { clock: 0, atLeast: false, silence: 0, prevRun: Infinity, rates: null, pace: 0,
-    strange: false, frozen: false, alive: false, hot: null, lit: [], jumpHeld: false, noWindow: 'data', counting: null, long: false, longOk: false, gap: null, stall: 0, stallFrom: 0, stopFrom: 0, still: false, upTo: 0, high: null };
+    strange: false, frozen: false, alive: false, hot: null, lit: [], jumpHeld: false, noWindow: 'data', counting: null, long: false, longOk: false, gap: null, stall: 0, stallFrom: 0, stopFrom: 0, still: false, upTo: 0, high: null, base: null };
   // Nothing is claimed on a match that is not running.
   if (!match || !matchIsLive(match)) return view;
   const rose = matchScoreRoseAt(match.id);
@@ -464,6 +464,7 @@ function killView(match, types, now = steadyNow()) {
     }
   } else {
     killCountingSince.delete(match.id);
+    view.base = base;
     const span = view.clock - base.at;
     // A still run past KILLS_CATCHUP_MS that ends inside the window: its kills arrived as one jump, so the count
     // spans a stop that began where the run did, whatever the last step's own length.

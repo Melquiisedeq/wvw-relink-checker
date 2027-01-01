@@ -805,6 +805,97 @@ function fightCount(rates, type) {
   };
 }
 
+// ---- who fights on a map ---------------------------------------------
+// Each team's share of the corner's kills, from the copy's readings (latestFightsOf, js/api.js). Who killed whom is not
+// published: what is said of a pair is only what the kills and deaths prove.
+const FIGHT_MAPS = ['Center', 'RedHome', 'BlueHome', 'GreenHome'];
+const FIGHT_FEW = 10;          // fewer kills in the window name no fight
+const FIGHT_CLEAR = 0.7;       // the share of the kills that makes two teams the fight
+const ZERG_KILLS = 25;         // kills of one team on another, in one step of the map's counts
+const ZERG_STEP_S = 7 * 60;    // a longer step is not one fight
+const ZERG_BACK_S = 3 * 60;    // a step sooner than this after a stop is not surely of now
+const sumOf = (list) => list.reduce((n, x) => n + x, 0);
+
+// For each two teams, by index in COLORS: `both`, the kills between them, and `sure`, the fewest one of them made on
+// the other. Three teams' kills and deaths leave only how a pair splits its own kills unknown. Deaths with no killer are
+// taken out of all three alike. Null when the two counts do not fit each other.
+function fightPairs(kills, deaths) {
+  const all = sumOf(kills);
+  const fair = all / Math.max(sumOf(deaths), 1);
+  const d = deaths.map((n) => n * fair);
+  const pairs = [[0, 1, 2], [0, 2, 1], [1, 2, 0]].map(([a, b, other]) => ({
+    teams: [a, b],
+    both: d[a] + d[b] - kills[other],
+    sure: Math.max(kills[a] - d[other], d[b] - kills[other], kills[b] - d[other], d[a] - kills[other]),
+  }));
+  return pairs.some((p) => p.both < -Math.max(2, all * 0.05)) ? null : pairs;
+}
+
+// The teams fighting on the map `type` over the window of `view` (killView), most kills first: { kills, by COLORS; lit,
+// the teams of a zerg fight; rest, the other teams in the fight }. Null with no readings at both ends of the window: the
+// kills on the four maps find them, as the page's clock is not the server's, so the three teams' kills add up to the number.
+function mapFight(view, reads, type) {
+  if (!view || !view.rates || !view.base || !reads) return null;
+  const shows = (n) => reads.findLastIndex(([, counts]) =>
+    FIGHT_MAPS.every((t, i) => sumOf(counts.slice(i * 6, i * 6 + 3)) === (Number(n[t]) || 0)));
+  const first = shows(view.base.n);
+  const last = shows(view.high);
+  if (first < 0 || last < 0) return null;
+  const from = FIGHT_MAPS.indexOf(type) * 6;
+  const list = reads.map(([at, n]) => ({ at, kills: n.slice(from, from + 3), deaths: n.slice(from + 3, from + 6) }));
+  const grew = (a, b, what) => b[what].map((n, i) => n - a[what][i]);
+  const kills = grew(list[first], list[last], 'kills');
+  const all = sumOf(kills);
+  if (all < FIGHT_FEW) return null;
+
+  const zerg = new Set();
+  let moved = list[0].at; // when this map's counts last rose
+  // When the counts of every map last came back from a stop: that first step brings all the stop held, and the next can
+  // still be made partly of kills from before it.
+  let back = -Infinity;
+  for (let i = 1; i <= last; i++) {
+    if (list[i].at - list[i - 1].at > ZERG_STEP_S) back = list[i].at;
+    const k = grew(list[i - 1], list[i], 'kills');
+    const d = grew(list[i - 1], list[i], 'deaths');
+    if (!sumOf(k) && !sumOf(d)) continue;
+    if (i > first && list[i].at - back >= ZERG_BACK_S && list[i].at - moved <= ZERG_STEP_S) {
+      for (const p of fightPairs(k, d) || []) if (p.sure >= ZERG_KILLS) p.teams.forEach((t) => zerg.add(t));
+    }
+    moved = list[i].at;
+  }
+  const clear = (fightPairs(kills, grew(list[first], list[last], 'deaths')) || []).find((p) => p.both >= all * FIGHT_CLEAR);
+  const order = [0, 1, 2].sort((a, b) => kills[b] - kills[a]);
+  return {
+    kills,
+    lit: order.filter((t) => zerg.has(t)),
+    rest: order.filter((t) => !zerg.has(t) && (!clear || clear.teams.includes(t))),
+  };
+}
+
+// The corner's lines under its number: one per team in the fight, those of a zerg fight framed together with the
+// swords between them.
+function fightLines({ kills, lit, rest }) {
+  const row = (t) => {
+    const e = missedEl('span', `wvw-hud-team own-${COLORS[t]}`);
+    e.append(missedEl('b', '', String(kills[t])), ` ${COLORS[t][0].toUpperCase()}${COLORS[t].slice(1)}`);
+    return e;
+  };
+  const out = [];
+  if (lit.length) {
+    const tied = missedEl('span', 'wvw-hud-tied');
+    lit.forEach((t, i) => {
+      if (i) {
+        const seam = missedEl('span', 'wvw-hud-seam');
+        seam.innerHTML = GLYPH_SWORD;
+        tied.appendChild(seam);
+      }
+      tied.appendChild(row(t));
+    });
+    out.push(missedEl('span', 'wvw-hud-zerg', 'Zerg fight'), tied);
+  }
+  return [...out, ...rest.map(row)];
+}
+
 // The busiest map's swords: the icon cut in two, each half swinging about its hilt to strike at the cross
 // (css/maps.css). The tab and the corner each hold one, started in step.
 function strikeSwords() {
@@ -897,6 +988,11 @@ function buildMapCorners(wrap, matchId) {
     for (const b of wrap.querySelectorAll('.wvw-hud-btn')) b.setAttribute('aria-expanded', 'false');
   };
   note.addEventListener('click', (e) => { e.stopPropagation(); close(); });
+  // Under the teams' lines, which its text explains, and over them as far as the map, which cuts it, has no room below.
+  const placeNote = () => {
+    note.style.top = openKey === 'fights' && !lines.hidden
+      ? `${Math.min(left.offsetHeight, wrap.clientHeight - note.offsetHeight - 4)}px` : '';
+  };
 
   // One text for the hover title and the touch balloon.
   const corner = (side, key, btn) => {
@@ -915,6 +1011,7 @@ function buildMapCorners(wrap, matchId) {
       note.textContent = tips[key];
       note.className = `wvw-hud-note at-${side}`;
       note.hidden = false;
+      placeNote();
       btn.setAttribute('aria-expanded', 'true');
     });
     btn.addEventListener('keydown', (e) => {
@@ -957,7 +1054,10 @@ function buildMapCorners(wrap, matchId) {
   // The strike's swords lie over the corner's own icon, which this box holds in place.
   const swordsBox = missedEl('span', 'wvw-hud-swords');
   swordsBox.appendChild(swords);
-  fightsBtn.append(swordsBox, txt);
+  const lines = missedEl('span', 'wvw-hud-teams');
+  lines.hidden = true;
+  let linesOf = '';
+  fightsBtn.append(swordsBox, txt, lines);
   const left = corner('l', 'fights', fightsBtn);
 
   const ago = missedEl('time', 'wvw-hud-ago');
@@ -985,8 +1085,8 @@ function buildMapCorners(wrap, matchId) {
   // The kills side, from killView for the map on show. No window: a dash and only "kills", never 0 from a window
   // nobody counted. Four looks: current; old for a normal reason (a slow map); old with no proof yet; old for an
   // abnormal one (API behind or map frozen: "⚠ data up to HH:MM", number dimmed, the sign and the words being the
-  // signal, not the colour). `at`: when the score last rose.
-  const paintKills = (view, type, isStale, at) => {
+  // signal, not the colour). `at`: when the score last rose. `reads`: latestFightsFor's.
+  const paintKills = (view, type, isStale, at, reads) => {
     const rates = view && view.rates;
     const line = rates && type ? fightCount(rates, type) : null;
     const { odd, old, unproven } = line ? killLook(view, isStale) : { odd: false, old: false, unproven: false };
@@ -1007,19 +1107,30 @@ function buildMapCorners(wrap, matchId) {
     put(smallMins, line ? String(line.mins) : '');
     put(smallLong, line ? ' min' : '');
     put(smallShort, line ? 'm' : '');
+    const fight = mapFight(view, reads, type);
     put(lead, hole ? 'data gap ' : two ? (old && !odd && !unproven ? (view.still ? 'no new kills since before ' : 'no new kills since ') : 'data up to ') : '');
     put(smallMark, odd ? '\u26a0\u00a0' : '');
+    // Beside the teams' lines the words may wrap, never inside an hour.
+    const whole = (hours) => (fight ? hours.replace(/\s/g, '\u00a0') : hours);
     if (hole) {
-      put(smallTime, `${missedHhmm(view.gap.from)}\u2013${missedHhmm(view.gap.to)}`);
+      put(smallTime, whole(`${missedHhmm(view.gap.from)}\u2013${missedHhmm(view.gap.to)}`));
       smallTime.removeAttribute('datetime');
     } else if (two) {
       // Still all along, the oldest reading is not where the data stops.
       const at = (odd || unproven) && view.still ? view.upTo : view.clock;
-      put(smallTime, missedHhmm(at));
+      put(smallTime, whole(missedHhmm(at)));
       smallTime.dateTime = new Date(at).toISOString();
     } else {
       put(smallTime, '');
       smallTime.removeAttribute('datetime');
+    }
+    const key = fight ? JSON.stringify(fight) : '';
+    left.classList.toggle('is-old', old);
+    if (key !== linesOf) {
+      linesOf = key;
+      lines.replaceChildren(...(fight ? fightLines(fight) : []));
+      lines.hidden = !fight;
+      left.classList.toggle('has-teams', !!fight);
     }
     let text;
     if (!line) {
@@ -1054,20 +1165,23 @@ function buildMapCorners(wrap, matchId) {
       } else {
         text = `Player kills on this map in the last ${line.mins} minutes. Orange swords mark each map past 50; with several, the busiest one strikes.${tail}`;
       }
+      if (fight) text += ' Each line is a team in the fight and its own kills.';
+      if (fight && fight.lit.length) text += ` Zerg fight: one team killed ${ZERG_KILLS} or more of another within a few minutes.`;
     }
     setTip('fights', fightsBtn, text);
+    if (openKey === 'fights') placeNote();
   };
   let stale = null;
   const state = {
     // view: killView's answer for this match (null before one); type: the map on show; at: ms the score last rose,
-    // 0 if unknown. The kills show whenever the age does.
-    paint(view, type, at) {
+    // 0 if unknown; reads: latestFightsFor's. The kills show whenever the age does.
+    paint(view, type, at, reads) {
       left.hidden = !at;
       right.hidden = !at;
-      if (!at) { paintKills(view, type, false, 0); stale = null; return; }
+      if (!at) { paintKills(view, type, false, 0, reads); stale = null; return; }
       const age = Math.max(0, steadyNow() - at);
       const isStale = age > HUD_STALE_MS;
-      paintKills(view, type, isStale, at);
+      paintKills(view, type, isStale, at, reads);
       ago.classList.toggle('is-stale', isStale);
       ago.dateTime = new Date(at).toISOString();
       const mins = Math.floor(age / 60000);
@@ -3035,7 +3149,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     if (!corners) return;
     const rose = matchScoreRoseAt(match.id);
     const known = firstReadDone || (rose > 0 && scoreFresh(rose, HUD_STALE_MS));
-    corners.paint(hotView, current, known ? rose : 0);
+    corners.paint(hotView, current, known ? rose : 0, latestFightsFor(newestBodyOf(liveMatch)));
     // Orange swords on every map with a fight, striking on the busiest; elsewhere they are neutral.
     const l = plotWrap && plotWrap.querySelector('.wvw-hud-l');
     if (!l) return;
