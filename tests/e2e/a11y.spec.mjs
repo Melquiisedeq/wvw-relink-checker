@@ -3,7 +3,7 @@
 // tier, the side and the arrow in words, and a table that keeps its roles on a phone.
 // What the keyboard reaches on the map and in the search, and high contrast.
 import { test, expect } from './support/fixtures.mjs';
-import { answer, fail } from './support/faults.mjs';
+import { answer, fail, hold } from './support/faults.mjs';
 import { FOCUS, MIN, awayAndBack, copyTaken, favoriteGuild, missed, playing } from './support/scenarios.mjs';
 import { boardOpen, check, firstTier, jump, later, load, openMap, phone, search, stopClock } from './support/steps.mjs';
 import { gw2 } from './support/gw2.mjs';
@@ -273,6 +273,22 @@ test('in high contrast the open map marks the chosen button, keeps its tabs\' st
     expect(await grounds(), `${colorScheme}: corners, note and zoom, filled`).toEqual([ground]);
   }
   expect(await borders(), 'chosen / others').toEqual(Object.fromEntries(Object.keys(none).map(k => [k, '2px / 0px'])));
+  // The board's pick, whose ground and stripe this mode drops: a team, a team's type, a type; the focus still shows on it.
+  const board = page.locator('.info-popover .wvw-board');
+  const picked = () => board.locator('.is-picked').evaluateAll(all => all.map(e => getComputedStyle(e))
+    .filter(s => s.outlineStyle === 'solid').map(s => s.outlineWidth));
+  const row = board.locator('.wvw-board-row[data-focus-color]').first();
+  expect(await picked(), 'nothing picked').toEqual([]);
+  for (const [what, at, focused] of [['a team', row.locator('.wvw-board-team')], ['a type of a team', row.locator('.wvw-board-cell').first(), '4px'], ['a type', board.locator('.wvw-board-head [data-focus-type]').first(), '4px']]) {
+    await at.click();
+    await page.evaluate(() => document.activeElement.blur());
+    expect(await picked(), `${what}, picked`).toEqual(['2px']);
+    if (focused) {
+      await at.press('Enter');
+      await at.press('Enter');
+      expect(await picked(), `${what}, picked and focused`).toEqual([focused]);
+    }
+  }
   // Pressed, ::after is the box that covers the place the tab sank from.
   await page.locator('.wvw-tab:not(.is-active)').first().hover();
   await page.mouse.down();
@@ -389,7 +405,11 @@ test('in high contrast the bars keep their colours and their tracks, and the dot
   await pop.getByRole('button', { name: 'Finish' }).click();
   await stay(['.vp-race-have', '.vp-race-rest'], ['.vp-race-bar']);
   await close();
-  await search(page, wvw.guilds[0]);
+  const release = await hold(page, /\/v2\/guild\/search\?/);
+  const asked = search(page, wvw.guilds[0]);
+  await stay(['.btn-pips span'], []);
+  release();
+  await asked;
   await stay(['.search-rival .search-dot'], []);
 
   const tier = await firstTier(page);

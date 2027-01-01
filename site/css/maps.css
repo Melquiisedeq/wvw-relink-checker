@@ -270,6 +270,13 @@
 .wvw-board-row.own-red .wvw-board-cell.is-picked{background:rgba(225,92,92,.18);box-shadow:inset 3px 0 0 var(--red);border-radius:3px;}
 .wvw-board-row.own-blue .wvw-board-cell.is-picked{background:rgba(91,143,240,.18);box-shadow:inset 3px 0 0 var(--blue);border-radius:3px;}
 .wvw-board-row.own-green .wvw-board-cell.is-picked{background:rgba(76,175,125,.18);box-shadow:inset 3px 0 0 var(--green);border-radius:3px;}
+@media (forced-colors:active){
+  .wvw-board .wvw-board-counts > .is-picked{outline:2px solid Highlight;outline-offset:-1px;}
+  /* Clear of the PPT, which ends at the row's edge. */
+  .wvw-board-row.is-picked{outline:2px solid Highlight;outline-offset:2px;}
+  /* Wider, so the focus still shows on the picked one. */
+  .wvw-board .wvw-board-counts > .is-picked:focus-visible{outline-width:4px;outline-offset:1px;}
+}
 /* The pick, in the place of "Objectives held", and the way to let it go. */
 .wvw-board-head.has-pick .wvw-board-team{text-overflow:clip;padding-right:4px;}
 /* Narrow: the pick takes its own line over the column names. */
