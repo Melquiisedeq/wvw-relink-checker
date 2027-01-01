@@ -98,7 +98,7 @@ function labCaptures(box, match, taken) {
   const choice = (key, options, now) => captureEl('div', 'lab-strip-row', ...options.map(([k, text]) => {
     const b = captureEl('button', k === now ? 'is-on' : '', text);
     b.type = 'button';
-    b.onclick = (e) => { e.stopPropagation(); labPrefs[key] = k; labSave(); activePopover.capturesAgain(); };
+    b.onclick = (e) => { e.stopPropagation(); labPrefs[key] = k; activePopover.capturesAgain(); };
     return b;
   }));
   strip.append(captureEl('em', '', 'Lab'), choice('cap', LAB_OPTIONS, labPrefs.cap), choice('week', [['full', 'Semana inteira'], ['day', '1º dia']], labPrefs.week));
