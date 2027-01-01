@@ -362,11 +362,16 @@ export async function focusWorld(page, tier) {
 // The map of EBG open on FOCUS's tier with our copy's push live, the way the readings of each team's kills reach an
 // open page. Returns `minutes(n)`: n minutes on, each told.
 export async function pushedMap(page, wvw, id = FOCUS) {
+  const minutes = await pushedPage(page, wvw);
+  await openMap(page, wvw, page.locator(`.tier-map-btn[aria-label*="NA Tier ${id.split('-')[1]}"]`));
+  await page.locator('.info-popover .wvw-tab[data-type="Center"]').click();
+  return minutes;
+}
+// The same with nothing open.
+export async function pushedPage(page, wvw) {
   const push = await livePush(page, wvw);
   push.data = true;
   await load(page, wvw);
-  await openMap(page, wvw, page.locator(`.tier-map-btn[aria-label*="NA Tier ${id.split('-')[1]}"]`));
-  await page.locator('.info-popover .wvw-tab[data-type="Center"]').click();
   return async n => {
     for (let i = 0; i < n; i++) { await push.sync(); await jump(page, wvw, 60 * 1000, { times: 2 }); }
     await push.sync();
