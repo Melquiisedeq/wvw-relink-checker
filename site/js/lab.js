@@ -26,8 +26,8 @@
   });
   const own = window.fetch.bind(window);
   const held = new Map();
-  const copy = () => {
-    const s = now() / 1000;
+  const copy = (late = 0) => {
+    const s = now() / 1000 - late;
     const at = FILES.filter((f) => f <= s).pop() || FILES[0];
     if (!held.has(at)) {
       held.set(at, own('/lab/latest-' + at + '.json.gz').then((r) => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json())
@@ -48,7 +48,13 @@
     const url = new URL(typeof input === 'string' ? input : input.url, location.href);
     if (url.hostname === 'api.guildwars2.com' && url.pathname === '/v2/wvw/matches') {
       const ids = url.searchParams.get('ids');
-      const list = (await copy()).matches.filter((m) => !ids || ids === 'all' || ids.split(',').includes(m.id));
+      // The game's own answer comes a minute behind the copy, as it often does: the page then reads the copy.
+      const list = (await copy(60)).matches.filter((m) => !ids || ids === 'all' || ids.split(',').includes(m.id));
+      const one = url.searchParams.get('id');
+      if (one) {
+        const m = list.find((e) => e.id === one);
+        return m ? answer(await whole(m)) : answer({ text: 'no such id' }, 404);
+      }
       return answer(await Promise.all(list.map(whole)));
     }
     if (url.origin === location.origin && url.pathname === '/api/latest') return answer(await copy());
