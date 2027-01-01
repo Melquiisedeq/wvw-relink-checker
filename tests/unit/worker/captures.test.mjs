@@ -1,7 +1,7 @@
 // What a stall of the game's API hides (worker/captures.mjs), from the two readings around it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hiddenCaptures } from '../../../worker/captures.mjs';
+import { hiddenCaptures, tierOf } from '../../../worker/captures.mjs';
 import { prng } from '../prng.mjs';
 
 const FROM = 1790769600;
@@ -39,8 +39,22 @@ test('taken back by the team that had it: another team took it at least once, ev
   }
 });
 
+test('the first take in a stall is at the tier of the reading before it, the ones after it at T0', () => {
+  // A T2 tower of Red's: to Blue, and taken back. The four numbers of a team are T0 to T3.
+  const tower = (r, team) => Array.from(r.tiers.slice((TOWER * 3 + team) * 4, (TOWER * 3 + team) * 4 + 4));
+  const near = (got, want, what) => got.forEach((x, i) => assert.ok(Math.abs(x - want[i]) < 1e-9, what + ': ' + got));
+  const once = hidden([['38-1', TOWER, RED, 200, -100, BLUE, 25, 3]], 6);
+  const others = once.flips[TOWER * 3 + GREEN];
+  near(tower(once, GREEN), [0, 0, others, 0], 'hidden before Blue');
+  near(tower(once, BLUE), [once.flips[TOWER * 3 + BLUE] + others, 0, -others, 0], 'Blue, whose take was then the second');
+  const back = hidden([['38-1', TOWER, RED, 200, -100, RED, 25, 20]], 25);
+  assert.ok(Math.abs(tower(back, BLUE)[2] + tower(back, GREEN)[2] - 1) < 1e-9, 'one first take, at T2');
+  near(tower(back, RED).slice(1), [0, 0, 0], 'the take back');
+  assert.ok(tower(back, RED)[0] >= 1);
+});
+
 test('nothing taken in the stall, or a row that kept no dates, adds nothing', () => {
-  const none = { flips: new Float64Array(12), points: new Float64Array(3) };
+  const none = { flips: new Float64Array(12), points: new Float64Array(3), tiers: new Float64Array(48) };
   assert.deepEqual(hidden([['38-1', CAMP, RED, 5, -30, RED, 10, -30], ['38-2', TOWER, BLUE, 40, -3, BLUE, 40, -3]], 40), none);
   assert.deepEqual(hidden([['38-1', CAMP, RED, 5, null, BLUE, 2, 20]], 40), none);
   assert.deepEqual(hidden([['38-1', CAMP, RED, 5, -30, -1, 2, 20]], 40), none, 'lost to no team');
@@ -58,19 +72,24 @@ test('never less than the plain count, never more takes than fit in the time, no
   for (let i = 0; i < 300; i++) {
     const min = 6 + rnd.int(175);
     const rows = Array.from({ length: 1 + rnd.int(30) }, (_, k) => {
-      const had = [rnd.int(4), rnd.int(4) - 1, rnd.int(501), -rnd.int(600)];
+      const had = [rnd.int(4), rnd.int(4) - 1, rnd() < 0.5 ? rnd.int(501) : [10, 200, 400, 250][rnd.int(4)], -rnd.int(600)];
       return ['38-' + k, ...had, ...(rnd() < 0.5 ? [had[1], had[2], had[3]] : [rnd.int(4) - 1, 2, rnd.int(min + 20)])];
     });
-    const { flips, points } = hidden(rows, min);
+    const { flips, points, tiers } = hidden(rows, min);
     const plain = [0, 0, 0];
+    const seen = Array(48).fill(0);
     let turned = 0;
-    for (const [, , team, value, was, owner, , taken] of rows) {
+    for (const [, type, team, value, was, owner, , taken] of rows) {
       if (owner < 0 || taken <= was) continue;
       turned++;
-      if (owner !== team) plain[owner] += value;
+      if (owner === team) continue;
+      plain[owner] += value;
+      seen[(type * 3 + owner) * 4 + tierOf(type, value)]++;
     }
     assert.ok(flips.every((n) => n >= 0 && Number.isFinite(n)), 'round ' + i);
     assert.ok(flips.reduce((a, b) => a + b) <= turned * (min / 5 + 2), 'round ' + i);
+    assert.ok(tiers.every((n, k) => seen[k] + n >= -1e-9), 'no tier below zero, round ' + i);
+    flips.forEach((n, k) => assert.ok(Math.abs(tiers.slice(k * 4, k * 4 + 4).reduce((a, b) => a + b) - n) < 1e-9, 'the tiers add up, round ' + i));
     assert.ok(points.every((p, c) => plain[c] + p >= -1e-6), 'round ' + i);
     assert.ok(points.reduce((a, b) => a + b) >= -1e-6, 'round ' + i);
   }

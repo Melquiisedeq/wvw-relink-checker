@@ -12,7 +12,7 @@
 //                              stretches the Worker saw whole (trialNext); for a script, the page does not read it
 //   GET  /api/kills            the last 30 minutes of kills, each match's newest older row (up to 3 h back) and its kills' last move, for the map corner and swords
 //   GET  /api/relink           relink!A1 as numbers, for the teams notice
-//   GET  /api/latest            each match's newest body, what each team took this week, by type once the week is whole (takenOf),
+//   GET  /api/latest            each match's newest body, what each team took this week, by type and tier once the week is whole (takenOf),
 //                              and the last half hour's kills and deaths of each team on each map (fights.mjs)
 //   GET  /api/latest/summary     the same without the bodies: id, start, score, at, by, hist
 //   GET  /api/latest?v=<at>.<tag>  the same, for the version a push named (tag: VERSION_KEY); 404 for any other
@@ -34,7 +34,7 @@
 // The latest entrance decides by the signed summary and the match's score, never by a reader's clock;
 // a body is checked against its summary, and its objectives' owners are counted (takenNext).
 
-import { hiddenCaptures } from './captures.mjs';
+import { hiddenCaptures, tierOf } from './captures.mjs';
 import { fightsNext, fightsOf } from './fights.mjs';
 import { acceptNotes, servedNotes } from './notes.mjs';
 
@@ -358,8 +358,9 @@ function takenNext(prev, m, now) {
 }
 
 // The text of `taken_types` after this body: {n: the flips counted by type and team (type * 3 + team), e and p: what
-// hiddenCaptures adds to the flips by type and team and to the points by team, in hundredths, t and r: the trial, s and
-// f: the week and the row's flips it was written with}. `counts` are takenNext's, this body in.
+// hiddenCaptures adds to the flips by type and team and to the points by team, in hundredths, q: n and e together by the
+// tier each was taken at ((type * 3 + team) * 4 + tier), in hundredths, t and r: the trial, s and f: the week and the
+// row's flips it was written with}. `counts` are takenNext's, this body in.
 //
 // A version of the Worker from before the column moves the row and leaves the text as it was. Back on this one, s tells
 // a text of another week, which starts over, and f one that missed flips, whose trial stretch is dropped.
@@ -372,11 +373,13 @@ function typesNext(prev, m, counts, now) {
   const before = storedOwners(prev.owners);
   const seen = plainCount(before, owners);
   types.n = types.n.map((n, i) => n + seen.flips[i]);
+  types.q = types.q.map((n, i) => n + seen.tiers[i] * 100);
   const gap = now - prev.at;
   if (gap > STALL_S && gap <= MAX_STALL_S) {
     const hidden = hiddenCaptures(before, owners, prev.at, now);
     types.e = types.e.map((n, i) => n + Math.round(hidden.flips[i] * 100));
     types.p = types.p.map((n, i) => n + Math.round(hidden.points[i] * 100));
+    types.q = wholeTiers(hidden.tiers, hidden.flips, (n) => Math.round(n * 100)).map((n, i) => types.q[i] + n);
   }
   trialNext(types, owners, counts, gap, now);
   return JSON.stringify({ ...types, s: m.start, f: total(counts.slice(3)) });
@@ -416,20 +419,33 @@ function trialNext(types, owners, counts, gap, now) {
   types.t = { k, at: now, n, p: points, o: owners.map((o) => [o.id, o.team, o.points, o.flipped]) };
 }
 
-// What two readings alone show was taken: a flip and the value before it to each new owner, by type and team and by team.
+// `tiers` ((type * 3 + team) * 4 + tier) made whole by `round`, the four of each type and team adding up to its `flips`
+// made whole by it: rounded one by one they would not.
+function wholeTiers(tiers, flips, round) {
+  return flips.reduce((out, all, i) => {
+    const [, t1, t2, t3] = tiers.slice(i * 4, i * 4 + 4);
+    const [from0, from1, from2, from3] = [all, t1 + t2 + t3, t2 + t3, t3].map(round);
+    return out.concat(from0 - from1, from1 - from2, from2 - from3, from3);
+  }, []);
+}
+
+// What two readings alone show was taken: a flip and the value before it to each new owner, by type and team and by
+// team, and the flips by the tier before them too ((type * 3 + team) * 4 + tier).
 function plainCount(before, owners) {
   const flips = Array(12).fill(0);
   const points = [0, 0, 0];
+  const tiers = Array(48).fill(0);
   for (const o of owners) {
     const b = before.get(o.id);
     if (!b || b.team === o.team || o.team < 0) continue;
     flips[o.type * 3 + o.team]++;
     points[o.team] += b.points;
+    tiers[(o.type * 3 + o.team) * 4 + tierOf(o.type, b.points)]++;
   }
-  return { flips, points };
+  return { flips, points, tiers };
 }
 
-const noTypes = () => ({ n: Array(12).fill(0), e: Array(12).fill(0), p: [0, 0, 0], t: null, s: 0, f: 0, r: TRIAL_MIN.map(() => Array(26).fill(0)) });
+const noTypes = () => ({ n: Array(12).fill(0), e: Array(12).fill(0), p: [0, 0, 0], q: Array(48).fill(0), t: null, s: 0, f: 0, r: TRIAL_MIN.map(() => Array(26).fill(0)) });
 
 // The stored types, each part from nothing when it is missing or not as written.
 function storedTypes(text) {
@@ -442,6 +458,7 @@ function storedTypes(text) {
   }
   if (!x || typeof x !== 'object') return out;
   if (['n', 'e', 'p'].every((k) => isInts(x[k], out[k].length))) Object.assign(out, { n: x.n, e: x.e, p: x.p });
+  if (isInts(x.q, 48)) out.q = x.q;
   if (Array.isArray(x.r) && x.r.length === TRIAL_MIN.length && x.r.every((l) => isInts(l, 26))) out.r = x.r;
   if (isInt(x.s) && isInt(x.f)) Object.assign(out, { s: x.s, f: x.f });
   const { t } = x;
@@ -1240,7 +1257,8 @@ function latestEntry(r) {
 }
 
 // What the teams took this week, once one of them took something: {points, flips} by team, `types` when they add up
-// (typesOf), {camp, tower, keep, castle} by team, the estimate then in them and in the points; and in the
+// (typesOf), {camp, tower, keep, castle} by team, the estimate then in them and in the points; `tiers`, each number of
+// `types` as [T0, T1, T2, T3], the tier it was taken at, when they add up to it; and in the
 // 30 minutes up to the row's `at` {map id: flips} and `by`, {map id: {red, blue, green}}. Not up to now: a
 // version's copy never changes. Counted here, since the stored flips keep older ones until a flip prunes them.
 function takenOf(r) {
@@ -1259,17 +1277,21 @@ function takenOf(r) {
   const points = [r.taken_red, r.taken_blue, r.taken_green];
   const more = typesOf(r, flips);
   if (!more) return { points: team(points), flips: team(flips), maps, by };
-  const types = Object.fromEntries(TAKEN_TYPES.map((t, i) => [t.toLowerCase(), team(more.n.slice(i * 3, i * 3 + 3))]));
-  return { points: team(points.map((n, i) => n + more.p[i])), flips: team(flips), maps, by, types };
+  const byType = (of) => Object.fromEntries(TAKEN_TYPES.map((t, i) => [t.toLowerCase(), team([0, 1, 2].map((c) => of(i * 3 + c)))]));
+  return { points: team(points.map((n, i) => n + more.p[i])), flips: team(flips), maps, by,
+    types: byType((i) => more.n[i]), tiers: more.q && byType((i) => more.q.slice(i * 4, i * 4 + 4)) };
 }
 
 // The week's flips by type and team, the estimate in them, and what the estimate adds to each team's points. Null when the
-// types do not add up to the flips counted: some of the week's were never sorted by type.
+// types do not add up to the flips counted: some of the week's were never sorted by type. `q`, the same flips by tier, is
+// left out alone when some were never sorted by tier: in the week it began, or after a version of the Worker without it.
 function typesOf(r, flips) {
-  const { n, e, p, s } = storedTypes(r.taken_types);
+  const { n, e, p, q, s } = storedTypes(r.taken_types);
   if (s !== r.start || !flips.every((f, i) => n[i] + n[i + 3] + n[i + 6] + n[i + 9] === f)) return null;
   const whole = (hundredths) => Math.round(hundredths / 100);
-  return { n: n.map((c, i) => c + whole(e[i])), p: p.map(whole) };
+  const all = n.map((c, i) => c * 100 + e[i]);
+  const sorted = all.every((c, i) => c === q[i * 4] + q[i * 4 + 1] + q[i * 4 + 2] + q[i * 4 + 3]);
+  return { n: n.map((c, i) => c + whole(e[i])), p: p.map(whole), q: sorted ? wholeTiers(q, all, whole) : undefined };
 }
 
 // GET /api/notes: {wiki, notes}, the published lines and when the wiki was last read. Any query is a 404
