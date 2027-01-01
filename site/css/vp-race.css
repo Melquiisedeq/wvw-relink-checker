@@ -24,6 +24,9 @@
 .vp-race-answer--hard{color:var(--warn);}
 .vp-race-why{margin:1px 0 0;font-size:.8rem;line-height:1.4;color:var(--muted);}
 .vp-race-why b{color:var(--text);white-space:nowrap;}
+.vp-race-must{text-wrap:balance;}
+.vp-race-must span{display:block;}
+.vp-race-must b{white-space:normal;}
 
 .vp-race-path{display:block;width:100%;height:auto;margin:0 0 8px;overflow:visible;}
 .vp-race-next{fill:rgba(255,255,255,.045);}

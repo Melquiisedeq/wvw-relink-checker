@@ -225,11 +225,11 @@ test.describe('the skirmish VP at the end of each bar', () => {
     const gain = c => tier.locator(`.side-${c}`).getByTitle('VP this skirmish gives the team in its place now');
     const look = () => tier.evaluate(box => ({
       height: box.getBoundingClientRect().height,
-      fills: [...box.querySelectorAll('.skirmish-gain')].map(g => getComputedStyle(g).backgroundColor),
+      chips: [...box.querySelectorAll('.skirmish-gain')].map(g => getComputedStyle(g).visibility),
     }));
     for (const c of COLORS) await expect(gain(c), 'the box waits empty for the table').toHaveText('');
     const held = await look();
-    expect(held.fills, 'and shows no chip while empty').toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
+    expect(held.chips, 'and is hidden while empty').toEqual(['hidden', 'hidden', 'hidden']);
     release();
     for (const c of COLORS) await expect(gain(c), 'js/highlights.js brings each place\'s VP').toHaveText(/^\+\d+ VP$/);
     expect((await look()).height, 'the tier keeps its height as the VP comes in').toBe(held.height);
