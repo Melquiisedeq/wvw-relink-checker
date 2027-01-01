@@ -767,7 +767,7 @@ for (const [opens, name, steps] of [
         await jump(page, wvw, 30000);
         await openMap(page, wvw, page.locator('.tier-map-btn[aria-label*="NA Tier 1"]'));
         expect((await oldNumbers(page)).length, 'the marked week on show to its end').toBeGreaterThan(20);
-        const held = page.locator('.info-popover').getByText(/objectives held/i);
+        const held = page.locator('.info-popover').getByText('All maps', { exact: true });
         await expect(held, 'the open map counting the objectives held').toBeVisible();
         await jump(page, wvw, 20000);
         expect(await oldNumbers(page), 'numbers of the week 10 s past its end, in the open map and on the board').toEqual([]);

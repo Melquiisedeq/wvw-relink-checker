@@ -26,7 +26,7 @@ reset times, tier standings and live maps that show where the fighting is, for e
 |---|---|
 | 🔍 | **Guild lookup** — type a name, get its team, tier and rivals |
 | 📊 | **Standings** — every NA and EU tier, updating on their own |
-| 🗺️ | **Live maps** — all four battlegrounds, showing where the fighting is |
+| 🗺️ | **Live maps** — all four battlegrounds, showing where the fighting is and each map's K/D this skirmish |
 | 🔥 | **Highlights** — the hottest fight, busiest map, closest match and the week's leaders, per region |
 | 📰 | **Game updates** — the WvW lines of the game's update notes, from its wiki |
 | 📈 | **Match detail** — skirmish scores block by block, where each tier's VP race is heading, the week's points by map, each team's captures, per-map K/D, the alliances on each NA team |

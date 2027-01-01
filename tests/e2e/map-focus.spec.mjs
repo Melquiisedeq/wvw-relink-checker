@@ -42,7 +42,7 @@ function litCheck(st, want, what) {
 
 async function cleared(page, what) {
   const st = await state(page);
-  expect(st.marks.some(m => m.lit) || st.focused || st.veil || st.rows.length || st.cols.length || st.team || !/^(Objectives held|Held)$/.test(st.label),
+  expect(st.marks.some(m => m.lit) || st.focused || st.veil || st.rows.length || st.cols.length || st.team || !/^(Objectives held|Held|All maps)$/.test(st.label),
     `${what} left ${JSON.stringify({ lit: st.marks.filter(m => m.lit).length, focused: st.focused, rows: st.rows, cols: st.cols, team: st.team, label: st.label })}`).toBeFalsy();
   expect(await page.locator(POP).count(), `${what} closed the popover`).toBe(1);
 }
