@@ -42,7 +42,14 @@ function vpRaceOf(m) {
   let third = 0;
   for (let id = 1; id <= n; id++) { first += row(id)[0]; third += row(id)[2]; }
   let left = 0;
-  for (let id = n + 1; id <= WEEK_BLOCKS; id++) left += row(id)[0] - row(id)[2];
+  let ahead2nd = 0;
+  let least = Infinity;
+  for (let id = n + 1; id <= WEEK_BLOCKS; id++) {
+    const [hi, mid, lo] = row(id);
+    left += hi - lo;
+    ahead2nd += hi - mid;
+    least = Math.min(least, mid - lo);
+  }
   for (const t of teams) {
     const share = (t.vp - third) / (first - third);
     t.ahead = [t.vp];
@@ -60,7 +67,10 @@ function vpRaceOf(m) {
     // gap back.
     const share = 0.5 + gap / left;
     const of = Math.min(10, rest);
-    return { ahead, behind, share, of, need: Math.min(of, Math.ceil(share * of - 0.05)),
+    // With them never 3rd, winning every one gets 1st - 2nd from each; each one they are not 3rd in gives up at least
+    // 2nd - 3rd of all there is to get. A gap just level with either is left to the war score.
+    const must = gap > ahead2nd && (gap > left - least ? 'all' : 'some');
+    return { ahead, behind, share, of, must, need: Math.min(of, Math.ceil(share * of - 0.05)),
       had: Math.round(won / n * 10), out: gap > left || !rest };
   });
   return { n, rest, teams, chases, start };
@@ -88,7 +98,11 @@ function vpRaceAnswers(box, race) {
     const pair = vpRaceEl('div', 'vp-race-pair',
       vpRaceEl('p', 'vp-race-line', 'Can ', vpRaceName(c.behind), ' pass ', vpRaceName(c.ahead), '?'),
       vpRaceEl('p', `vp-race-answer vp-race-answer--${tone}`, words));
-    if (!c.out) {
+    if (!c.out && c.must) {
+      const [what, often] = c.of === 1 ? ['the last skirmish', ''] : ['every skirmish left', c.must === 'all' ? ' in all of them' : ' in some'];
+      const who = vpRaceEl('b', '', `${c.ahead.name} must also finish last${often}`);
+      pair.append(vpRaceEl('p', 'vp-race-why vp-race-must', `Winning ${what} is not enough: `, vpRaceEl('span', '', who, '.')));
+    } else if (!c.out) {
       const goal = c.of === 1 ? ['the last skirmish', ''] : [`~${c.need} of ${c.of < 10 ? 'the last ' : ''}${c.of}`, ' skirmishes'];
       pair.append(vpRaceEl('p', 'vp-race-why', 'Needs: beat them in ', vpRaceEl('b', '', goal[0]), goal[1]),
         vpRaceEl('p', 'vp-race-why', 'So far: ', vpRaceEl('b', '', `${c.had} of 10`)));
