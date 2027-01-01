@@ -39,6 +39,7 @@
 import { createHmac } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { recording } from './recordings.mjs';
+import { fightsNext, fightsOf } from '../../../worker/fights.mjs';
 
 const MIN = 60 * 1000;
 const SKIRMISH_MS = 2 * 60 * MIN;
@@ -173,6 +174,8 @@ class Timeline {
     Object.freeze(this);
   }
 
+  #fights = new WeakMap();   // the Worker's text after each state, by state
+
   #with(ops, cursor = this.#cursor, opensAt = this.#opensAt, weekEnd = this.#weekEnd) {
     return new Timeline(this.#focus, [...this.#ops, ...ops], cursor, opensAt, weekEnd);
   }
@@ -184,16 +187,17 @@ class Timeline {
   get end() { return this.#cursor; }
 
   // `min` minutes of play on the focus match, one state a minute. kills: per map type and minute, split over
-  // the colours (or [red, blue, green] as given), each kill a death of the next colour. flips: how many
+  // the colours (or [red, blue, green] as given), each kill a death of the next colour; deaths: the same of a map's
+  // deaths, always [red, blue, green], adding up to its kills. flips: how many
   // objectives change hands, spread over the span, or the objective ids. score: per colour and minute, on EBG
   // and the skirmish. `every`: minutes between states (0.5: one each 30 s, kills and score split between
   // them); it must divide 1 and leave whole kills and points.
-  advance(min, { kills = DEFAULT_KILLS, flips = 0, score = DEFAULT_SCORE, every = 1 } = {}) {
+  advance(min, { kills = DEFAULT_KILLS, deaths = {}, flips = 0, score = DEFAULT_SCORE, every = 1 } = {}) {
     if (!(min > 0)) throw new Error('gw2: advance needs minutes');
     const steps = Math.round(min / every);
     const part = o => Object.fromEntries(Object.entries(o).map(([k, n]) => [k, Array.isArray(n) ? n.map(x => x * every) : n * every]));
     if (!(every > 0 && every <= 1) || !Number.isInteger(1 / every) || Math.abs(steps * every - min) > 1e-9
-      || ![...Object.values(kills).flat(), ...Object.values(score)].every(n => Number.isInteger(n * every))) {
+      || ![...Object.values(kills).flat(), ...Object.values(deaths).flat(), ...Object.values(score)].every(n => Number.isInteger(n * every))) {
       throw new Error('gw2: advance needs `every` to split the minutes, kills and score whole');
     }
     const list = typeof flips === 'number' ? Array.from({ length: flips }, () => null) : [...flips];
@@ -201,11 +205,12 @@ class Timeline {
     const ops = [];
     let weekEnd = this.#weekEnd;
     const stepKills = every === 1 ? kills : part(kills);
+    const stepDeaths = every === 1 ? deaths : part(deaths);
     const stepScore = every === 1 ? score : part(score);
     for (let i = 1; i <= steps; i++) {
       const at = this.#cursor + i * every * MIN;
       while (recording().recordedAt + at >= weekEnd) weekEnd += WEEK_MS;
-      ops.push({ kind: 'minute', at, kills: stepKills, score: stepScore, flip: flipAt.has(i) ? (flipAt.get(i) || true) : null });
+      ops.push({ kind: 'minute', at, kills: stepKills, deaths: stepDeaths, score: stepScore, flip: flipAt.has(i) ? (flipAt.get(i) || true) : null });
     }
     return this.#with(ops, this.#cursor + min * MIN, this.#opensAt, weekEnd);
   }
@@ -364,9 +369,10 @@ class Timeline {
         s.skirmishes = sk.added;
         for (const [type, n] of Object.entries(op.kills)) {
           const k = thirds(n);
+          const d = op.deaths[type];
           s.kills[type] ||= [0, 0, 0];
           s.deaths[type] ||= [0, 0, 0];
-          for (let c = 0; c < 3; c++) { s.kills[type][c] += k[c]; s.deaths[type][(c + 1) % 3] += k[c]; }
+          for (let c = 0; c < 3; c++) { s.kills[type][c] += k[c]; s.deaths[type][(c + 1) % 3] += d ? d[(c + 1) % 3] : k[c]; }
         }
         const key = `${sk.last}:Center`;
         s.score[key] ||= [0, 0, 0];
@@ -518,6 +524,24 @@ class Timeline {
   changedAt(id, t) {
     const f = this.#frame(id, t);
     return Number.isFinite(f.at) ? this.#compile().anchor + f.at : this.#compile().anchor;
+  }
+
+  // The teams' kills and deaths the Worker holds with the body our readers had at `up`: a reading per state they took.
+  fights(id, up) {
+    const { frames } = this.#compile();
+    const next = (text, at) => {
+      const b = this.body(id, at);
+      return fightsNext(text, b, Date.parse(b.start_time), Math.floor(this.changedAt(id, at) / 1000));
+    };
+    let text = null;
+    for (const f of frames.get(id)) {
+      const at = Number.isFinite(f.at) ? f.at : 0;
+      if (at > up) break;
+      if (this.readersStatusAt(at) !== null || this.readersUp(at, id) !== at) continue;
+      if (!this.#fights.has(f)) this.#fights.set(f, next(text, at));
+      text = this.#fights.get(f);
+    }
+    return fightsOf(next(text, up), Date.parse(this.body(id, up).start_time));
   }
 
   // Kills per map type of the newest body at t.
@@ -691,7 +715,7 @@ function broken(b, now, prev) {
 }
 
 // A match as /api/latest and the push's binary serve it (worker/index.mjs, latestEntry).
-const copyEntry = (b, at) => ({ id: b.id, start: Date.parse(b.start_time), score: sum(b.scores), at, by: 'a', v: 2, body: liveOf(b) });
+const copyEntry = (b, at, fights) => ({ id: b.id, start: Date.parse(b.start_time), score: sum(b.scores), at, by: 'a', v: 2, body: liveOf(b), fights });
 
 // A body as our readers split it (supabase/reader.mjs, splitMatch): the live part keeps only
 // the running skirmish, /api/history the finished ones, 1 to n.
@@ -842,7 +866,7 @@ class Server {
         this.#planted.add(url);
         return json(404, { error: 'not found' });
       }
-      return { ...json(200, { at: newest, matches: bodies.map(b => copyEntry(b, at(b.id))) }), date: pageNow };
+      return { ...json(200, { at: newest, matches: bodies.map(b => copyEntry(b, at(b.id), this.#tl.fights(b.id, up(b.id)))) }), date: pageNow };
     }
     if (path === '/api/kills') {
       const rows = this.#rows(t);
@@ -875,7 +899,7 @@ class Server {
     const { anchor } = Timeline.compiled(this.#tl);
     const up = id => this.#tl.readersUp(pageNow - anchor, id);
     const at = Math.max(...msg.matches.map(m => m.at));
-    const moved = msg.matches.filter(m => m.at === at).map(m => copyEntry(this.#body(m.id, up(m.id), anchor + up(m.id), false), at));
+    const moved = msg.matches.filter(m => m.at === at).map(m => copyEntry(this.#body(m.id, up(m.id), anchor + up(m.id), false), at, this.#tl.fights(m.id, up(m.id))));
     const prev = Math.max(0, ...msg.matches.filter(m => m.at !== at).map(m => m.at));
     return gzipSync(JSON.stringify({ version: msg.version, prev, matches: moved }));
   }

@@ -274,9 +274,10 @@ export function cornerPage({ rose = 0, rows = [], startAgo = 0 } = {}) {
 }
 
 // The corners as the open map paints them on Center (js/maps.js, paintCorners): what each line, balloon and tab says.
-export function paintCorners({ p, m }, wrap = stubEl('div'), corners = p.call('buildMapCorners', wrap, CORNER_ID)) {
+// `reads`: latestFightsFor's.
+export function paintCorners({ p, m }, wrap = stubEl('div'), corners = p.call('buildMapCorners', wrap, CORNER_ID), reads = null) {
   const view = p.call('hotMapOf', p.call('newestBodyOf', m), CORNER_TYPES).view;
-  corners.paint(view, 'Center', p.call('matchScoreRoseAt', CORNER_ID));
+  corners.paint(view, 'Center', p.call('matchScoreRoseAt', CORNER_ID), reads);
   const [left, right] = wrap.kids;
   const btn = left.kids[0];
   const [line1, line2] = btn.kids[1].kids;

@@ -275,7 +275,7 @@ const latestBodyAt = new WeakMap();
 // {map id: those of them by colour}, when it came, and `types`, the week's captures of each type by colour, only when
 // the copy has them whole. Kept by the match and its week, not by the body: a body the game
 // gives later, further along, has no count of its own (latestTakenFor), and a new week's count can come while the body
-// of the last one is on show. `taken` null: the copy's entry had no count.
+// of the last one is on show. `taken` null: the copy's entry had no count. `fights`: see latestFightsOf.
 const latestTaken = new Map();
 let latestTakenMoved = false;   // a count changed since the last offer (offerLatest)
 const TAKEN_MAPS_MAX = 12;
@@ -298,6 +298,20 @@ function latestTakenOf(t) {
   if (isMaps(t.types) && TAKEN_TYPES.every((type) => count(t.types[type], 1e9))) taken.types = t.types;
   return taken;
 }
+// The last half hour's readings of each team's kills and deaths, oldest first, one for each time a count rose: [epoch s,
+// 24 counts since the week began], the maps in FIGHT_MAPS' order (js/maps.js), each its kills by COLORS, then its
+// deaths. Null when one of them is off.
+const FIGHT_READS_MAX = 40;
+function latestFightsOf(f) {
+  const reads = f && f.reads;
+  if (!Array.isArray(reads) || !reads.length || reads.length > FIGHT_READS_MAX) return null;
+  const count = (n) => Number.isSafeInteger(n) && n >= 0 && n <= 1e9;
+  const sane = reads.every((r, i) => {
+    if (!Array.isArray(r) || !Number.isSafeInteger(r[0]) || r[0] < 0 || !Array.isArray(r[1]) || r[1].length !== 24 || !r[1].every(count)) return false;
+    return !i || (r[0] >= reads[i - 1][0] && r[1].every((n, j) => n >= reads[i - 1][1][j]));
+  });
+  return sane ? reads : null;
+}
 // `e`: a copy's entry, its id and start already checked.
 function latestTakenKeep(e) {
   const key = e.id + ':' + e.start;
@@ -305,13 +319,26 @@ function latestTakenKeep(e) {
   const at = Number.isFinite(e.at) && e.at > 0 ? e.at * 1000 : 0;
   if (at < had.at) return;
   const taken = latestTakenOf(e.taken);
-  latestTaken.set(key, { at, taken });
+  latestTaken.set(key, { at, taken, fights: latestFightsOf(e.fights) });
   if (JSON.stringify(taken) !== JSON.stringify(had.taken)) latestTakenMoved = true;
 }
 // The count kept for `m`'s match in `m`'s week, with its `at`; null when there is none: never another week's.
 function latestTakenFor(m) {
   const e = m && latestTaken.get(m.id + ':' + Date.parse(m.start_time));
   return e && e.taken ? e : null;
+}
+// The readings kept for `m`'s match in `m`'s week, or null. A body the game gave further along than the copy's closes the
+// list with its own counts, at Infinity: no one knows how long they took.
+function latestFightsFor(m) {
+  const e = m && latestTaken.get(m.id + ':' + Date.parse(m.start_time));
+  if (!e || !e.fights) return null;
+  const own = FIGHT_MAPS.flatMap((type) => {
+    const map = m.maps.find((x) => x.type === type) || {};
+    return ['kills', 'deaths'].flatMap((what) => COLORS.map((c) => Number(map[what] && map[what][c])));
+  });
+  const last = e.fights[e.fights.length - 1][1];
+  const ahead = own.every((n, i) => n >= last[i]) && own.some((n, i) => n > last[i]);
+  return ahead ? [...e.fights, [Infinity, own]] : e.fights;
 }
 // When this page last got an answer for each match, any body, a frozen repeat
 // included (newestMatches keeps only when the score rose).
