@@ -4,7 +4,7 @@
 // What the keyboard reaches on the map and in the search, and high contrast.
 import { test, expect } from './support/fixtures.mjs';
 import { answer, fail } from './support/faults.mjs';
-import { FOCUS, MIN, awayAndBack, favoriteGuild, missed } from './support/scenarios.mjs';
+import { FOCUS, MIN, awayAndBack, copyTaken, favoriteGuild, missed, playing } from './support/scenarios.mjs';
 import { boardOpen, check, firstTier, jump, later, load, openMap, phone, search, stopClock } from './support/steps.mjs';
 import { gw2 } from './support/gw2.mjs';
 import { keptMatch, waypointIdOf } from './support/page.mjs';
@@ -444,6 +444,29 @@ test('in high contrast the leader of a By map box stands out over the others on 
       expect(lead[0], `${colorScheme}: the leader's contrast over the next`).toBeGreaterThan(Math.max(...rest));
     }
   }
+});
+
+test.describe('in high contrast, midweek', () => {
+  test.use({ timeline: playing(90) });
+
+  test('the captures window keeps its bars and its team cards', async ({ page, wvw }) => {
+    // The window draws its bars only with the counts of each type.
+    const types = Object.fromEntries(['camp', 'tower', 'keep', 'castle'].map(type => [type, { red: 3, blue: 1, green: 2 }]));
+    await copyTaken(page, wvw, { count: (e, taken) => ({ ...taken, types }) });
+    await load(page, wvw);
+    await page.locator('.standing-match[data-match-id="1-1"] .captures-btn').first().click();
+    const paints = (sel, ...props) => page.locator(`${POP} ${sel}`)
+      .evaluateAll((all, props) => all.map(e => props.map(p => getComputedStyle(e)[p]).join(' ')), props);
+    await expect(page.locator(`${POP} .captures-one i`)).toHaveCount(12);
+    const own = { bars: await paints('.captures-one i', 'backgroundColor'), cards: await paints('.captures-team', 'backgroundImage', 'color') };
+    for (const colorScheme of ['dark', 'light']) {
+      await page.emulateMedia({ forcedColors: 'active', colorScheme });
+      expect(await paints('.captures-one i', 'backgroundColor'), `${colorScheme}: the bars, in their teams' colours`).toEqual(own.bars);
+      expect(await paints('.captures-team', 'backgroundImage', 'color'), `${colorScheme}: the team cards and their white letters`).toEqual(own.cards);
+      // On a light ground the see-through gradient alone would leave the white letters unread.
+      expect([...new Set(await paints('.captures-team', 'backgroundColor'))], `${colorScheme}: a dark ground under each card`).toEqual(['rgb(23, 27, 33)']);
+    }
+  });
 });
 
 test.describe('in high contrast, after time away', () => {
