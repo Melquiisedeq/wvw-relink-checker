@@ -47,7 +47,7 @@ function showCaptures(box, match) {
   if (taken.types) {
     box.appendChild(captureEl('div', 'captures-types', ...TAKEN_TYPES.map((type) => captureTile(match, order, taken.types[type], CAPTURE_TILES[type]))));
   }
-  box.appendChild(popNote('Points from captures this week. A keep gives far more than a camp.'));
+  box.appendChild(popNote('Points from captures this week. A keep gives far more than a camp, and the higher an objective\u2019s tier, the more it gives.'));
 }
 
 function captureTile(match, order, of, { name, icon, lead }) {
