@@ -3,8 +3,8 @@
 // Green BL the busiest (14 kills a minute), EBG (8) and Red BL (6) past the floor of 50 in ten minutes,
 // Blue BL (4) under it. The map is open the whole time, so the page's one-second repaint runs over it.
 import { test, expect } from './support/fixtures.mjs';
-import { fightOn, jump, load, looping } from './support/steps.mjs';
-import { FOCUS, fightOnOne, fightsOnThree } from './support/scenarios.mjs';
+import { fightOn, jump, load, looping, pushedMap } from './support/steps.mjs';
+import { FOCUS, fightOnOne, fightsOnThree, zergFight } from './support/scenarios.mjs';
 
 test.describe.configure({ timeout: 90 * 1000 });
 test.use({ clock: 'playwright', timeline: fightsOnThree(25), locale: 'en-US', viewport: { width: 1280, height: 900 } });
@@ -143,5 +143,27 @@ test.describe('a fight on one map only', () => {
     await expect(page.locator(hud), 'the corner is orange').not.toHaveClass(/is-cold/);
     await expect(page.locator(hud), 'and does not strike').not.toHaveClass(/is-striking/);
     await expect(page.locator(`${hud} .wvw-hud-clash`)).toHaveCount(0);
+  });
+});
+
+// The pushed copy is the only thing that brings the readings of each team to an open page, and the push exists on the
+// site's own address.
+test.describe('the teams in the fight', () => {
+  test.use({ origin: 'https://wvwrelink.com', timeline: zergFight(14) });
+  test('a zerg fight lights in the corner when it happens and leaves it ten minutes later', async ({ page, wvw }) => {
+    const minutes = await pushedMap(page, wvw);
+    const corner = page.locator(`${hud} .wvw-hud-btn`);
+    const spoken = { lit: /^\d+ kills · \d+ min Zerg fight \d+ Blue \d+ Red \d+ Green$/, calm: /^\d+ kills · \d+ min \d+ Blue \d+ Red \d+ Green$/ };
+    await minutes(0);
+    await expect(corner, 'small fights: three teams, no zerg').toHaveAccessibleName(spoken.calm);
+    await minutes(3);
+    await expect(corner, 'the zerg fight, in words').toHaveAccessibleName(spoken.lit);
+    await expect(page.locator(`${hud} .wvw-hud-tied .wvw-hud-team`), 'framed: who killed most first').toHaveText([/^\d+ Blue$/, /^\d+ Red$/]);
+    const teams = await page.locator(`${hud} .wvw-hud-team b`).allTextContents();
+    await expect(page.locator(`${hud} .wvw-hud-big`), 'the lines add up to the number').toHaveText(String(teams.reduce((n, x) => n + Number(x), 0)));
+    await minutes(6);
+    await expect(corner, 'still inside the ten minutes').toHaveAccessibleName(spoken.lit);
+    await minutes(4);
+    await expect(corner, 'out of them').toHaveAccessibleName(spoken.calm);
   });
 });

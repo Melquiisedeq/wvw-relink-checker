@@ -15,8 +15,9 @@
 // One page per width and font goes through the states, so a failure names the one it was in.
 import { test, expect } from './support/fixtures.mjs';
 import { pastEdge } from './support/edge.mjs';
-import { openMap, phone, relinkWorld, search } from './support/steps.mjs';
-import { HOUR, copyTaken, favoriteGuild, opened } from './support/scenarios.mjs';
+import { openMap, phone, pushedMap, relinkWorld, search } from './support/steps.mjs';
+import { gw2 } from './support/gw2.mjs';
+import { FOCUS, HOUR, copyTaken, favoriteGuild, opened } from './support/scenarios.mjs';
 
 import { allTeamNames, raiseNotice } from './support/page.mjs';
 
@@ -525,4 +526,97 @@ test('a stat label wider than its box is cut at the side, at 390 px', async ({ p
   }));
   expect(cut.length).toBeGreaterThan(0);
   expect(cut.filter(c => c.spills || c.pushesTheNumber)).toEqual([]);
+});
+
+// The map's left corner with its three teams and three-digit numbers, in its longest states: a zerg fight framed, the
+// same with the API behind, back from a gap in our history, and soon after a stop. Its words stay inside its box, the box clear of the
+// score bar, and the swords between two teams clear of their names. Each corner's balloon, the left one under the lines
+// it explains, is whole on the map.
+test.describe('the teams in the map\'s corner', () => {
+  const SMALL = { kills: { Center: [3, 4, 2] } };
+  const ZERG = { kills: { Center: [129, 154, 106] }, deaths: { Center: [148, 130, 111] } };
+  const STATES = [
+    { name: 'a zerg fight, then the API behind', timeline: gw2.match(FOCUS).advance(12, SMALL).pageOpens().advance(1, SMALL).advance(1, ZERG).advance(1, SMALL).advance(8, { kills: {} }).freeze(20), minutes: 3, tied: 2, unproven: 7, stale: 7 },
+    { name: 'back from a gap', timeline: gw2.match(FOCUS).advance(6, SMALL).killHistory(false).advance(11, SMALL).killHistory(true).advance(1, ZERG).advance(1, SMALL).pageOpens().advance(2, SMALL).freeze(20), minutes: 2, tied: 2, stale: 7 },
+    { name: 'a zerg fight 4 min after a stop', timeline: gw2.match(FOCUS).advance(1, SMALL).advance(23, { kills: {} }).advance(1, { kills: { Center: [100, 100, 100] } }).advance(2, SMALL).pageOpens().advance(1, SMALL).advance(1, ZERG).advance(6, SMALL), minutes: 3, tied: 2 },
+  ];
+  const measure = page => page.evaluate(() => {
+    const btn = document.querySelector('.info-popover .wvw-hud-l .wvw-hud-btn'), box = btn.getBoundingClientRect(), bad = [];
+    const range = document.createRange();
+    const rects = e => { range.selectNodeContents(e); return [...range.getClientRects()].filter(r => r.width); };
+    for (const e of btn.querySelectorAll('.wvw-hud-team, .wvw-hud-zerg, .wvw-hud-small, .wvw-hud-small2')) {
+      if (rects(e).some(r => r.left < box.left - 0.5 || r.right > box.right + 0.5)) bad.push(`${e.textContent}: past the box`);
+      if (e.clientWidth && e.scrollWidth > e.clientWidth + 1) bad.push(`${e.textContent}: cut`);
+    }
+    // Two hours may part at the dash between them, never inside one.
+    for (const when of btn.querySelectorAll('.wvw-hud-when')) {
+      if (new Set(rects(when).map(r => Math.round(r.top))).size > when.textContent.split('–').length) bad.push(`${when.textContent}: an hour on two lines`);
+    }
+    for (const swords of btn.querySelectorAll('.wvw-hud-seam svg')) {
+      const s = swords.getBoundingClientRect();
+      for (const team of btn.querySelectorAll('.wvw-hud-tied .wvw-hud-team')) {
+        if (rects(team).some(r => r.right > s.left + 0.5 && r.bottom > s.top && r.top < s.bottom)) bad.push(`${team.textContent}: under the swords`);
+      }
+    }
+    return { bad, clear: document.querySelector('.info-popover .wvw-scorebar').getBoundingClientRect().left - box.right };
+  });
+  // Opened and closed again. Neither it nor the map scrolls: what either leaves out is lost.
+  const balloon = (page, side, open = false) => page.evaluate(([s, was]) => {
+    const map = document.querySelector('.info-popover .wvw-plot-wrap'), btn = map.querySelector(`.wvw-hud-${s} .wvw-hud-btn`);
+    if (!was) btn.click();
+    const note = map.querySelector('.wvw-hud-note'), m = map.getBoundingClientRect(), range = document.createRange();
+    range.selectNodeContents(note);
+    const n = note.getBoundingClientRect(), t = range.getBoundingClientRect();
+    btn.click();
+    return { open: n.height > 0, room: Math.min(n.top - m.top, m.bottom - n.bottom, n.left - m.left, m.right - n.right),
+      text: Math.min(n.bottom - t.bottom, t.top - n.top), under: n.top - btn.getBoundingClientRect().bottom, words: note.textContent };
+  }, [side, open]);
+  for (const state of STATES) test.describe(state.name, () => {
+    test.use({ origin: 'https://wvwrelink.com', clock: 'playwright', locale: 'en-US', hasTouch: true, timeline: state.timeline });
+    test(`${state.name}: whole, and clear of the score bar`, async ({ page, wvw }) => {
+      const minutes = await pushedMap(page, wvw);
+      await minutes(state.minutes);
+      const corner = page.locator('.info-popover .wvw-hud-l');
+      const check = async what => {
+        await expect(corner.locator('.wvw-hud-team'), `${what}: the three teams`).toHaveText([/^\d{3} /, /^\d{3} /, /^\d{3} /]);
+        for (const { css } of FONTS.slice(0, 2)) for (const [width, zoom] of [[320, 1], [360, 1], [390, 1], [1280, 1], [390, ZOOM], [360, ZOOM], [320, ZOOM], [1280, ZOOM]]) {
+          await page.setViewportSize({ width, height: 900 });
+          await page.evaluate(([font, size]) => {
+            const sheet = new CSSStyleSheet();
+            sheet.replaceSync(`html { font-size: ${size}%; }${font && ` *, *::before, *::after { font-family: ${font} !important; }`}`);
+            document.adoptedStyleSheets = [sheet];
+          }, [css, zoom * 100]);
+          await wvw.settle();
+          const m = await measure(page);
+          const at = `${what}, ${width} px, ${css || 'the site\'s font'}, text at ${zoom * 100} %`;
+          expect(m.bad, at).toEqual([]);
+          expect(m.clear, `${at}: the corner to the score bar`).toBeGreaterThanOrEqual(2);
+          for (const side of ['l', 'r']) {
+            const b = await balloon(page, side);
+            expect(b.open, `${at}: the balloon (${side}) is open`).toBe(true);
+            expect(b.room, `${at}: the balloon (${side}) to the map's edge: "${b.words}"`).toBeGreaterThanOrEqual(2);
+            expect(b.text, `${at}: its words (${side}) to its own edge`).toBeGreaterThanOrEqual(0);
+            if (zoom === 1) expect(b.under, `${at}: the balloon (${side}) to the corner it explains`).toBeGreaterThanOrEqual(0);
+          }
+        }
+      };
+      await expect(corner.locator('.wvw-hud-tied .wvw-hud-team'), 'framed').toHaveCount(state.tied);
+      await check(state.name);
+      if (state.unproven) {
+        // Left open, the balloon goes down as the corner takes one more line.
+        await page.evaluate(() => { document.adoptedStyleSheets = []; });
+        await page.setViewportSize({ width: 360, height: 900 });
+        await corner.locator('.wvw-hud-btn').click();
+        await minutes(state.unproven);
+        await expect(corner.locator('.wvw-hud-small2'), 'the state: no newer data').toHaveText(/^data up to /);
+        expect((await balloon(page, 'l', true)).under, 'left open: the balloon to the corner it explains').toBeGreaterThanOrEqual(0);
+        await check('no newer data');
+      }
+      if (!state.stale) return;
+      await minutes(state.stale);
+      await expect(corner.locator('.wvw-hud-small2'), 'the state: the API behind').toHaveText(/^⚠\sdata up to /);
+      await expect(corner.locator('.wvw-hud-tied'), 'the frame gone grey').toHaveCSS('box-shadow', /^rgb\(74, 84, 97\)/);
+      await check('the API behind');
+    });
+  });
 });
