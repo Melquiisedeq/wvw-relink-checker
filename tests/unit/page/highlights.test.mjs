@@ -849,6 +849,48 @@ test('the Closest match\'s tile: the pair it names, their VP in two rows, the ga
     [[`hl-under-n side-${c.a.color}`, '5,055'], [`hl-under-n side-${c.b.color}`, '5,030']]);
 });
 
+test('the Closest match while nobody has scored: no VP at the bar\'s ends, their line kept, nothing "if it ended now"', () => {
+  const p = drawn(fresh());
+  const list = naTiers();
+  const score = (red, blue = 0, green = 0) => {
+    for (const m of list) m.skirmishes[m.skirmishes.length - 1].scores = { red, blue, green };
+    keep(p, list);
+    const c = p.call('hlClosest');
+    return { c, t: p.call('hlClosestTile', c) };
+  };
+  const ends = (t) => t.querySelectorAll('.hl-gain').map((x) => x.textContent);
+  const zero = score(0);
+  assert.equal(zero.c.next, undefined);
+  assert.deepEqual(clone(ends(zero.t)), ['\u00a0', '\u00a0'], 'a blank in each end');
+  assert.doesNotMatch(zero.t.getAttribute('aria-label'), /If this skirmish ended now/);
+  assert.match(zero.t.querySelector('.hl-sk-line').textContent, / (leads the week|ahead this week) · /);
+  assert.deepEqual(clone(zero.t.querySelectorAll('.hl-under-n').map((x) => x.textContent)), ['0', '0']);
+  const one = score(1);
+  assert.ok(ends(one.t).every((x) => /^\+\d+ VP$/.test(x)), 'one team scored: the points are back');
+  assert.match(one.t.getAttribute('aria-label'), /If this skirmish ended now/);
+  const level = score(1, 1, 1);
+  const first = p.call('hlSkirmishVp', level.c.m, level.c.m.skirmishes.at(-1), { red: 1, blue: 0, green: 0 }).red;
+  assert.deepEqual(clone(ends(level.t)), [`+${first} VP`, `+${first} VP`], 'level with points: the 1st place\'s to both');
+  // A table that does not hold shows no points when someone scores, so it keeps no line for them.
+  for (const m of list) m.victory_points.red += 1;
+  assert.deepEqual(clone(ends(score(0).t)), []);
+});
+
+test('the Leaders: a VP tie with one of the tied yet to see a point in its skirmish is not broken', () => {
+  const p = fresh();
+  // Each match gave Red the first place's 43 VP in skirmish 1.
+  const match = (id, now) => ({ ...clone(openMatch), id, start_time: '2026-09-26T02:00:00Z', victory_points: { red: 43, blue: 32, green: 21 },
+    skirmishes: [{ id: 1, scores: { red: 100, blue: 50, green: 10 } }, { id: 2, scores: now }] });
+  const vp = (now) => {
+    p.run('newestMatches.clear()');
+    p.call('keepNewestMatch', match('1-1', now));
+    p.call('keepNewestMatch', match('1-2', { red: 1, blue: 5, green: 3 }));
+    return [...p.call('hlLeaders')].find((x) => x.short === 'VP');
+  };
+  assert.equal(vp({ red: 5, blue: 3, green: 1 }).r.m.id, '1-1');
+  assert.equal(vp({ red: 0, blue: 0, green: 0 }), undefined);
+});
+
 test('the Closest match\'s bar splits at ten times the distance from the middle, held 45 % off it', () => {
   const p = fresh();
   const share = (a, b) => p.call('hlSplitShare', a, b);
