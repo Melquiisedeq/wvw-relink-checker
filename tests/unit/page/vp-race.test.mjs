@@ -171,7 +171,7 @@ test('the first day has no answer, the second does; one skirmish is one', async 
 test('both screens in words, never a %', async () => {
   const open = openOn(week([...times(46, 'rgb'), ...times(32, 'grb')]));
   await open.files();
-  assert.match(open.text(), /Almost impossibleNeeds: beat them in ~6 of the last 6 skirmishesSo far: 4 of 10Can .+No, it is decided$/);
+  assert.match(open.text(), /Almost impossibleWinning every skirmish left is not enough: Mosswood must also finish last in all of them\.Can .+No, it is decided$/);
   assert.doesNotMatch(open.text(), /%/);
   open.pick('Finish');
   assert.match(open.text(), /If the week goes on like this:1.+~\d{4}\d+2.+~\d{4}\d+3.+~\d{4}\d+Bright: VP now\. Faded: what is still to come\. Give or take 15 VP per team\.$/);
@@ -179,6 +179,41 @@ test('both screens in words, never a %', async () => {
   const wide = openOn(week([...times(17, 'rgb'), ...times(13, 'grb')]));
   await wide.files();
   assert.match(wide.text(), /Needs: beat them in ~\d of 10 skirmishesSo far: 4 of 10Can /);
+});
+
+// `done` skirmishes that leave red `gap` VP over green, blue 3rd wherever the gap allows.
+function gapped(done, gap) {
+  let reached = new Map([[0, []]]);
+  for (let id = 1; id <= done; id++) {
+    const [hi, mid, lo] = row(id);
+    const next = new Map();
+    for (const [order, d] of [['rgb', hi - mid], ['grb', mid - hi], ['rbg', hi - lo], ['gbr', lo - hi], ['brg', mid - lo], ['bgr', lo - mid]]) {
+      for (const [g, list] of reached) if (!next.has(g + d)) next.set(g + d, [...list, order]);
+    }
+    reached = next;
+  }
+  return week(reached.get(gap));
+}
+
+test('when winning is not enough, the words say the team ahead must also finish last', async () => {
+  const words = async (done, gap) => {
+    const open = openOn(gapped(done, gap));
+    await open.files();
+    return open.text().match(/pass Mosswood\?(?:Almost impossible|Very hard)(.*?)(?:Can |$)/)[1];
+  };
+  const one = 'Winning the last skirmish is not enough: Mosswood must also finish last.';
+  const many = (which) => `Winning every skirmish left is not enough: Mosswood must also finish last in ${which}.`;
+  // One left, 11 VP from 1st to 2nd: 11 behind, a win still ties.
+  assert.match(await words(83, 11), /^Needs: beat them in the last skirmishSo far: \d+ of 10$/);
+  assert.equal(await words(83, 12), one);
+  assert.equal(await words(83, 22), one);
+  // Six left: 1st over 2nd adds up to 38 of the 72 there are to win, and the least 2nd is over 3rd is 4. At 37, over
+  // half of the 72, winning can still be enough.
+  assert.match(await words(78, 37), /^Needs: beat them in ~6 of the last 6 skirmishesSo far: \d+ of 10$/);
+  assert.match(await words(78, 38), /^Needs: /);
+  assert.equal(await words(78, 39), many('some'));
+  assert.equal(await words(78, 68), many('some'));
+  assert.equal(await words(78, 69), many('all of them'));
 });
 
 test('the shade reaches the whole miss at reset, and grows by the power under it', async () => {
