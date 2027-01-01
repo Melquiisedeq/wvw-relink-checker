@@ -55,8 +55,13 @@ test('skirmishGains: the VP each place takes, the place with the table wrong, no
   off.victory_points.red += 1;
   assert.deepEqual(gains(off, 3, 2, 1), { red: '1st', blue: '2nd', green: '3rd' }, 'the table does not hold: the place');
   assert.deepEqual(gains(off, 1, 3, 3), { red: '3rd', blue: '1st', green: '1st' }, 'tied, the higher place');
+  const nothing = { red: '', blue: '', green: '' };
+  assert.deepEqual(gains(m, 0, 0, 0), nothing, 'nobody has scored: no place to pay yet');
+  assert.deepEqual(gains(off, 0, 0, 0), nothing, 'nobody has scored, the table wrong: no place to name');
+  assert.deepEqual(gains(m, 0, 0, 1), { red: '+18 VP', blue: '+18 VP', green: '+23 VP' }, 'one team has scored: every place is paid');
+  assert.deepEqual(gains(m, 5, 5, 5), { red: '+23 VP', blue: '+23 VP', green: '+23 VP' }, 'a three-way tie with points is a tie');
   p.run('hlVpHolds = undefined');
-  assert.deepEqual(gains(m, 3, 2, 1), { red: '', blue: '', green: '' }, 'js/highlights.js not loaded yet: the box waits empty');
+  assert.deepEqual(gains(m, 3, 2, 1), nothing, 'js/highlights.js not loaded yet: the box waits empty');
 });
 
 test('buildSkirmishBar: the bar is the score\'s share of the leader\'s, and a sliver with nothing scored (js/panels.js)', () => {

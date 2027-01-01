@@ -458,9 +458,10 @@ function buildSkirmishBar(color, score, leaderScore, fromPct) {
 const SKIRMISH_PLACES = ['1st', '2nd', '3rd'];
 
 // What each bar ends with: the VP its place takes if the skirmish ended now, when js/highlights.js's table
-// holds for the week; with the table checked and wrong, the place; before js/highlights.js has loaded, nothing.
+// holds for the week; with the table checked and wrong, the place; before js/highlights.js has loaded, or while
+// nobody has scored, nothing.
 function skirmishGains(m, sc) {
-  if (typeof hlVpHolds !== 'function') return { red: '', blue: '', green: '' };
+  if (typeof hlVpHolds !== 'function' || COLORS.every((c) => sc[c] === 0)) return { red: '', blue: '', green: '' };
   const vp = hlVpHolds(m) ? hlSkirmishVp(m, m.skirmishes[m.skirmishes.length - 1], sc) : null;
   return Object.fromEntries(COLORS.map((c) => [c,
     vp ? `+${vp[c]} VP` : SKIRMISH_PLACES[COLORS.filter((o) => sc[o] > sc[c]).length]]));

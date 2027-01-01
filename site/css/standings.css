@@ -598,7 +598,7 @@
 .skirmish-bar-blue{background-color:var(--blue);}
 .skirmish-bar-green{background-color:var(--green);}
 /* js/panels.js, paintSkirmishGainsOf. One box for every text, the widest "+N VP" to "3rd", and its height
-   before js/highlights.js fills it (no fill while empty): the bars keep one length and the tier one height. */
+   while empty, hidden with its tooltip: the bars keep one length and the tier one height. */
 .skirmish-gain{
   flex:none;box-sizing:border-box;width:3.15rem;height:calc(.8rem + 4px);margin-left:6px;padding:2px 8px;
   line-height:.8rem;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums;
@@ -606,7 +606,7 @@
   background:linear-gradient(180deg,rgba(var(--side-rgb),.38),rgba(var(--side-rgb),.2));
   clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%);
 }
-.skirmish-gain:empty{background:none;}
+.skirmish-gain:empty{visibility:hidden;}
 
 .kd-good{color:var(--green-ink)!important;}
 .kd-bad{color:var(--red-ink)!important;}
