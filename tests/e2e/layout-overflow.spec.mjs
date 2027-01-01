@@ -528,6 +528,51 @@ test('a stat label wider than its box is cut at the side, at 390 px', async ({ p
   expect(cut.filter(c => c.spills || c.pushesTheNumber)).toEqual([]);
 });
 
+// The skirmish's K/D over the board, with four-digit counts on EBG, small ones on Blue BL and none on Green BL: no
+// number past its card, and one height for the three, or the board would jump from tab to tab.
+test.describe('the open map\'s K/D over the board', () => {
+  const BIG = { kills: { Center: [1113, 1214, 1012], BlueHome: [3, 2, 1] }, deaths: { Center: [1114, 1212, 1313], BlueHome: [2, 0, 1] } };
+  test.use({ origin: 'https://wvwrelink.com', clock: 'playwright', locale: 'en-US', hasTouch: true, timeline: gw2.match(FOCUS).advance(12).advance(1, BIG).pageOpens().advance(5, { kills: {} }) });
+  test('whole, and the board in one place whatever the map', async ({ page, wvw }) => {
+    await (await pushedMap(page, wvw))(1);
+    const measure = type => page.evaluate(t => {
+      const pop = document.querySelector('.info-popover'), range = document.createRange();
+      pop.querySelector(`.wvw-tab[data-type="${t}"]`).click();
+      const own = pop.querySelector('.wvw-own'), board = pop.querySelector('.wvw-board'), bad = [];
+      for (const e of own.querySelectorAll('.wvw-own-head > *, .wvw-own-card > b, .wvw-own-counts > span > span, .wvw-own-cards p')) {
+        if (getComputedStyle(e).visibility === 'hidden') continue;
+        const host = (e.closest('.wvw-own-card') || own).getBoundingClientRect();
+        range.selectNodeContents(e);
+        if ([...range.getClientRects()].some(r => r.left < host.left || r.right > host.right + 0.5 || r.bottom > host.bottom)) bad.push(e.textContent);
+      }
+      const box = own.getBoundingClientRect(), at = board.getBoundingClientRect(), label = board.querySelector('.wvw-board-head .wvw-board-team');
+      return { bad, words: own.textContent, height: box.height, gap: Math.round(at.top - box.bottom), under: pop.querySelector('.wvw-pane').getBoundingClientRect().bottom - at.bottom,
+        label: [label.textContent, label.scrollWidth - label.clientWidth] };
+    }, type);
+    for (const { css } of FONTS.slice(0, 2)) for (const [width, zoom] of [[320, 1], [360, 1], [390, 1], [760, 1], [761, 1], [1280, 1], [1920, 1], [320, ZOOM], [360, ZOOM], [390, ZOOM], [1280, ZOOM]]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate(([font, size]) => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(`html { font-size: ${size}%; }${font && ` *, *::before, *::after { font-family: ${font} !important; }`}`);
+        document.adoptedStyleSheets = [sheet];
+      }, [css, zoom * 100]);
+      await wvw.settle();
+      const at = `${width} px, ${css || 'the site\'s font'}, text at ${zoom * 100} %`;
+      const seen = [];
+      for (const type of ['Center', 'BlueHome', 'GreenHome']) seen.push(await measure(type));
+      expect(seen[0].words, `${at}: the state`).toMatch(/1,\d{3}/);
+      expect(seen[2].words, `${at}: the state`).toMatch(/No kills on Green BL since /);
+      for (const s of seen) {
+        expect(s.bad, `${at}: past its card`).toEqual([]);
+        expect(s.gap, `${at}: the board under it`).toBe(4);
+        expect(s.under, `${at}: the board inside the pane`).toBeGreaterThanOrEqual(0);
+        if (width > 320 || zoom === 1) expect(s.label, `${at}: whose the board is`).toEqual(['All maps', 0]);
+      }
+      expect(seen.map(s => s.height), `${at}: one height`).toEqual(Array(3).fill(seen[0].height));
+    }
+  });
+});
+
 // The map's left corner with its three teams and three-digit numbers, in its longest states: a zerg fight framed, the
 // same with the API behind, back from a gap in our history, and soon after a stop. Its words stay inside its box, the box clear of the
 // score bar, and the swords between two teams clear of their names. Each corner's balloon, the left one under the lines

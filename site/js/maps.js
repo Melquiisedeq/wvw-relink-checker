@@ -2083,13 +2083,16 @@ function focusBarTeam(pick, spot) {
   return (pick && pick.color) || null;
 }
 
-// The board's header label without a pick: on a phone the name column is
-// a few letters wide, so it says "Held". The query matches maps.css.
+// The board's header label without a pick: under one map's numbers (paintSkirmish) it says whose its own are; on a
+// phone the name column is a few letters wide, so it says "Held". The query matches maps.css.
 const BOARD_PHONE = window.matchMedia('(max-width:480px)');
-const heldWords = () => (BOARD_PHONE.matches ? 'Held' : 'Objectives held');
+const heldWords = (board) => {
+  if (board.classList.contains('is-all')) return 'All maps';
+  return BOARD_PHONE.matches ? 'Held' : 'Objectives held';
+};
 BOARD_PHONE.addEventListener('change', () => {
   for (const l of document.querySelectorAll('.wvw-board-head .wvw-board-team')) {
-    if (!l.querySelector('.wvw-focus-pill')) l.textContent = heldWords();
+    if (!l.querySelector('.wvw-focus-pill')) l.textContent = heldWords(l.closest('.wvw-board'));
   }
 });
 
@@ -2116,7 +2119,7 @@ function paintBoardFocus(board, pick, clear) {
   head.classList.toggle('has-pick', !!pick);
   const pill = label.querySelector('.wvw-focus-pill');
   if (!pick) {
-    if (pill || label.textContent !== heldWords()) label.textContent = heldWords();
+    if (pill || label.textContent !== heldWords(board)) label.textContent = heldWords(board);
     return;
   }
   const words = focusWords(pick);
@@ -2168,7 +2171,7 @@ function paintMapBoard(board, match, isLive) {
   head.className = 'wvw-board-row wvw-board-head';
   const headLabel = document.createElement('span');
   headLabel.className = 'wvw-board-team';
-  headLabel.textContent = heldWords();
+  headLabel.textContent = heldWords(board);
   head.appendChild(headLabel);
   const headCells = document.createElement('span');
   headCells.className = 'wvw-board-counts';
@@ -2730,6 +2733,51 @@ function paintMissedNow(view) {
   box.appendChild(body);
 }
 
+// The open map's kills and deaths this skirmish, over the board: `s` is latestSkirmishFor's, `sides` the board's rows
+// in their order, [colour, team name]. Rewritten only when it says something else.
+function paintSkirmish(box, type, s, sides) {
+  const at = FIGHT_MAPS.indexOf(type) * 6;
+  const own = s.counts.slice(at, at + 6);
+  const hour = hourText(s.since);
+  const key = JSON.stringify([type, own, hour, s.whole, sides]);
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.dataset.type = type;
+  const name = MAP_TAB_NAME[type];
+  box.textContent = '';
+  box.setAttribute('aria-label', `${name} only, skirmish K/D since ${hour}`);
+  const head = missedEl('div', 'wvw-own-head');
+  const what = missedEl('span', 'wvw-own-what', 'Skirmish K/D');
+  what.appendChild(missedEl('span', 'wvw-own-since', ` since ${hour}`));
+  head.append(missedEl('b', '', `${name} only`), what);
+  const body = missedEl('div', 'wvw-own-cards');
+  for (const [color, team] of sides) {
+    const i = COLORS.indexOf(color);
+    const [kills, deaths] = [withCommas(own[i]), withCommas(own[i + 3])];
+    const kd = formatKd(own[i], own[i + 3]);
+    const card = missedEl('div', `wvw-own-card own-${color}`);
+    // Read as one thing, not as four loose ones.
+    card.setAttribute('role', 'img');
+    card.setAttribute('aria-label', `${team}: K/D ${kd}, ${kills} kills, ${deaths} deaths`);
+    card.title = team;
+    const counts = missedEl('span', 'wvw-own-counts');
+    for (const [glyph, n] of [[GLYPH_SWORD, kills], [GLYPH_SKULL, deaths]]) {
+      const pair = missedEl('span', '');
+      pair.innerHTML = glyph;
+      pair.appendChild(missedEl('span', '', n));
+      counts.appendChild(pair);
+    }
+    card.append(missedEl('span', 'wvw-own-team', team), missedEl('b', '', kd), counts);
+    body.appendChild(card);
+  }
+  // Over the cards, which keep their place unseen: the block is as tall empty as full.
+  if (!own.some((n) => n)) {
+    body.classList.add('is-none');
+    body.appendChild(missedEl('p', '', s.whole ? `No kills on ${name} yet this skirmish.` : `No kills on ${name} since ${hour}.`));
+  }
+  box.append(head, body);
+}
+
 // ---- recent captures (the "Captures" tab) --------------------------------
 // Camps to castles taken in the CAPTURES_WINDOW_MS up to the newest capture in the body, by last_flipped, not up to
 // now: while the API repeats an old body the captures it knows stay listed instead of ageing out of a moving window.
@@ -2902,6 +2950,12 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   const pane = document.createElement('div');
   pane.className = 'wvw-pane';
   side.appendChild(pane);
+
+  const ownBox = document.createElement('div');
+  ownBox.className = 'wvw-own';
+  ownBox.hidden = true;
+  ownBox.setAttribute('role', 'group');
+  pane.appendChild(ownBox);
 
   const board = document.createElement('div');
   board.className = 'wvw-board';
@@ -3129,9 +3183,26 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     const back = all.find((b) => boardSpot(b) === had) || (pick && all.find((b) => boardSpot(b) === pickSpot(pick)));
     if (back) back.focus({ preventScroll: true });
   };
+  // This map's skirmish over the board. It takes or gives back its room only when `settled`, the board being drawn for
+  // a tab just picked: later the board is under someone's finger, so data that comes waits and data that goes leaves
+  // the room empty.
+  const paintOwn = (settled) => {
+    const s = board.hidden ? null : latestSkirmishFor(newestBodyOf(liveMatch));
+    if (settled) ownBox.hidden = !s;
+    const on = !!s && !ownBox.hidden;
+    ownBox.classList.toggle('is-gone', !on);
+    if (on) {
+      paintSkirmish(ownBox, current, s, [...board.querySelectorAll('.wvw-board-row[data-focus-color]')]
+        .map((r) => [r.dataset.focusColor, r.querySelector('.wvw-board-team').textContent]));
+    }
+    board.classList.toggle('is-all', on);
+    const label = board.querySelector('.wvw-board-head .wvw-board-team');
+    if (label && !label.querySelector('.wvw-focus-pill') && label.textContent !== heldWords(board)) label.textContent = heldWords(board);
+  };
   const paintBoard = (m, live, keyOnly) => keepBoardFocus(focusPick, keyOnly, () => {
     const held = previewEl && focusSpot && focusSpot.el === previewEl ? preview.key : '';
     paintMapBoard(board, m, live);
+    paintOwn(keyOnly);
     // The rebuilt board holds a new element where the pointer rests: the preview moves onto it.
     const again = held && [...board.querySelectorAll('[data-focus-color], [data-focus-type]')].find((e) => boardSpecKey(boardSpec(e)) === held);
     if (again) { previewEl = again; spotlight(boardSpec(again), { el: again, bar: true }); } else paintFocus();
@@ -3267,11 +3338,12 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   const sizePane = () => {
     let h;
     if (window.matchMedia(MAP_STACKED).matches) {
-      const key = `stacked ${window.innerWidth}`;
+      const key = `stacked ${window.innerWidth} ${ownBox.hidden}`;
       if (!paneSize || paneSize.key !== key || paneSize.guess) {
         // From the board's own height, while it shows; a guess until it does.
         const rows = paneOn === 'board' && !board.hidden ? board.offsetHeight : 0;
-        paneSize = { key, at: Math.max(rows + PANE_ROOM, PANE_MIN), guess: !rows };
+        const own = rows && !ownBox.hidden ? board.offsetTop - ownBox.offsetTop : 0;
+        paneSize = { key, at: Math.max(own + rows + PANE_ROOM, PANE_MIN), guess: !rows };
       }
       h = paneSize.at;
     } else {
@@ -3307,6 +3379,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
     const label = `Captures (${items.length})`;
     if (paneTab.get('captures').textContent !== label) paneTab.get('captures').textContent = label;
     board.classList.toggle('is-off', paneOn !== 'board');
+    ownBox.classList.toggle('is-off', paneOn !== 'board');
     caps.classList.toggle('is-off', paneOn !== 'captures');
     detail.classList.toggle('is-off', paneOn !== 'objective');
     paintCaptures({ box: caps, match: liveMatch, goTo, spot: spotlight, over }, items);
@@ -3314,6 +3387,7 @@ function renderTierMapsContent(popover, match, regionName, tierNum, catalogue,
   };
   const showPane = (key) => {
     if (key === 'objective' && !selected) return;
+    if (key === 'board' && paneOn !== key) paintOwn(true);
     paneOn = key;
     paintPane();
   };
