@@ -152,18 +152,24 @@ const statLines = page => page.evaluate(() => {
   return bad;
 });
 
-// The board's PPT column inside the board with a row picked, at its longest: three digits, beside cells of two.
+// The board's PPT column inside the board with a row picked, at its longest: three digits, beside cells of two; and
+// room in every row for the start of its team's name.
 async function boardFits(page, name) {
   const rows = page.locator('.info-popover .wvw-board-row:not(.wvw-board-head)');
   await rows.first().locator('.wvw-board-team').press('Enter');
   await expect(rows.first(), `${name}: the row picked`).toHaveClass(/is-picked/);
-  const past = await page.locator('.info-popover .wvw-board').evaluate(board => {
+  const { past, names } = await page.locator('.info-popover .wvw-board').evaluate(board => {
     for (const e of board.querySelectorAll('.wvw-board-row:not(.wvw-board-head) .wvw-board-ppt')) e.textContent = '+695';
     for (const e of board.querySelectorAll('.wvw-board-cell b')) e.textContent = '88';
     const inner = board.getBoundingClientRect().right - board.clientLeft;
-    return [...board.querySelectorAll('.wvw-board-ppt')].map(e => Math.round((e.getBoundingClientRect().right - inner) * 10) / 10).filter(over => over > 0);
+    return {
+      past: [...board.querySelectorAll('.wvw-board-ppt')].map(e => Math.round((e.getBoundingClientRect().right - inner) * 10) / 10).filter(over => over > 0),
+      names: [...board.querySelectorAll('.wvw-board-row:not(.wvw-board-head) .wvw-board-team')]
+        .filter(e => e.clientWidth < 4 * parseFloat(getComputedStyle(e).fontSize)).map(e => `${e.textContent}: ${e.clientWidth} px`),
+    };
   });
   expect(past, `${name}: px of PPT past the board`).toEqual([]);
+  expect(names, `${name}: teams with less than four letters' room`).toEqual([]);
   // Let go: with a row picked, Escape clears the pick before it closes the map.
   await rows.first().locator('.wvw-board-team').press('Enter');
   await expect(rows.first(), `${name}: the row let go`).not.toHaveClass(/is-picked/);
@@ -566,7 +572,7 @@ test.describe('the open map\'s K/D over the board', () => {
         expect(s.bad, `${at}: past its card`).toEqual([]);
         expect(s.gap, `${at}: the board under it`).toBe(4);
         expect(s.under, `${at}: the board inside the pane`).toBeGreaterThanOrEqual(0);
-        if (width > 320 || zoom === 1) expect(s.label, `${at}: whose the board is`).toEqual(['All maps', 0]);
+        expect(s.label, `${at}: whose the board is`).toEqual(['All maps', 0]);
       }
       expect(seen.map(s => s.height), `${at}: one height`).toEqual(Array(3).fill(seen[0].height));
     }
