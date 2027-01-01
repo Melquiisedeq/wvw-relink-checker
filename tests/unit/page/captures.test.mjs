@@ -25,7 +25,12 @@ function pageWith(taken, of = match) {
   if (taken) keep(taken);
   return Object.assign(p, { keep });
 }
-const counted = (points, types) => ({ points, flips: by(1, 1, 1), maps: {}, by: {}, ...(types && { types }) });
+const counted = (points, types, tiers) => ({ points, flips: by(1, 1, 1), maps: {}, by: {}, ...(types && { types }), ...(tiers && { tiers }) });
+// TYPES by [T0, T1, T2, T3]: nobody took a castle at T3, and the keeps of T3 are blue's while red has the most of all.
+const TIERS = {
+  camp: by([2000, 200, 80, 30], [1000, 120, 60, 24], [2000, 180, 60, 35]), tower: by([500, 60, 30, 22], [250, 40, 23, 20], [520, 60, 40, 20]),
+  keep: by([70, 15, 8, 2], [20, 8, 5, 7], [50, 10, 7, 4]), castle: by([9, 1, 1, 0], [4, 0, 0, 0], [8, 2, 1, 0]),
+};
 
 test('the number on the card: whole, then k with a decimal, then k without one from 100k; a dash with no count', () => {
   const p = pageWith();
@@ -75,6 +80,22 @@ test('the types of a count are taken whole or not at all, and the points stay', 
   }
 });
 
+test('the tiers of a count are taken whole and adding up to its types, or not at all, and the types stay', () => {
+  const kept = (tiers, types = TYPES) => { const p = pageWith(counted(POINTS, types, tiers)); return p.run('latestTakenFor(newestMatches.get("1-1").match)').taken; };
+  const castle = (red) => ({ ...TIERS, castle: { ...TIERS.castle, red } });
+  assert.deepEqual(plain(kept(TIERS).tiers), TIERS);
+  for (const [why, tiers] of [
+    ['none', undefined], ['null', null], ['not an object', 'camp'], ['a type missing', { ...TIERS, castle: undefined }], ['a team missing', castle(undefined)],
+    ['the sum off by one', castle([9, 1, 1, 1])], ['three tiers', castle([9, 1, 1])], ['five tiers', castle([9, 1, 1, 0, 0])],
+    ['not a list', castle({ 0: 9, 1: 1, 2: 1, 3: 0, length: 4 })], ['below zero', castle([12, -1, 0, 0])], ['not whole', castle([9.5, 1.5, 0, 0])],
+    ['text', castle(['11', 0, 0, 0])],
+  ]) {
+    const taken = kept(tiers);
+    assert.deepEqual([taken.tiers, plain(taken.types)], [undefined, TYPES], why);
+  }
+  assert.deepEqual([kept(TIERS, { ...TYPES, keep: by(-1, 0, 0) })].map((t) => [t.types, t.tiers]), [[undefined, undefined]], 'types not taken');
+});
+
 test('a type names a leader from 2 % over the second, the castle from 10 %; a tie names nobody', () => {
   const p = fresh();
   const lead = (type, ...n) => p.run(`captureLeader(${JSON.stringify(by(...n))}, CAPTURE_TILES.${type}.lead)`);
@@ -122,6 +143,43 @@ test('the window: the teams by points, then the four types in that order, a lead
   assert.deepEqual(open.all('.captures-one').slice(0, 3).map((o) => o.textContent), order.map((c) => `${teamName(p, c)} ${TYPES.camp[c].toLocaleString('en-US')}`));
   const lit = open.all('.captures-type').map((t) => t.querySelectorAll('.is-top').map((o) => o.className.match(/captures-of-(\w+)/)[1]).join());
   assert.deepEqual(lit, ['', 'green', 'red', ''], 'camps 1.5 % ahead, castles level');
+});
+
+test('the tier buttons count the tiles alone, keep the one picked on a newer count, and go back to All once the tiers leave', async () => {
+  const p = pageWith(counted(POINTS, TYPES, TIERS));
+  const open = openWindow(p);
+  await open.files();
+  const bar = open.all('.captures-tiers')[0];
+  const buttons = bar.childNodes;
+  const pressed = () => buttons.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent).join();
+  const order = ['red', 'green', 'blue'];
+  const numbers = () => open.all('.captures-one').map((o) => Number(o.childNodes[1].textContent.replace(/,/g, '')));
+  const lit = () => open.all('.captures-type').map((t) => t.querySelectorAll('.is-top').map((o) => o.className.match(/captures-of-(\w+)/)[1]).join());
+  const shields = () => open.all('.captures-icon').map((i) => i.querySelectorAll('.captures-shields').map((s) => s.childNodes.length).join());
+  const of = (tiers, tier) => Object.values(tiers).flatMap((t) => order.map((c) => t[c][tier]));
+  const again = (...count) => { p.keep(counted(...count)); p.call('paintTakenCounts'); };
+
+  assert.deepEqual(buttons.map((b) => b.textContent), ['All', 'T0', 'T1', 'T2', 'T3']);
+  assert.deepEqual([bar.hidden, pressed(), shields()], [false, 'All', ['', '', '', '']]);
+  assert.deepEqual(numbers(), Object.values(TYPES).flatMap((t) => order.map((c) => t[c])));
+  const points = open.all('.captures-team').map((t) => t.textContent);
+  for (const [tier, n] of [[0, ''], [1, '1'], [2, '2'], [3, '3']]) {
+    buttons[tier + 1].on.click();
+    assert.deepEqual([pressed(), shields(), numbers()], [`T${tier}`, [n, n, n, n], of(TIERS, tier)]);
+  }
+  assert.deepEqual(lit(), ['green', 'red', 'blue', ''], 'the leaders of T3, nobody for the castle');
+  assert.deepEqual(open.all('.captures-one').slice(9).map((o) => o.childNodes[2].style.height), ['0px', '0px', '0px'], 'no bar for a zero');
+  assert.deepEqual(open.all('.captures-team').map((t) => t.textContent), points, 'the points stay the whole');
+
+  const more = { ...TIERS, keep: { ...TIERS.keep, red: [70, 15, 8, 12] } };
+  again(POINTS, { ...TYPES, keep: { ...TYPES.keep, red: 105 } }, more);
+  assert.deepEqual([pressed(), numbers()], ['T3', of(more, 3)], 'the newer count, on the tier picked');
+  assert.equal(open.all('.captures-tiers')[0].childNodes[4], buttons[4], 'the very button, with its focus');
+
+  again(POINTS, TYPES);
+  assert.deepEqual([bar.hidden, shields()], [true, ['', '', '', '']], 'without the tiers, the window as it was');
+  again(POINTS, TYPES, TIERS);
+  assert.deepEqual([bar.hidden, pressed()], [false, 'All'], 'the tiers back');
 });
 
 test('the window with no types has the points and no tile, with no count the reason, with its files lost what to do', async () => {
