@@ -159,8 +159,8 @@ a:focus-visible{
   .search-bar:focus-within{outline:2px solid Highlight;}
   .recent-guilds.recent-guilds,.info-popover.info-popover{background-color:Canvas;}
   /* The split bar, its middle mark, the score bar and the dots keep their colour: it says whose they are, how much,
-     or that a line is new. */
-  .hl-seg,.hl-mid,.dot,.hl-dot,.search-dot,.trend-legend-dot,.bymap-key,.bymap-track,
+     that a line is new or that a search is running. */
+  .hl-seg,.hl-mid,.dot,.hl-dot,.search-dot,.btn-pips span,.trend-legend-dot,.bymap-key,.bymap-track,
   .wvw-scorebar-seg,.wvw-focus-dot,.wvw-chip-from,.news-dot{forced-color-adjust:none;}
   /* The bars: a fill takes its track's forced-color-adjust. The tracks' own colours are made for a dark ground, so
      they take a share of the text's here, seen on a light one too. */
