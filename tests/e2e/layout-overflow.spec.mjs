@@ -76,7 +76,7 @@ async function inside(page, locator, what) {
 // The popover does not scroll sideways, each row of headline figures fills its width with every number inside
 // its box, a total's label is whole, the K/D title takes two lines at most, the column words and a map's
 // numbers sit against the right edge, each column of numbers ends on one line down the rows, and a team's
-// captures stay inside its box.
+// captures, and each tier button's shields and name, stay inside their box.
 async function noSideways(pop, what) {
   const m = await pop.evaluate(e => {
     const edge = e.getBoundingClientRect().left + e.clientLeft + e.clientWidth, bad = [];
@@ -90,8 +90,8 @@ async function noSideways(pop, what) {
       const end = figures.getBoundingClientRect().right;
       for (const right of rows.values()) if (Math.abs(right - end) > 0.5) bad.push(`a row of figures ends at ${Math.round(right)}, not at ${Math.round(end)}`);
     }
-    for (const own of e.querySelectorAll('.captures-team b, .captures-name, .captures-one b')) {
-      const r = document.createRange(), box = own.parentNode.getBoundingClientRect();
+    for (const own of e.querySelectorAll('.captures-team b, .captures-name, .captures-one b, .captures-tiers button')) {
+      const r = document.createRange(), box = (own.tagName === 'BUTTON' ? own : own.parentNode).getBoundingClientRect();
       r.selectNodeContents(own);
       const text = r.getBoundingClientRect();
       if (text.left < box.left - 0.5 || text.right > box.right + 0.5 || own.scrollWidth > own.clientWidth + 1 && own.clientWidth) bad.push(`${own.textContent}: past its box, or cut`);
@@ -199,6 +199,9 @@ async function popoversInside(page, wvw, name) {
   await open(page.getByRole('button', { name: /^Show captures of / }).locator('visible=true').first(), 'the captures');
   await expect(pop.getByText('Castle'), `${name}: the captures by type`).toBeVisible();
   await noSideways(pop, `${name}: the captures`);
+  await pop.getByRole('button', { name: 'T3' }).click();
+  await inside(page, pop, `${name}: the captures at T3`);
+  await noSideways(pop, `${name}: the captures at T3`);
   await close();
   await open(page.getByRole('button', { name: /^What is Activity for / }).locator('visible=true').first(), 'Activity');
   await noSideways(pop, `${name}: Activity`);
@@ -235,8 +238,9 @@ test.describe('every edge', () => {
       // relinkWorld moves the week: a count of another week is not shown.
       await copyTaken(page, wvw, { count: (e, taken) => {
         if (zoom) e.start = Date.parse(e.body.start_time = new Date(wvw.opensAt + BAR.na.start).toISOString());
-        return { ...taken, points: { red: 188888, blue: 88888, green: 128888 },
-          types: Object.fromEntries(['camp', 'tower', 'keep', 'castle'].map(t => [t, { red: 3888, blue: 2888, green: 2088 }])) };
+        const byType = of => Object.fromEntries(['camp', 'tower', 'keep', 'castle'].map(t => [t, of]));
+        return { ...taken, points: { red: 188888, blue: 88888, green: 128888 }, types: byType({ red: 3888, blue: 2888, green: 2088 }),
+          tiers: byType({ red: [0, 0, 0, 3888], blue: [0, 0, 0, 2888], green: [0, 0, 0, 2088] }) };
       } });
       await page.goto(wvw.url);
       if (zoom) await expect.poll(() => page.evaluate(() => innerWidth), { message: `the ${screen} px screen of the text at 130 %` }).toBe(screen);

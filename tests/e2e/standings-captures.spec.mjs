@@ -8,6 +8,11 @@ import { jump, load } from './support/steps.mjs';
 test.use({ viewport: { width: 360, height: 660 }, hasTouch: true, isMobile: true, clock: 'playwright', reducedMotion: 'reduce' });
 
 const TYPES = { camp: { red: 310, blue: 204, green: 275 }, tower: { red: 62, blue: 33, green: 64 }, keep: { red: 15, blue: 4, green: 7 }, castle: { red: 3, blue: 1, green: 3 } };
+// TYPES by [T0, T1, T2, T3], as the Worker serves them beside it: nobody took a castle at T3.
+const TIERS = {
+  camp: { red: [250, 30, 18, 12], blue: [180, 14, 4, 6], green: [200, 40, 18, 17] }, tower: { red: [40, 12, 4, 6], blue: [20, 6, 4, 3], green: [44, 8, 4, 8] },
+  keep: { red: [8, 4, 1, 2], blue: [1, 0, 0, 3], green: [5, 1, 0, 1] }, castle: { red: [2, 1, 0, 0], blue: [1, 0, 0, 0], green: [3, 0, 0, 0] },
+};
 const POINTS = { red: 23456, blue: 11234, green: 17890 };
 
 const cardOf = (page) => page.locator(`.standing-match[data-match-id="${FOCUS}"]`);
@@ -26,6 +31,7 @@ test.describe('midweek', () => {
     await expect(pop.getByText(/^.+ · Captures$/)).toBeVisible();
     await expect(pop.getByText('23,456')).toBeVisible();
     await expect(pop.getByText('Camps')).toHaveCount(0);
+    await expect(pop.getByRole('button', { name: 'T3' })).toHaveCount(0);
     expect((await onCards(page)).map((t) => t.trim()).sort()).toEqual(['11.2k', '17.9k', '23.5k']);
 
     typed = true;
@@ -34,6 +40,38 @@ test.describe('midweek', () => {
     await expect(pop.getByText('25,456')).toBeVisible();
     expect(served[FOCUS].types.keep.red).toBe(15);
     expect((await onCards(page)).map((t) => t.trim()).sort(), 'the card, under the window').toEqual(['11.2k', '17.9k', '25.5k']);
+  });
+});
+
+test.describe('midweek, with the tiers counted', () => {
+  test.use({ timeline: playing(90) });
+
+  test('a tap on T3 counts the tiles at T3 with the window in its place, and newer numbers keep the tier and the focus', async ({ page, wvw }) => {
+    let later = 0;
+    await copyTaken(page, wvw, { count: (e, taken) => ({ ...taken, points: POINTS,
+      types: { ...TYPES, keep: { ...TYPES.keep, blue: 4 + later } }, tiers: { ...TIERS, keep: { ...TIERS.keep, blue: [1, 0, 0, 3 + later] } } }) });
+    await load(page, wvw);
+    await button(page).tap();
+    const pop = page.locator('.info-popover');
+    const tier = (name) => pop.getByRole('group', { name: 'Tier' }).getByRole('button', { name, exact: true });
+    // Each tile's numbers, in the order of the teams above: red, green, blue.
+    const tiles = () => pop.locator('.captures-type').evaluateAll((all) => all.map((t) => [...t.querySelectorAll('b')].map((b) => b.textContent).join(' ')));
+    await expect(tier('All')).toHaveAttribute('aria-pressed', 'true');
+    expect(await tiles()).toEqual(['310 275 204', '62 64 33', '15 7 4', '3 3 1']);
+    const place = await pop.boundingBox();
+    for (const name of ['T0', 'T1', 'T2', 'T3']) {
+      await tier(name).tap();
+      await expect(tier(name)).toHaveAttribute('aria-pressed', 'true');
+      expect(await pop.boundingBox(), name).toEqual(place);
+    }
+    expect(await tiles()).toEqual(['12 17 6', '6 8 3', '2 1 3', '0 0 0']);
+
+    await tier('T3').focus();
+    later = 5;
+    await jump(page, wvw, 6 * MIN, { times: 2 });
+    await expect.poll(tiles).toEqual(['12 17 6', '6 8 3', '2 1 8', '0 0 0']);
+    await expect(tier('T3')).toHaveAttribute('aria-pressed', 'true');
+    await expect(tier('T3')).toBeFocused();
   });
 });
 

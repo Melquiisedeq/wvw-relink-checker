@@ -273,9 +273,10 @@ const latestBodyAt = new WeakMap();
 // "match id:start" (ms) -> { at, taken }: the newest count our copy served for that week, as of `at` (ms, 0 unreadable).
 // `taken`: {points, flips} by colour, `maps` {map id: objectives taken in the 30 min up to `at`} and `by`,
 // {map id: those of them by colour}, when it came, and `types`, the week's captures of each type by colour, only when
-// the copy has them whole. Kept by the match and its week, not by the body: a body the game
-// gives later, further along, has no count of its own (latestTakenFor), and a new week's count can come while the body
-// of the last one is on show. `taken` null: the copy's entry had no count.
+// the copy has them whole; with them `tiers`, each of those numbers split into [T0, T1, T2, T3], under the same terms.
+// Kept by the match and its week, not by the body: a body the game gives later, further along, has no count of its own
+// (latestTakenFor), and a new week's count can come while the body of the last one is on show. `taken` null: the copy's
+// entry had no count.
 const latestTaken = new Map();
 let latestTakenMoved = false;   // a count changed since the last offer (offerLatest)
 const TAKEN_MAPS_MAX = 12;
@@ -295,7 +296,12 @@ function latestTakenOf(t) {
     }
   }
   const taken = { points: t.points, flips: t.flips, maps, by };
-  if (isMaps(t.types) && TAKEN_TYPES.every((type) => count(t.types[type], 1e9))) taken.types = t.types;
+  if (isMaps(t.types) && TAKEN_TYPES.every((type) => count(t.types[type], 1e9))) {
+    taken.types = t.types;
+    const split = (n, total) => Array.isArray(n) && n.length === 4 && n.every((x) => Number.isSafeInteger(x) && x >= 0)
+      && n[0] + n[1] + n[2] + n[3] === total;
+    if (TAKEN_TYPES.every((type) => COLORS.every((c) => split(t.tiers?.[type]?.[c], t.types[type][c])))) taken.tiers = t.tiers;
+  }
   return taken;
 }
 // `e`: a copy's entry, its id and start already checked.

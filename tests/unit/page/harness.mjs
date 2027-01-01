@@ -198,7 +198,7 @@ export class StubNode {}
 const textNode = (t) => ({ textContent: String(t), kids: [], className: '' });
 export function stubEl(tag) {
   const names = () => n.className.split(' ').filter(Boolean);
-  const nodes = (xs) => xs.map((x) => (typeof x === 'string' ? textNode(x) : x));
+  const nodes = (xs) => xs.map((x) => Object.assign(typeof x === 'string' ? textNode(x) : x, { parentNode: n }));
   const n = Object.assign(Object.create(StubNode.prototype), {
     tagName: tag, kids: [], className: '', hidden: false, title: '', attrs: {}, on: {}, isConnected: false,
     dataset: {}, style: {}, removed: false,
@@ -211,7 +211,7 @@ export function stubEl(tag) {
     append(...xs) { n.kids.push(...nodes(xs)); }, prepend(...xs) { n.kids.unshift(...nodes(xs)); },
     replaceChildren(...xs) { n.kids = nodes(xs); },
     appendChild(x) { n.append(x); return x; },
-    insertBefore(x, ref) { const i = n.kids.indexOf(ref); n.kids.splice(i < 0 ? n.kids.length : i, 0, x); return x; },
+    insertBefore(x, ref) { x.parentNode = n; const i = n.kids.indexOf(ref); n.kids.splice(i < 0 ? n.kids.length : i, 0, x); return x; },
     remove() { n.removed = true; },
     matches: () => false,
     select() {}, focus() {},
