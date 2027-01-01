@@ -271,3 +271,29 @@ test('what says the same is not written again', () => {
   b.p.call('paintSkirmish', b.box, 'RedHome', { since: b.since, whole: true, counts: [...SINCE_START] }, SIDES);
   assert.notEqual(b.box.kids[1], was);
 });
+
+// The K/D window's This skirmish tab (js/stat-popovers.js).
+function kdWindow(opts) {
+  const c = kept(opts);
+  const el = stubDom(c.p);
+  const pop = stubEl('div');
+  c.p.call('renderMapKdPopoverContent', pop, 'Server', c.m, 'red', stubEl('button'));
+  return { ...c, el, pop, tab: (name) => pop.querySelectorAll('.pop-tab').find((t) => t.textContent === name) };
+}
+
+test('the K/D window adds the four maps of the count the open map shows, side by side with the week', () => {
+  const counts = COUNTS.map((_, i) => i + 1);
+  const c = kept({ change: (f) => { f.start = COUNTS.map((n, i) => n - counts[i]); } });
+  for (const [side, color] of ['red', 'blue', 'green'].entries()) {
+    const { maps, whole } = JSON.parse(JSON.stringify(c.p.call('skirmishKd', c.m, color)));
+    assert.equal(whole, true);
+    assert.deepEqual(maps, TYPES.map((type, i) => ({ type, kills: { [color]: counts[i * 6 + side] }, deaths: { [color]: counts[i * 6 + 3 + side] } })), color);
+  }
+});
+
+test('without the count the K/D window is the week\'s, with no tabs', () => {
+  const without = kdWindow({ change: (f) => { delete f.start; } });
+  assert.equal(without.pop.querySelectorAll('.pop-tab').length, 0);
+  assert.equal(without.pop.querySelectorAll('.pop-kd-row').length, 4);
+  assert.equal(kdWindow().pop.querySelectorAll('.pop-tab').length, 2);
+});

@@ -29,13 +29,56 @@ function kdHeadCells() {
   return nums;
 }
 
-function renderMapKdPopoverContent(popover, serverName, match, color) {
-  popover.textContent = '';
-  popHeader(popover, `${serverName} · K/D by map`);
-  return popBody(popover, match, (box, body) => appendMapKd(box, body, color));
+// The side's own kills and deaths this skirmish, map by map, from the count the open map shows over its board
+// (js/maps.js paintSkirmish); null while our copy tells none.
+function skirmishKd(match, color) {
+  const s = Array.isArray(match.maps) ? latestSkirmishFor(match) : null;
+  if (!s) return null;
+  const side = COLORS.indexOf(color);
+  const own = (map, deaths) => ({ [color]: s.counts[map * 6 + deaths * 3 + side] });
+  return { since: s.since, whole: s.whole,
+    maps: KILLS_MAP_ORDER.map((type, i) => ({ type, kills: own(i, 0), deaths: own(i, 1) })) };
 }
 
-function appendMapKd(box, match, color) {
+function renderMapKdPopoverContent(popover, serverName, match, color, btn) {
+  popover.textContent = '';
+  popHeader(popover, `${serverName} · K/D by map`);
+  // Settled at the open: tabs that came later would push the numbers down under someone's eye.
+  if (!skirmishKd(match, color)) return popBody(popover, match, (box, body) => appendMapKd(box, body, color));
+
+  let shown = match, drawn = '';
+  const tabs = popTabs('kd', 'K/D by map', [['week', 'Week'], ['skirmish', 'This skirmish']], 'week', (name) => {
+    tabs.show(name);
+    // As tall without numbers as with them, or the tabs would leave the finger.
+    tabs.panel.style.minHeight = name === 'week' ? '' : `${tabs.panel.offsetHeight}px`;
+    redrawInPlace(popover, btn, () => draw(shown));
+  });
+  tabs.panel.classList.add('pop-kd-panel');
+  popover.append(tabs.row, tabs.panel);
+  const now = () => (tabs.shown === 'week' ? null : skirmishKd(shown, color));
+  const draw = (body) => {
+    shown = body;
+    const s = now();
+    drawn = JSON.stringify(s);
+    tabs.panel.textContent = '';
+    // The hour in one piece.
+    const since = s && !s.whole ? `since ${hourText(s.since).replace(/\s/g, '\u00a0')}` : '';
+    if (tabs.count.textContent !== since) tabs.count.textContent = since;
+    const none = tabs.shown === 'week' ? '' : !s ? 'No numbers for this skirmish yet.'
+      : s.maps.some((m) => m.kills[color] || m.deaths[color]) ? ''
+      : s.whole ? 'No kills or deaths yet this skirmish.' : `No kills or deaths ${since}.`;
+    tabs.panel.classList.toggle('is-none', !!none);
+    if (none) tabs.panel.appendChild(hintLine(none));
+    else appendMapKd(tabs.panel, s || body, color, s ? 'skirmish' : 'week');
+  };
+  draw(match);
+  // A skirmish turns, and its count comes, with no newer body.
+  draw.due = () => tabs.shown !== 'week' && JSON.stringify(now()) !== drawn;
+  return draw;
+}
+
+// `span`: what the numbers are of, 'week' or 'skirmish'.
+function appendMapKd(box, match, color, span = 'week') {
   const maps = Array.isArray(match.maps) ? match.maps : [];
   const rows = MAP_ORDER.map((type) => {
     const mapData = maps.find((m) => m.type === type);
@@ -70,7 +113,7 @@ function appendMapKd(box, match, color) {
     track.className = 'pop-bar-track pop-bar-track--slim';
     track.title = fought
       ? `${withCommas(fought)} kills and deaths here, `
-        + `${Math.round(share * 100)}% of this side's week`
+        + `${Math.round(share * 100)}% of this side's ${span}`
       : 'No fighting here yet';
     const fill = document.createElement('span');
     fill.className = `pop-bar-fill own-${color}`;
@@ -103,7 +146,7 @@ function appendMapKd(box, match, color) {
     box.appendChild(row);
   }
 
-  box.appendChild(popNote('The bar is how much of this week\u2019s fighting happened on '
+  box.appendChild(popNote(`The bar is how much of this ${span}\u2019s fighting happened on `
     + 'each map, so it shows where the war actually is. The K/D beside it says how that '
     + 'fighting went: above 1.00 means more kills than deaths there.'));
 }
@@ -172,14 +215,15 @@ function redrawInPlace(popover, btn, draw) {
   positionPopover(popover, btn);
 }
 
-// A popover of the week's figures alone: `render` draws it and answers how to draw a newer body.
+// A popover of figures alone: `render` draws it and answers how to draw a newer body; its `due`, when it has one,
+// says that the same body now reads another way.
 function openFollowed(btn, label, render) {
   openPopover(btn, label, (popover) => {
     let shown = newestForPopover(btn);
     const draw = render(popover, shown);
     followPopover(btn, shown, (body) => {
-      // followPopover's minute hands back the body on screen, and nothing here moves with the clock.
-      if (body === shown) return;
+      // followPopover's minute hands back the body on screen.
+      if (body === shown && !(draw.due && draw.due())) return;
       shown = body;
       redrawInPlace(popover, btn, () => draw(body));
     });
@@ -210,7 +254,7 @@ function buildMapKdButton(serverName, match, color) {
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     openFollowed(btn, `${serverName} K/D by map`,
-      (popover, shown) => renderMapKdPopoverContent(popover, serverName, shown, color));
+      (popover, shown) => renderMapKdPopoverContent(popover, serverName, shown, color, btn));
   });
   return btn;
 }
@@ -311,23 +355,25 @@ function weekBlocks(match) {
 
 // The two sides of the skirmish popover. A pick redraws the popover, so its click stops here: with its target gone, the
 // document would take it for a click outside and close.
-function skirmishTabs(shown, onPick) {
+const skirmishTabs = (shown, onPick) => popTabs('skirmish', 'Skirmish score', [['total', 'Total'], ['map', 'By map']], shown, onPick);
+// Two tabs, `names` [[name, text], ...], the panel they switch and a line beside them; `id` begins their ids.
+function popTabs(id, label, names, shown, onPick) {
   const row = document.createElement('div');
   row.className = 'pop-tabs-row';
   const list = document.createElement('div');
   list.className = 'pop-tabs';
   list.setAttribute('role', 'tablist');
-  list.setAttribute('aria-label', 'Skirmish score');
+  list.setAttribute('aria-label', label);
   const panel = document.createElement('div');
-  panel.id = 'skirmishPanel';
+  panel.id = `${id}Panel`;
   panel.setAttribute('role', 'tabpanel');
   const count = popCell('trend-count');
   count.setAttribute('role', 'status');
 
-  const tabs = [['total', 'Total'], ['map', 'By map']].map(([name, text]) => {
+  const tabs = names.map(([name, text]) => {
     const tab = document.createElement('button');
     tab.type = 'button';
-    tab.id = `skirmishTab-${name}`;
+    tab.id = `${id}Tab-${name}`;
     tab.textContent = text;
     tab.setAttribute('role', 'tab');
     tab.setAttribute('aria-controls', panel.id);

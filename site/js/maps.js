@@ -808,7 +808,6 @@ function fightCount(rates, type) {
 // ---- who fights on a map ---------------------------------------------
 // Each team's share of the corner's kills, from the copy's readings (latestFightsOf, js/api.js). Who killed whom is not
 // published: what is said of a pair is only what the kills and deaths prove.
-const FIGHT_MAPS = ['Center', 'RedHome', 'BlueHome', 'GreenHome'];
 const FIGHT_FEW = 10;          // fewer kills in the window name no fight
 const FIGHT_CLEAR = 0.7;       // the share of the kills that makes two teams the fight
 const ZERG_KILLS = 25;         // kills of one team on another, in one step of the map's counts
@@ -837,11 +836,11 @@ function fightPairs(kills, deaths) {
 function mapFight(view, reads, type) {
   if (!view || !view.rates || !view.base || !reads) return null;
   const shows = (n) => reads.findLastIndex(([, counts]) =>
-    FIGHT_MAPS.every((t, i) => sumOf(counts.slice(i * 6, i * 6 + 3)) === (Number(n[t]) || 0)));
+    KILLS_MAP_ORDER.every((t, i) => sumOf(counts.slice(i * 6, i * 6 + 3)) === (Number(n[t]) || 0)));
   const first = shows(view.base.n);
   const last = shows(view.high);
   if (first < 0 || last < 0) return null;
-  const from = FIGHT_MAPS.indexOf(type) * 6;
+  const from = KILLS_MAP_ORDER.indexOf(type) * 6;
   const list = reads.map(([at, n]) => ({ at, kills: n.slice(from, from + 3), deaths: n.slice(from + 3, from + 6) }));
   const grew = (a, b, what) => b[what].map((n, i) => n - a[what][i]);
   const kills = grew(list[first], list[last], 'kills');
@@ -2736,7 +2735,7 @@ function paintMissedNow(view) {
 // The open map's kills and deaths this skirmish, over the board: `s` is latestSkirmishFor's, `sides` the board's rows
 // in their order, [colour, team name]. Rewritten only when it says something else.
 function paintSkirmish(box, type, s, sides) {
-  const at = FIGHT_MAPS.indexOf(type) * 6;
+  const at = KILLS_MAP_ORDER.indexOf(type) * 6;
   const own = s.counts.slice(at, at + 6);
   const hour = hourText(s.since);
   const key = JSON.stringify([type, own, hour, s.whole, sides]);
