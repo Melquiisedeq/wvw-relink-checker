@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { NA_WEEK, setup, SUPA_ENV, pushV2, quiet } from './harness.mjs';
+import { prng } from '../prng.mjs';
 
 // Match 1-1 as the game answered the tests' page (tests/e2e/data), cut to its live part as the
 // reader sends it. Its week is NA_WEEK. Tower 38-20 is Red's at a capture value of 40, camp
@@ -46,6 +47,8 @@ function push(w, r, source = 'latest-supa-us') {
 const row = (w) => ({ ...w.sql.prepare("SELECT taken_red r, taken_blue b, taken_green g, flips_red fr, flips_blue fb, flips_green fg, flip_times t FROM latest WHERE id = '1-1'").get() });
 // A week's captures as served by type, from [camps of red, blue, green, towers, keeps, castles].
 const typed = (n) => Object.fromEntries(['camp', 'tower', 'keep', 'castle'].map((t, i) => [t, { red: n[i * 3], blue: n[i * 3 + 1], green: n[i * 3 + 2] }]));
+// The same by tier: {type * 3 + team: [T0, T1, T2, T3]}, the rest zeros.
+const tiersOf = (some) => Array.from({ length: 12 }, (_, i) => some[i] || [0, 0, 0, 0]);
 const served = async (w) => JSON.parse((await w.get('/api/latest')).body).matches.find((m) => m.id === '1-1');
 
 // The objectives the Worker counts in the recorded body: every id is "<its map>-<n>".
@@ -70,7 +73,8 @@ test('a flip gives the new owner a flip and the value it was taken at, not the l
   assert.deepEqual(row(w), { r: 0, b: 40, g: 0, fr: 0, fb: 1, fg: 0, t: '{"38":[[],[' + t + '],[]]}' });
   const m = await served(w);
   assert.deepEqual(m.taken, { points: { red: 0, blue: 40, green: 0 }, flips: { red: 0, blue: 1, green: 0 }, maps: { 38: 1 },
-    by: { 38: { red: 0, blue: 1, green: 0 } }, types: typed([0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]) });
+    by: { 38: { red: 0, blue: 1, green: 0 } }, types: typed([0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]),
+    tiers: typed(tiersOf({ 4: [1, 0, 0, 0] })) });
   assert.deepEqual(Object.keys(m), ['id', 'start', 'score', 'at', 'by', 'v', 'taken', 'body']);
 });
 
@@ -430,6 +434,89 @@ test('past 5 minutes with no body the flips not seen are estimated, apart from t
     assert.deepEqual(Object.values(taken.points), t.points.map((n, i) => n + whole(t.p[i])), min + ' min: the points served');
     assert.deepEqual([Object.values(taken.flips), taken.maps], [[0, 1, 0], { 38: 1 }], min + ' min: the flips as counted');
   }
+});
+
+test('each take is of the tier the objective was at before it, a value that is no tier of its type being T0', async () => {
+  const values = { Camp: [2, 10, 15, 25], Tower: [25, 125, 200, 250], Keep: [100, 200, 400, 500], Castle: [200, 250, 300, 400] };
+  for (const [i, [type, paid]] of Object.entries(values).entries()) {
+    const id = ofType(type);
+    const w = setupLater();
+    // 125 is a tower's T1, and no tier of the other types; 40 is none's.
+    const all = [...paid, 40, ...(type === 'Tower' ? [] : [125])];
+    for (const [k, points] of all.entries()) {
+      await push(w, reading(k * 20, { [id]: { owner: k % 2 ? 'Blue' : 'Red', points_capture: points } }));
+      w.advance(10e3);
+      // Just taken it shows its lowest value, which is not what this take counts as.
+      await push(w, reading(k * 20 + 10, { [id]: { owner: k % 2 ? 'Red' : 'Blue', points_capture: paid[0] } }));
+      w.advance(10e3);
+    }
+    const { taken } = await served(w);
+    const odd = all.length - 4;
+    const sum = ['red', 'blue', 'green'].reduce((out, c) => taken.tiers[type.toLowerCase()][c].map((n, t) => n + out[t]), zeros(4));
+    assert.deepEqual(sum, [1 + odd, 1, 1, 1], type);
+    assert.deepEqual(taken.tiers[type.toLowerCase()].blue.slice(1), [0, 1, 0], type + ': T2 was Red\'s, taken by Blue');
+    assert.equal(Object.values(taken.types)[i].blue, taken.tiers[type.toLowerCase()].blue.reduce((a, b) => a + b));
+  }
+});
+
+test('the four tiers add up to each number of the types, whole, after any run of stalls and plain flips', async () => {
+  const w = setupLater();
+  const rnd = prng(2212);
+  await push(w, reading(0));
+  let over = 0;
+  for (let i = 1; i <= 40; i++) {
+    const min = rnd() < 0.7 ? 6 + rnd.int(40) : 1;
+    w.advance(min * 60e3);
+    await push(w, reading(i * 10, Object.fromEntries(COUNTED.filter(() => rnd() < 0.3).map((o) => [o.id, { owner: ['Red', 'Blue', 'Green'][rnd.int(3)],
+      points_capture: [2, 10, 125, 200, 250, 400][rnd.int(6)], last_flipped: stamp(w.now - rnd.int(min * 60) * 1e3) }]))));
+    const { types, tiers } = (await served(w)).taken;
+    for (const [type, by] of Object.entries(types)) {
+      for (const [team, n] of Object.entries(by)) {
+        const four = tiers[type][team];
+        assert.ok(four.length === 4 && four.every((x) => Number.isInteger(x) && x >= 0), type + ' ' + team + ' ' + four);
+        assert.equal(four.reduce((a, b) => a + b), n, type + ' ' + team);
+        if (four[1] + four[2] + four[3] > 0) over++;
+      }
+    }
+  }
+  assert.ok(over > 100, 'control: tiers over T0 among them');
+});
+
+// The week the Worker that sorts by tier came in, or came back after another ran.
+test('tiers short of the types are left out alone, and a new week starts them over', async () => {
+  const w = setupLater();
+  await push(w, reading(0));
+  w.advance(40 * 60e3);
+  await push(w, reading(10, { '38-20': { owner: 'Blue', points_capture: 25 } }));
+  const set = (q) => w.sql.prepare("UPDATE latest SET taken_types = json_set(taken_types, '$.q', json(?1))").run(JSON.stringify(q));
+  const { tiers, ...rest } = (await served(w)).taken;
+  assert.equal(tiers.tower.blue.reduce((a, b) => a + b), rest.types.tower.blue, 'control: served');
+  const q = JSON.parse(w.sql.prepare('SELECT taken_types t FROM latest').get().t).q;
+  const another = [...q];
+  another[4 * 4] -= 100;
+  another[5 * 4] += 100;
+  const keep = [...q];
+  keep[4 * 4] -= 100;
+  keep[7 * 4] += 100;
+  for (const [what, list] of Object.entries({ 'none by tier': zeros(48), 'another team': another, 'another type': keep, 'too long': [...q, 0], 'not numbers': q.map(String) })) {
+    set(list);
+    w.advance(11e3);
+    assert.equal(JSON.stringify((await served(w)).taken), JSON.stringify(rest), what);
+  }
+  // As a version from before it writes the text.
+  w.sql.exec("UPDATE latest SET taken_types = json_remove(taken_types, '$.q')");
+  w.advance(11e3);
+  assert.equal(JSON.stringify((await served(w)).taken), JSON.stringify(rest), 'no tiers in the text');
+  await push(w, reading(20, { '38-20': { owner: 'Red', points_capture: 25 } }));
+  const after = (await served(w)).taken;
+  assert.ok(after.types && !('tiers' in after), 'the rest of that week');
+
+  const next = NA_WEEK + 7 * 86400e3;
+  w.advance(next + 5 * 60e3 - w.now);
+  await push(w, reading(-990, { '38-20': { owner: 'Red', points_capture: 250 } }, next));
+  w.advance(10e3);
+  await push(w, reading(-980, { '38-20': { owner: 'Blue', points_capture: 25 } }, next));
+  assert.deepEqual((await served(w)).taken.tiers, typed(tiersOf({ 4: [0, 0, 0, 1] })));
 });
 
 test('types that are not every flip counted, or not as written, leave the copy with the points counted and nothing else', async () => {
