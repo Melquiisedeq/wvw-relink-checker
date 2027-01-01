@@ -2,7 +2,8 @@
 // a tier's map open, and with the teams notice up, a favorite guild marked in all of them; and at 360 px (and 320 in DejaVu Sans) with the text at 130 %, and
 // then each popover and the relink bar's bubble open inside the screen. At 320 and 360 px each team's stats also stay
 // on two lines. At 560, 640 and 720 px no team name is cut. A week's widest numbers stay in their cells from a phone to
-// 1920 px, and in the captures window no team name breaks inside a word.
+// 1920 px, and in the captures window no team name breaks inside a word. No stat label loses a pixel to its own box
+// from 768 to 1920 px, and a word wider than its box is cut at the side.
 //
 // The text at 130 % is what a phone's browser does with it: the page zoom grows, so the viewport shrinks to width and
 // height / 1.3 CSS px, and innerWidth, vw and the popover placement follow. That is a mobile viewport of that size
@@ -466,4 +467,58 @@ test('the longest team name is whole and clear of a four-digit VP at 1280, 1400 
     expect(row.cut, `${width} px: the name, px cut`).toBe(0);
     expect(row.gap, `${width} px: from the guilds key to the VP`).toBeGreaterThanOrEqual(10);
   }
+});
+
+// A stat label never cuts above or below: the card paints the same with each label's box 3 px taller above
+// and below, which moves nothing and leaves the side cuts alone.
+test.describe('density 2', () => {
+  test.use({ deviceScaleFactor: 2, reducedMotion: 'reduce' });
+  test('the stat labels are painted whole', async ({ page, wvw }) => {
+    await page.goto(wvw.url);
+    const card = page.locator('.standing-match').first();
+    await expect(card.locator('.stat-cell > .stat-label')).toHaveCount(12);
+    await page.evaluate(() => document.fonts.ready);
+    await wvw.settle();
+    const paint = async css => {
+      await page.evaluate(text => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(text);
+        document.adoptedStyleSheets = [sheet];
+      }, css);
+      return card.screenshot({ animations: 'disabled' });
+    };
+    const trimmed = [];
+    for (const width of [768, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      const shown = await paint('');
+      const whole = await paint('.stat-cell > .stat-label{padding-block:3px!important;margin-block:-3px!important}');
+      if (!shown.equals(whole)) trimmed.push(`${width} px`);
+    }
+    expect(trimmed).toEqual([]);
+  });
+});
+
+// Letters spaced out by the visitor's own style: the word no longer fits its box.
+test('a stat label wider than its box is cut at the side, at 390 px', async ({ page, wvw }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto(wvw.url);
+  const labels = page.locator('.standing-match').first().locator('.stat-cell > .stat-label');
+  await expect(labels).toHaveCount(12);
+  await page.evaluate(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync('.stat-cell > .stat-label{letter-spacing:.4em!important}');
+    document.adoptedStyleSheets = [sheet];
+  });
+  const cut = await labels.evaluateAll(all => all.filter(l => l.scrollWidth > l.clientWidth).map(l => {
+    l.scrollIntoView({ block: 'center' });
+    const box = l.getBoundingClientRect(), cell = l.parentNode.getBoundingClientRect();
+    const value = l.parentNode.querySelector('.stat-value').getBoundingClientRect();
+    return {
+      label: l.textContent.trim(),
+      spills: document.elementFromPoint(box.right + 1, box.top + box.height / 2) === l,
+      pushesTheNumber: value.right > cell.right + 0.5,
+    };
+  }));
+  expect(cut.length).toBeGreaterThan(0);
+  expect(cut.filter(c => c.spills || c.pushesTheNumber)).toEqual([]);
 });
