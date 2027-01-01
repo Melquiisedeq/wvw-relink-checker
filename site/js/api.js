@@ -276,7 +276,8 @@ const latestBodyAt = new WeakMap();
 // the copy has them whole; with them `tiers`, each of those numbers split into [T0, T1, T2, T3], under the same terms.
 // Kept by the match and its week, not by the body: a body the game gives later, further along, has no count of its own
 // (latestTakenFor), and a new week's count can come while the body of the last one is on show. `taken` null: the copy's
-// entry had no count. `fights`: see latestFightsOf.
+// entry had no count. `fights`: see latestFightsOf; `skirmish`: latestSkirmishOf; `level`, `seen`:
+// latestSkirmishFor; `past`: skirmishAhead.
 const latestTaken = new Map();
 let latestTakenMoved = false;   // a count changed since the last offer (offerLatest)
 const TAKEN_MAPS_MAX = 12;
@@ -318,6 +319,17 @@ function latestFightsOf(f) {
   });
   return sane ? reads : null;
 }
+const SKIRMISH_MS = 2 * 60 * 60 * 1000;
+// Where the running skirmish's count begins, { since (ms), start (the 24 counts then) }, for the week begun at `week`
+// (ms). Null when off, the readings being good all the same: the map's corner needs only those.
+function latestSkirmishOf(f, reads, week) {
+  if (!reads || !Number.isSafeInteger(f.since) || !Array.isArray(f.start) || f.start.length !== 24) return null;
+  const since = f.since * 1000;
+  // The game turns a skirmish up to a minute early, and the turn's own hour is what comes: a little ahead is no fault.
+  if (since < week || since >= week + WEEK_SKIRMISHES * SKIRMISH_MS || since > steadyNow() + 5 * 60 * 1000) return null;
+  const last = reads[reads.length - 1][1];
+  return f.start.every((n, i) => Number.isSafeInteger(n) && n >= 0 && n <= last[i]) ? { since, start: f.start } : null;
+}
 // `e`: a copy's entry, its id and start already checked.
 function latestTakenKeep(e) {
   const key = e.id + ':' + e.start;
@@ -325,7 +337,11 @@ function latestTakenKeep(e) {
   const at = Number.isFinite(e.at) && e.at > 0 ? e.at * 1000 : 0;
   if (at < had.at) return;
   const taken = latestTakenOf(e.taken);
-  latestTaken.set(key, { at, taken, fights: latestFightsOf(e.fights) });
+  const fights = latestFightsOf(e.fights);
+  const skirmish = latestSkirmishOf(e.fights, fights, e.start);
+  const same = JSON.stringify(skirmish) === JSON.stringify(had.skirmish);
+  latestTaken.set(key, { start: e.start, at, taken, fights, skirmish, level: had.level || 0,
+    seen: same ? had.seen : null, past: same ? had.past : 0 });
   if (JSON.stringify(taken) !== JSON.stringify(had.taken)) latestTakenMoved = true;
 }
 // The count kept for `m`'s match in `m`'s week, with its `at`; null when there is none: never another week's.
@@ -345,6 +361,45 @@ function latestFightsFor(m) {
   const last = e.fights[e.fights.length - 1][1];
   const ahead = own.every((n, i) => n >= last[i]) && own.some((n, i) => n > last[i]);
   return ahead ? [...e.fights, [Infinity, own]] : e.fights;
+}
+// The skirmish our copy last told of, and when it ends (ms).
+const SKIRMISH_LATE_MS = 5 * 60 * 1000;
+function skirmishTold(e) {
+  const n = Math.floor((e.skirmish.since - e.start) / SKIRMISH_MS) + 1;
+  return { n, ends: e.start + n * SKIRMISH_MS };
+}
+const skirmishOf = (m) => m.skirmishes?.[m.skirmishes.length - 1]?.id;
+// Each team's kills and deaths since the skirmish our copy last told of began, as 24 counts, and since when (ms);
+// `whole`: from its start, and it still runs. A body can be a skirmish ahead of the copy: its counts are then not this
+// skirmish's, the last ones seen in it stand (`seen`: the copy's own can be older), and past SKIRMISH_LATE_MS: null.
+function latestSkirmishFor(m) {
+  const reads = latestFightsFor(m);
+  const e = reads && latestTaken.get(m.id + ':' + Date.parse(m.start_time));
+  if (!e || !e.skirmish) return null;
+  const { since, start } = e.skirmish;
+  const { n, ends } = skirmishTold(e);
+  const now = steadyNow();
+  const body = skirmishOf(m) ?? n;
+  if (body <= n) e.level = now;
+  else if (now > Math.max(e.level, ends) + SKIRMISH_LATE_MS) return null;
+  const fromTurn = since < ends - SKIRMISH_MS + 60 * 1000;
+  let last = (body === n ? reads : e.fights).at(-1)[1];
+  if (body === n) e.seen = last;
+  else if (body > n && e.seen) last = last.map((c, i) => Math.max(c, e.seen[i]));
+  return { since, whole: fromTurn && now < ends, counts: last.map((c, i) => c - start[i]) };
+}
+// True when `m` is in a skirmish our copy had not told of when last read, and the summary has a newer one. After
+// SKIRMISH_LATE_MS of that (`past`: since when), only as often: a copy whose fights stopped moves its `at` on without
+// ever turning.
+function skirmishAhead(m) {
+  const week = Date.parse(m.start_time);
+  const e = latestTaken.get(m.id + ':' + week);
+  const told = latestSummary.get(m.id);
+  if (!e || !e.skirmish || !told || told.start !== week || !(told.at > e.at)) return false;
+  if (!(skirmishOf(m) > skirmishTold(e).n)) return false;
+  const now = Date.now();
+  e.past ||= now;
+  return now - e.past < SKIRMISH_LATE_MS || now - latestAskedAt >= SKIRMISH_LATE_MS;
 }
 // When this page last got an answer for each match, any body, a frozen repeat
 // included (newestMatches keeps only when the score rose).
@@ -821,13 +876,13 @@ async function latestInstead(one, early, err) {
 // The game's own answer can lag the match. /api/latest holds match bodies as the game gave them, taken by our own
 // scripts: format 2 `body`, the match with only its running skirmish, its finished ones at /api/history (latestJoin).
 // Asked on the visit's first read, on the first after the tab was hidden, and then, at most once per LATEST_GAP_MS,
-// when a live match read is behind what our copy holds: by the summary the peek read (js/standings.js), while it is
-// LATEST_SUMMARY_FRESH_MS old or less; without one, when the game gave a body behind the kept one, or the match has not
-// risen here for LATEST_QUIET_MS (any one match, not all nine: one of nine almost always rises). A push (below) brings
-// its version's matches or reads /api/latest?v=<at>.<tag> instead, outside that gap. Only ids the game already gave
-// this visit are taken. Each body goes through keepNewestMatch, so it wins only by being further along; its id and start
-// must match the entry's, and each part's size is capped (LATEST_BODY_MAX). Any failure is silence: the page is as it was
-// without this read.
+// when a live match read is behind what our copy holds, or past its skirmish (skirmishAhead): by the summary the
+// peek read (js/standings.js), while it is LATEST_SUMMARY_FRESH_MS old or less; without one, when the game gave a
+// body behind the kept one, or the match has not risen here for LATEST_QUIET_MS (any one match, not all nine: one of
+// nine almost always rises). A push (below) brings its version's matches or reads /api/latest?v=<at>.<tag> instead,
+// outside that gap. Only ids the game already gave this visit are taken. Each body goes through keepNewestMatch, so
+// it wins only by being further along; its id and start must match the entry's, and each part's size is capped
+// (LATEST_BODY_MAX). Any failure is silence: the page is as it was without this read.
 const LATEST_URL = '/api/latest';
 const LATEST_SUMMARY_URL = '/api/latest/summary';
 const LATEST_QUIET_MS = 90 * 1000;
@@ -1046,7 +1101,7 @@ function copyHolds(shown) {
   return newest > 0 && now - newest <= LATEST_SUMMARY_FRESH_MS ? held : null;
 }
 
-// True when one of `ids` is a live match behind what our copy holds, and the
+// True when one of `ids` is a live match behind what our copy holds, or past its skirmish, and the
 // last ask is LATEST_GAP_MS old. `behind`: the game just gave a body behind
 // the kept one.
 function latestWanted(ids, behind = false) {
@@ -1057,7 +1112,7 @@ function latestWanted(ids, behind = false) {
   return ids.some((id) => {
     const k = newestMatches.get(id);
     if (!k || !matchIsLive(k.match)) return false;
-    return told ? summaryAhead(k.match) : behind || now - steadyClockLead - k.at >= LATEST_QUIET_MS;
+    return told ? summaryAhead(k.match) || skirmishAhead(k.match) : behind || now - steadyClockLead - k.at >= LATEST_QUIET_MS;
   });
 }
 
