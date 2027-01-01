@@ -166,7 +166,8 @@ function hlVpHolds(m) {
   return COLORS.every((c) => got[c] === Number((m.victory_points || {})[c]));
 }
 // The skirmish under way: each colour's score, its minutes left by the game's clock, and, when the table holds,
-// what each colour would take if it ended now. Null with no skirmish to read.
+// what each colour would take if it ended now (no `vp` while nobody has scored: all three would count as 1st;
+// `blank` then keeps its line in the skirmish bar). Null with no skirmish to read.
 function hlSkirmishNow(m) {
   const list = Array.isArray(m.skirmishes) ? m.skirmishes : [];
   const sk = list[list.length - 1];
@@ -180,7 +181,9 @@ function hlSkirmishNow(m) {
   const end = Date.parse(m.start_time) + HL_SKIRMISH_MS * sk.id;
   const left = Math.max(0, Math.ceil((end - (Date.now() - ownClockLead)) / HL_MIN));
   if (!Number.isFinite(left) || left > 120) return null;
-  return { sc, left, vp: hlVpHolds(m) ? hlSkirmishVp(m, sk, sc) : null };
+  const vp = hlVpHolds(m) ? hlSkirmishVp(m, sk, sc) : null;
+  const blank = !!vp && COLORS.every((c) => sc[c] === 0);
+  return { sc, left, vp: blank ? null : vp, blank };
 }
 // The fewest VP apart between two neighbours (1st and 2nd, or 2nd and 3rd) over the running matches; a tie goes to
 // the pair at the top, then to the match first in order. `place` is 1 or 2, the place the pair holds. { fresh }
@@ -210,9 +213,9 @@ function hlClosest() {
   return best;
 }
 const hlLeft = (n) => (n >= 60 ? `${Math.floor(n / 60)} h ${n % 60} min left` : (n > 0 ? `${n} min left` : 'ending now'));
-// Who has the better chance: the one ahead in the week if this skirmish ended now (c.next), or, with no VP table
-// to add it up, the one ahead in the week now (proj false: nothing may say "if it ended now"). `tied`: level if it
-// ended now, or level in the week with no table; x is then only the first row, and nothing may name a winner.
+// Who has the better chance: the one ahead in the week if this skirmish ended now (c.next), or, with no points to
+// add up, the one ahead in the week now (proj false: nothing may say "if it ended now"). `tied`: level if it ended
+// now, or level in the week with no points to add up; x is then only the first row, and nothing may name a winner.
 function hlFav(c) {
   const proj = !!(c.sk && c.sk.vp);
   const x = proj && c.next < 0 ? c.b : c.a;
@@ -422,9 +425,9 @@ function hlSplitShare(scoreA, scoreB) {
 // its skirmish score under them.
 function hlSkBar(c) {
   const wrap = hlEl('span', 'hl-gain-bar');
-  if (c.sk.vp) {
+  if (c.sk.vp || c.sk.blank) {
     const top = hlEl('span', 'hl-gain-ends');
-    for (const x of [c.a, c.b]) top.appendChild(hlEl('span', `hl-gain side-${x.color}`, `+${c.sk.vp[x.color]} VP`));
+    for (const x of [c.a, c.b]) top.appendChild(hlEl('span', `hl-gain side-${x.color}`, c.sk.blank ? '\u00a0' : `+${c.sk.vp[x.color]} VP`));
     wrap.appendChild(top);
   }
   const box = hlEl('span', 'hl-split-box');
@@ -560,7 +563,7 @@ function hlLeaders() {
     return { ...first[0], ahead: at - rest };   // a copy: the row is every metric's
   };
   // What a team's VP would be if the skirmish under way ended now (the Closest match's own count), none without a
-  // table that holds.
+  // table that holds, or while nobody has scored.
   const nowVp = (r) => {
     const sk = hlSkirmishNow(r.m);
     return sk && sk.vp ? r.vp + sk.vp[r.color] : null;
