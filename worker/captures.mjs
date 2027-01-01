@@ -29,6 +29,11 @@ const WORTH = [
 ];
 const LOWEST = [2, 25, 100, 200];
 const HIGHEST = [25, 250, 500, 500];
+// What a capture pays at each tier, T0 to T3: the same numbers as BAR_CAPTURE in site/js/maps.js.
+const TIERS = [[2, 10, 15, 25], [25, 125, 200, 250], [100, 200, 400, 500], [200, 250, 300, 400]];
+
+// The tier of an objective whose capture pays `points`; T0 for a value that is no tier's.
+export const tierOf = (type, points) => Math.max(0, TIERS[type].indexOf(points));
 
 // How far back the owners' ages say how busy the match was, and how much the average weighs against each objective's own.
 const LOOK_BACK_MIN = 120;
@@ -50,12 +55,15 @@ const BY_MINUTE = CHANCE.map((row) => {
 // pays, flipped when it was last taken, epoch s (null in `before`: not known, and the objective is left out). from, to:
 // when each reading came, epoch s.
 //
-// Gives what to add to the plain count (one take and `points` of before to each new owner): {flips, points}, flips by
-// type and team (type * 3 + team), points by team. A team's points can go down: the first of several takes is the one
-// that paid the objective's full value, and the plain count gives that value to the last.
+// Gives what to add to the plain count (one take and `points` of before to each new owner): {flips, points, tiers}, flips
+// by type and team (type * 3 + team), points by team, tiers by type, team and the tier the objective was taken at
+// ((type * 3 + team) * 4 + tier), adding up to flips. The first take is at the tier of before and each after it at T0:
+// with all of them at T0 the towers taken at T1 and up go missing. A team's points can go down: the first of several
+// takes is the one that paid the objective's full value, and the plain count gives that value to the last.
 export function hiddenCaptures(before, after, from, to) {
   const flips = new Float64Array(12);
   const points = new Float64Array(3);
+  const tiers = new Float64Array(48);
   const list = [];
   for (const o of after) {
     const was = before.get(o.id);
@@ -63,7 +71,7 @@ export function hiddenCaptures(before, after, from, to) {
     if (was && was.flipped !== null) list.push({ now: { ...o, flipped: Math.min(o.flipped, to) }, was });
   }
   const taken = list.filter((x) => x.now.flipped > x.was.flipped && x.now.team !== NOBODY);
-  if (!taken.length) return { flips, points };
+  if (!taken.length) return { flips, points, tiers };
   weigh(list, from, to);
   for (const x of taken) {
     const { type, team } = x.now;
@@ -79,13 +87,19 @@ export function hiddenCaptures(before, after, from, to) {
     const early = worth(type, value, age, age + span / 3);
     const again = worth(type, LOWEST[type], 0, any > 0 ? span / (n / any + 1) : 0);
     if (!counted) flips[type * 3 + team] += 1;
+    const tier = tierOf(type, value);
+    const own = (type * 3 + team) * 4;
+    tiers[own + tier] += (counted ? 0 : 1) - any;
+    tiers[own] += any;
     points[team] += (1 - any) * alone + any * again - (counted ? value : 0);
     for (let c = 0; c < 3; c++) {
       flips[type * 3 + c] += times[c];
+      tiers[(type * 3 + c) * 4 + tier] += first[c];
+      tiers[(type * 3 + c) * 4] += times[c] - first[c];
       points[c] += first[c] * early + (times[c] - first[c]) * again;
     }
   }
-  return { flips, points };
+  return { flips, points, tiers };
 }
 
 // `value` at age `from`, grown as WORTH usually does by age `to`; never less than it was.
