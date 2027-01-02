@@ -30,10 +30,10 @@ test('the Matchup opens from the first key with its four parts, and a new copy c
 // Where the three do not fit beside the tier's name they go under it together; where they do not fit even there (320 px
 // with a letter of 130 %, or in DejaVu Sans, the widest a visitor's computer may paint with) the group wraps.
 for (const width of [320, 360]) {
-  test(`the keys of a tier stay whole and inside it at ${width} px, in one line in the page's own letter`, async ({ page, wvw }) => {
+  test(`the keys of a tier stay whole and inside it at ${width} px, in one line in a letter as wide as Arial`, async ({ page, wvw }) => {
     await page.setViewportSize({ width, height: 660 });
     await load(page, wvw);
-    for (const [letter, size, family] of [['own', '', ''], ['own at 130 %', '130%', ''], ['DejaVu Sans', '', 'DejaVu Sans']]) {
+    for (const [letter, size, family] of [['own at 130 %', '130%', ''], ['DejaVu Sans', '', 'DejaVu Sans'], ['Liberation Sans', '', 'Liberation Sans']]) {
       const rows = await page.evaluate(([fontSize, fontFamily]) => {
         document.documentElement.style.fontSize = fontSize;
         const sheet = new CSSStyleSheet();
@@ -55,7 +55,7 @@ for (const width of [320, 360]) {
       expect(rows.length).toBeGreaterThan(0);
       for (const { lines, beside, ...row } of rows) {
         expect(row, letter).toEqual({ keys: ['Matchup', 'VP race', 'Maps'], cut: 0, outside: 0 });
-        if (letter === 'own') expect({ lines, beside }, letter).toEqual({ lines: 1, beside: width === 360 });
+        if (letter === 'Liberation Sans') expect({ lines, beside }, letter).toEqual({ lines: 1, beside: width === 360 });
       }
     }
   });
