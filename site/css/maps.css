@@ -206,6 +206,7 @@
   --board-cell:45px;
   /* For when the stage stacks and the column is no longer fixed. */
   width:auto;max-width:420px;
+  container:board / inline-size;
   display:flex;flex-direction:column;
   border:1px solid var(--border);border-top-color:rgba(255,255,255,.12);
   border-radius:8px;padding:5px 13px 6px;
@@ -336,14 +337,16 @@
   .wvw-board-cell img{width:16px;height:16px;}
   /* Narrower cells: "TOWER" and "KEEP" would touch at the header's spacing. */
   .wvw-board-head .wvw-board-counts{letter-spacing:0;}
-  /* "All maps", on two lines where the column is a few letters wide, in the one line's height. */
-  .wvw-board.is-all .wvw-board-head:not(.has-pick) .wvw-board-team{letter-spacing:0;white-space:normal;line-height:1;margin-block:-4px;}
 }
-/* The narrowest phones: the four columns and PPT leave no room for the usual side padding and gaps. */
-@media (max-width:276px){
-  .wvw-board{padding-left:2px;padding-right:2px;}
-  .wvw-board-row{column-gap:1px;}
-  .wvw-board-row.is-picked .wvw-board-team{padding-left:0;text-indent:4px;}
+/* By the board's width in the text's own size. Narrow, a team name beside the numbers would be a letter or nothing:
+   the name and the PPT take a line, the four numbers the next. */
+@container board (max-width:16.5rem){
+  .wvw-board-row{flex-wrap:wrap;gap:0 4px;padding-top:3px;}
+  .wvw-board-row .wvw-board-team,
+  .wvw-board-head.has-pick .wvw-board-team{flex:1 1 0;}
+  .wvw-board-row .wvw-board-counts{order:1;flex:1 0 100%;justify-content:space-between;}
+  /* "CASTLE" is wider than its column. */
+  .wvw-board-head .wvw-board-counts > :last-child{justify-self:end;}
 }
 
 /* Over the plot, never inside the SVG, which is the camera and would pan and zoom away.
