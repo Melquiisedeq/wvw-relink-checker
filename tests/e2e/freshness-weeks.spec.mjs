@@ -647,6 +647,25 @@ test.describe('our copy ahead at the turn', () => {
     expect((await matchForTeam(page, String(team))).id, "a moved team's match").toBe('1-2');
   });
 
+  // Opened just past the turn, the copy comes before the timer that says the reset is no relink.
+  test('a page opened after the turn: the timer read last, the board takes the weeks in hand with no other read', async ({ page, wvw }) => {
+    await plainReset(page);
+    const timer = Promise.withResolvers();
+    await page.route('**/wvw/timers/teamAssignment', async route => { await timer.promise; await route.fallback(); });
+    await page.clock.setSystemTime(turnOf(wvw) + 60 * 1000);
+    await page.goto(wvw.url);
+    await expect(page.locator(NA)).toHaveCount(NA_IDS.length);
+    await loadSettled(page);
+    const was = await lastWeek(page, wvw);
+    expect(await shown(page), 'the NA board, the timer unread').toEqual(was);
+    const reads = [];
+    page.on('request', r => { if (/\/wvw\/matches|\/api\/latest/.test(r.url())) reads.push(r.url()); });
+    timer.resolve();
+    const fresh = await namesAt(page, wvw, await wvw.now());
+    await expect.poll(async () => Object.fromEntries(Object.entries(await naBoard(page)).map(([id, b]) => [id, b.names])), 'the NA board').toEqual(fresh);
+    expect(reads, 'reads of the matches').toEqual([]);
+  });
+
   // Which copies turn a tier (its week, a relink, a copy 3 min old): tests/unit/page/standings.test.mjs.
   test('tiers missing from the copy: the others turn, and stay turned', async ({ page, wvw }) => {
     await plainReset(page);

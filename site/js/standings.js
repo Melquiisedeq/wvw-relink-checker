@@ -589,23 +589,24 @@ const TIER_FILL_MS = 2 * 60 * 60 * 1000;
 // The ids on the board that fillAfterReset put there, the game's list having left them out.
 const tiersFilled = new Set();
 
+// Whether the last reset, in its first minutes, is a relink's.
+const relinkArriving = (region) => sinceReset(region) < RESET_ARRIVAL_MS && relinkReset(region, lastResetOf(region, steadyNow()));
+
 // Whether the copy may turn a tier of `region`: the readers are going (the newest of `ats`, ms, on the servers' clock),
 // and it is not a relink's first minutes, whose teams are the game's to tell.
 function copyTurnsTier(region, ats) {
-  const now = steadyNow();
-  const last = lastResetOf(region, now);
-  if (now - last < RESET_ARRIVAL_MS && relinkReset(region, last)) return false;
+  if (relinkArriving(region)) return false;
   return Date.now() - ownClockLead - Math.max(0, ...ats) <= LATEST_SUMMARY_FRESH_MS;
 }
 const bodyAts = (bodies) => bodies.map((b) => latestBodyAt.get(b) || 0);
 
-// For offerLatest (js/api.js): a copy body of a later week than the one kept, its region short or in its reset window, is
-// held back unless it is the week of that reset and copyTurnsTier.
+// For offerLatest (js/api.js): a copy body of a later week than the one kept, its region short, in its reset window or in a
+// relink's first minutes, is held back unless it is the week of that reset and copyTurnsTier.
 function copyWeekHeldBack(body, bodies) {
   const region = body.id[0] === '1' ? 'NA' : 'EU';
   const kept = newestMatches.get(body.id);
   const start = Date.parse(body.start_time);
-  return !!kept && (regionShort(region) || regionResetting(region, steadyNow()))
+  return !!kept && (regionShort(region) || regionResetting(region, steadyNow()) || relinkArriving(region))
     && start > Date.parse(kept.match.start_time)
     && !(start === lastResetOf(region, steadyNow()) && copyTurnsTier(region, bodyAts(bodies)));
 }
@@ -940,8 +941,8 @@ async function peekLatest() {
 function handAhead() {
   for (const [id, k] of newestMatches) {
     const drawn = matchDataCache.get(id);
-    if (matchIsLive(k.match) && drawn && drawn.start_time === k.match.start_time
-      && colorSum(k.match.scores) > colorSum(drawn.scores)) return true;
+    if (matchIsLive(k.match) && drawn && (drawn.start_time === k.match.start_time
+      ? colorSum(k.match.scores) > colorSum(drawn.scores) : matchReplaces(k.match, drawn))) return true;
   }
   return false;
 }
