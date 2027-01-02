@@ -5,7 +5,7 @@
 // strangers' text: textContent only.
 
 const RECENT_GUILDS_KEY = 'wvw-relink-checker:recent-guilds';
-const RECENT_GUILDS_MAX = 8;
+const RECENT_GUILDS_MAX = 30;
 // A key nothing writes: deleted where it is still found.
 const OLD_GUILDS_KEY = 'wvw-relink-checker:guilds';
 const MARK_MS = 8000;
@@ -47,58 +47,89 @@ function recentGuilds() {
     return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, RECENT_GUILDS_MAX) : [];
   } catch { return []; }
 }
-function paintRecentGuilds() {
-  // A repaint (a found guild is remembered) keeps an open list open; the mark falls.
-  const wasOpen = recentGuildsOpen;
-  recentGuildList.textContent = '';
-  recentGuilds().forEach((n, i) => {
-    const o = el('li', 'recent-guild', n);
-    o.id = `recentGuild${i}`;
-    o.setAttribute('role', 'option');
-    o.setAttribute('aria-selected', 'false');
-    recentGuildList.appendChild(o);
-  });
-  closeRecentGuilds();
-  if (wasOpen) openRecentGuilds();
+function keepRecentGuilds(list) {
+  try { localStorage.setItem(RECENT_GUILDS_KEY, JSON.stringify(list)); } catch { /* no storage: the list stays as it was */ }
+}
+// The names with a word that starts with what is typed, whatever its case and accents; those it begins come first.
+function recentGuildsLike(list, typed) {
+  const plain = (t) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+  const q = plain(typed);
+  return list.filter((n) => ` ${plain(n)}`.includes(` ${q}`))
+    .sort((a, b) => plain(b).startsWith(q) - plain(a).startsWith(q));
 }
 
-// The list is the W3C APG combobox: the field keeps the focus, the marked option is its
-// aria-activedescendant. Every name is always listed; what is typed hides none.
+// The list is the W3C APG combobox with a grid popup (an option of a listbox cannot hold a button): a row is a name
+// and its remove button. The field keeps the focus, the marked cell is its aria-activedescendant.
 let recentGuildsOpen = false;
 let recentGuildMarked = -1;
+let recentGuildOnX = false;   // the mark is on the row's button, not on its name
+let recentGuildTyped = '';    // what the list is filtered by: typing alone filters, not what an old search left in the field
 
-// The option after (or before) the marked one, wrapping; none marked starts at the first (last).
+// Drawn when it opens, never while the page loads. With no name to show it is closed.
+function paintRecentGuilds(typed) {
+  recentGuildTyped = typed;
+  recentGuildList.textContent = '';
+  recentGuildsLike(recentGuilds(), typed).forEach((n, i) => {
+    const row = el('li', 'recent-guild');
+    row.setAttribute('role', 'row');
+    const name = el('span', 'recent-guild-name', n);
+    name.id = `recentGuild${i}`;
+    const cell = el('span');
+    const x = el('button', 'recent-guild-x');
+    x.id = `recentGuildX${i}`;
+    x.type = 'button';
+    x.tabIndex = -1;
+    x.setAttribute('aria-label', `Remove ${n} from recent guilds`);
+    for (const c of [name, cell]) c.setAttribute('role', 'gridcell');
+    cell.appendChild(x);
+    row.append(name, cell);
+    recentGuildList.appendChild(row);
+  });
+  showRecentGuilds(recentGuildList.children.length > 0);
+}
+
+// The row after (or before) the marked one, wrapping; none marked starts at the first (last).
 function recentGuildStep(marked, count, down) {
   return marked < 0 ? (down ? 0 : count - 1) : (marked + (down ? 1 : count - 1)) % count;
 }
-function markRecentGuild(i) {
+function markRecentGuild(i, onX = false) {
   recentGuildMarked = i;
-  const opts = recentGuildList.children;
-  for (let k = 0; k < opts.length; k++) opts[k].setAttribute('aria-selected', k === i ? 'true' : 'false');
-  if (i >= 0 && opts[i]) {
-    guildInput.setAttribute('aria-activedescendant', opts[i].id);
-    opts[i].scrollIntoView({ block: 'nearest' });
-  } else guildInput.removeAttribute('aria-activedescendant');
+  recentGuildOnX = onX;
+  guildInput.removeAttribute('aria-activedescendant');
+  const rows = recentGuildList.children;
+  for (let k = 0; k < rows.length; k++) {
+    const x = rows[k].lastChild.firstChild;
+    rows[k].setAttribute('aria-selected', String(k === i));
+    x.classList.toggle('is-marked', k === i && onX);
+    if (k !== i) continue;
+    guildInput.setAttribute('aria-activedescendant', (onX ? x : rows[k].firstChild).id);
+    rows[k].scrollIntoView({ block: 'nearest' });
+  }
 }
-function openRecentGuilds() {
-  if (!recentGuildList.children.length) return;
-  recentGuildsOpen = true;
-  recentGuildList.hidden = false;
-  guildInput.setAttribute('aria-expanded', 'true');
-}
-function closeRecentGuilds() {
-  recentGuildsOpen = false;
-  recentGuildList.hidden = true;
+function showRecentGuilds(open) {
+  recentGuildsOpen = open;
+  recentGuildList.hidden = !open;
   markRecentGuild(-1);
-  guildInput.setAttribute('aria-expanded', 'false');
+  guildInput.setAttribute('aria-expanded', String(open));
+}
+function filterRecentGuilds(typed) {
+  paintRecentGuilds(typed);
+  recentGuildList.scrollTop = 0;
+}
+function openRecentGuilds() { if (!recentGuildsOpen) filterRecentGuilds(''); }
+function closeRecentGuilds() { showRecentGuilds(false); }
+function forgetGuild(row) {
+  keepRecentGuilds(recentGuilds().filter((n) => n !== row.firstChild.textContent));
+  paintRecentGuilds(recentGuildTyped);
 }
 
 // The field keeps the focus (and the phone its keyboard) while a name is pressed.
 recentGuildList.addEventListener('mousedown', (e) => e.preventDefault());
 recentGuildList.addEventListener('click', (e) => {
-  const opt = e.target.closest('[role=option]');
-  if (!opt) return;
-  guildInput.value = opt.textContent;
+  const row = e.target.closest('.recent-guild');
+  if (!row) return;
+  if (e.target.closest('button')) { forgetGuild(row); return; }
+  guildInput.value = row.firstChild.textContent;
   closeRecentGuilds();
   run();
 });
@@ -108,7 +139,11 @@ let leftWithWindow = false;
 guildInput.addEventListener('focus', () => {
   if (!focusQuietly && !(leftWithWindow && searchAnswer.firstChild)) openRecentGuilds();
 });
-guildInput.addEventListener('pointerdown', () => { if (!recentGuildsOpen) openRecentGuilds(); });
+guildInput.addEventListener('pointerdown', openRecentGuilds);
+guildInput.addEventListener('input', (e) => {
+  // Esc empties a search field with an input event of no type: the list it closed stays closed.
+  if (e.inputType || guildInput.value) filterRecentGuilds(guildInput.value);
+});
 guildInput.addEventListener('blur', () => {
   leftWithWindow = document.activeElement === guildInput;
   closeRecentGuilds();
@@ -116,16 +151,29 @@ guildInput.addEventListener('blur', () => {
 // Bound before js/boot.js's Enter, so a marked name is in the field when the search reads it.
 guildInput.addEventListener('keydown', (e) => {
   if (e.isComposing) return;
+  const marked = recentGuildsOpen && recentGuildMarked >= 0;
+  // With text after the caret or selected, or with a modifier, Delete edits the field.
+  const removes = marked && (e.key === 'Enter' ? recentGuildOnX : e.key === 'Delete'
+    && guildInput.selectionStart === guildInput.value.length && !(e.ctrlKey || e.shiftKey || e.altKey || e.metaKey));
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-    const n = recentGuildList.children.length;
-    if (!n) return;
+    openRecentGuilds();
+    if (!recentGuildsOpen) return;
     e.preventDefault();
-    if (!recentGuildsOpen) openRecentGuilds();
-    markRecentGuild(recentGuildStep(recentGuildMarked, n, e.key === 'ArrowDown'));
+    markRecentGuild(recentGuildStep(recentGuildMarked, recentGuildList.children.length, e.key === 'ArrowDown'));
+  } else if (marked && e.key === (recentGuildOnX ? 'ArrowLeft' : 'ArrowRight')) {
+    e.preventDefault();
+    markRecentGuild(recentGuildMarked, !recentGuildOnX);
+  } else if (removes || (e.repeat && e.key === 'Enter')) {
+    e.preventDefault();
+    e.stopImmediatePropagation();   // js/boot.js's Enter searches
+    if (e.repeat) return;   // a key held down would empty the list, then search
+    const i = recentGuildMarked, onX = recentGuildOnX;
+    forgetGuild(recentGuildList.children[i]);
+    if (recentGuildsOpen) markRecentGuild(Math.min(i, recentGuildList.children.length - 1), onX);
   } else if (e.key === 'Escape') {
     if (recentGuildsOpen) { e.preventDefault(); closeRecentGuilds(); }
   } else if (e.key === 'Enter') {
-    if (recentGuildsOpen && recentGuildMarked >= 0) guildInput.value = recentGuildList.children[recentGuildMarked].textContent;
+    if (marked) guildInput.value = recentGuildList.children[recentGuildMarked].firstChild.textContent;
     closeRecentGuilds();
   }
 });
@@ -134,11 +182,9 @@ document.addEventListener('pointerdown', (e) => {
 }, { passive: true });
 
 function rememberGuild(name) {
-  const list = [name, ...recentGuilds().filter((x) => x.toLowerCase() !== name.toLowerCase())].slice(0, RECENT_GUILDS_MAX);
-  try { localStorage.setItem(RECENT_GUILDS_KEY, JSON.stringify(list)); } catch { /* no storage: the list stays as it was */ }
-  paintRecentGuilds();
+  keepRecentGuilds([name, ...recentGuilds().filter((x) => x.toLowerCase() !== name.toLowerCase())].slice(0, RECENT_GUILDS_MAX));
+  if (recentGuildsOpen) paintRecentGuilds(recentGuildTyped);
 }
-paintRecentGuilds();
 
 // The game's 404 for a guild ID comes without the CORS header, and so does its 500: the page sees both as a dropped
 // connection. The ID is unknown only if the same address answers for a guild the tables have.
