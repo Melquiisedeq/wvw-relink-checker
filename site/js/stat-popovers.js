@@ -293,7 +293,7 @@ function openCaptures(btn, serverName) {
     // The count can move with no newer body (paintTakenCounts, js/standings.js).
     popover.capturesAgain = () => redrawInPlace(popover, btn, () => draw(body));
     readLate('js/captures.js', 'css/captures.css').then(() => become(showCaptures))
-      .catch(() => become((box) => box.appendChild(popNote("Couldn't load, try again"))));
+      .catch((e) => become((box) => box.appendChild(popNote(lateSays(e)))));
     return (next) => { body = next; draw(next); };
   });
 }
@@ -429,6 +429,9 @@ function readLate(...files) {
     return lateFiles.get(file);
   }));
 }
+// What a window says when its late file failed it. With no error the file, or its numbers, did not come: the next tap asks
+// again. An error is from a file that came and does not fit this page, opened before a deploy: no tap mends that.
+const lateSays = (e) => (e ? "Part of the page didn't load. Reload to fix it." : "Couldn't load, try again");
 const readByMap = () => readLate('js/by-map.js', 'css/by-map.css');
 
 // The chart's scale, from 0 to the first round step at or above the peak.
@@ -687,10 +690,10 @@ function renderSkirmishTrendPopoverContent(popover, serverName, match, color, bt
     // Gone back to Total, or the popover closed, while the files were on their way.
     const waiting = () => tabs.row.isConnected && tabs.shown === 'map';
     // The catch is showScoreByMap's too: a page from before a deploy can get a by-map.js it does not fit.
-    readByMap().then(() => { if (waiting()) showScoreByMap(popover, btn, serverName, color); }).catch(() => {
+    readByMap().then(() => { if (waiting()) showScoreByMap(popover, btn, serverName, color); }).catch((e) => {
       if (!waiting()) return;
       tabs.show('total');
-      tabs.count.textContent = "Couldn't load, try again";
+      tabs.count.textContent = lateSays(e);
     });
   });
   const [figuresBox, chartBox, liveBox, mapsBox] = Array.from({ length: 4 }, () => document.createElement('div'));
@@ -778,10 +781,10 @@ function renderActivityInfoPopoverContent(popover, serverName, match, color, btn
     const wait = hintLine('Loading…');
     fill(wait);
     readLate('js/by-hour.js', 'css/by-hour.css').then(() => showByHour(shown))
-      .catch(() => {
+      .catch((e) => {
         // So that a tap on the same tab asks again.
         if (wait.isConnected) tabs.shown = '';
-        return hintLine("Couldn't load, try again");
+        return hintLine(lateSays(e));
       })
       .then((side) => { if (wait.isConnected) redrawInPlace(popover, btn, () => fill(side)); });
   });

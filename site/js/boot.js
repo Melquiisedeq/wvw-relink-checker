@@ -14,7 +14,9 @@ function loadPanels() {
   const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'css/highlights.css' });
   const sheet = new Promise((done) => { link.onload = () => done(true); link.onerror = () => done(false); });
   document.head.appendChild(link);
-  loadLater('js/highlights.js', () => startHighlights(sheet), () => { document.getElementById('hlBox').remove(); redrawVpRace(); });
+  const lost = () => { document.getElementById('hlBox').remove(); redrawVpRace(); };
+  // One that came and does not fit this page, opened before a deploy, is lost too.
+  loadLater('js/highlights.js', async () => { try { await startHighlights(sheet); } catch (e) { reportError(e); lost(); } }, lost);
   loadLater('js/news.js', () => startNews());
 }
 

@@ -2,7 +2,7 @@
 // where the search's and the standings' statuses go, and Check stays usable; boot.js too, which starts the page.
 // Without js/wvw-static.js (the maps read the game instead: map-relink.spec.mjs) or
 // js/region.js (the watcher) the page works, without a word. That the lists hold every script index.html loads
-// is tests/unit/e2e/parts.test.mjs.
+// is tests/unit/e2e/parts.test.mjs. Last, the files read after the opening, when they come from a newer deploy than the page.
 import { test, expect } from './support/fixtures.mjs';
 import { abort } from './support/faults.mjs';
 import { NEEDED } from './support/parts.mjs';
@@ -54,3 +54,47 @@ for (const [file, pattern] of [['', null], ['js/wvw-static.js', /\/js\/wvw-stati
     await expect(page.locator('body')).not.toContainText('Reload');
   });
 }
+
+// The file with its entry point asking, as a newer deploy's may, for a name this page does not have.
+async function newer(page, wvw, file, entry) {
+  const state = { reads: 0 };
+  await page.route(`${wvw.url}js/${file}.js`, async (route) => {
+    state.reads++;
+    const res = await route.fetch();
+    const own = await res.text();
+    const body = own.replace(entry, (line) => `${line}\n  nameOfTheNewerPage();`);
+    expect(body, `${file}.js has its entry point`).not.toBe(own);
+    await route.fulfill({ response: res, body });
+  });
+  return state;
+}
+
+test('files of a newer deploy than the open page: By map and the maps say to reload, on every tap, and the highlights close', async ({ page, wvw }) => {
+  const byMap = await newer(page, wvw, 'by-map', /^function showScoreByMap\(.*\{$/m);
+  await newer(page, wvw, 'maps', /^async function fillTierMaps\(.*\{$/m);
+  await newer(page, wvw, 'highlights', /^async function startHighlights\(.*\{$/m);
+  await page.goto(wvw.url);
+  await expect(page.locator('#standingsGridNA > .standing-match')).toHaveCount(wvw.tiers.NA);
+  await expect(page.locator('#hlBox'), 'no empty panel waiting for good').toHaveCount(0);
+  const pop = page.locator('.info-popover');
+  await page.getByRole('button', { name: /^Show skirmish score trend for / }).first().click();
+  for (const tap of ['first', 'second']) {
+    await pop.getByRole('tab', { name: 'By map' }).click();
+    await expect(pop.getByRole('status'), `By map, ${tap} tap`).toHaveText(RELOAD);
+    await expect(pop.getByRole('tab', { name: 'Total', selected: true })).toBeVisible();
+  }
+  expect(byMap.reads, 'a file that came is not run twice').toBe(1);
+  await page.keyboard.press('Escape');
+  const maps = page.locator('.tier-map-btn').first();
+  for (const tap of ['first', 'second']) {
+    await maps.click();
+    await expect(pop, `the maps, ${tap} tap`).toHaveText(RELOAD);
+    await page.keyboard.press('Escape');
+    await expect(pop).toHaveCount(0);
+  }
+  // What the page caught it still reports, once in each file (the fixture drops a repeated line). Nothing else may have failed.
+  const planted = (p) => p.startsWith('exception: ReferenceError: nameOfTheNewerPage is not defined');
+  await expect.poll(() => wvw.problems.filter(planted).map((p) => p.match(/\/(\w+\.js):/)[1]).sort(), 'failures reported')
+    .toEqual(['highlights.js', 'maps.js']);
+  wvw.problems.splice(0, Infinity, ...wvw.problems.filter((p) => !planted(p)));
+});

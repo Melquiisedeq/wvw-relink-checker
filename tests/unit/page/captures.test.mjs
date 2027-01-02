@@ -213,6 +213,11 @@ test('the window with no types has the points and no tile, with no count the rea
   const lost = openWindow(pageWith(counted(POINTS)));
   await lost.files(false);
   assert.equal(lost.text(), "Couldn't load, try again");
+  const old = pageWith(counted(POINTS));
+  old.set('showCaptures', () => { throw new ReferenceError('a page from before it'); });
+  const unfit = openWindow(old);
+  await unfit.files();
+  assert.equal(unfit.text(), "Part of the page didn't load. Reload to fix it.", 'a captures.js that came and does not fit the page');
 });
 
 test('an open window is redrawn on the count alone, with no newer body, and never on the count of another week', async () => {

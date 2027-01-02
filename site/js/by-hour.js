@@ -104,11 +104,11 @@ function hourChart(match, hours) {
 
 // The browser keeps an answer for an hour, one that cannot be used too: the read after a failure goes past it.
 let foughtCache = 'default';
-// What the "By hour" tab shows of a match; fails when /api/fought does.
+// What the "By hour" tab shows of a match. When /api/fought fails it rejects with no error (lateSays, js/stat-popovers.js).
 async function showByHour(match) {
   const cache = foughtCache;
   foughtCache = 'default';
   const hours = await fetchOwnApi(`/api/fought/${match.id[0]}`, cache).then((answer) => hoursOfWeek(match, answer))
-    .catch((e) => { foughtCache = 'reload'; throw e; });
+    .catch((e) => { foughtCache = 'reload'; throw e instanceof ReferenceError ? e : undefined; });
   return hours ? hourChart(match, hours) : hintLine('Not enough numbers yet. The hours show up after a full day of the week.');
 }
