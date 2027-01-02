@@ -1,0 +1,82 @@
+/* A tier's "Matchup" window (js/matchup.js), from its button. */
+.info-popover.matchup{max-height:min(760px,calc(100dvh - 16px));}
+.matchup .activity-note{margin:0;}
+.matchup p{margin:0;}
+.matchup .matchup-after{margin:-6px 0 12px;font-size:.72rem;color:var(--muted);}
+.matchup-of-red{--team:var(--red);--team-ink:var(--red-ink);--team-rgb:224,93,91;}
+.matchup-of-blue{--team:var(--blue);--team-ink:var(--blue);--team-rgb:91,143,239;}
+.matchup-of-green{--team:var(--green);--team-ink:var(--green-ink);--team-rgb:76,175,125;}
+.matchup-parts{display:flow-root;}
+.matchup-parts section{box-sizing:border-box;min-width:0;}
+.matchup-parts section + section{margin-top:20px;padding-top:16px;border-top:1px solid rgba(255,255,255,.09);}
+.matchup-title{font-size:.95rem;font-weight:700;color:var(--text);}
+.matchup .matchup-note{margin:3px 0 12px;font-size:.74rem;line-height:1.4;color:var(--muted);}
+.matchup-name{min-width:0;font-size:.8rem;font-weight:700;color:var(--team-ink);overflow-wrap:anywhere;}
+
+.matchup-says{display:grid;gap:7px;}
+.matchup-says > div{padding:9px 11px 10px;border-radius:7px;background:rgba(255,255,255,.045);box-shadow:inset 3px 0 0 var(--team);}
+.matchup-says p{display:flex;gap:7px;margin-top:3px;font-size:.8rem;line-height:1.35;color:var(--text);}
+.matchup-says i{flex:none;width:.7em;font-style:normal;font-weight:800;text-align:center;}
+.matchup-says .is-good{color:var(--green-ink);}
+.matchup-says .is-bad{color:var(--red-ink);}
+
+/* The sizes in cqi: with enlarged text or on the narrowest phones, a name, a number and an hour still fit their column. */
+.matchup-hours{container-type:inline-size;}
+.matchup-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:12px;}
+.matchup-totals > div{
+  display:flex;flex-direction:column;align-items:center;min-width:0;padding:6px 3px;border-radius:7px;text-align:center;
+  font-size:min(.72rem,3.5cqi);font-weight:700;line-height:1.15;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.55);
+  background:linear-gradient(180deg,rgba(var(--team-rgb),.62),rgba(var(--team-rgb),.32));
+}
+.matchup-totals span{flex:1;display:flex;align-items:center;max-width:100%;overflow-wrap:anywhere;}
+.matchup-totals b{margin-top:2px;font-size:1.15rem;font-weight:800;font-variant-numeric:tabular-nums;}
+.matchup-day{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));text-align:center;}
+.matchup-block{display:flex;flex-direction:column;min-width:0;}
+.matchup-bars{display:flex;align-items:flex-end;justify-content:center;gap:2px;flex:1;padding:0 4px;border-bottom:1px solid #46535f;}
+.matchup-bars > div{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;}
+.matchup-bars b{font-size:min(.78rem,3.9cqi);font-weight:600;color:#aeb7c2;font-variant-numeric:tabular-nums;}
+.matchup-bars .is-top b{color:#fff;font-weight:800;}
+.matchup-bars i{display:block;width:100%;min-height:2px;border-radius:3px 3px 0 0;background:var(--team);}
+.matchup-when{display:block;margin-top:7px;font-size:min(.74rem,4cqi);font-weight:600;line-height:1.25;white-space:nowrap;color:var(--text);}
+.matchup-block small{display:block;margin-top:5px;font-size:min(.66rem,4cqi);white-space:nowrap;line-height:1.25;color:var(--muted);}
+
+.matchup-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:5px 8px;margin-top:11px;}
+.matchup-row > b{font-size:.95rem;font-variant-numeric:tabular-nums;color:var(--text);}
+.matchup-track{grid-column:1 / -1;position:relative;height:12px;border-radius:4px;overflow:hidden;background:rgba(255,255,255,.08);}
+.matchup-track i{display:block;height:100%;background:var(--team);}
+.matchup-track::after{content:'';position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:rgba(255,255,255,.55);}
+
+.matchup-steady > div + div{margin-top:12px;}
+.matchup-line{position:relative;height:18px;margin-top:5px;}
+.matchup-line::before{content:'';position:absolute;left:0;right:0;top:8px;height:2px;background:rgba(255,255,255,.08);}
+.matchup-line i{position:absolute;left:var(--worst);right:calc(100% - var(--best));top:6px;height:6px;background:rgba(var(--team-rgb),.5);}
+.matchup-line u{position:absolute;top:4px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--team);}
+.matchup-line .is-worst{left:var(--worst);}
+.matchup-line .is-best{left:var(--best);}
+.matchup-line .is-typical{left:var(--typical);top:1px;width:16px;height:16px;margin-left:-8px;background:#fff;box-shadow:inset 0 0 0 4px var(--team);}
+/* Each number under its dot, or beside the middle one where they would touch: 3.6em is the widest of them and a space. */
+.matchup-marks{
+  --mid:clamp(5.4em,var(--typical),100% - 5.4em);
+  position:relative;height:1.4em;font-size:.78rem;color:#aeb7c2;font-variant-numeric:tabular-nums;
+}
+.matchup-marks span{position:absolute;transform:translateX(-50%);}
+.matchup-marks .is-worst{left:clamp(1.6em,var(--worst),var(--mid) - 3.6em);}
+.matchup-marks .is-typical{left:var(--mid);font-weight:800;color:#fff;}
+.matchup-marks .is-best{left:clamp(var(--mid) + 3.6em,var(--best),100% - 1.6em);}
+
+/* Two columns in the order they are read: the sentences and the close ones on the left, the two drawings on the right. */
+@media (min-width:940px){
+  .info-popover.matchup--full{width:880px;padding:16px 20px 20px;}
+  .matchup-parts section{width:calc(50% - 14px);float:left;clear:left;}
+  .matchup-parts .matchup-hours,.matchup-parts .matchup-steady{float:right;clear:right;}
+  .matchup-parts section.matchup-hours{margin-top:0;padding-top:0;border-top:0;}
+}
+@media (forced-colors:active){
+  .matchup-says > div{border-left:3px solid var(--team);forced-color-adjust:none;background:Canvas;}
+  .matchup-says > div *{color:CanvasText;}
+  /* The card's letters stay white, so it brings a dark ground of its own. */
+  .matchup-totals > div{forced-color-adjust:none;background-color:var(--card);}
+  .matchup-bars i,.matchup-line i,.matchup-line u{forced-color-adjust:none;}
+  .matchup-track{forced-color-adjust:none;background:color-mix(in srgb,CanvasText 22%,transparent);}
+  .matchup-track::after,.matchup-line::before{background:CanvasText;}
+}

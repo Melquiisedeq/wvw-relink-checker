@@ -2,8 +2,8 @@
 // a tier's map open, and with the teams notice up, a favorite guild marked in all of them; and at 360 px (and 320 in DejaVu Sans) with the text at 130 %, and
 // then each popover and the relink bar's bubble open inside the screen. At 320 and 360 px each team's stats also stay
 // on two lines. At 560, 640 and 720 px no team name is cut. A week's widest numbers stay in their cells from a phone to
-// 1920 px, and in the captures window no team name breaks inside a word. No stat label loses a pixel to its own box
-// from 768 to 1920 px, and a word wider than its box is cut at the side.
+// 1920 px, and in the captures window and the Matchup, each inside the screen, no team name breaks inside a word. No
+// stat label loses a pixel to its own box from 768 to 1920 px, and a word wider than its box is cut at the side.
 //
 // The text at 130 % is what a phone's browser does with it: the page zoom grows, so the viewport shrinks to width and
 // height / 1.3 CSS px, and innerWidth, vw and the popover placement follow. That is a mobile viewport of that size
@@ -443,7 +443,7 @@ test.describe('the By hour tab of the activity window', () => {
   });
 });
 
-test.describe('the captures window', () => {
+test.describe('the captures window and the Matchup', () => {
   test.use({ timeline: opened(), clock: 'playwright' });
 
   test('no team name breaks inside a word at 320, 360 and 390 px, nor with the text at 130 %', async ({ page, wvw }) => {
@@ -454,28 +454,33 @@ test.describe('the captures window', () => {
     for (const zoom of [1, ZOOM]) for (const width of WIDTHS) {
       await page.setViewportSize({ width: Math.round(width / zoom), height: Math.round(800 / zoom) });
       await wvw.settle();
-      await page.getByRole('button', { name: /^Show captures of / }).locator('visible=true').first().click();
-      await expect(pop.locator('.captures-name')).toHaveCount(3);
-      for (const font of FONTS.slice(0, 2)) {
-        await usingFont(page, font.css);
-        const bad = await pop.locator('.captures-name').first().evaluate((el, all) => {
-          const out = [], box = el.parentNode.getBoundingClientRect();
-          for (const name of all) {
-            el.textContent = name;
-            for (const word of name.matchAll(/\S+/g)) {
-              const r = document.createRange();
-              r.setStart(el.firstChild, word.index);
-              r.setEnd(el.firstChild, word.index + word[0].length);
-              const b = r.getBoundingClientRect();
-              if (r.getClientRects().length > 1 || b.left < box.left || b.right > box.right) out.push(`${name}: ${word[0]}`);
+      for (const [button, label] of [[/^Show captures of /, '.captures-name'], [/^Show the matchup of /, '.matchup-totals span']]) {
+        await page.getByRole('button', { name: button }).locator('visible=true').first().click();
+        await expect(pop.locator(label)).toHaveCount(3);
+        for (const font of FONTS.slice(0, 2)) {
+          const name = `${label}, ${width} px at ${zoom * 100} %, ${font.name}`;
+          await usingFont(page, font.css);
+          await inside(page, pop, name);
+          await noSideways(pop, name);
+          const bad = await pop.locator(label).first().evaluate((el, all) => {
+            const out = [], box = el.parentNode.getBoundingClientRect();
+            for (const name of all) {
+              el.textContent = name;
+              for (const word of name.matchAll(/\S+/g)) {
+                const r = document.createRange();
+                r.setStart(el.firstChild, word.index);
+                r.setEnd(el.firstChild, word.index + word[0].length);
+                const b = r.getBoundingClientRect();
+                if (r.getClientRects().length > 1 || b.left < box.left || b.right > box.right) out.push(`${name}: ${word[0]}`);
+              }
             }
-          }
-          return out;
-        }, names);
-        if (bad.length) broken[`${width} px at ${zoom * 100} %, ${font.name}`] = bad;
+            return out;
+          }, names);
+          if (bad.length) broken[name] = bad;
+        }
+        await page.keyboard.press('Escape');
+        await expect(pop).toHaveCount(0);
       }
-      await page.keyboard.press('Escape');
-      await expect(pop).toHaveCount(0);
     }
     expect(broken).toEqual({});
   });

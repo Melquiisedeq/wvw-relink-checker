@@ -146,7 +146,7 @@ function openOn(m, { late = false } = {}) {
     pick: (name) => tabs().find((t) => t.textContent === name).on.click(),
     on: () => tabs().filter((t) => t.attrs['aria-pressed'] === 'true').map((t) => t.textContent).join(),
     find: function find(is, n = popover) { return is(n) ? n : (n.kids || []).map((k) => find(is, k)).find(Boolean); },
-    lost() { hlBox = null; page.call('redrawVpRace'); },
+    lost() { hlBox = null; page.call('redrawReadLate'); },
   };
 }
 const NONE = 'No estimate for this week yet.';
@@ -238,7 +238,7 @@ test('a newer body is drawn on the screen chosen, and the week that ended has no
   assert.match(open.text(), /^63 skirmishes left/, 'a change of screen keeps the newer body');
   open.pick('Finish');
   open.page.clock.now = Date.parse(recorded.end_time) + 1000;
-  open.page.call('redrawVpRace');
+  open.page.call('redrawReadLate');
   assert.equal(open.text(), NONE);
   assert.equal(open.on(), 'Finish');
 });

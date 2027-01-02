@@ -14,7 +14,7 @@ function loadPanels() {
   const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'css/highlights.css' });
   const sheet = new Promise((done) => { link.onload = () => done(true); link.onerror = () => done(false); });
   document.head.appendChild(link);
-  loadLater('js/highlights.js', () => startHighlights(sheet), () => { document.getElementById('hlBox').remove(); redrawVpRace(); });
+  loadLater('js/highlights.js', () => startHighlights(sheet), () => { document.getElementById('hlBox').remove(); redrawReadLate(); });
   loadLater('js/news.js', () => startNews());
 }
 
