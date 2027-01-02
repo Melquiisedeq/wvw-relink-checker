@@ -336,10 +336,13 @@ test.describe('the spotlight\'s timers belong to the last thing that started', (
   }
   // The ring comes when the tier is in view (an IntersectionObserver), with the smooth scroll still going,
   // and neither is on the page's clock. Only scrollend says the scroll is over (a late frame gives two equal
-  // positions mid-scroll), and a tap sent before that loses its own scroll, and with it the ring.
+  // positions mid-scroll), and a tap sent before that can lose its own scroll, and with it the ring.
   async function tapAndSettle(page) {
     const ended = page.evaluate(() => new Promise((done) => {
-      addEventListener('click', () => addEventListener('scrollend', () => done(), { once: true }), { once: true, capture: true });
+      addEventListener('click', () => {
+        const from = scrollY;   // the click's own scroll into view may end after it: that one is not waited for
+        addEventListener('scrollend', () => { if (scrollY !== from) done(); });
+      }, { once: true, capture: true });
     }));
     await closest(page).click();
     await ended;
