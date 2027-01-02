@@ -312,7 +312,7 @@ test('in high contrast the chosen, hovered and focused controls stay marked and 
   const field = page.getByRole('combobox', { name: /^Guild name/ });
   await field.click();
   await field.press('ArrowDown');
-  const option = on => page.getByRole('option', { selected: on });
+  const option = on => page.getByRole('row', { selected: on });
   await expect(option(true)).toHaveText('Alpha Guild');
   const css = (at, ...props) => at.evaluate((e, props) => props.map(p => getComputedStyle(e)[p]).join(' '), props);
   const outline = at => css(at, 'outlineStyle', 'outlineWidth').then(o => o.startsWith('none') ? 'none' : o);

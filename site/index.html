@@ -174,9 +174,9 @@
     <div class="search-bar">
       <input id="guildInput" class="search-input" type="search" maxlength="64" autocomplete="off" spellcheck="false"
              autocapitalize="off" autocorrect="off" enterkeyhint="search" placeholder="Exact in-game guild name"
-             role="combobox" aria-expanded="false" aria-controls="recentGuildList" aria-autocomplete="none">
+             role="combobox" aria-expanded="false" aria-controls="recentGuildList" aria-autocomplete="list" aria-haspopup="grid">
       <span class="search-btn"><button id="runBtn" type="button">Check</button></span>
-      <ul id="recentGuildList" class="recent-guilds" role="listbox" aria-label="Recent guilds" hidden></ul>
+      <ul id="recentGuildList" class="recent-guilds" role="grid" aria-label="Recent guilds" hidden></ul>
     </div>
     <div class="search-answer" id="searchAnswer" role="status" aria-live="polite"></div>
   </section>

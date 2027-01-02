@@ -40,9 +40,10 @@ test('a guild found: its team, tier and rivals as the standings have them, asked
 
 const KEY = 'wvw-relink-checker:recent-guilds';
 const seed = (page, value) => page.addInitScript(([k, v]) => localStorage.setItem(k, v), [KEY, typeof value === 'string' ? value : JSON.stringify(value)]);
-const recents = page => page.getByRole('listbox', { name: 'Recent guilds' });
-const names = page => recents(page).getByRole('option');
-const marked = page => recents(page).getByRole('option', { selected: true });
+const recents = page => page.getByRole('grid', { name: 'Recent guilds' });
+const names = page => recents(page).getByRole('gridcell').filter({ hasNot: page.getByRole('button') });
+const marked = page => recents(page).getByRole('row', { selected: true });
+const remove = (page, name) => recents(page).getByRole('button', { name: `Remove ${name} from recent guilds` });
 const eight = i => `Guild ${i}`;
 
 // Which names are kept, in what order, and the old pasted list deleted: tests/unit/page/search.test.mjs.
@@ -75,27 +76,69 @@ test('the guild listed is the game\'s spelling, not what was typed', async ({ pa
   await wvw.settle();
 });
 
-// The list is the whole history: nine kept names show eight, and typing hides none; a tap searches the name.
-test('typing part of a name leaves all eight in sight, and tapping one searches it', async ({ page, wvw }) => {
-  const kept = [eight(1), eight(2), wvw.guilds[0], ...[4, 5, 6, 7, 8, 9].map(eight)];
-  await seed(page, kept);
+// Which names a typed piece leaves, and in what order: tests/unit/page/search.test.mjs.
+test('typing filters the list without asking the game, and tapping a name left searches it', async ({ page, wvw }) => {
+  const guild = wvw.guilds[0], word = guild.split(' ')[0];
+  await seed(page, [eight(1), eight(2), guild]);
   await load(page, wvw);
-  await field(page).click();
-  await expect(names(page)).toHaveText(kept.slice(0, 8));
-  await page.keyboard.type('Guild 2');
-  await expect(names(page), 'what is typed hides none').toHaveCount(8);
-  await expect(recents(page)).toBeInViewport();
   const asked = [];
-  page.on('request', r => { if (r.url().startsWith('https://api.guildwars2.com/v2/guild/search?')) asked.push(r.url()); });
-  await names(page).nth(2).click();
-  await expect(card(page)).toBeVisible();
-  expect(asked.length, 'one name search').toBe(1);
-  expect(asked[0], 'for the tapped name').toContain(encodeURIComponent(wvw.guilds[0]));
-  await expect(recents(page), 'the search closes the list').toBeHidden();
-  const guild = (await card(page).locator('.search-who').textContent()).replace(/ is on$/, '');
+  page.on('request', r => { if (r.url().startsWith('https://api.guildwars2.com/v2/guild/')) asked.push(r.url()); });
   await field(page).click();
-  await expect(names(page).first(), 'the name found is now the newest').toHaveText(guild);
+  await expect(names(page)).toHaveText([eight(1), eight(2), guild]);
+  await page.keyboard.type(word);
+  await expect(names(page)).toHaveText([guild]);
+  await expect(recents(page)).toBeInViewport();
+  expect(asked, 'typing asks the game nothing').toEqual([]);
+  await names(page).click();
+  await expect(card(page)).toBeVisible();
+  const searches = asked.filter(u => u.includes('/guild/search?'));
+  expect(searches.length, 'one name search').toBe(1);
+  expect(searches[0], 'for the tapped name').toContain(encodeURIComponent(guild));
+  await expect(recents(page), 'the search closes the list').toBeHidden();
+  const found = (await card(page).locator('.search-who').textContent()).replace(/ is on$/, '');
+  await field(page).click();
+  await expect(names(page), 'the name found is now the newest, and what is left in the field filters nothing').toHaveText([found, eight(1), eight(2)]);
   await wvw.settle();
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 320, height: 700 }, hasTouch: true, isMobile: true });
+
+  test('the button beside a name takes it out: nothing is searched, the list and the keyboard stay, a reload does not bring it back', async ({ page, wvw }) => {
+    const long = 'Wanderers of the Mistlock Order', kept = [long, ...Array.from({ length: 29 }, (_, i) => `Guild ${i + 2}`)];
+    // Once: the reload must read what the page kept.
+    await page.addInitScript(([k, v]) => { if (localStorage.getItem(k) === null) localStorage.setItem(k, v); }, [KEY, JSON.stringify(kept)]);
+    await load(page, wvw);
+    await field(page).tap();
+    await expect(names(page)).toHaveCount(30);
+    const box = await remove(page, long).boundingBox(), name = await names(page).first().boundingBox();
+    expect([box.width, box.height], 'the area to tap').toEqual([44, 44]);
+    expect(name.x + name.width, 'a long name ends before it').toBeLessThanOrEqual(box.x);
+    expect(await recents(page).evaluate(e => e.scrollWidth - e.clientWidth), 'nothing scrolls sideways').toBe(0);
+    const asked = [];
+    page.on('request', r => { if (r.url().startsWith('https://api.guildwars2.com/v2/guild/')) asked.push(r.url()); });
+    await remove(page, 'Guild 25').scrollIntoViewIfNeeded();
+    const top = await recents(page).evaluate(e => e.scrollTop);
+    await remove(page, 'Guild 25').tap();
+    const left = kept.filter(n => n !== 'Guild 25');
+    await expect(names(page)).toHaveText(left);
+    expect(await recents(page).evaluate(e => e.scrollTop), 'the list stays where it was scrolled to').toBe(top);
+    await expect(field(page), 'the keyboard stays up').toBeFocused();
+    await expect(field(page)).toHaveValue('');
+    expect(asked, 'nothing searched').toEqual([]);
+    await field(page).pressSequentially('guild');
+    await expect(names(page)).toHaveCount(28);
+    await expect.poll(() => recents(page).evaluate(e => e.scrollTop), 'typing shows the first matches').toBe(0);
+    await recents(page).evaluate(e => { e.scrollTop = 500; });
+    await field(page).press('Escape');
+    await field(page).tap();
+    await expect(names(page)).toHaveCount(29);
+    expect(await recents(page).evaluate(e => e.scrollTop), 'and so does opening').toBe(0);
+    await page.reload();
+    await field(page).tap();
+    await expect(names(page)).toHaveText(left);
+    await wvw.settle();
+  });
 });
 
 test('the keyboard walks the list round and round, Enter searches the marked name, Esc closes', async ({ page, wvw }) => {
@@ -105,16 +148,29 @@ test('the keyboard walks the list round and round, Enter searches the marked nam
   await field(page).focus();
   await expect(names(page)).toHaveCount(8);
   await expect(marked(page)).toHaveCount(0);
+  await field(page).fill('guild');
   await field(page).press('ArrowDown');
   await field(page).press('ArrowDown');
   await expect(marked(page)).toHaveText(eight(2));
-  await expect(field(page), 'the field names the marked option').toHaveAttribute('aria-activedescendant', await marked(page).getAttribute('id'));
-  await field(page).press('ArrowUp');
+  await expect(field(page), 'the field names the marked option').toHaveAttribute('aria-activedescendant', await marked(page).getByRole('gridcell').first().getAttribute('id'));
+  await field(page).press('ArrowRight');
+  await expect(field(page), 'then its button').toHaveAttribute('aria-activedescendant', await remove(page, eight(2)).getAttribute('id'));
+  await field(page).press('Enter');
+  await expect(names(page), 'Enter on the button takes the name out').toHaveCount(6);
+  await expect(page.locator('#runBtn'), 'and searches nothing of what is typed').toBeEnabled();
+  await expect(page.locator('#searchAnswer')).toBeEmpty();
+  await field(page).press('ControlOrMeta+a');
+  await field(page).press('Backspace');   // fill('') presses Delete, which takes out the marked name
+  await field(page).press('ArrowDown');
   await field(page).press('ArrowUp');
   await expect(marked(page), 'up from the first goes round to the last').toHaveText(wvw.guilds[0]);
   await field(page).press('Escape');
   await expect(recents(page)).toBeHidden();
   await expect(field(page)).toHaveAttribute('aria-expanded', 'false');
+  await field(page).pressSequentially('zz');
+  await field(page).press('Escape');
+  await expect(field(page), 'Chrome empties a search field on Esc').toHaveValue('');
+  await expect(recents(page), 'and the list stays closed').toBeHidden();
   await field(page).press('ArrowUp');
   await expect(marked(page), 'the arrows reopen it, from the last').toHaveText(wvw.guilds[0]);
   await field(page).press('Enter');
