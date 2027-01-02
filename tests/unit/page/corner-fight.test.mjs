@@ -1,4 +1,4 @@
-// The teams' lines in the map's left corner and its zerg fight (js/maps.js mapFight, over js/api.js latestFightsFor):
+// The teams' lines in the map's left corner and its big fight (js/maps.js mapFight, over js/api.js latestFightsFor):
 // who is named, what lights the frame, and when there is nothing to say. The browser keeps the lines on the open map
 // (map-fights.spec.mjs) and their room beside the score bar (layout-overflow.spec.mjs).
 import test from 'node:test';
@@ -31,10 +31,10 @@ const own = (x) => JSON.parse(JSON.stringify(x));
 const fight = (reads, over, type = 'Center') => own(p.call('mapFight', viewOf(reads, over), reads, type));
 const STILL = [1, [0, 0, 0], [0, 0, 0]];
 
-test('two teams that surely made 70 % of the kills are the fight; under it, all three are, most kills first', () => {
-  // Green loses nobody, so all its kills are of Red or Blue, and the other kills are between those two.
-  assert.deepEqual(fight(readings([[1, [6, 8, 6], [11, 9, 0]]])).rest, [BLUE, RED], '14 of 20');
-  assert.deepEqual(fight(readings([[1, [5, 8, 7], [11, 9, 0]]])).rest, [BLUE, GREEN, RED], '13 of 20');
+test('a team with no kill is left out when the other two surely made 70 % of them; under it, all three are named', () => {
+  // Green kills nobody, so its deaths are all the kills outside the fight of Red and Blue.
+  assert.deepEqual(fight(readings([[1, [12, 8, 0], [6, 8, 6]]])).rest, [RED, BLUE], '14 of 20');
+  assert.deepEqual(fight(readings([[1, [12, 8, 0], [6, 7, 7]]])).rest, [RED, BLUE, GREEN], '13 of 20');
 });
 
 test('ten kills name a fight, nine do not', () => {
@@ -42,7 +42,7 @@ test('ten kills name a fight, nine do not', () => {
   assert.equal(fight(readings([[1, [5, 4, 0], [4, 5, 0]]])), null);
 });
 
-test('a zerg fight is 25 sure kills of one team on another in one step, and lights the killer and the killed', () => {
+test('a big fight is 25 sure kills of one team on another in one step, and lights the killer and the killed', () => {
   assert.deepEqual(fight(readings([[1, [0, 25, 0], [25, 0, 0]]])).lit, [BLUE, RED], '25');
   assert.deepEqual(fight(readings([[1, [0, 24, 0], [24, 0, 0]]])).lit, [], '24');
   assert.deepEqual(fight(readings([[1, [0, 24, 0], [24, 0, 0]], [1, [0, 24, 0], [24, 0, 0]]])).lit, [], '48 in two steps of 24');
@@ -53,9 +53,11 @@ test('a zerg fight is 25 sure kills of one team on another in one step, and ligh
   assert.deepEqual(fight(readings([[1, [30, 0, 0], [0, 0, 30]], [1, [0, 40, 0], [40, 0, 0]]])).lit, [BLUE, RED, GREEN], 'two pairs, three teams');
 });
 
-test('with a pair lit, a third team past the 70 % stays under it, and one outside the fight is not named', () => {
+test('a third team with any kill is named under the pair, so the lines add up to the corner\'s number', () => {
   assert.deepEqual(fight(readings([[1, [0, 30, 0], [30, 0, 0]], [1, [20, 0, 20], [0, 20, 20]]])), { kills: [20, 30, 20], lit: [BLUE, RED], rest: [GREEN] });
-  assert.deepEqual(fight(readings([[1, [0, 30, 0], [30, 0, 0]], [1, [0, 0, 2], [0, 2, 0]]])), { kills: [0, 30, 2], lit: [BLUE, RED], rest: [] });
+  assert.deepEqual(fight(readings([[1, [0, 30, 0], [30, 0, 0]], [1, [0, 0, 2], [0, 2, 0]]])), { kills: [0, 30, 2], lit: [BLUE, RED], rest: [GREEN] });
+  assert.deepEqual(fight(readings([[1, [108, 10, 2], [12, 104, 4]]])), { kills: [108, 10, 2], lit: [RED, BLUE], rest: [GREEN] });
+  assert.deepEqual(fight(readings([[1, [0, 30, 0], [30, 0, 0]]])).rest, [], 'Green, with no kill, is left out');
 });
 
 test('kills that came in one step of more than 7 min light nothing: the other maps moved, this one may have been still', () => {
@@ -127,8 +129,8 @@ const shown = (c) => {
 
 test('the corner names the teams in words and their kills, and its balloon explains what is on show', () => {
   const lit = shown(corner());
-  assert.deepEqual(lit, { big: '40', teams: ['Zerg fight', '40 Blue0 Red'], tip: lit.tip });
-  assert.match(lit.tip, / Each line is a team in the fight and its own kills\. Zerg fight: one team killed 25 or more of another within a few minutes\.$/);
+  assert.deepEqual(lit, { big: '40', teams: ['Big fight', '40 Blue0 Red'], tip: lit.tip });
+  assert.match(lit.tip, / Each line is a team in the fight and its own kills\. Big fight: one team killed 25 or more of another within a few minutes\.$/);
   const none = shown(corner(() => null));
   assert.equal(none.teams, null);
   assert.equal(none.big, '40');

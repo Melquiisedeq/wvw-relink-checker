@@ -579,23 +579,23 @@ test.describe('the open map\'s K/D over the board', () => {
   });
 });
 
-// The map's left corner with its three teams and three-digit numbers, in its longest states: a zerg fight framed, the
+// The map's left corner with its three teams and three-digit numbers, in its longest states: a big fight framed, the
 // same with the API behind, back from a gap in our history, and soon after a stop. Its words stay inside its box, the box clear of the
 // score bar, and the swords between two teams clear of their names. Each corner's balloon, the left one under the lines
 // it explains, is whole on the map.
 test.describe('the teams in the map\'s corner', () => {
   const SMALL = { kills: { Center: [3, 4, 2] } };
-  const ZERG = { kills: { Center: [129, 154, 106] }, deaths: { Center: [148, 130, 111] } };
+  const BIG = { kills: { Center: [129, 154, 106] }, deaths: { Center: [148, 130, 111] } };
   const STATES = [
-    { name: 'a zerg fight, then the API behind', timeline: gw2.match(FOCUS).advance(12, SMALL).pageOpens().advance(1, SMALL).advance(1, ZERG).advance(1, SMALL).advance(8, { kills: {} }).freeze(20), minutes: 3, tied: 2, unproven: 7, stale: 7 },
-    { name: 'back from a gap', timeline: gw2.match(FOCUS).advance(6, SMALL).killHistory(false).advance(11, SMALL).killHistory(true).advance(1, ZERG).advance(1, SMALL).pageOpens().advance(2, SMALL).freeze(20), minutes: 2, tied: 2, stale: 7 },
-    { name: 'a zerg fight 4 min after a stop', timeline: gw2.match(FOCUS).advance(1, SMALL).advance(23, { kills: {} }).advance(1, { kills: { Center: [100, 100, 100] } }).advance(2, SMALL).pageOpens().advance(1, SMALL).advance(1, ZERG).advance(6, SMALL), minutes: 3, tied: 2 },
+    { name: 'a big fight, then the API behind', timeline: gw2.match(FOCUS).advance(12, SMALL).pageOpens().advance(1, SMALL).advance(1, BIG).advance(1, SMALL).advance(8, { kills: {} }).freeze(20), minutes: 3, tied: 2, unproven: 7, stale: 7 },
+    { name: 'back from a gap', timeline: gw2.match(FOCUS).advance(6, SMALL).killHistory(false).advance(11, SMALL).killHistory(true).advance(1, BIG).advance(1, SMALL).pageOpens().advance(2, SMALL).freeze(20), minutes: 2, tied: 2, stale: 7 },
+    { name: 'a big fight 4 min after a stop', timeline: gw2.match(FOCUS).advance(1, SMALL).advance(23, { kills: {} }).advance(1, { kills: { Center: [100, 100, 100] } }).advance(2, SMALL).pageOpens().advance(1, SMALL).advance(1, BIG).advance(6, SMALL), minutes: 3, tied: 2 },
   ];
   const measure = page => page.evaluate(() => {
     const btn = document.querySelector('.info-popover .wvw-hud-l .wvw-hud-btn'), box = btn.getBoundingClientRect(), bad = [];
     const range = document.createRange();
     const rects = e => { range.selectNodeContents(e); return [...range.getClientRects()].filter(r => r.width); };
-    for (const e of btn.querySelectorAll('.wvw-hud-team, .wvw-hud-zerg, .wvw-hud-small, .wvw-hud-small2')) {
+    for (const e of btn.querySelectorAll('.wvw-hud-team, .wvw-hud-bigfight, .wvw-hud-small, .wvw-hud-small2')) {
       if (rects(e).some(r => r.left < box.left - 0.5 || r.right > box.right + 0.5)) bad.push(`${e.textContent}: past the box`);
       if (e.clientWidth && e.scrollWidth > e.clientWidth + 1) bad.push(`${e.textContent}: cut`);
     }
