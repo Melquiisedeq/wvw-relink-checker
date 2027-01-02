@@ -6,7 +6,8 @@
 //   POST /api/ingest/latest-supa-us, latest-supa-eu
 //                              the outside readers of the game API: the newest match bodies, each match's finished
 //                              skirmishes into history, and its last finished one (the week's 84th while it runs)
-//                              into board, kept for good
+//                              into board, kept for good; and each team's kills and deaths in a skirmish that ended
+//                              into fought, kept for good (fightsEnded)
 //   GET  /api/health            when each last reported; nothing else
 //   GET  /api/kills            the last 30 minutes of kills, each match's newest older row (up to 3 h back) and its kills' last move, for the map corner and swords
 //   GET  /api/relink           relink!A1 as numbers, for the teams notice
@@ -15,6 +16,7 @@
 //   GET  /api/latest/summary     the same without the bodies: id, start, score, at, by, hist
 //   GET  /api/latest?v=<at>.<tag>  the same, for the version a push named (tag: VERSION_KEY); 404 for any other
 //   GET  /api/history/<1|2>?v=<n>  a region's finished skirmishes, n of them, this week
+//   GET  /api/fought/<1|2>      a region's rows of fought, this week's and the last's
 //   GET  /api/ws               a WebSocket that carries nothing in: each newer copy the ingest
 //                              stores, as {matches: [{id, start, score, at}], version: "<at>.<tag>"}
 //                              (the Live object; no version without VERSION_KEY)
@@ -33,7 +35,7 @@
 // a body is checked against its summary, and its objectives' owners are counted (takenNext).
 
 import { hiddenCaptures, tierOf } from './captures.mjs';
-import { fightsNext, fightsOf } from './fights.mjs';
+import { fightsEnded, fightsNext, fightsOf } from './fights.mjs';
 import { acceptNotes, servedNotes } from './notes.mjs';
 
 const MAX_BYTES = 64 * 1024;
@@ -106,6 +108,9 @@ const HISTORY_MAX_AGE = 4 * 3600;
 const HISTORY_PARTIAL_MAX_AGE = 60;
 // What a version that is not the current one, or not there yet, answers.
 const HISTORY_MISS_MAX_AGE = 10;
+const FOUGHT_KEY = 'https://wvwrelink.com/api/fought/';
+// A miss reads up to 840 rows of D1, against 36 of the other reads, and a row comes every two hours.
+const FOUGHT_MAX_AGE = 3600;
 // The scripts make 128 hex characters; a short secret fails loudly rather than work weakly.
 const MIN_SECRET = 64;
 const NOTES_KEY = 'https://wvwrelink.com/api/notes';
@@ -295,8 +300,9 @@ function upsertSql(n) {
 }
 
 // Each row of `rows` gets its TAKEN_COLS: what its teams took this week, counted against the body stored before it,
-// and its fights (fights.mjs); returns {id: at} of the stored rows read, the lock of latestUpsertSql. A failure
-// throws: a row stored without its counts would carry last week's into a new one.
+// and its fights (fights.mjs); its match gets `ended`, the row of `fought` they end, or null. Returns {id: at} of the
+// stored rows read, the lock of latestUpsertSql. A failure throws: a row stored without its counts would carry last
+// week's into a new one.
 async function takenRows(db, ms, rows, now) {
   const { results } = await db.prepare('SELECT id, start, at, ' + TAKEN_COLS.join(', ') +
     ' FROM latest WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(rows.map((r) => r[0]))).all();
@@ -305,7 +311,9 @@ async function takenRows(db, ms, rows, now) {
     const m = ms.find((x) => x.id === row[0]);
     const prev = results.find((r) => r.id === m.id);
     if (prev) read[m.id] = prev.at;
-    row.push(...takenNext(prev, m, now), fightsNext(prev && prev.fights, m.stored.value, m.start, now));
+    const fights = fightsNext(prev && prev.fights, m.stored.value, m.start, now);
+    m.ended = fightsEnded(prev && prev.fights, fights, m.start);
+    row.push(...takenNext(prev, m, now), fights);
   }
   return read;
 }
@@ -601,12 +609,16 @@ async function acceptLatest(env, source, body, now, claim, tell, hold) {
     const lines = applied.map((m) => [m.id, at, ...m.kills, m.start, m.score]);
     entered = orLogged(source, 'kills', async () => (await killsInsert(env.DB, lines, true).run()).meta.changes);
   }
+  // Only of a match that moved: the one that lost leaves the turn to the next message, and a row it wrote now would
+  // keep the right one out.
+  const fought = orLogged(source, 'fought', () => foughtInsert(env.DB, applied, now));
   const jumps = lost.length ? orLogged(source, 'jumps', () => logJumps(env.DB, source, lost, now)) : null;
   await history;
   // Never rejects: it may run past the answer.
   const rest = (async () => {
     if (await entered) await orLogged(source, 'recent', () => rebuildRecent(env.DB, now, true));
     await jumps;
+    await fought;
     await claimed.copied;
     console.log(JSON.stringify({ source, ok: true, applied: applied.length, lost: lost.length, board: await board, history: await history }));
   })();
@@ -680,6 +692,23 @@ async function historyInsert(db, ms, at) {
     'WHERE excluded.start > history.start OR (excluded.start = history.start AND excluded.n > history.n)'
   ).bind(list, at).run();
   return { changes: r.meta.changes };
+}
+
+// The rows of `fought` of the skirmishes that ended with this message. Nothing sends them again, so a failure carries
+// them into the log.
+async function foughtInsert(db, ms, at) {
+  const rows = ms.filter((m) => m.ended).map((m) => [m.id, ...m.ended, at]);
+  if (!rows.length) return;
+  try {
+    await db.prepare(
+      'INSERT INTO fought (match, start, skirmish, team_red, team_blue, team_green, kills_red, kills_blue, kills_green, ' +
+      'deaths_red, deaths_blue, deaths_green, since, until, at) SELECT ' +
+      rows[0].map((_, i) => "json_extract(value, '$[" + i + "]')").join(', ') +
+      ' FROM json_each(?1) WHERE true ON CONFLICT (match, start, skirmish) DO NOTHING'
+    ).bind(JSON.stringify(rows)).run();
+  } catch (e) {
+    throw new Error(String(e) + ' ' + JSON.stringify(rows), { cause: e });
+  }
 }
 
 // A score above what the stored one allows is the sign worth a log line; a plain older or equal reading is the
@@ -1175,8 +1204,32 @@ const READS = {
       if (Number.isInteger(r.hist)) out[r.id].hist = r.hist;
     }
     return json(JSON.stringify(out), SUMMARY_MAX_AGE);
-  })
+  }),
+
+  '/api/fought/1': (env, ctx) => readFought(env, ctx, '1'),
+  '/api/fought/2': (env, ctx) => readFought(env, ctx, '2')
 };
+
+// {start: this week's, matches: [{id, start, teams: [red, blue, green] or null, skirmishes: [[skirmish, since, until,
+// kills of red, blue, green, deaths of each], ...]}, ...]}, this week's matches and the last's. Kept under the week's own
+// key, whatever the query string; without a row, only for a moment.
+function readFought(env, ctx, region) {
+  const start = weekStart(region, Date.now());
+  return cached(ctx, FOUGHT_KEY + region + '/' + start, async () => {
+    const ids = MATCHES.filter((id) => id[0] === region);
+    const { results } = await env.DB.prepare(
+      'SELECT * FROM fought WHERE match IN (' + ids.map((_, i) => '?' + (i + 2)).join(', ') + ') AND start >= ?1 ORDER BY match, start, skirmish'
+    ).bind(start - 7 * 86400e3, ...ids).all();
+    const matches = [];
+    for (const r of results) {
+      let m = matches.at(-1);
+      if (!m || m.id !== r.match || m.start !== r.start) matches.push(m = { id: r.match, start: r.start, teams: null, skirmishes: [] });
+      if (r.team_red !== null) m.teams = [r.team_red, r.team_blue, r.team_green];
+      m.skirmishes.push([r.skirmish, r.since, r.until, r.kills_red, r.kills_blue, r.kills_green, r.deaths_red, r.deaths_blue, r.deaths_green]);
+    }
+    return json(JSON.stringify({ start, matches }), matches.length ? FOUGHT_MAX_AGE : HISTORY_MISS_MAX_AGE);
+  });
+}
 
 // The copy /api/latest serves, and its newest `at`; null when it is stale.
 async function latestCopy(env) {
