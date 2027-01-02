@@ -315,3 +315,15 @@ test('the skirmish tab says since when it counts only off the turn, and a line o
   assert.deepEqual(said({ late: 25 * 60, change: none }), ['No kills or deaths since HH:MM.', '', 0]);
   assert.deepEqual(said({ min: 119 }, { later: 10, ahead: 1 }), ['No numbers for this skirmish yet.', '', 0], 'the count gone');
 });
+
+test('the open window is due again when the same body reads another way, on the skirmish tab alone', () => {
+  const c = kdWindow({ min: 119 });
+  c.p.clock.now += 5 * MIN;
+  assert.equal(c.draw.due(), false, 'the week does not move with the clock');
+  c.pick('This skirmish');
+  assert.equal(c.draw.due(), false, 'just drawn');
+  const turning = kdWindow({ min: 119 });
+  turning.pick('This skirmish');
+  turning.p.clock.now += 5 * MIN;
+  assert.equal(turning.draw.due(), true, 'the skirmish ended');
+});
