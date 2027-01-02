@@ -719,6 +719,7 @@ test('fetchTimers: at a reset, an assignment timer that failed is asked again ea
     const read = async (answers) => { up = answers; await p.run('fetchTimers()'); };
     const fire = () => timers.shift()[0]();
 
+    p.run('relinkState = { window: 0, published: 0 }');   // in hand: not asked
     p.run('standingsFailed = [{}]');
     for (let i = 0; i < 2; i++) {
       await read(false);
@@ -756,7 +757,48 @@ test('fetchTimers: at a reset, an assignment timer that failed is asked again ea
     p.clock.now = turn + 16 * MIN;
     await read(false);
     assert.deepEqual(due(), [], 'past the window the ten-minute read is enough');
+
+    // The weeks the copy holds back wait for the clock no longer than the window: its last failed try lets them in.
+    p.run(`shortSince.clear(); assignRetry = 0; __offers = 0; offerLatest = () => { __offers++; }; boardFromHand = () => {}`);
+    p.clock.now = turn + 14.5 * MIN;
+    await read(false);
+    up = false;
+    p.clock.now = turn + 15.5 * MIN;
+    await fire();
+    assert.deepEqual([p.run('__offers'), due()], [1, []], 'the try due past the window');
+    await read(false);
+    assert.equal(p.run('__offers'), 1, 'once');
   }
+});
+
+test('fetchTimers: after an NA reset a date four weeks off or more is the next relink or a plain week, and /api/relink, asked once, tells (js/relink.js)', async () => {
+  const WEEK = 7 * DAY;
+  const page = ({ after, next, held = null }) => {
+    const p = fresh();
+    const turn = p.call('lastResetOf', 'NA', p.clock.now) + WEEK;
+    p.clock.now = turn + after;
+    p.run(`assignNA = ${held === null ? null : turn + held}; assignEU = null`);
+    p.set('readTimer', async () => ({ na: new Date(turn + next).toISOString(), eu: null }));
+    let asked = 0;
+    p.set('readOwnRelink', async () => { asked++; return { window: turn / 1000, published: 1 }; });
+    const read = async () => { await p.run('fetchTimers()'); return [asked, p.call('relinkReset', 'NA', turn)]; };
+    return { p, turn, read };
+  };
+  const opened = page({ after: MIN, next: 4 * WEEK });
+  assert.deepEqual(await opened.read(), [1, true], 'opened a minute after the relink, the clock already on the next one');
+  opened.p.clock.now += 10 * MIN;
+  assert.deepEqual(await opened.read(), [1, true], 'the window in hand is not asked again');
+  assert.deepEqual(await page({ after: MIN, next: 3 * WEEK }).read(), [0, false], 'three weeks off: a plain reset');
+  assert.deepEqual(await page({ after: 3 * HOUR, next: 4 * WEEK }).read(), [0, false], 'hours after the reset');
+
+  assert.deepEqual(await page({ after: MIN, next: 5 * WEEK, held: 0 }).read(), [0, true], 'a page open since before keeps the date it held');
+
+  const slow = page({ after: MIN, next: 4 * WEEK });
+  slow.p.set('readOwnRelink', () => new Promise(() => {}));
+  const waits = [];
+  slow.p.set('setTimeout', (fn, ms) => { waits.push(ms); fn(); });
+  assert.equal((await slow.read())[1], false, 'no answer in time: a plain week');
+  assert.deepEqual(waits, [slow.p.run('LATEST_WAIT_MS')]);
 });
 
 test('timerAnswerAgeMs: now minus (Expires minus max-age); null without either (js/relink.js)', () => {
