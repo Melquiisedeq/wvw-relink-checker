@@ -456,6 +456,7 @@
 .pop-kd-panel{display:flow-root;}
 .pop-kd-panel.is-none{display:grid;place-items:center;}
 .trend-count{margin-left:auto;text-align:right;font-size:.66rem;color:var(--muted);}
+.trend-count.is-late{color:#ffb347;font-weight:700;}
 .trend-caption{
   margin-top:5px;font-size:.66rem;font-weight:700;color:var(--muted);
   text-transform:uppercase;letter-spacing:.08em;

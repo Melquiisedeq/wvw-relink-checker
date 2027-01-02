@@ -32,7 +32,7 @@ function kept({ n = 3, min = 30, late = 5, ahead = 0, change = () => {} } = {}) 
 
 test('each team\'s kills and deaths since the skirmish began, and since when', () => {
   const c = kept();
-  assert.deepEqual(c.of(), { since: c.turn + 5000, whole: true, counts: SINCE_START });
+  assert.deepEqual(c.of(), { since: c.turn + 5000, whole: true, late: false, counts: SINCE_START });
 });
 
 test('a body further along than the copy counts at once, in the same skirmish', () => {
@@ -46,6 +46,13 @@ test('a count from the game\'s return, or of a skirmish already over, is not the
   assert.equal(kept({ late: 25 * 60 }).of().whole, false, 'back 25 min later');
   const over = kept({ min: 125 }).of();
   assert.deepEqual([over.whole, over.counts], [false, SINCE_START], 'the game still since before the turn: the last skirmish\'s, kept');
+});
+
+test('a count begun over 5 min into the skirmish says so, before and after the skirmish ends', () => {
+  assert.equal(kept({ late: 5 * 60 }).of().late, false);
+  assert.equal(kept({ late: 5 * 60 + 1 }).of().late, true);
+  assert.equal(kept({ late: 9 * 60, min: 122 }).of().late, true);
+  assert.equal(kept({ min: 122 }).of().late, false, 'whole, and the game not back from the turn');
 });
 
 test('a broken start of the skirmish leaves no K/D, and the corner its lines', () => {
@@ -227,12 +234,12 @@ test('another week\'s body, or another match\'s, has none', () => {
 // ---- the words -----------------------------------------------------------------------------------
 
 const SIDES = [['green', 'Mosswood'], ['red', '<b>Seven Pines</b>'], ['blue', 'Dragon\'s Claw']];
-function painted(type, counts, whole = true) {
+function painted(type, counts, whole = true, late = false) {
   const p = fresh();
   stubDom(p);
   const box = stubEl('div');
   const since = Date.UTC(2026, 11, 31, 14, 25);
-  p.call('paintSkirmish', box, type, { since, whole, counts }, SIDES);
+  p.call('paintSkirmish', box, type, { since, whole, late, counts }, SIDES);
   const hour = p.call('hourText', since);
   const [head, body] = box.kids;
   return { p, box, hour, since, head: head.kids.map((k) => k.kids.map((x) => x.textContent).join('')), body, cards: body.kids.filter((k) => k.attrs.role === 'img') };
@@ -253,6 +260,17 @@ test('the cards follow the board\'s order, each read as one thing, a name as tex
   assert.equal(b.body.kids.length, 3, 'no words over them');
 });
 
+test('a count begun late is marked, seen and read, its numbers as they are', () => {
+  const counts = Array(24).fill(0);
+  counts.splice(18, 6, 1, 43, 5, 1, 5, 44);
+  const [b, whole] = [painted('GreenHome', counts, false, true), painted('GreenHome', counts)];
+  assert.equal(b.head[1], `Skirmish K/D ⚠ since ${b.hour}`);
+  const since = (x) => x.box.kids[0].kids[1].kids.at(-1);
+  assert.deepEqual([since(b), since(whole)].map((e) => [e.className.includes('is-late'), !!e.title]), [[true, true], [false, false]]);
+  assert.equal(b.box.attrs['aria-label'], `Green BL only, skirmish K/D since ${b.hour}, kills before that not counted`);
+  assert.deepEqual(b.cards.map((c) => c.attrs['aria-label']), whole.cards.map((c) => c.attrs['aria-label']));
+});
+
 test('with no kill nor death on the map it says so, and since when the count is', () => {
   const words = (b) => b.body.kids.at(-1).textContent;
   const quiet = painted('BlueHome', SINCE_START);
@@ -266,9 +284,9 @@ test('with no kill nor death on the map it says so, and since when the count is'
 test('what says the same is not written again', () => {
   const b = painted('Center', SINCE_START);
   const was = b.body;
-  b.p.call('paintSkirmish', b.box, 'Center', { since: b.since, whole: true, counts: [...SINCE_START] }, SIDES);
+  b.p.call('paintSkirmish', b.box, 'Center', { since: b.since, whole: true, late: false, counts: [...SINCE_START] }, SIDES);
   assert.equal(b.box.kids[1], was);
-  b.p.call('paintSkirmish', b.box, 'RedHome', { since: b.since, whole: true, counts: [...SINCE_START] }, SIDES);
+  b.p.call('paintSkirmish', b.box, 'RedHome', { since: b.since, whole: true, late: false, counts: [...SINCE_START] }, SIDES);
   assert.notEqual(b.box.kids[1], was);
 });
 
@@ -310,7 +328,8 @@ test('the skirmish tab says since when it counts only off the turn, and a line o
     return [...c.said(), c.rows()];
   };
   assert.deepEqual(said(), ['', '', 4], 'from the turn');
-  assert.deepEqual(said({ late: 25 * 60 }), ['', 'since HH:MM', 4], 'from the game\'s return');
+  assert.deepEqual(said({ late: 4 * 60 }), ['', 'since HH:MM', 4], 'from the game\'s return');
+  assert.deepEqual(said({ late: 25 * 60 }), ['', '⚠ since HH:MM', 4], 'from its late return');
   assert.deepEqual(said({ change: none }), ['No kills or deaths yet this skirmish.', '', 0]);
   assert.deepEqual(said({ late: 25 * 60, change: none }), ['No kills or deaths since HH:MM.', '', 0]);
   assert.deepEqual(said({ min: 119 }, { later: 10, ahead: 1 }), ['No numbers for this skirmish yet.', '', 0], 'the count gone');
