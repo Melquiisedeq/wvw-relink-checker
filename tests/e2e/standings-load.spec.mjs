@@ -57,7 +57,7 @@ test('the relink bar halves slide on a swap, and none does on a swap undone befo
 });
 
 // The recorded body repeated for 1600 s leaves no swords badge on any tier, and at
-// 320 px no tier title row overflows or wraps past its one 28 px line (that no box spills past the edge is layout-overflow.spec.mjs).
+// 320 px no tier title row overflows or takes more than two lines, its name and its keys (that no box spills past the edge is layout-overflow.spec.mjs).
 test('no tier wears a mark after 1600 s of the same body, and at 320 px no title row overflows', async ({ page, wvw }) => {
   await page.goto(wvw.url);
   await expect(page.locator('#standingsGridNA > .standing-match').first()).toBeVisible();
@@ -72,9 +72,10 @@ test('no tier wears a mark after 1600 s of the same body, and at 320 px no title
   await wvw.settle();
   const spill = await page.evaluate(() => ({
     rows: [...document.querySelectorAll('.standing-match-title')].filter(t => t.scrollWidth > t.clientWidth).length,
-    tall: [...document.querySelectorAll('.standing-match-title')].filter(t => t.offsetHeight > 28).length,
+    // The name's line and the keys' under it: 28 px each, 5 apart.
+    tall: [...document.querySelectorAll('.standing-match-title')].filter(t => t.offsetHeight > 61).length,
   }));
-  expect(spill, 'at 320 px: title rows overflowing, titles grown taller').toEqual({ rows: 0, tall: 0 });
+  expect(spill, 'at 320 px: title rows overflowing, titles of more than two lines').toEqual({ rows: 0, tall: 0 });
 });
 
 // A refresh that skips (a popover open) is not counted by the scheduler, so closing the popover runs it. Reads of

@@ -11,6 +11,7 @@ test.describe.configure({ timeout: 2 * 60 * 1000 });
 
 // What each kind's popover must hold once it has finished loading.
 const CONTENT = {
+  'matchup-btn': '.info-popover .matchup-day',
   'vp-race-btn': '.info-popover .vp-race-path',
   'tier-map-btn': ".info-popover .wvw-plot g[role='button']",
   'server-guilds-btn': '.info-popover .info-popover-body',
@@ -23,7 +24,7 @@ const CONTENT = {
 // the longest of them short.
 const SETS = [
   ['tier-map-btn', '#standingsGridNA '], ['tier-map-btn', '#standingsGridEU '],
-  ['vp-race-btn', ''], ['server-guilds-btn', ''], ['captures-btn', ''], ['map-kd-btn', ''], ['activity-btn', ''], ['activity-info-btn', ''],
+  ['matchup-btn', ''], ['vp-race-btn', ''], ['server-guilds-btn', ''], ['captures-btn', ''], ['map-kd-btn', ''], ['activity-btn', ''], ['activity-info-btn', ''],
 ];
 
 // A tab of the community sheet as recorded, read apart from the page's own parser: a row is { header: cell }.

@@ -82,7 +82,7 @@ test.describe('axe', { tag: '@advisory' }, () => {
     expect(violations, 'axe violations with a map open').toEqual([]);
   });
 
-  test('with a VP race open', async ({ page, wvw }) => {
+  test('with a VP race open, then a Matchup', async ({ page, wvw }) => {
     await load(page, wvw);
     await page.getByRole('button', { name: /^Show the VP race of / }).first().click();
     for (const screen of ['Path', 'Finish']) {
@@ -92,6 +92,12 @@ test.describe('axe', { tag: '@advisory' }, () => {
       report(`VP race, ${screen}`, result);
       expect(violations, `axe violations with a VP race open on ${screen}`).toEqual([]);
     }
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.getByRole('button', { name: /^Show the matchup of / }).first().click();
+    await expect(page.locator('.matchup-day')).toBeVisible();
+    const result = await scan(page);
+    report('Matchup', result);
+    expect(result.violations, 'axe violations with a Matchup open').toEqual([]);
   });
 
   test('on a narrow phone', async ({ page, wvw }) => {

@@ -409,6 +409,10 @@ test('in high contrast the bars keep their colours and their tracks, and the dot
   await pop.getByRole('button', { name: 'Finish' }).click();
   await stay(['.vp-race-have', '.vp-race-rest'], ['.vp-race-bar']);
   await close();
+  await page.getByRole('button', { name: 'Show the matchup of NA Tier 1' }).click();
+  await stay(['.matchup-bars i', '.matchup-line i', '.matchup-line u', '.matchup-track i'], ['.matchup-track']);
+  expect(await unique('.matchup-totals > div', ['color']), 'the letters of its cards, which bring a dark ground').toEqual(['rgb(255, 255, 255)']);
+  await close();
   const release = await hold(page, /\/v2\/guild\/search\?/);
   const asked = search(page, wvw.guilds[0]);
   await stay(['.btn-pips span'], []);
