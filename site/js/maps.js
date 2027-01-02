@@ -810,10 +810,10 @@ function fightCount(rates, type) {
 // published: what is said of a pair is only what the kills and deaths prove.
 const FIGHT_MAPS = KILLS_MAP_ORDER;
 const FIGHT_FEW = 10;          // fewer kills in the window name no fight
-const FIGHT_CLEAR = 0.7;       // the share of the kills that makes two teams the fight
-const ZERG_KILLS = 25;         // kills of one team on another, in one step of the map's counts
-const ZERG_STEP_S = 7 * 60;    // a longer step is not one fight
-const ZERG_BACK_S = 3 * 60;    // a step sooner than this after a stop is not surely of now
+const FIGHT_CLEAR = 0.7;       // two teams with this share of the kills leave out a third with none
+const BIG_KILLS = 25;          // kills of one team on another, in one step of the map's counts
+const BIG_STEP_S = 7 * 60;     // a longer step is not one fight
+const BIG_BACK_S = 3 * 60;     // a step sooner than this after a stop is not surely of now
 const sumOf = (list) => list.reduce((n, x) => n + x, 0);
 
 // For each two teams, by index in COLORS: `both`, the kills between them, and `sure`, the fewest one of them made on
@@ -832,7 +832,7 @@ function fightPairs(kills, deaths) {
 }
 
 // The teams fighting on the map `type` over the window of `view` (killView), most kills first: { kills, by COLORS; lit,
-// the teams of a zerg fight; rest, the other teams in the fight }. Null with no readings at both ends of the window: the
+// the teams of a big fight; rest, the other teams with a line }. Null with no readings at both ends of the window: the
 // kills on the four maps find them, as the page's clock is not the server's, so the three teams' kills add up to the number.
 function mapFight(view, reads, type) {
   if (!view || !view.rates || !view.base || !reads) return null;
@@ -848,18 +848,18 @@ function mapFight(view, reads, type) {
   const all = sumOf(kills);
   if (all < FIGHT_FEW) return null;
 
-  const zerg = new Set();
+  const big = new Set();
   let moved = list[0].at; // when this map's counts last rose
   // When the counts of every map last came back from a stop: that first step brings all the stop held, and the next can
   // still be made partly of kills from before it.
   let back = -Infinity;
   for (let i = 1; i <= last; i++) {
-    if (list[i].at - list[i - 1].at > ZERG_STEP_S) back = list[i].at;
+    if (list[i].at - list[i - 1].at > BIG_STEP_S) back = list[i].at;
     const k = grew(list[i - 1], list[i], 'kills');
     const d = grew(list[i - 1], list[i], 'deaths');
     if (!sumOf(k) && !sumOf(d)) continue;
-    if (i > first && list[i].at - back >= ZERG_BACK_S && list[i].at - moved <= ZERG_STEP_S) {
-      for (const p of fightPairs(k, d) || []) if (p.sure >= ZERG_KILLS) p.teams.forEach((t) => zerg.add(t));
+    if (i > first && list[i].at - back >= BIG_BACK_S && list[i].at - moved <= BIG_STEP_S) {
+      for (const p of fightPairs(k, d) || []) if (p.sure >= BIG_KILLS) p.teams.forEach((t) => big.add(t));
     }
     moved = list[i].at;
   }
@@ -867,12 +867,12 @@ function mapFight(view, reads, type) {
   const order = [0, 1, 2].sort((a, b) => kills[b] - kills[a]);
   return {
     kills,
-    lit: order.filter((t) => zerg.has(t)),
-    rest: order.filter((t) => !zerg.has(t) && (!clear || clear.teams.includes(t))),
+    lit: order.filter((t) => big.has(t)),
+    rest: order.filter((t) => !big.has(t) && (kills[t] || !clear || clear.teams.includes(t))),
   };
 }
 
-// The corner's lines under its number: one per team in the fight, those of a zerg fight framed together with the
+// The corner's lines under its number: one per team in the fight, those of a big fight framed together with the
 // swords between them.
 function fightLines({ kills, lit, rest }) {
   const row = (t) => {
@@ -891,7 +891,7 @@ function fightLines({ kills, lit, rest }) {
       }
       tied.appendChild(row(t));
     });
-    out.push(missedEl('span', 'wvw-hud-zerg', 'Zerg fight'), tied);
+    out.push(missedEl('span', 'wvw-hud-bigfight', 'Big fight'), tied);
   }
   return [...out, ...rest.map(row)];
 }
@@ -1166,7 +1166,7 @@ function buildMapCorners(wrap, matchId) {
         text = `Player kills on this map in the last ${line.mins} minutes. Orange swords mark each map past 50; with several, the busiest one strikes.${tail}`;
       }
       if (fight) text += ' Each line is a team in the fight and its own kills.';
-      if (fight && fight.lit.length) text += ` Zerg fight: one team killed ${ZERG_KILLS} or more of another within a few minutes.`;
+      if (fight && fight.lit.length) text += ` Big fight: one team killed ${BIG_KILLS} or more of another within a few minutes.`;
     }
     setTip('fights', fightsBtn, text);
     if (openKey === 'fights') placeNote();

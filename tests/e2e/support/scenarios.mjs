@@ -171,10 +171,10 @@ export const fightsOnThree = (min = 25, id) =>
 export const fightOnOne = (min = 25, id) =>
   opened(id).advance(min, { kills: { GreenHome: 14, Center: 2, RedHome: 1, BlueHome: 1 } });
 
-// On EBG, the three teams in small fights, and in the 2nd minute after the opening one zerg fight: Blue kills 32 of
+// On EBG, the three teams in small fights, and in the 2nd minute after the opening one big fight: Blue kills 32 of
 // Red or more, with Green in it too; then `after` minutes of the small fights.
 const SKIRMISHERS = { kills: { Center: [3, 4, 2] } };
-export const zergFight = (after = 1, id = FOCUS) =>
+export const bigFight = (after = 1, id = FOCUS) =>
   gw2.match(id).advance(12, SKIRMISHERS).pageOpens().advance(1, SKIRMISHERS)
     .advance(1, { kills: { Center: [29, 54, 16] }, deaths: { Center: [48, 30, 21] } }).advance(after, SKIRMISHERS);
 
