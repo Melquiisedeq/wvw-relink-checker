@@ -17,9 +17,9 @@ import { test, expect } from './support/fixtures.mjs';
 import { pastEdge } from './support/edge.mjs';
 import { openMap, phone, pushedMap, relinkWorld, search } from './support/steps.mjs';
 import { gw2 } from './support/gw2.mjs';
-import { FOCUS, HOUR, copyTaken, favoriteGuild, opened } from './support/scenarios.mjs';
+import { FOCUS, HOUR, copyTaken, favoriteGuild, opened, playing } from './support/scenarios.mjs';
 
-import { allTeamNames, raiseNotice } from './support/page.mjs';
+import { allTeamNames, raiseNotice, teamNamesByRegion } from './support/page.mjs';
 
 const ZOOM = 1.3;
 // The relink bar up, so that its blocks, which open the bubble, are on the page.
@@ -394,6 +394,53 @@ test('the widest numbers of a week stay in their cells, on a phone and in every 
     }
   }
   expect(bad).toEqual({});
+});
+
+test.describe('the By hour tab of the activity window', () => {
+  test.use({ timeline: playing() });
+
+  test('no three team names of a region break inside a word or touch at 320 and 360 px, nor with the text at 130 %', async ({ page, wvw }) => {
+    await page.goto(wvw.url);
+    await wvw.settle();
+    const pop = page.locator('.info-popover');
+    const regions = await teamNamesByRegion(page), broken = {};
+    for (const [width, size] of [[320, 100], [360, 100], [360, 130], [Math.round(360 / ZOOM), 100]]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.evaluate((s) => { document.documentElement.style.fontSize = `${s}%`; }, size);
+      await wvw.settle();
+      await page.locator('.activity-info-btn').locator('visible=true').first().click();
+      await pop.getByRole('tab', { name: 'By hour' }).click();
+      await expect(pop.locator('.hour-name')).toHaveCount(3);
+      for (const font of FONTS.slice(0, 2)) {
+        await usingFont(page, font.css);
+        const bad = await pop.locator('.hour-teams').evaluate((row, lists) => {
+          const out = [], els = [...row.querySelectorAll('.hour-name')], box = row.getBoundingClientRect();
+          const words = (el) => [...el.textContent.matchAll(/\S+/g)].map((word) => {
+            const r = document.createRange();
+            r.setStart(el.firstChild, word.index);
+            r.setEnd(el.firstChild, word.index + word[0].length);
+            return { lines: r.getClientRects().length, ...r.getBoundingClientRect().toJSON() };
+          });
+          const check = (...names) => {
+            els.forEach((el, i) => { el.textContent = names[i]; });
+            // Where the name before ends.
+            let edge = box.left - 4;
+            for (const el of els) {
+              const all = words(el);
+              if (all.some((w) => w.lines > 1 || w.left < edge + 4 || w.right > box.right + .5)) { out.push(names.join(' | ')); return; }
+              edge = Math.max(...all.map((w) => w.right));
+            }
+          };
+          for (const list of lists) list.forEach((a, i) => list.slice(i + 1).forEach((b, j) => list.slice(i + j + 2).forEach((c) => check(a, b, c))));
+          return out;
+        }, regions);
+        if (bad.length) broken[`${width} px, text at ${size} %, ${font.name}`] = [bad.length, ...bad.slice(0, 5)];
+      }
+      await page.keyboard.press('Escape');
+      await expect(pop).toHaveCount(0);
+    }
+    expect(broken).toEqual({});
+  });
 });
 
 test.describe('the captures window and the Matchup', () => {

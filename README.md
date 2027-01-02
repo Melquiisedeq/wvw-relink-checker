@@ -69,7 +69,7 @@ as they age.
 
 | Key | What it holds |
 |---|---|
-| `wvw-relink-checker:recent-guilds` | The last eight guilds you found, shown as a list when you tap the search field |
+| `wvw-relink-checker:recent-guilds` | The last thirty guilds you found, shown as a list when you tap the search field |
 | `wvw-relink-checker:favorite-guild` | The guild you marked as your favorite: its id, name and team, and when the team was asked |
 | `wvw-relink-checker:guilds` | Nothing now: an older version kept a pasted list here, and the page deletes it |
 | `wvw-guilds-v1` | Name, tag and emblem of guilds already looked up, so the maps don't ask twice |

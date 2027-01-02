@@ -241,6 +241,8 @@ export const summaryReadAt = page => page.evaluate(() => latestSummaryAt);
 export const teamName = (page, id) => page.evaluate(i => getTeamName(i), id);
 export const teamNames = (page, ids) => page.evaluate(t => t.map(getTeamName), ids);
 export const allTeamNames = (page) => page.evaluate(() => Object.values(TEAM_NAMES));
+// NA's names and EU's: the two lists whose teams meet.
+export const teamNamesByRegion = (page) => page.evaluate(() => ['11', '12'].map(r => Object.keys(TEAM_NAMES).filter(id => id.startsWith(r)).map(getTeamName)));
 
 // The match the page keeps for team `t`, and whether it keeps one for `t` (a string or its number).
 export const teamMatchKept = (page, t) => page.evaluate(i => teamToMatchId.get(i), t);
