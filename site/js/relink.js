@@ -203,6 +203,8 @@ let resetEU = null;
 // The relink proper (teams rebuilt), separate from the weekly reset; NA and EU differ.
 let assignNA = null;
 let assignEU = null;
+// NA's date before the last change: after a relink the game's clock moves on to the next one.
+let assignPastNA = null;
 
 function msOrNull(iso) {
   const t = Date.parse(iso);
@@ -235,13 +237,19 @@ const assignOwed = () => (assignNA === null && sinceReset('NA') < RESET_ARRIVAL_
 // The timer just read: a board drawn without it may lack tiers the peek does not see (peekLatest), so it is loaded
 // again, after the load under way and an open popover. A whole one only takes the copy's new weeks, held until now.
 function loadForAssign() {
+  assignRetry = 0;
   if (activeTrigger || standingsInFlight) assignRetry = setTimeout(loadForAssign, 5000);
   else if (standingsFailed.length || regionShort('NA') || regionShort('EU')) loadStandings();
   else { offerLatest(latestWhole); boardFromHand(); }
 }
 
+// Just after an NA reset, whether the first date read may be the relink after that one: only the window of /api/relink
+// tells it from a plain week with the next relink as far off. Late, it counts from its arrival: until then a plain week.
+const nextMayFollowRelink = (na) => na !== null && assignNA === null && !relinkState && sinceReset('NA') < TIER_FILL_MS
+  && na - lastResetOf('NA', steadyNow()) > 4 * RELINK_WEEK_MS - RESET_ARRIVAL_MS;
+
 async function fetchTimers() {
-  const owed = assignOwed();
+  const owed = assignOwed() || assignRetry !== 0;   // the last try, due past the window, ends the wait too
   // Both reads start together; each settles on its own, so one failing must not cost the other its figures.
   const [lockoutRead, assignRead] = await Promise.allSettled([
     readTimer(`${API_BASE}/wvw/timers/lockout`),
@@ -257,7 +265,10 @@ async function fetchTimers() {
   }
   if (assignRead.status === 'fulfilled') {
     const at = Array.isArray(assignRead.value) ? assignRead.value[0] : assignRead.value;
-    assignNA = msOrNull(at?.na);
+    const na = msOrNull(at?.na);
+    if (nextMayFollowRelink(na)) await Promise.race([getRelinkState(), sleep(LATEST_WAIT_MS)]);
+    if (assignNA !== null && na !== assignNA) assignPastNA = assignNA;
+    assignNA = na;
     assignEU = msOrNull(at?.eu);
   }
   bannerMayDraw = true;

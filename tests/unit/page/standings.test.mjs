@@ -449,10 +449,30 @@ test('relinkReset and copyTurnsTier: a relink, named by the game\'s timer or by 
   assert.equal(turns(), '', 'the others, one turned');
   p.set('assignNA', turn + 7 * 24 * 60 * MIN);
   assert.equal(turns(), '1-1 1-2 1-3 1-4', 'the others, one turned, the timer a week off');
-  // EU reads its own timer; /api/relink is NA's.
-  p.set('assignEU', turn + 7 * 24 * 60 * MIN);
-  p.set('relinkState', { window: turn / 1000, published: 0 });
-  assert.equal(p.call('relinkReset', 'EU', turn), false, 'EU: /api/relink not read');
+});
+
+test('relinkReset: once the game\'s clocks name the next relink, NA\'s date of the night tells it for both regions (js/standings.js)', () => {
+  const WEEK = 7 * 24 * 60 * MIN;
+  const { p, turn: na } = atTurn();
+  const eu = p.call('lastResetOf', 'EU', na);
+  const is = () => [p.call('relinkReset', 'EU', eu), p.call('relinkReset', 'NA', na)];
+  p.set('assignNA', na + 4 * WEEK);
+  p.set('assignEU', eu + 4 * WEEK);
+  assert.deepEqual(is(), [false, false], 'a plain reset, the next relink four weeks off');
+  p.set('assignNA', na);
+  assert.deepEqual(is(), [true, true], 'NA still to come, EU\'s clock moved on');
+  p.set('assignNA', na + 4 * WEEK);
+  p.set('assignPastNA', na);
+  assert.deepEqual(is(), [true, true], 'the date read before the move');
+  p.set('assignPastNA', na - WEEK);
+  assert.deepEqual(is(), [false, false], 'the week after it');
+  p.set('relinkState', { window: na / 1000, published: 0 });
+  assert.deepEqual(is(), [true, true], 'the window of /api/relink');
+  p.set('relinkState', { window: na / 1000 - 7 * 24 * 3600, published: 0 });
+  assert.deepEqual(is(), [false, false], 'last week\'s window');
+  p.set('assignNA', null);
+  p.set('assignEU', eu);
+  assert.equal(is()[0], true, 'EU\'s own clock, NA\'s unread');
 });
 
 // ---- A region the game's list leaves out after a reset (js/standings.js, fillAfterReset) -------
@@ -570,6 +590,10 @@ test('fillAfterReset: a relink\'s first minutes are the game\'s to tell, and a t
   assert.equal(await fewer.fill(fewer.copy.slice(0, 3), fewer.old), '1-1 1-2 1-3', 'one tier fewer');
   const plain = leftOut();
   assert.equal(await plain.fill(plain.copy.slice(0, 3), plain.old), '1-1 1-2 1-3 1-4-', 'control: a plain reset');
+  const unread = leftOut();
+  unread.p.set('assignNA', null);
+  assert.equal(await unread.fill(unread.copy.slice(0, 3), unread.old), '1-1 1-2 1-3 1-4-', 'the timer unread: kept, and the game asked again');
+  assert.equal(unread.p.call('regionShort', 'NA'), true);
 });
 
 test('fillAfterReset: a tier the page itself put back in the list is not the game\'s word on a relink (js/api.js, js/standings.js)', async () => {
