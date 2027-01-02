@@ -8,8 +8,6 @@
 //                              skirmishes into history, and its last finished one (the week's 84th while it runs)
 //                              into board, kept for good
 //   GET  /api/health            when each last reported; nothing else
-//   GET  /api/captures-trial    each match's captures by type, counted and estimated, and how the estimate does on
-//                              stretches the Worker saw whole (trialNext); for a script, the page does not read it
 //   GET  /api/kills            the last 30 minutes of kills, each match's newest older row (up to 3 h back) and its kills' last move, for the map corner and swords
 //   GET  /api/relink           relink!A1 as numbers, for the teams notice
 //   GET  /api/latest            each match's newest body, what each team took this week, by type and tier once the week is whole (takenOf),
@@ -100,10 +98,6 @@ const MAX_MAP_FLIPS = 300;
 // Above 5 minutes, what the score of a match with nobody in it takes to move.
 const STALL_S = 330;
 const MAX_STALL_S = 3 * 3600;
-// The stretches the trial hides, in turn.
-const TRIAL_MIN = [10, 20, 30, 45];
-const TRIAL_KEY = 'https://wvwrelink.com/api/captures-trial';
-const TRIAL_MAX_AGE = 60;
 // Past this, or not the shape takenNext writes, the stored flips start over.
 const MAX_FLIP_TIMES_BYTES = 32 * 1024;
 const HISTORY_KEY = 'https://wvwrelink.com/api/history/';
@@ -326,8 +320,7 @@ function takenNext(prev, m, now) {
   const own = ownersText(m.stored.value);
   // A row with no `owners` (cleared by hand in the console) is a first reading too.
   if (!prev || prev.start !== m.start || typeof prev.owners !== 'string') {
-    const { r } = storedTypes(prev && prev.taken_types);
-    return [...counts, '{}', own, JSON.stringify({ ...noTypes(), r, s: m.start, f: 0 })];
+    return [...counts, '{}', own, JSON.stringify({ ...noTypes(), s: m.start, f: 0 })];
   }
   TAKEN_COLS.slice(0, 6).forEach((c, i) => { counts[i] = prev[c] || 0; });
   // No owner changed, the common case: the counts and the stored flips as they are. Flips past
@@ -359,16 +352,15 @@ function takenNext(prev, m, now) {
 
 // The text of `taken_types` after this body: {n: the flips counted by type and team (type * 3 + team), e and p: what
 // hiddenCaptures adds to the flips by type and team and to the points by team, in hundredths, q: n and e together by the
-// tier each was taken at ((type * 3 + team) * 4 + tier), in hundredths, t and r: the trial, s and f: the week and the
-// row's flips it was written with}. `counts` are takenNext's, this body in.
+// tier each was taken at ((type * 3 + team) * 4 + tier), in hundredths, s and f: the week and the row's flips it was
+// written with}. `counts` are takenNext's, this body in.
 //
 // A version of the Worker from before the column moves the row and leaves the text as it was. Back on this one, s tells
-// a text of another week, which starts over, and f one that missed flips, whose trial stretch is dropped.
+// a text of another week, which starts over. Nothing here reads f, but an older Worker takes s only beside it: without
+// f, a revert to it starts the week's types over.
 function typesNext(prev, m, counts, now) {
-  const total = (list) => list.reduce((a, b) => a + b, 0);
   let types = storedTypes(prev.taken_types);
-  if (types.s !== m.start) types = { ...noTypes(), r: types.r };
-  if (types.f !== total([prev.flips_red, prev.flips_blue, prev.flips_green])) types.t = null;
+  if (types.s !== m.start) types = noTypes();
   const owners = objectivesOf(m.stored.value);
   const before = storedOwners(prev.owners);
   const seen = plainCount(before, owners);
@@ -381,42 +373,7 @@ function typesNext(prev, m, counts, now) {
     types.p = types.p.map((n, i) => n + Math.round(hidden.points[i] * 100));
     types.q = wholeTiers(hidden.tiers, hidden.flips, (n) => Math.round(n * 100)).map((n, i) => types.q[i] + n);
   }
-  trialNext(types, owners, counts, gap, now);
-  return JSON.stringify({ ...types, s: m.start, f: total(counts.slice(3)) });
-}
-
-// The trial of the estimate, read at /api/captures-trial alone. It keeps a body, counts as always for TRIAL_MIN
-// minutes, then asks for the estimate as if nothing had come between, and adds up in `r`, by stretch: [stretches, then for
-// each type and for the points the true count, the estimated one, how far off it was summed over the teams, the plain
-// one, how far off that was], all but the first in hundredths. A stretch with a stall in it, or left long past its end by
-// a version that did not know it, is dropped: its true count is not known, and the work of the estimate grows with it.
-function trialNext(types, owners, counts, gap, now) {
-  const { t, n } = types;
-  const points = counts.slice(0, 3);
-  let k = 0;
-  if (t) {
-    k = t.k;
-    const long = now - t.at - TRIAL_MIN[k] * 60;
-    if (gap <= STALL_S && long < 0) return;
-    if (gap <= STALL_S && long <= STALL_S) {
-      const before = ownersOf(t.o);
-      const plain = plainCount(before, owners);
-      const hidden = hiddenCaptures(before, owners, t.at, now);
-      const sums = types.r[k];
-      sums[0]++;
-      for (let what = 0; what < 5; what++) {
-        for (let team = 0; team < 3; team++) {
-          const i = what * 3 + team;
-          const real = what < 4 ? n[i] - t.n[i] : points[team] - t.p[team];
-          const least = what < 4 ? plain.flips[i] : plain.points[team];
-          const guess = least + (what < 4 ? hidden.flips[i] : hidden.points[team]);
-          [real, guess, Math.abs(guess - real), least, Math.abs(least - real)].forEach((x, j) => { sums[1 + what * 5 + j] += Math.round(x * 100); });
-        }
-      }
-    }
-    k = (k + 1) % TRIAL_MIN.length;
-  }
-  types.t = { k, at: now, n, p: points, o: owners.map((o) => [o.id, o.team, o.points, o.flipped]) };
+  return JSON.stringify({ ...types, s: m.start, f: counts[3] + counts[4] + counts[5] });
 }
 
 // `tiers` ((type * 3 + team) * 4 + tier) made whole by `round`, the four of each type and team adding up to its `flips`
@@ -445,7 +402,7 @@ function plainCount(before, owners) {
   return { flips, points, tiers };
 }
 
-const noTypes = () => ({ n: Array(12).fill(0), e: Array(12).fill(0), p: [0, 0, 0], q: Array(48).fill(0), t: null, s: 0, f: 0, r: TRIAL_MIN.map(() => Array(26).fill(0)) });
+const noTypes = () => ({ n: Array(12).fill(0), e: Array(12).fill(0), p: [0, 0, 0], q: Array(48).fill(0), s: 0 });
 
 // The stored types, each part from nothing when it is missing or not as written.
 function storedTypes(text) {
@@ -459,10 +416,7 @@ function storedTypes(text) {
   if (!x || typeof x !== 'object') return out;
   if (['n', 'e', 'p'].every((k) => isInts(x[k], out[k].length))) Object.assign(out, { n: x.n, e: x.e, p: x.p });
   if (isInts(x.q, 48)) out.q = x.q;
-  if (Array.isArray(x.r) && x.r.length === TRIAL_MIN.length && x.r.every((l) => isInts(l, 26))) out.r = x.r;
-  if (isInt(x.s) && isInt(x.f)) Object.assign(out, { s: x.s, f: x.f });
-  const { t } = x;
-  if (t && Object.hasOwn(TRIAL_MIN, t.k) && isInt(t.at) && isInts(t.n, 12) && isInts(t.p, 3) && Array.isArray(t.o)) out.t = t;
+  if (isInt(x.s)) out.s = x.s;
   return out;
 }
 
@@ -494,14 +448,12 @@ function storedTimes(text) {
 // The stored reading's objectives, from `owners`, as a Map of id -> {team, points, flipped}; empty when it is not what
 // was written. `flipped` is null in a row written without it.
 function storedOwners(text) {
+  let list;
   try {
-    return ownersOf(JSON.parse(text));
+    list = JSON.parse(text);
   } catch {
     return new Map();
   }
-}
-
-function ownersOf(list) {
   if (!Array.isArray(list)) return new Map();
   return new Map(list.slice(0, MAX_OBJECTIVES).filter((e) => Array.isArray(e) && typeof e[0] === 'string' && isInt(e[1]) && isInt(e[2]))
     .map(([id, team, points, flipped]) => [id, { team, points, flipped: isInt(flipped) ? flipped : null }]));
@@ -1223,18 +1175,6 @@ const READS = {
       if (Number.isInteger(r.hist)) out[r.id].hist = r.hist;
     }
     return json(JSON.stringify(out), SUMMARY_MAX_AGE);
-  }),
-
-  // What typesNext keeps, whole but for the body the trial holds. The types count only when n adds up to `flips`: the
-  // week they began in is short.
-  '/api/captures-trial': (env, ctx) => cached(ctx, TRIAL_KEY, async () => {
-    const { results } = await env.DB.prepare('SELECT id, start, at, ' + TAKEN_COLS.slice(0, 6).join(', ') + ', taken_types FROM latest').all();
-    const matches = results.map((r) => {
-      const { n, e, p, t, r: trial } = storedTypes(r.taken_types);
-      return { id: r.id, start: r.start, at: r.at, points: [r.taken_red, r.taken_blue, r.taken_green], flips: [r.flips_red, r.flips_blue, r.flips_green],
-        n, e, p, hiding: t && { min: TRIAL_MIN[t.k], since: t.at }, trial };
-    });
-    return json(JSON.stringify({ minutes: TRIAL_MIN, matches }), TRIAL_MAX_AGE);
   })
 };
 

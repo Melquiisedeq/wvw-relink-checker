@@ -388,7 +388,12 @@ test('stored flips not as written, carried by a reading with no flip, do not bre
 });
 
 // taken_types: what the site's window by objective is made of, served once it adds up to the flips.
-const trial = async (w) => JSON.parse((await w.get('/api/captures-trial')).body).matches.find((m) => m.id === '1-1');
+// The row as stored: its text's n, e and p beside its points and flips by team.
+function kept(w) {
+  const r = w.sql.prepare("SELECT * FROM latest WHERE id = '1-1'").get();
+  const { n, e, p } = JSON.parse(r.taken_types);
+  return { n, e, p, points: [r.taken_red, r.taken_blue, r.taken_green], flips: [r.flips_red, r.flips_blue, r.flips_green] };
+}
 const zeros = (n) => Array(n).fill(0);
 const ofType = (type) => COUNTED.find((o) => o.type === type && o.owner !== 'Blue' && o.id !== '38-10').id;
 // The clock just past the recorded body's own dates, which these read.
@@ -401,11 +406,11 @@ function setupLater() {
 test('each flip is counted under its type, adding up to the flips; a new week starts the types over', async () => {
   const w = setupLater();
   await push(w, reading(0));
-  assert.deepEqual((await trial(w)).n, zeros(12));
+  assert.deepEqual(kept(w).n, zeros(12));
   w.advance(10e3);
   const blue = Object.fromEntries(['Camp', 'Tower', 'Keep', 'Castle'].map((t) => [ofType(t), { owner: 'Blue' }]));
   await push(w, reading(10, { ...blue, '38-10': { owner: 'Red' } }));
-  let t = await trial(w);
+  let t = kept(w);
   // Red, blue, green of the camps, the towers, the keeps and the castle.
   assert.deepEqual(t.n, [1, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]);
   assert.equal(t.n.reduce((a, b) => a + b), t.flips.reduce((a, b) => a + b));
@@ -413,7 +418,7 @@ test('each flip is counted under its type, adding up to the flips; a new week st
   const next = NA_WEEK + 7 * 86400e3;
   w.advance(next + 5 * 60e3 - w.now);
   await push(w, reading(-990, {}, next));
-  t = await trial(w);
+  t = kept(w);
   assert.deepEqual([t.n, t.flips], [zeros(12), zeros(3)]);
 });
 
@@ -424,7 +429,7 @@ test('past 5 minutes with no body the flips not seen are estimated, apart from t
     w.advance(min * 60e3);
     // Red's tower to Blue; Green's camp lost and taken back, which the owners alone do not show.
     await push(w, reading(10, { '38-20': { owner: 'Blue', points_capture: 4 }, '38-10': { last_flipped: stamp(w.now - 60e3) } }));
-    const t = await trial(w);
+    const t = kept(w);
     assert.deepEqual([t.n, t.flips, t.points], [[0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], [0, 1, 0], [0, 40, 0]], min + ' min');
     assert.equal(t.e[2] >= 100 && t.e[0] + t.e[1] >= 100, estimated, min + ' min');
     assert.equal(t.p.some((x) => x !== 0), estimated, min + ' min');
@@ -545,41 +550,6 @@ test('types that are not every flip counted, or not as written, leave the copy w
   }
 });
 
-test('the trial: a stretch seen whole is compared once with the estimate made from its ends, one with a stall is dropped', async () => {
-  const w = setupLater();
-  await push(w, reading(0));
-  let rise = 0;
-  const step = (edits) => { w.advance(4 * 60e3); return push(w, reading(rise += 10, edits)); };
-  // The first reading starts the week, the next one the stretch.
-  await step({});
-  assert.equal((await trial(w)).hiding.min, 10);
-  const camp = (owner) => ({ '38-10': { owner } });
-  await step(camp('Red'));
-  assert.equal((await trial(w)).trial[0][0], 0, 'not before its 10 minutes');
-  await step(camp('Red'));
-  await step(camp('Blue'));
-  let t = await trial(w);
-  const [n, real, guess, off, plain, offPlain] = t.trial[0];
-  assert.deepEqual([n, real, plain, offPlain], [1, 200, 100, 100], 'two takes, one seen from the ends');
-  assert.ok(guess > 100 && off > 0, String([guess, off]));
-  assert.deepEqual(t.trial[0].slice(6, 21), zeros(15), 'no tower, keep or castle');
-  // Green's camp of 2 to Red, then of 2 to Blue: the ends alone give Blue 2 and Red none.
-  assert.deepEqual([21, 24, 25].map((i) => t.trial[0][i]), [400, 200, 200], 'the points');
-  assert.equal(t.hiding.min, 20, 'the next stretch begins');
-  w.advance(6 * 60e3);
-  await push(w, reading(rise += 10, camp('Blue')));
-  t = await trial(w);
-  assert.deepEqual([t.trial[1][0], t.hiding.min, t.hiding.since], [0, 30, w.now / 1000]);
-  // The sums outlive a part of the text that is not as written, and the week.
-  w.sql.exec("UPDATE latest SET taken_types = json_set(taken_types, '$.n', 'x', '$.t', 5) WHERE id = '1-1'");
-  await step(camp('Blue'));
-  assert.deepEqual([(await trial(w)).n, (await trial(w)).trial[0][0]], [zeros(12), 1]);
-  const next = NA_WEEK + 7 * 86400e3;
-  w.advance(next + 5 * 60e3 - w.now);
-  await push(w, reading(-990, {}, next));
-  assert.equal((await trial(w)).trial[0][0], 1);
-});
-
 test('the first body after the column came: the row has no dates and no types, and a stall before it estimates nothing', async () => {
   const w = setupLater();
   await push(w, reading(0));
@@ -587,51 +557,45 @@ test('the first body after the column came: the row has no dates and no types, a
   w.sql.prepare("UPDATE latest SET owners = ?1, taken_types = NULL WHERE id = '1-1'").run(JSON.stringify(JSON.parse(owners).map((o) => o.slice(0, 3))));
   w.advance(40 * 60e3);
   await push(w, reading(10, { '38-20': { owner: 'Blue', points_capture: 4 } }));
-  const t = await trial(w);
+  const t = kept(w);
   assert.deepEqual([t.n, t.e, t.p, t.flips], [[0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], zeros(12), zeros(3), [0, 1, 0]]);
 });
 
 // A rollback of the Worker: the version before the column moves the row and leaves the text as it was.
-test('a text left behind by an older version of the Worker: its trial stretch is dropped, and one of another week starts over', async () => {
-  const text = (w) => w.sql.prepare("SELECT taken_types t FROM latest WHERE id = '1-1'").get().t;
-  const leave = (w, t) => w.sql.prepare("UPDATE latest SET taken_types = ?1 WHERE id = '1-1'").run(t);
-  const begun = async () => {
-    const w = setupLater();
-    await push(w, reading(0));
-    w.advance(60e3);
-    await push(w, reading(10, { '38-10': { owner: 'Red' } }));
-    return { w, old: text(w) };
-  };
-  const dropped = async (w, what) => {
-    const t = await trial(w);
-    assert.deepEqual([t.trial.map((l) => l[0]), t.hiding.since], [zeros(4), w.now / 1000], what);
-  };
-
-  // It missed a flip, and the stretch is due.
-  let { w, old } = await begun();
-  w.advance(5 * 60e3);
-  await push(w, reading(20, { '38-10': { owner: 'Blue' } }));
-  leave(w, old);
-  w.advance(5 * 60e3);
-  await push(w, reading(30, { '38-10': { owner: 'Blue' } }));
-  await dropped(w, 'a flip missed');
-
-  // It missed none, for hours.
-  ({ w, old } = await begun());
-  w.advance(4 * 3600e3);
-  await push(w, reading(20, { '38-10': { owner: 'Red' } }));
-  leave(w, old);
+test('a text left behind by an older version of the Worker: one of another week starts over', async () => {
+  const w = setupLater();
+  await push(w, reading(0));
   w.advance(60e3);
-  await push(w, reading(30, { '38-10': { owner: 'Red' } }));
-  await dropped(w, 'long past its end');
-
-  // It turned the week.
-  ({ w, old } = await begun());
+  await push(w, reading(10, { '38-10': { owner: 'Red' } }));
+  const { old } = w.sql.prepare("SELECT taken_types old FROM latest WHERE id = '1-1'").get();
   const next = NA_WEEK + 7 * 86400e3;
   w.advance(next + 5 * 60e3 - w.now);
   await push(w, reading(-990, {}, next));
-  leave(w, old);
+  w.sql.prepare("UPDATE latest SET taken_types = ?1 WHERE id = '1-1'").run(old);
   w.advance(60e3);
   await push(w, reading(-980, { '38-20': { owner: 'Blue' } }, next));
-  assert.deepEqual((await trial(w)).n, [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(kept(w).n, [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
+});
+
+// The text with `t` and `r` beside the counts, as a row written by an older Worker holds it.
+test('a text with fields no longer written keeps the week it holds: served the same, and counted on', async () => {
+  const w = setupLater();
+  await push(w, reading(0));
+  w.advance(40 * 60e3);
+  await push(w, reading(10, { '38-20': { owner: 'Blue', points_capture: 4 } }));
+  const before = kept(w);
+  assert.ok(before.e.some((x) => x > 0), 'control: an estimate to lose');
+  const { taken } = await served(w);
+  assert.ok(taken.types && taken.tiers, 'control: the types and the tiers served');
+  const t = { k: 1, at: Math.floor(w.now / 1000), n: before.n, p: before.points, o: [['38-20', 1, 4, Math.floor(w.now / 1000)]] };
+  w.sql.prepare("UPDATE latest SET taken_types = json_set(taken_types, '$.t', json(?1), '$.r', json(?2)) WHERE id = '1-1'")
+    .run(JSON.stringify(t), JSON.stringify(Array(4).fill([1, ...zeros(25)])));
+  w.advance(11e3);
+  assert.equal(JSON.stringify((await served(w)).taken), JSON.stringify(taken));
+  await push(w, reading(20, { '38-20': { owner: 'Red', points_capture: 4 } }));
+  const after = kept(w);
+  assert.deepEqual([after.n, after.e, after.p], [before.n.map((n, i) => n + (i === 3 ? 1 : 0)), before.e, before.p]);
+  // What an older Worker needs to take the text back: the week, and the row's flips beside it.
+  const text = JSON.parse(w.sql.prepare("SELECT taken_types t FROM latest WHERE id = '1-1'").get().t);
+  assert.deepEqual([Object.keys(text), text.s, text.f], [['n', 'e', 'p', 'q', 's', 'f'], NA_WEEK, 2]);
 });
