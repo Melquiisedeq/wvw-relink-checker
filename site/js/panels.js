@@ -297,7 +297,8 @@ function buildTierKeys(match, regionName, tierNum) {
 }
 
 function buildMatchupButton(match, regionName, tierNum) {
-  return buildTierKey('matchup-btn', 'Matchup', 'M0 0l5 5-5 5zM12 0v10L7 5z', 'matchup', openMatchup, { match, regionName, tierNum });
+  const icon = typeof labIcon === 'function' ? labIcon() : 'M0 0l5 5-5 5zM12 0v10L7 5z'; // LAB (never merged)
+  return buildTierKey('matchup-btn', 'Matchup', icon, 'matchup', openMatchup, { match, regionName, tierNum });
 }
 
 function buildVpRaceButton(match, regionName, tierNum) {
@@ -324,7 +325,7 @@ function buildTierKey(className, label, icon, spoken, open, { match, regionName,
 }
 
 function openMatchup(btn, tierNum) {
-  openReadLate(btn, tierNum, 'Matchup', ['js/matchup.js', 'css/matchup.css'], (popover) => showMatchup(popover));
+  openReadLate(btn, tierNum, 'Matchup', ['js/matchup.js', 'css/matchup.css'], (popover, box, again) => (typeof labShow === 'function' ? labShow(popover, again) : showMatchup(popover))); // LAB (never merged)
 }
 
 function openVpRace(btn, tierNum) {

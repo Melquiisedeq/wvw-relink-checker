@@ -74,6 +74,7 @@ as they age.
 | `wvw-relink-checker:guilds` | Nothing now: an older version kept a pasted list here, and the page deletes it |
 | `wvw-guilds-v1` | Name, tag and emblem of guilds already looked up, so the maps don't ask twice |
 | `wvw-fight-v1` | Recent kill counts per match — what puts the crossed swords on each map with a fight |
+| `wvw-lab-v1` | The choices of the lab panel (preview only) |
 | `wvw-weeks-v1` | The week's teams per tier, so a reload on a relink night does not bring back last week's |
 | `wvw-rail-first` | Which region's standings column you put on the left, `na` or `eu` |
 | `wvw-relink-checker:news-filter` | Which list the game-updates panel shows: `wvw`, `all` or `fix` |
