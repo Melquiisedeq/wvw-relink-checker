@@ -173,3 +173,26 @@
 /* A turn's top rule in the leader's colour, out in .5 s. */
 .hl-rot-edge{position:absolute;inset:0;z-index:1;pointer-events:none;border-radius:inherit;box-shadow:inset 0 2px 0 var(--side-rail);animation:hl-edge .5s ease-out 1 both;}
 @keyframes hl-edge{from{opacity:1;}to{opacity:0;}}
+/* The favorite guild's team (js/favorite.js): the heart over its dot's place and the board card's light round the line,
+   both out of the flow. The insets keep the ring off the lines above and below. The turn is a circle's, squashed to
+   the ring's own proportions, read from the ring as a container. */
+.hl-mine{position:relative;}
+.hl-mine .hl-dot{position:relative;background:none;}
+.hl-mine .fav-heart{left:50%;width:13px;height:13px;overflow:visible;}
+.hl-lead-name .fav-heart{left:25%;width:15px;height:15px;}
+.hl-mine > .fav-ring{
+  position:absolute;inset:-2px -6px 0;z-index:2;overflow:hidden;pointer-events:none;container-type:size;
+  padding:1.5px;border-radius:6px;background:color-mix(in srgb,var(--side-rail) 75%,transparent);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+}
+.hl-vprow.hl-mine > .fav-ring{inset:-1px -6px;}
+.hl-mt-team.hl-mine > .fav-ring{inset:-3px -9px;border-radius:8px;}
+.hl-mine .fav-squash{--squash:tan(atan2(100cqh,100cqw));}
+/* will-change: squashed this flat, Chrome would raster the circle again at every step of its turn. */
+.hl-mine .fav-turn{background:conic-gradient(transparent 0 62%,var(--side-glow) 84%,#fff 91% 98%,transparent);will-change:transform;}
+.hl-slide:not(.is-on) .fav-turn{animation:none;}
+@media (forced-colors:active){
+  .hl-mine > .fav-ring{background:none;-webkit-mask:none;mask:none;outline:1px solid Highlight;outline-offset:-1px;}
+  .hl-mine .fav-squash{display:none;}
+}

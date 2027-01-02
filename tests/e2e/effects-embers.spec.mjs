@@ -148,6 +148,7 @@ test('reduced motion stops the looping animations and the canvas, and follows th
   await favoriteGuild(page);
   await load(page, wvw);
   await expect(page.locator('.fav-mine > .fav-ring'), 'the favorite\'s light, drawn').toBeVisible();
+  await expect(page.locator('.hl-mine .fav-turn').first(), 'and in the highlights').toBeAttached();
   const draws = () => page.evaluate(() => window.__emberDraws);
   const quiet = async () => { await frames(page, 5); const n = await draws(); await frames(page, 20); return (await draws()) - n; };
 

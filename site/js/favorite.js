@@ -1,6 +1,6 @@
 'use strict';
-// The favorite guild: marked on the search's answer, kept in this browser, and its team's card lit on the board. It is
-// followed by its id and the team by the team's id, never by name. Not in index.html: readFavorite (js/search.js) loads it.
+// The favorite guild: marked on the search's answer, kept in this browser, its team's card lit on the board and the
+// team's name in the highlights. It is followed by its id and the team by the team's id, never by name. Not in index.html: readFavorite (js/search.js) loads it.
 
 const FAVORITE_NAME_MAX = 64;   // the search field's own limit (index.html)
 const FAVORITE_UNKNOWN_READS = 2;   // the game's 500 for one guild reads as its 404: one read proves nothing
@@ -20,6 +20,7 @@ let favorite = null;
 let favoriteCardOn = null;   // the card dressed: { side, key, crest }
 let favoritePick = null;     // the answer's line: { card, row, pic, id }
 let favoriteTurnAt = null;   // how far round the light is
+let favoriteShown = '';      // what the highlights were last told of
 let favoriteFit = null;      // the ResizeObserver of the card dressed
 
 // ---- the mark ----------------------------------------------------------------------------------
@@ -228,7 +229,7 @@ function undressCard() {
 // A card moved or built again by the board starts its animations from nothing. js/boot.js's loop drives every animation's
 // currentTime, so the turn is carried over by it: read before the board is drawn, given back after.
 const favoriteTurn = () => {
-  const light = document.querySelector('.fav-turn');
+  const light = document.querySelector('.fav-mine .fav-turn');
   return light ? light.getAnimations()[0] : undefined;
 };
 function holdFavoriteTurn() {
@@ -255,8 +256,39 @@ function paintFavorite() {
   if (focused) (side ? side.querySelector('.fav-off') : was.querySelector('button')).focus({ preventScroll: true });
   if (side) hangPicture(favoriteCardOn.crest, mark.id, true);
   resumeFavoriteTurn();
+  // With the mark's date: the panel may have gone dark by itself, at the teams notice, and comes back to the same team.
+  const shown = JSON.stringify([mark, at]);
+  if (shown !== favoriteShown && typeof paintHighlights === 'function') queueMicrotask(paintHighlights);   // as js/standings.js: a slide waited out
+  favoriteShown = shown;
   if (favoritePick && favoritePick.card.isConnected) paintPick();
   renewFavorite();
+}
+
+// ---- its team's name in the highlights ---------------------------------------------------------
+
+// `line`: one naming a team of `m`, as js/highlights.js builds it.
+function dressFavoriteLine(line, m, color) {
+  const at = favorite && favoriteCard(favorite.mark, [m]);
+  if (!at || at.color !== color) return;
+  line.classList.add('hl-mine', `side-${color}`);
+  line.querySelector('.hl-dot').append(icon('fav-heart', '0 0 24 24', [FAVORITE_HEART]));
+  line.append(favoriteRing());
+}
+// A light starts from nothing when its line is built and when its slide comes on: it goes on from where the others are, or
+// from `turned`.
+function stepFavoriteLights(turned = 0) {
+  const lights = [...document.querySelectorAll('.hl-mine .fav-turn')].flatMap((e) => e.getAnimations());
+  const at = Math.max(turned, ...lights.map((l) => l.currentTime));
+  for (const l of lights) l.currentTime = at;
+  return at;
+}
+// Said once for the panel, whatever number of lines is lit. The panel on the page is about to give way to this one.
+function sayFavoriteLines(panel) {
+  if (!panel.querySelector('.hl-mine')) return;
+  const { name, teamId } = favorite.mark;
+  panel.append(el('span', 'sr-only', `My favorite guild, ${name}, is on ${getTeamName(teamId)}`));
+  const turned = stepFavoriteLights();
+  queueMicrotask(() => stepFavoriteLights(turned));
 }
 
 // ---- the line on the answer --------------------------------------------------------------------
