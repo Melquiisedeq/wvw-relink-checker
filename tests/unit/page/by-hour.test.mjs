@@ -131,3 +131,37 @@ test('newer numbers reach the Week side alone: the chart on screen stays, and We
   click(0);
   assert.ok(panel.textContent.includes(q.call('withCommas', newer.kills.red)) && panel.textContent !== week);
 });
+
+test('a By hour answer that comes after Week was picked is dropped, a failed one says so and the same tab asks again', async () => {
+  const q = fresh();
+  stubDom(q);
+  const asked = [];
+  q.set('redrawInPlace', (popover, btn, draw) => draw());
+  q.set('readLate', async () => {});
+  q.set('showByHour', () => new Promise((answer, fail) => { asked.push({ answer, fail }); }));
+  const pop = q.call('popCell', 'info-popover');
+  q.call('renderActivityInfoPopoverContent', pop, 'Server', matchOf(), 'red');
+  const panel = pop.querySelector('.pop-kd-panel');
+  const tabs = pop.querySelectorAll('.pop-tab');
+  const click = (i) => tabs[i].on.click({ stopPropagation() {} });
+  const settled = () => new Promise(setImmediate);
+  const week = panel.textContent;
+  click(1);
+  const left = panel.firstChild;
+  left.isConnected = true;
+  await settled();
+  click(0);
+  left.isConnected = false;
+  asked[0].answer(q.call('popCell', 'by-hour', 'chart'));
+  await settled();
+  assert.equal(panel.textContent, week);
+  click(1);
+  panel.firstChild.isConnected = true;
+  await settled();
+  asked[1].fail(new Error('down'));
+  await settled();
+  assert.equal(panel.textContent, "Couldn't load, try again");
+  click(1);
+  await settled();
+  assert.equal(asked.length, 3);
+});
