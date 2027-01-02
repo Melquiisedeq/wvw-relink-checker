@@ -448,6 +448,41 @@ test('fillTierMaps: a map opened from a body the page has since bettered paints 
   assert.equal(painted[0].scores.red, newer.scores.red, 'not the body the button was built with');
 });
 
+test('fillWhenLoaded: a map that breaks as it is drawn says to reload and leaves no timer running (js/maps-early.js)', async () => {
+  const p = fresh();
+  const doc = stubDom(p);
+  const make = (tag) => Object.defineProperty(stubEl(tag), 'children', { get() { return this.kids; } });
+  doc.createElement = make;
+  doc.createElementNS = (ns, tag) => make(tag);
+  for (const f of ['getObjectiveCatalogue', 'getUpgradeCatalogue', 'getEmblemPieces', 'getKillSheet', 'getTacticCatalogue']) p.set(f, async () => []);
+  p.set('getSectors', async () => [{}]);
+  p.ctx.Image = class {};
+  const running = new Set();
+  let armed = 0;
+  p.ctx.setInterval = () => { running.add(++armed); return armed; };
+  p.ctx.clearInterval = (id) => running.delete(id);
+  const reported = [];
+  p.ctx.reportError = (e) => reported.push(e.message);
+  p.set('buildMapStage', () => { throw new Error('a page from before it'); });
+  const open = async (popover, btn) => {
+    p.set('activePopover', popover);
+    p.set('activeTrigger', btn);
+    await p.call('fillWhenLoaded', popover, clone(openMatch), 'NA', '1', btn);
+  };
+  const popover = make('div');
+  await open(popover, make('button'));
+  assert.deepEqual(reported, ['a page from before it']);
+  assert.equal(popover.textContent, "Part of the page didn't load. Reload to fix it.");
+  assert.equal(armed, 2, 'the poll and the tick had started');
+  assert.equal(running.size, 0);
+
+  const closed = make('div');
+  p.set('fillTierMaps', async () => { p.set('activePopover', popover); p.set('mapTickTimer', 7); throw new Error('late'); });
+  await open(closed, make('button'));
+  assert.equal(p.run('mapTickTimer'), 7, 'one already closed does not stop the popover open now');
+  assert.equal(closed.textContent, '');
+});
+
 test('readMayPaint: an older read paints only with a copy body that is further along than the match on screen (js/maps.js)', async () => {
   const p = fresh();
   const bump = (n) => { const m = clone(openMatch); m.scores.red += n; return m; };

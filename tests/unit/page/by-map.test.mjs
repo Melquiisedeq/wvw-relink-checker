@@ -184,11 +184,11 @@ test('files that fail to load say so and are read again on the next pick; back o
   unfit.tab('By map');
   unfit.links[0].onload();
   await settled();
-  assert.deepEqual([unfit.count(), unfit.on()], ["Couldn't load, try again", 'Total']);
+  assert.deepEqual([unfit.count(), unfit.on()], ["Part of the page didn't load. Reload to fix it.", 'Total']);
   unfit.page.clock.now += 2 * H;
   unfit.page.call('offerLate', [weekAt(4)]);
   assert.equal(unfit.slider().attrs['aria-valuemax'], '4', 'Total still follows');
-  assert.equal(unfit.count(), "Couldn't load, try again", 'and leaves what the counter says');
+  assert.equal(unfit.count(), "Part of the page didn't load. Reload to fix it.", 'and leaves what the counter says');
 
   open.tab('By map');
   open.tab('Total');

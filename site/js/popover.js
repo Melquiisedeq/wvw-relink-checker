@@ -51,14 +51,19 @@ function closePopover(byClick = false, byKey = false) {
   activePopover = null;
   activeTrigger = null;
   activeBackdrop = null;
+  stopFollowing();
+  // Deferred: opening another popover right after must not find a load under it.
+  if (trigger) setTimeout(() => { if (!activeTrigger && !readOwed()) peekSoon(); }, 0);
+}
+
+// Nothing asks for a newer match or repaints by the clock any more.
+function stopFollowing() {
   clearInterval(mapPollTimer);
   mapPollTimer = null;
   clearInterval(mapTickTimer);
   mapTickTimer = null;
   mapCatchUp = null;
   mapAhead = null;
-  // Deferred: opening another popover right after must not find a load under it.
-  if (trigger) setTimeout(() => { if (!activeTrigger && !readOwed()) peekSoon(); }, 0);
 }
 
 function holdPage(popover) {

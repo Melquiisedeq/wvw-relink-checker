@@ -839,7 +839,7 @@ function loadMapsScript() {
       s.onerror = () => {
         s.remove();
         mapsScriptLoad = null;
-        reject(new Error('maps.js did not load'));
+        reject(); // no error: lateSays (js/stat-popovers.js)
       };
       document.head.appendChild(s);
     });
@@ -864,27 +864,29 @@ async function toggleTierMaps(match, regionName, tierNum, triggerEl) {
 
 // With maps.js already in, the opening goes on in the same click.
 async function fillWhenLoaded(popover, match, regionName, tierNum, triggerEl) {
-  if (typeof fillTierMaps !== 'function') {
-    try {
+  try {
+    if (typeof fillTierMaps !== 'function') {
       await loadMapsScript();
-    } catch {
+      // Closed while loading. The trigger is not enough: closed and opened again, the same button holds a new popover.
       if (activePopover !== popover) return;
-      popover.textContent = '';
-      const msg = hintLine("Couldn't load the maps right now. ");
-      msg.appendChild(buildRetryButton((e) => {
-        // The document's handler would take the detached button for a click outside and close the popover.
-        e.stopPropagation();
-        popover.textContent = '';
-        showMapsLoading(popover);
-        fillWhenLoaded(popover, match, regionName, tierNum, triggerEl);
-      }));
-      popover.appendChild(msg);
-      return;
     }
-    // Closed while loading. The trigger is not enough: closed and opened again, the same button holds a new popover.
+    await fillTierMaps(popover, match, regionName, tierNum, triggerEl);
+  } catch (e) {
+    if (e) reportError(e);
     if (activePopover !== popover) return;
+    stopFollowing(); // js/maps.js starts its timers before it draws
+    popover.textContent = '';
+    if (e) { popover.appendChild(hintLine(lateSays(e))); return; }
+    const msg = hintLine("Couldn't load the maps right now. ");
+    msg.appendChild(buildRetryButton((click) => {
+      // The document's handler would take the detached button for a click outside and close the popover.
+      click.stopPropagation();
+      popover.textContent = '';
+      showMapsLoading(popover);
+      fillWhenLoaded(popover, match, regionName, tierNum, triggerEl);
+    }));
+    popover.appendChild(msg);
   }
-  await fillTierMaps(popover, match, regionName, tierNum, triggerEl);
 }
 
 // The match each tier button opens and paints its badge from: the one it was built with, until patchStandingMatch gives

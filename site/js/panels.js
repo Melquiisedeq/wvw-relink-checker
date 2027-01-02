@@ -320,7 +320,15 @@ function openVpRace(btn, tierNum) {
     popHeader(popover, `Tier ${tierNum} · VP race`);
     let fill = (box) => box.appendChild(popNote('Loading…'));
     let body = shown;
-    const draw = popBody(popover, shown, (box, match) => fill(box, match));
+    const failed = (e) => {
+      // Also a file of another deploy than the page's, which may have drawn half of it.
+      while (popover.children.length > 2) popover.children[1].remove();
+      fill = (box) => box.replaceChildren(popNote(lateSays(e)));
+    };
+    // Caught here: js/highlights.js's start draws an open race too, and would be lost with it.
+    const draw = popBody(popover, shown, (box, match) => {
+      try { fill(box, match); } catch (e) { reportError(e); failed(e); fill(box); }
+    });
     const again = () => redrawInPlace(popover, btn, () => draw(body));
     // In place of "Loading…": the side is chosen for what is now there.
     const arrived = () => { if (popover.isConnected) { draw(body); positionPopover(popover, btn); } };
@@ -328,12 +336,7 @@ function openVpRace(btn, tierNum) {
     readLate('js/vp-race.js', 'css/vp-race.css').then(() => {
       fill = showVpRace(popover, popover.lastElementChild, again);
       arrived();
-    }).catch(() => {
-      // Also a file of another deploy than the page's, which may have drawn half of it.
-      while (popover.children.length > 2) popover.children[1].remove();
-      fill = (box) => box.appendChild(popNote("Couldn't load, try again"));
-      arrived();
-    });
+    }).catch((e) => { failed(e); arrived(); });
     return (next) => { body = next; draw(next); };
   });
 }

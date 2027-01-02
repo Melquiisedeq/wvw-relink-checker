@@ -75,10 +75,13 @@ test("showByHour: the browser's own copy answers, but not in the read after an a
   let served = { matches: 'x' };
   q.set('fetchOwnApi', async (...args) => { asked.push(args); return served; });
   const show = () => q.call('showByHour', matchOf());
-  await assert.rejects(show());
+  assert.equal(await show().catch((e) => e ?? 'no error'), 'no error', 'no numbers: another tap may bring them');
   served = { matches: [] };
   await show(); await show();
   assert.deepEqual(asked, ['default', 'reload', 'default'].map((cache) => ['/api/fought/1', cache]));
+  // The answer came, and the sum asks for a name this page does not have.
+  q.set('hoursOfWeek', q.run('() => nameOfTheNewerPage()'));
+  await assert.rejects(show(), /nameOfTheNewerPage is not defined/);
 });
 
 test('the chart opens on the hours of now and says the picked ones: none for hours without numbers, 0 for a true 0', () => {
@@ -158,10 +161,14 @@ test('a By hour answer that comes after Week was picked is dropped, a failed one
   click(1);
   panel.firstChild.isConnected = true;
   await settled();
-  asked[1].fail(new Error('down'));
+  asked[1].fail();
   await settled();
   assert.equal(panel.textContent, "Couldn't load, try again");
   click(1);
   await settled();
   assert.equal(asked.length, 3);
+  panel.firstChild.isConnected = true;
+  asked[2].fail(new ReferenceError('a page from before it'));
+  await settled();
+  assert.equal(panel.textContent, "Part of the page didn't load. Reload to fix it.", 'a by-hour.js that does not fit the page');
 });

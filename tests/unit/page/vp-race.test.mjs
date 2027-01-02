@@ -276,6 +276,20 @@ test('js/highlights.js on its way is waited for, and lost for good it says so', 
   assert.equal(gone.text(), "Couldn't load. Reload the page to try again.");
 });
 
+test('js/highlights.js landing under an open race that cannot be drawn: the race says to reload, and the landing goes on', async () => {
+  const open = openOn(week(times(20, 'rgb')), { late: true });
+  await open.files();
+  const reported = [];
+  open.page.ctx.reportError = (e) => reported.push(e.message);
+  open.page.set('vpRaceOf', () => { throw new Error('a page from before it'); });
+  open.page.set('hlVpHolds', open.holds);
+  open.page.call('paintSkirmishGains');
+  assert.equal(open.text(), "Part of the page didn't load. Reload to fix it.");
+  assert.equal(open.tabs().length, 0, 'the half it drew is gone');
+  open.page.call('redrawVpRace');
+  assert.deepEqual(reported, ['a page from before it'], 'told once, not at every redraw');
+});
+
 test('a sheet that fails with its script still on the way: the next tap asks for the sheet alone', async () => {
   const page = fresh();
   const doc = stubDom(page);
@@ -310,9 +324,10 @@ test('files that fail, or do not fit the page, say so and are read again on the 
   assert.match(open.text(), /^64 skirmishes left/);
 
   const unfit = openOn(week(times(20, 'rgb')));
+  unfit.page.ctx.reportError = () => {};
   unfit.page.set('vpRaceOf', () => { throw new Error('a page from before it'); });
   await unfit.files();
-  assert.equal(unfit.text(), "Couldn't load, try again");
+  assert.equal(unfit.text(), "Part of the page didn't load. Reload to fix it.");
   assert.equal(unfit.tabs().length, 0, 'the half it drew is gone');
 
   const closed = openOn(week(times(20, 'rgb')));
