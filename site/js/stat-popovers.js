@@ -36,7 +36,7 @@ function skirmishKd(match, color) {
   if (!s) return null;
   const side = COLORS.indexOf(color);
   const own = (map, deaths) => ({ [color]: s.counts[map * 6 + deaths * 3 + side] });
-  return { since: s.since, whole: s.whole,
+  return { since: s.since, whole: s.whole, late: s.late,
     maps: KILLS_MAP_ORDER.map((type, i) => ({ type, kills: own(i, 0), deaths: own(i, 1) })) };
 }
 
@@ -66,8 +66,9 @@ function renderMapKdPopoverContent(popover, serverName, match, color, btn) {
     const none = tabs.shown === 'week' ? '' : !s ? 'No numbers for this skirmish yet.'
       : s.maps.some((m) => m.kills[color] || m.deaths[color]) ? ''
       : s.whole ? 'No kills or deaths yet this skirmish.' : `No kills or deaths ${since}.`;
-    const beside = none ? '' : since;
+    const beside = none ? '' : s?.late ? `⚠ ${since}` : since;
     if (tabs.count.textContent !== beside) tabs.count.textContent = beside;
+    tabs.count.classList.toggle('is-late', beside.startsWith('⚠'));
     tabs.panel.classList.toggle('is-none', !!none);
     if (none) tabs.panel.appendChild(hintLine(none));
     else appendMapKd(tabs.panel, s || body, color, s ? 'skirmish' : 'week');

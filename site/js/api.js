@@ -370,8 +370,9 @@ function skirmishTold(e) {
 }
 const skirmishOf = (m) => m.skirmishes?.[m.skirmishes.length - 1]?.id;
 // Each team's kills and deaths since the skirmish our copy last told of began, as 24 counts, and since when (ms);
-// `whole`: from its start, and it still runs. A body can be a skirmish ahead of the copy: its counts are then not this
-// skirmish's, the last ones seen in it stand (`seen`: the copy's own can be older), and past SKIRMISH_LATE_MS: null.
+// `whole`: from its start, and it still runs; `late`: begun over SKIRMISH_LATE_MS into it, the fights before left out.
+// A body can be a skirmish ahead of the copy: its counts are then not this skirmish's, the last ones seen in it stand
+// (`seen`: the copy's own can be older), and past SKIRMISH_LATE_MS: null.
 function latestSkirmishFor(m) {
   const reads = latestFightsFor(m);
   const e = reads && latestTaken.get(m.id + ':' + Date.parse(m.start_time));
@@ -386,7 +387,8 @@ function latestSkirmishFor(m) {
   let last = (body === n ? reads : e.fights).at(-1)[1];
   if (body === n) e.seen = last;
   else if (body > n && e.seen) last = last.map((c, i) => Math.max(c, e.seen[i]));
-  return { since, whole: fromTurn && now < ends, counts: last.map((c, i) => c - start[i]) };
+  const late = since > ends - SKIRMISH_MS + SKIRMISH_LATE_MS;
+  return { since, whole: fromTurn && now < ends, late, counts: last.map((c, i) => c - start[i]) };
 }
 // True when `m` is in a skirmish our copy had not told of when last read, and the summary has a newer one. After
 // SKIRMISH_LATE_MS of that (`past`: since when), only as often: a copy whose fights stopped moves its `at` on without

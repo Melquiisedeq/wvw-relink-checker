@@ -2739,16 +2739,18 @@ function paintSkirmish(box, type, s, sides) {
   const at = FIGHT_MAPS.indexOf(type) * 6;
   const own = s.counts.slice(at, at + 6);
   const hour = hourText(s.since);
-  const key = JSON.stringify([type, own, hour, s.whole, sides]);
+  const key = JSON.stringify([type, own, hour, s.whole, s.late, sides]);
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   box.dataset.type = type;
   const name = MAP_TAB_NAME[type];
   box.textContent = '';
-  box.setAttribute('aria-label', `${name} only, skirmish K/D since ${hour}`);
+  box.setAttribute('aria-label', `${name} only, skirmish K/D since ${hour}${s.late ? ', kills before that not counted' : ''}`);
   const head = missedEl('div', 'wvw-own-head');
   const what = missedEl('span', 'wvw-own-what', 'Skirmish K/D');
-  what.appendChild(missedEl('span', 'wvw-own-since', ` since ${hour}`));
+  const since = missedEl('span', `wvw-own-since${s.late ? ' is-late' : ''}`, s.late ? ` ⚠ since ${hour}` : ` since ${hour}`);
+  if (s.late) since.title = `Counted from ${hour}: kills from earlier in this skirmish are not in it.`;
+  what.appendChild(since);
   head.append(missedEl('b', '', `${name} only`), what);
   const body = missedEl('div', 'wvw-own-cards');
   for (const [color, team] of sides) {

@@ -62,3 +62,23 @@ test.describe('the game stops before the turn, the window open', () => {
     expect(await since.evaluate(e => Math.round(e.getBoundingClientRect().right - document.querySelector('#kdPanel').getBoundingClientRect().right)), 'px past the numbers under it').toBeLessThanOrEqual(0);
   });
 });
+
+test.describe('the game stands still over the turn', () => {
+  // From 8 min before it to 12 min after; a small phone with the text enlarged.
+  test.use({ origin: 'https://wvwrelink.com', clock: 'playwright', locale: 'en-US', timezoneId: 'America/Sao_Paulo', viewport: { width: 277, height: 615 },
+    timeline: gw2.match(FOCUS).advance(216, FIGHTS).pageOpens().advance(1, FIGHTS).freeze(20).advance(4, FIGHTS) });
+  test('the skirmish counted late is marked, inside the window, and the week is not', async ({ page, wvw }) => {
+    const minutes = await pushedPage(page, wvw);
+    await minutes(24);
+    await open(page);
+    const since = pop(page).locator('.trend-count');
+    await tab(page, 'This skirmish').click();
+    await expect(since).toHaveText('⚠ since 05:13 PM');
+    await expect(since).toHaveCSS('color', 'rgb(255, 179, 71)');
+    expect(await since.evaluate(e => e.scrollWidth - e.clientWidth), 'px of the hour past its place').toBe(0);
+    expect(await since.evaluate(e => Math.round(e.getBoundingClientRect().right - document.querySelector('#kdPanel').getBoundingClientRect().right)), 'px past the numbers under it').toBeLessThanOrEqual(0);
+    await tab(page, 'Week').click();
+    await expect(since).toHaveText('');
+    await expect(since).not.toHaveCSS('color', 'rgb(255, 179, 71)');
+  });
+});
