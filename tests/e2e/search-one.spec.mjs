@@ -334,12 +334,22 @@ test.describe('the spotlight\'s timers belong to the last thing that started', (
     await page.getByRole('button', { name: 'Check' }).click();
     return release;
   }
-  // The ring comes when the tier is in view (an IntersectionObserver after a smooth scroll, neither on the
-  // page's clock); the next click waits for the scroll to end, or it lands where the button was.
-  async function tapAndSpot(page) {
+  // The ring comes when the tier is in view (an IntersectionObserver), with the smooth scroll still going,
+  // and neither is on the page's clock. Only scrollend says the scroll is over (a late frame gives two equal
+  // positions mid-scroll), and a tap sent before that can lose its own scroll, and with it the ring.
+  async function tapAndSettle(page) {
+    const ended = page.evaluate(() => new Promise((done) => {
+      addEventListener('click', () => {
+        const from = scrollY;   // the click's own scroll into view may end after it: that one is not waited for
+        addEventListener('scrollend', () => { if (scrollY !== from) done(); });
+      }, { once: true, capture: true });
+    }));
     await closest(page).click();
+    await ended;
     await expect(page.locator('.tier-spot')).toHaveCount(1);
-    await scrolled(page);
+  }
+  async function tapAndSpot(page) {
+    await tapAndSettle(page);
     await page.clock.runFor(50);
   }
 
@@ -403,9 +413,7 @@ test.describe('the spotlight\'s timers belong to the last thing that started', (
   test('a second tap 1.5 s after the first keeps the other tiers dimmed for its own 2.5 s', async ({ page, wvw }) => {
     await load(page, wvw);
     await pause(page, wvw);
-    await closest(page).click();
-    await expect(page.locator('.tier-spot')).toHaveCount(1);
-    await scrolled(page);
+    await tapAndSettle(page);
     await page.clock.runFor(1500);
     const ring1 = await page.locator('.tier-spot').elementHandle();
     await closest(page).click();
