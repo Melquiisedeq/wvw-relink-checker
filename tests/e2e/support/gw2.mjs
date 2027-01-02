@@ -300,6 +300,12 @@ class Timeline {
     return this.#with([{ kind: 'held', at: this.#cursor, held: !!held, ids }]);
   }
 
+  // /api/fought holds no skirmish before the `n`th of the week, as in a week the Worker began to count midway.
+  foughtFrom(n) {
+    return this.#with([{ kind: 'fought-from', n }]);
+  }
+  get foughtSince() { return this.#ops.findLast(o => o.kind === 'fought-from')?.n ?? 1; }
+
   // Every match plays its three borderlands as the Seared Borderlands (1652,
   // 1654, 1651) instead of the recorded Desert and Alpine ones, for the whole
   // timeline. Ownership and every counter stay the recorded ones.
@@ -722,6 +728,23 @@ const copyEntry = (b, at, fights) => ({ id: b.id, start: Date.parse(b.start_time
 export const liveOf = b => ({ ...b, skirmishes: b.skirmishes.slice(-1) });
 export const historyOf = b => b.skirmishes.slice(0, -1);
 
+// Minutes a row of /api/fought misses at the start and at the end of its skirmish, where the game's API stood still
+// (below 0: it runs past the end), skirmish after skirmish.
+const FOUGHT_GAPS = [[0, 9], [9, 35], [18, 22], [0, 0], [0, -4], [38, 0], [4, 14]];
+// A match as /api/fought serves it (worker/index.mjs, readFought): of each finished skirmish from the `from`th on, the
+// stretch counted, and what that stretch has of the week's kills and deaths, shared out by the points each side made.
+export function foughtOf(b, from = 1) {
+  const start = Date.parse(b.start_time);
+  const team = c => Number(b.all_worlds[c].find(n => n >= 10000));
+  const points = c => b.skirmishes.reduce((n, s) => n + s.scores[c], 0) || 1;
+  const share = (count, s, part) => COLORS.map(c => Math.round(b[count][c] * s.scores[c] / points(c) * part));
+  return { id: b.id, start, teams: COLORS.map(team), skirmishes: historyOf(b).slice(from - 1).map((s) => {
+    const turn = start / 1000 + (s.id - 1) * 7200, [late, early] = FOUGHT_GAPS[s.id % FOUGHT_GAPS.length];
+    const [since, until] = [turn + late * 60, turn + 7200 - early * 60], part = (until - since) / 7200;
+    return [s.id, since, until, ...share('kills', s, part), ...share('deaths', s, part)];
+  }) };
+}
+
 const json = (status, value) => ({ status, type: 'application/json; charset=utf-8', body: Buffer.from(JSON.stringify(value)) });
 
 // /api/kills as the Worker serves it at `now` (ms) from every row written up to then, oldest first
@@ -867,6 +890,18 @@ class Server {
         return json(404, { error: 'not found' });
       }
       return { ...json(200, { at: newest, matches: bodies.map(b => copyEntry(b, at(b.id), this.#tl.fights(b.id, up(b.id)))) }), date: pageNow };
+    }
+    const fought = /^\/api\/fought\/([12])$/.exec(path);
+    if (fought) {
+      const down = this.#tl.latestStatusAt(t);
+      if (down === 'hang') return 'hang';
+      if (down) {
+        this.#planted.add(url);
+        return json(down, { error: 'down' });
+      }
+      const matches = ids.filter(id => id[0] === fought[1]).map(id => foughtOf(this.#body(id, t, pageNow, false), this.#tl.foughtSince));
+      // A match without a row is not there.
+      return json(200, { start: Math.max(...matches.map(m => m.start)), matches: matches.filter(m => m.skirmishes.length) });
     }
     if (path === '/api/kills') {
       const rows = this.#rows(t);

@@ -766,10 +766,40 @@ function buildSkirmishTrendButton(serverName, match, color) {
   return btn;
 }
 
-function renderActivityInfoPopoverContent(popover, serverName, match, color) {
+function renderActivityInfoPopoverContent(popover, serverName, match, color, btn) {
   popover.textContent = '';
   popHeader(popover, `${serverName} · Activity`);
-  return popBody(popover, match, (box, body) => appendActivity(box, body, color));
+  let shown = match;
+  const tabs = popTabs('activity', 'Activity', [['week', 'Week'], ['hour', 'By hour']], 'week', (name) => {
+    tabs.show(name);
+    // At least as tall as Week, or the tabs would leave the finger.
+    tabs.panel.style.minHeight = name === 'week' ? '' : `${tabs.panel.offsetHeight}px`;
+    if (name === 'week') { redrawInPlace(popover, btn, () => draw(shown)); return; }
+    const wait = hintLine('Loading…');
+    fill(wait);
+    readLate('js/by-hour.js', 'css/by-hour.css').then(() => showByHour(shown))
+      .catch(() => {
+        // So that a tap on the same tab asks again.
+        if (wait.isConnected) tabs.shown = '';
+        return hintLine("Couldn't load, try again");
+      })
+      .then((side) => { if (wait.isConnected) redrawInPlace(popover, btn, () => fill(side)); });
+  });
+  tabs.panel.classList.add('pop-kd-panel');
+  const fill = (side) => {
+    tabs.panel.replaceChildren(side);
+    tabs.panel.classList.toggle('is-none', side.className === 'hint');
+  };
+  const draw = (body) => {
+    shown = body;
+    if (tabs.shown !== 'week') return;
+    const week = document.createElement('div');
+    appendActivity(week, body, color);
+    fill(week);
+  };
+  popover.append(tabs.row, tabs.panel);
+  draw(match);
+  return draw;
 }
 
 function appendActivity(box, match, color) {
@@ -823,7 +853,7 @@ function buildActivityInfoButton(serverName, match, color) {
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     openFollowed(btn, `What Activity means for ${serverName}`,
-      (popover, shown) => renderActivityInfoPopoverContent(popover, serverName, shown, color));
+      (popover, shown) => renderActivityInfoPopoverContent(popover, serverName, shown, color, btn));
   });
   return btn;
 }

@@ -1,0 +1,30 @@
+/* The Activity popover's "By hour" side (js/by-hour.js). */
+/* As tall as the Week side, which the panel takes as its least height. */
+.by-hour{display:flex;flex-direction:column;min-height:inherit;}
+.by-hour .own-red{--team:var(--red);--ink:var(--red-ink);}
+.by-hour .own-blue{--team:var(--blue);--ink:#8cb8ff;}
+.by-hour .own-green{--team:var(--green);--ink:var(--green-ink);}
+.hour-head{display:flex;margin-top:4px;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 10px;}
+.hour-when{font-size:.9rem;font-weight:700;color:var(--accent);}
+.hour-hint{font-size:.72rem;color:var(--muted);}
+/* A name breaks between its words alone. 4.4cqi: the longest words of any three teams of a region, in the widest font,
+   fit side by side. */
+.hour-teams{container-type:inline-size;display:flex;justify-content:space-between;gap:10px;margin:6px 0 10px;}
+.hour-name{display:block;font-size:min(.73rem,4.4cqi);font-weight:700;line-height:1.25;color:var(--ink);}
+.hour-figure{font-size:1.08rem;font-weight:700;font-variant-numeric:tabular-nums;}
+.hour-plot{position:relative;flex:1 0 78px;display:flex;border-bottom:1px solid #46535f;cursor:pointer;}
+.hour-col{position:relative;flex:1;border-radius:4px 4px 0 0;}
+.hour-col.is-on{background:rgba(127,214,242,.2);}
+.hour-bars{position:absolute;inset:4px 12% 0;display:flex;justify-content:center;align-items:flex-end;gap:1px;color:var(--muted);}
+.hour-bars span{flex:1;max-width:12px;min-height:2px;border-radius:2px 2px 0 0;background:var(--team);}
+.hour-range{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;}
+.hour-plot:has(:focus-visible){outline:2px solid var(--accent);outline-offset:3px;}
+.hour-axis{display:flex;margin-top:5px;font-size:.7rem;color:var(--muted);}
+.hour-axis span{flex:1;width:0;white-space:nowrap;}
+.hour-periods{position:relative;height:1.15rem;margin-top:12px;font-size:.64rem;font-weight:700;text-align:center;color:#c3ccd6;}
+.hour-periods span{position:absolute;padding-top:3px;border-top:2px solid #46535f;}
+.by-hour .activity-note{margin:10px 0 0;}
+@media (forced-colors:active){
+  .hour-bars span{forced-color-adjust:none;}
+  .hour-col.is-on{outline:1px solid Highlight;}
+}
