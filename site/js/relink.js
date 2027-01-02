@@ -233,10 +233,11 @@ const assignOwed = () => (assignNA === null && sinceReset('NA') < RESET_ARRIVAL_
   || (assignEU === null && sinceReset('EU') < RESET_ARRIVAL_MS);
 
 // The timer just read: a board drawn without it may lack tiers the peek does not see (peekLatest), so it is loaded
-// again, after the load under way and an open popover.
+// again, after the load under way and an open popover. A whole one only takes the copy's new weeks, held until now.
 function loadForAssign() {
   if (activeTrigger || standingsInFlight) assignRetry = setTimeout(loadForAssign, 5000);
   else if (standingsFailed.length || regionShort('NA') || regionShort('EU')) loadStandings();
+  else { offerLatest(latestWhole); boardFromHand(); }
 }
 
 async function fetchTimers() {

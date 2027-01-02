@@ -445,6 +445,10 @@ test('relinkReset and copyTurnsTier: a relink, named by the game\'s timer or by 
   p.set('assignNA', null);
   assert.equal(p.call('relinkReset', 'NA', turn), true, 'the timer unread');
   assert.equal(turns(), '');
+  p.set('resetNA', turn);   // one tier turned by the game ends the reset window, not the relink's
+  assert.equal(turns(), '', 'the others, one turned');
+  p.set('assignNA', turn + 7 * 24 * 60 * MIN);
+  assert.equal(turns(), '1-1 1-2 1-3 1-4', 'the others, one turned, the timer a week off');
   // EU reads its own timer; /api/relink is NA's.
   p.set('assignEU', turn + 7 * 24 * 60 * MIN);
   p.set('relinkState', { window: turn / 1000, published: 0 });
