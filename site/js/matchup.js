@@ -20,7 +20,7 @@ function matchupOf(m) {
   if (!hlVpHolds(m)) return null;
   const done = m.skirmishes.slice(0, -1);   // the last one listed is being played
   const played = done.length;
-  if (played < MATCHUP_EARLY) return { early: true };
+  if (played < (typeof labFrom === 'function' ? labFrom() : MATCHUP_EARLY)) return { early: true }; // LAB (never merged)
   const start = Math.round(Date.parse(m.start_time) / 3600000) * 3600000;   // the hour hlSkirmishVp reads
   // One offset for the whole day, the last skirmish's: with each part's own, the day the clocks change has a gap.
   const shift = new Date(start + played * HL_SKIRMISH_MS).getTimezoneOffset() * 60000;
@@ -108,14 +108,14 @@ function matchupDrawn(el, label) {
   return el;
 }
 
-function matchupSaysPart(of, teams) {
+function matchupSaysPart(of, teams, match) {
   return matchupEl('section', 'matchup-says', ...teams.map(({ name, className }, i) => matchupEl('div', className,
     matchupEl('div', 'matchup-name', name),
-    ...matchupSays(of, i).map(({ good, text }) => {
+    ...(typeof labSays === 'function' ? labSays : matchupSays)(of, i).map(({ good, text }) => { // LAB (never merged)
       const sign = matchupEl('i', good ? 'is-good' : 'is-bad', good ? '+' : '\u2212');
       sign.setAttribute('aria-hidden', 'true');
       return matchupEl('p', '', sign, matchupEl('span', '', text));
-    }))));
+    }), ...(typeof labNext === 'function' ? labNext(match, COLORS[i]) : [])))); // LAB (never merged)
 }
 
 function matchupHoursPart(of, teams) {
@@ -170,13 +170,14 @@ function showMatchup(popover) {
     popover.classList.toggle('matchup--full', full);
     if (!ready) into.append(popNote(document.getElementById('hlBox') ? 'Loading\u2026' : "Couldn't load. Reload the page to try again."));
     else if (!of) into.append(popNote('No numbers for this week yet.'));
-    else if (!full) into.append(popNote('Too early to tell. Come back after the first day.'));
+    else if (!full) into.append(popNote(typeof labEarly === 'function' ? labEarly() : 'Too early to tell. Come back after the first day.')); // LAB (never merged)
     if (!full) return;
     const teams = COLORS.map((color) => {
       const id = matchTeamId(match, color);
       return { name: id ? getTeamName(id) : color, className: `matchup-of-${color}` };
     });
     into.append(matchupEl('p', 'matchup-after', `After ${of.played} of ${WEEK_BLOCKS} skirmishes`),
-      matchupEl('div', 'matchup-parts', matchupSaysPart(of, teams), matchupHoursPart(of, teams), matchupClosePart(of, teams), matchupSteadyPart(of, teams)));
+      matchupEl('div', 'matchup-parts', (typeof labSaysPart === 'function' ? labSaysPart : (_, part) => part)(of, matchupSaysPart(of, teams, match)), // LAB (never merged)
+        matchupHoursPart(of, teams), matchupClosePart(of, teams), matchupSteadyPart(of, teams)));
   };
 }
