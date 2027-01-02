@@ -2,7 +2,8 @@
 // The highlights panel above the search: the Leaders, then the Hottest fight, the Busiest map and the Closest match
 // of one region, from what the page already holds (newestMatches, the kill readings of js/maps-early.js). js/boot.js
 // asks for it after the first standings, and its sheet comes with it; it is painted again after each answer of
-// the standings and each repaint of the map badges. Team names are strangers' text: textContent only.
+// the standings, each repaint of the map badges and each change of the favorite guild, whose team's name
+// js/favorite.js lights. Team names are strangers' text: textContent only.
 
 const HL_MIN = 60000;
 const hlNum = (n) => withCommas(Math.round(Number(n) || 0));
@@ -244,6 +245,11 @@ function hlTeamText(name, color) {
   s.append(hlDot(color), hlEl('span', null, name));
   return s;
 }
+// The line of a team of `m`, lit when it is the favorite guild's (js/favorite.js).
+function hlMine(line, m, color) {
+  withFavorite(() => dressFavoriteLine(line, m, color));
+  return line;
+}
 function hlImg(file, cls, size) {
   const img = hlEl('img', cls);
   img.src = `assets/icons/${file}.webp`;
@@ -326,7 +332,7 @@ function hlShine(big) {
 }
 function hlFightTile(f) {
   const teams = hlEl('span', 'hl-teams');
-  for (const c of COLORS) teams.appendChild(hlTeamText(hlTeamName(f.m, c), c));
+  for (const c of COLORS) teams.appendChild(hlMine(hlTeamText(hlTeamName(f.m, c), c), f.m, c));
   const where = hlMapName(f.type);
   const when = hlFightWhen(f);
   const big = hlBig(hlNum(f.n), 'kills / 10 min');
@@ -387,7 +393,7 @@ function hlBusyTile(flip) {
     }
     const row = hlEl('span', `hl-taker side-${c}`);
     row.append(hlTeamText(hlTeamName(flip.m, c), c), hlEl('b', 'hl-taker-n', String(flip.by[c])));
-    teams.appendChild(row);
+    teams.appendChild(hlMine(row, flip.m, c));
   }
   const said = order.map((c) => `${hlTeamName(flip.m, c)} ${flip.by[c]}`).join(', ');
   return hlTile({ key: 'busy', cls: 'hl-busy', icon: hlPulse(flip.last.type, flip.last.color, !!from), label: 'Busiest map', chip: hlChip(flip.m.id),
@@ -455,7 +461,7 @@ function hlWeekRows(c) {
     const vp = hlEl('span', 'hl-vp', String(x.vp));
     vp.appendChild(hlEl('span', 'stat-label', ' VP'));
     row.append(name, vp);
-    rows.appendChild(row);
+    rows.appendChild(hlMine(row, c.m, x.color));
   }
   return rows;
 }
@@ -671,6 +677,7 @@ function hlRotShow(i) {
   box.appendChild(edge);
   for (const s of box.querySelectorAll('.hl-slide.is-in')) s.classList.remove('is-in');
   slide.classList.add('is-in');
+  withFavorite(() => stepFavoriteLights());
   hlCountUp(slide.querySelector('.hl-mt-num .hl-num'), hlRot.list[i]);
 }
 // The number from 85% of the value to it in 600 ms, easing out; K/D in its two decimals.
@@ -725,7 +732,7 @@ function hlLeaderSlide(x, k, n) {
   team.append(name, hlChip(x.r.m.id));
   const num = x.kd ? hlKdBig(x) : hlBig(x.big(x.r), x.unit);
   num.classList.add('hl-mt-num');
-  s.append(head, team, num);
+  s.append(head, hlMine(team, x.r.m, x.r.color), num);
   if (x.r.ahead) s.appendChild(hlEl('span', 'hl-mt-note', hlTied(x).trim().slice(0, -1)));
   return s;
 }
@@ -846,6 +853,7 @@ function hlPanel() {
   if (c) grid.append(hlClosestTile(c));
   const leaders = hlLeadersBox(hlLeaders());
   panel.append(head, leaders, grid);
+  withFavorite(() => sayFavoriteLines(panel));
   return panel;
 }
 

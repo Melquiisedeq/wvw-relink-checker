@@ -218,17 +218,21 @@ test.describe('on a touch screen', () => {
 });
 
 // ---- High contrast ------------------------------------------------------------------
-test('in high contrast the favorite\'s card is framed, without its light, and its switch says on and off', async ({ page, wvw }) => {
+test('in high contrast the favorite\'s card and its line in the highlights are framed, without their light, and its switch says on and off', async ({ page, wvw }) => {
   const { name } = await favoriteGuild(page);
   await page.emulateMedia({ forcedColors: 'active' });
   await load(page, wvw);
   await check(page, wvw, name);
   await expect(page.locator('.fav-mine')).toHaveCSS('outline-style', 'solid');
   await expect(page.locator('.fav-mine .fav-heart')).toBeVisible();
+  // Round the heart too: the line's own box starts at its middle.
+  const frame = page.locator('.hl-mine > .fav-ring').first();
+  await expect(frame).toHaveCSS('outline-style', 'solid');
+  expect(await frame.evaluate(e => e.parentNode.querySelector('.fav-heart').getBoundingClientRect().left - e.getBoundingClientRect().left), 'px from the frame to the heart').toBeGreaterThan(1);
   await page.keyboard.press('Tab');
   await page.locator('.fav-off').focus();
   await expect(page.locator('.fav-mine .fav-heart'), 'the keyboard on it').toHaveCSS('outline-style', 'solid');
-  for (const light of await page.locator('.fav-ring, .fav-halo, .fav-glow').all()) await expect(light).toBeHidden();
+  for (const light of await page.locator('.fav-mine > .fav-ring, .fav-squash, .fav-halo, .fav-glow').all()) await expect(light).toBeHidden();
   const line = page.getByRole('button', { name: `My favorite guild: ${name}` });
   const look = () => line.locator('.fav-switch').evaluate(e => [getComputedStyle(e).backgroundColor, getComputedStyle(e, '::after').left]);
   const on = await look();

@@ -95,6 +95,17 @@ async function paced(g, waits) {
   }
 }
 
+test('paintFavorite: the highlights are painted after a slide of the cards started in the same drawing (js/favorite.js)', async () => {
+  const p = fresh();
+  const order = [];
+  p.ctx.queueMicrotask = queueMicrotask;
+  p.set('paintHighlights', () => { order.push('highlights'); });
+  queueMicrotask(() => order.push('slide'));
+  p.call('paintFavorite');
+  await null;
+  assert.deepEqual(order, ['slide', 'highlights']);
+});
+
 test('renewFavorite: a team out of date is asked for once, by the guild\'s id, and one in date is not (js/favorite.js)', async () => {
   const team = Number(worldOf(openMatch, 'red'));
   const g = asking(listed({ [ID]: team, [OTHER]: 1 }));

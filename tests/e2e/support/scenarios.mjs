@@ -455,14 +455,14 @@ export async function copyTaken(page, wvw, { extra = 0, count = null } = {}) {
   return served;
 }
 
-// A guild of the NA tables on the focus match's `color` team, found by its name or its id, and with `kept` the
+// A guild of the NA tables on the `color` team of `match`, found by its name or its id, and with `kept` the
 // favorite this browser already holds (asked `ago` ms before the page opens). `picture` is what the game gives of it:
 // 'emblem' (drawn here in black, the recording's being transparent), 'none' (the guild has none) or 'error' (the emblem's
 // images do not come). `color` and `picture` may be changed in the returned object while the page is open.
-export async function favoriteGuild(page, { color = 'red', picture = 'emblem', kept = true, ago = 1000, name = 'Lanterns Of The Deep Wood', tag = 'LDW' } = {}) {
+export async function favoriteGuild(page, { match: on = FOCUS, color = 'red', picture = 'emblem', kept = true, ago = 1000, name = 'Lanterns Of The Deep Wood', tag = 'LDW' } = {}) {
   const GAME = 'https://api.guildwars2.com/v2/';
   const id = 'AAAAAAAA-0000-4000-8000-000000000220';
-  const match = recordedJson(GAME + 'wvw/matches?ids=all').find(m => m.id === FOCUS);
+  const match = recordedJson(GAME + 'wvw/matches?ids=all').find(m => m.id === on);
   const teamOf = c => match.all_worlds[c].find(n => n >= 10000);
   const state = { id, name, tag, color, picture, get teamId() { return String(teamOf(state.color)); } };
   const emblem = { background: { id: 23, colors: [93] }, foreground: { id: 120, colors: [2, 2] }, flags: [] };

@@ -15,6 +15,8 @@ const MIN = 60 * 1000, DAY = 24 * 60 * MIN;
 // Every card lit, as `match color`.
 const lit = page => page.locator('.fav-mine').evaluateAll(all => all.map(e =>
   `${e.closest('.standing-match').dataset.matchId} ${/side-(red|blue|green)/.exec(e.className)[1]}`));
+// The highlights' lines lit, by the color of each.
+const litLines = page => page.locator('.hl-mine').evaluateAll(all => [...new Set(all.map(e => /side-(red|blue|green)/.exec(e.className)[1]))]);
 const line = page => page.getByRole('button', { name: /^My favorite guild: / });
 const emblem = page => page.locator('.fav-mine .fav-crest svg');
 
@@ -125,12 +127,16 @@ test('the board redrawn in another order keeps one card lit and its light where 
   const focus = list.find(m => m.id === FOCUS);
   focus.victory_points = { red: 300, blue: 200, green: 100 };
   focus.skirmishes.at(-1).scores = { red: 3000, blue: 2000, green: 1000 };
+  focus.kills.green = 999999;
   await serveList(page, list);
   await load(page, wvw);
   const order = () => page.locator(`.standing-match[data-match-id="${FOCUS}"] .standing-side`).evaluateAll(all => all.map(e => /side-(red|blue|green)/.exec(e.className)[1]));
   const turns = () => page.evaluate(() => [...document.querySelectorAll('.fav-mine .fav-turn')].map(i => i.getAnimations()[0].currentTime));
   await expect.poll(order).toEqual(['red', 'blue', 'green']);
   await expect.poll(async () => Math.min(...await turns()), 'the light has gone some way').toBeGreaterThan(1500);
+  // The highlights come first in the page, and their light is not the card's.
+  await expect.poll(() => litLines(page)).toEqual(['green']);
+  await page.evaluate(() => { for (const i of document.querySelectorAll('button.hl-tile .hl-mine .fav-turn')) i.getAnimations()[0].currentTime = 0; });
   const before = await turns();
   await page.evaluate(() => document.addEventListener('animationstart', e => {
     if (e.animationName !== 'side-pulse' || !e.target.matches('.fav-mine')) return;
@@ -326,21 +332,26 @@ test.describe('across the relink', () => {
     await expect.poll(() => lit(page)).toEqual([`${FOCUS} red`]);
     await wvw.settle();
     expect(fav.tables.reads, 'in date').toBe(0);
+    await expect.poll(() => litLines(page), 'and in the highlights').toEqual(['red']);
 
     await jump(page, wvw, 2 * MIN + 3000);
     await expect.poll(() => lit(page), 'the week over').toEqual([]);
+    expect(await litLines(page)).toEqual([]);
     await watch(page);
 
     fav.color = null;
-    await serveList(page, recordedJson(GAME + 'wvw/matches?ids=all').map(m => ({ ...m,
+    // Kills that put the new team in the highlights.
+    await serveList(page, recordedJson(GAME + 'wvw/matches?ids=all').map(m => ({ ...m, kills: m.id === FOCUS ? { ...m.kills, green: 999999 } : m.kills,
       start_time: at(m.id[0] === '1' ? 2 * MIN : -2 * DAY), end_time: at(m.id[0] === '1' ? 7 * DAY : 5 * DAY) })));
     await jump(page, wvw, 3 * MIN, { times: 6 });
     expect(fav.tables.reads, 'asked again').toBeGreaterThan(0);
     expect(await lit(page), 'the new week, no team yet').toEqual([]);
+    expect(await litLines(page)).toEqual([]);
 
     fav.color = 'green';
     for (let m = 0; m < 12 && !(await lit(page)).length; m++) await jump(page, wvw, MIN, { times: 2 });
     expect(await lit(page)).toEqual([`${FOCUS} green`]);
+    expect(await litLines(page)).toEqual(['green']);
     expect(await litSince(page), 'never the old team in the new week').toEqual(['green']);
   });
 
