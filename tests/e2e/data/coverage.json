@@ -3,6 +3,10 @@
     "lines": 92.1,
     "branches": 91.7
   },
+  "site/js/by-hour.js": {
+    "lines": 93.3,
+    "branches": 90.2
+  },
   "site/js/by-map.js": {
     "lines": 90.2,
     "branches": 76.5
