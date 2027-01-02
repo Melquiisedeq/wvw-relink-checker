@@ -80,6 +80,7 @@ function showCaptures(box, match) {
       [...head.bar.childNodes].forEach((button, i) => button.setAttribute('aria-pressed', String(i === tier)));
       const at = (type) => (tier ? Object.fromEntries(COLORS.map((c) => [c, taken.tiers[type][c][tier - 1]])) : taken.types[type]);
       tiles.replaceChildren(...TAKEN_TYPES.map((type) => captureTile(match, order, at(type), tier, CAPTURE_TILES[type])));
+      if (typeof labRecord !== 'undefined' && labRecord) labCaptures({ head, tiles, order, tier, taken, name: (c) => getTeamName(matchTeamId(match, c)) }); // LAB (never merged)
     };
     head.draw();
   }
