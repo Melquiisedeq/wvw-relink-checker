@@ -356,16 +356,148 @@ test('recentGuilds: a broken list is read as empty, or as the names it holds (js
   assert.deepEqual(p.recent(), ['Found', 'Kept'], 'the search after it still kept');
 });
 
-test('rememberGuild: newest first, a name once whatever its case, eight at most (js/search.js)', () => {
-  const before = ['kept guild', ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Guild ${n}`)];
+test('rememberGuild: newest first, a name once whatever its case, thirty at most (js/search.js)', () => {
+  const before = ['kept guild', ...Array.from({ length: 30 }, (_, i) => `Guild ${i + 2}`)];
   const p = page(JSON.stringify(before));
-  assert.deepEqual(p.recent(), before.slice(0, 8), 'read back, eight at most');
+  assert.deepEqual(p.recent(), before.slice(0, 30), 'read back, thirty at most');
   p.remember('Kept Guild');
-  assert.deepEqual(p.recent(), ['Kept Guild', ...before.slice(1, 8)]);
-  assert.deepEqual(JSON.parse(p.ctx.localStorage.getItem(RECENT)), ['Kept Guild', ...before.slice(1, 8)], 'and kept so');
+  assert.deepEqual(p.recent(), ['Kept Guild', ...before.slice(1, 30)]);
+  assert.deepEqual(JSON.parse(p.ctx.localStorage.getItem(RECENT)), ['Kept Guild', ...before.slice(1, 30)], 'and kept so');
   p.remember('New Guild');
-  assert.deepEqual(JSON.parse(p.ctx.localStorage.getItem(RECENT)), ['New Guild', 'Kept Guild', ...before.slice(1, 7)],
-    'a ninth name pushes the oldest out of what is kept');
+  assert.deepEqual(JSON.parse(p.ctx.localStorage.getItem(RECENT)), ['New Guild', 'Kept Guild', ...before.slice(1, 29)],
+    'one name more pushes the oldest out of what is kept');
+});
+
+test('recentGuildsLike: a word that starts with what is typed, the names it begins first, whatever the case and accents (js/search.js)', () => {
+  const list = ['Do Please', 'Displeased', 'Please Dont Swap', 'Águia Real', 'Pleasers'];
+  const like = (typed) => clone(fresh().call('recentGuildsLike', list, typed));
+  assert.deepEqual(like('please'), ['Please Dont Swap', 'Pleasers', 'Do Please'], 'those it begins first, each group as it was; never the middle of a word');
+  assert.deepEqual(like('DONT SW'), ['Please Dont Swap'], 'across two words');
+  assert.deepEqual(like('agu'), ['Águia Real']);
+  assert.deepEqual(like('ÀGUIA'), ['Águia Real']);
+  assert.deepEqual(like('pleasers '), ['Pleasers'], 'the space a phone\'s keyboard adds after a word');
+  assert.deepEqual(like('zzz'), []);
+  assert.deepEqual(like(''), list, 'nothing typed: all, as they were');
+});
+
+// The list on a stand-in field: what each key and press leaves listed, kept and marked.
+function listed(...kept) {
+  const el = (tag) => {
+    const n = stubEl(tag);
+    Object.defineProperties(n, { children: { get: () => n.kids }, lastChild: { get: () => n.kids.at(-1) } });
+    return Object.assign(n, {
+      scrollIntoView() {},
+      closest: (sel) => ([tag, ...n.className.split(' ').map((c) => `.${c}`)].includes(sel) ? n : n.parentNode?.closest(sel) ?? null),
+    });
+  };
+  const els = { recentGuildList: el('ul'), guildInput: el('input') }, any = dummy();
+  const p = loadPage(recordedAt, { storage: { [RECENT]: JSON.stringify(kept) }, document: new Proxy(any, {
+    get: (t, k) => (k === 'getElementById' ? (id) => els[id] || any : k === 'createElement' ? el : any[k]) }) });
+  const { recentGuildList: list, guildInput: input } = els;
+  input.value = '';
+  return {
+    p, input,
+    names: () => (list.hidden ? 'closed' : list.kids.map((r) => r.firstChild.textContent)),
+    drawn: () => list.kids.length,
+    kept: () => JSON.parse(p.ctx.localStorage.getItem(RECENT)),
+    // The marked row's name, with " x" when the mark is on its button; the field has to point at the same cell.
+    marked: () => {
+      const row = list.kids.find((r) => r.attrs['aria-selected'] === 'true');
+      const cell = [row?.firstChild, row?.lastChild.firstChild].find((c) => c?.id === input.attrs['aria-activedescendant']);
+      return row && cell ? row.firstChild.textContent + (cell.tagName === 'button' ? ' x' : '') : null;
+    },
+    open: () => input.on.pointerdown(),
+    type: (v) => { input.value = v; input.on.input({ inputType: 'insertText' }); },
+    // The caret is after the text unless `at` says [start, end].
+    press: (key, { at, ...e } = {}) => {
+      const did = [];
+      [input.selectionStart, input.selectionEnd] = at || Array(2).fill(input.value.length);
+      input.on.keydown({ key, ...e, preventDefault: () => did.push('taken'), stopImmediatePropagation: () => did.push('no search') });
+      return did.join(', ');
+    },
+    tapX: (i) => list.on.click({ target: list.kids[i].lastChild.firstChild }),
+  };
+}
+
+test('the keyboard takes a guild out of the list: Delete on the name, Enter on its button; the mark goes on to the next (js/search.js)', () => {
+  const t = listed('A', 'B', 'C', 'D', 'E');
+  t.open();
+  assert.equal(t.press('Delete') + t.press('ArrowRight'), '', 'none marked: the keys are the field\'s');
+  t.press('ArrowDown');
+  assert.equal(t.press('ArrowLeft'), '', 'on a name, Left is the field\'s');
+  t.press('ArrowDown');
+  t.press('Delete');
+  assert.deepEqual([t.names(), t.kept(), t.marked()], [['A', 'C', 'D', 'E'], ['A', 'C', 'D', 'E'], 'C']);
+  t.press('Delete', { repeat: true });
+  assert.equal(t.names().length, 4, 'a key held down takes one');
+  t.press('ArrowRight');
+  assert.equal(t.marked(), 'C x');
+  assert.equal(t.press('Enter'), 'taken, no search');
+  assert.deepEqual([t.names(), t.marked()], [['A', 'D', 'E'], 'D x']);
+  t.press('ArrowLeft');
+  assert.equal(t.marked(), 'D');
+  t.press('ArrowDown');
+  t.press('Delete');
+  assert.deepEqual([t.names(), t.marked()], [['A', 'D'], 'D'], 'the last one out: the one before it');
+  t.press('Enter');
+  assert.deepEqual([t.input.value, t.names()], ['D', 'closed'], 'Enter on a name searches it');
+});
+
+test('Delete is the field\'s while it has text to erase, or with a modifier (js/search.js)', () => {
+  const t = listed('Please', 'Pleasers');
+  t.type('ple');
+  t.press('ArrowDown');
+  for (const how of [{ at: [0, 3] }, { at: [0, 0] }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { metaKey: true }]) {
+    assert.equal(t.press('Delete', how), '', JSON.stringify(how));
+  }
+  assert.deepEqual(t.kept(), ['Please', 'Pleasers']);
+  t.press('Delete');
+  assert.deepEqual(t.kept(), ['Pleasers'], 'the caret after the text: the marked name');
+});
+
+test('Enter held on the button of the last name left searches nothing (js/search.js)', () => {
+  const t = listed('Alpha', 'Beta');
+  t.type('be');
+  t.press('ArrowDown');
+  t.press('ArrowRight');
+  t.press('Enter');
+  assert.equal(t.names(), 'closed');
+  assert.equal(t.press('Enter', { repeat: true }), 'taken, no search');
+  assert.equal(t.press('Enter'), '', 'pressed again, it searches');
+});
+
+test('a guild taken out by its button: the mark falls, the field and the favorite stay, the last one closes the list (js/search.js)', () => {
+  const t = listed('A', 'B');
+  t.p.ctx.localStorage.setItem('wvw-relink-checker:favorite-guild', 'mine');
+  t.input.value = 'typed';
+  t.open();
+  t.press('ArrowDown');
+  t.press('ArrowDown');
+  t.tapX(0);
+  assert.deepEqual([t.names(), t.kept(), t.marked(), t.input.value], [['B'], ['B'], null, 'typed']);
+  assert.equal(t.p.ctx.localStorage.getItem('wvw-relink-checker:favorite-guild'), 'mine');
+  assert.equal(t.press('Delete'), '', 'nothing is marked any more');
+  t.tapX(0);
+  assert.deepEqual([t.names(), t.kept(), t.input.attrs['aria-expanded']], ['closed', [], 'false']);
+});
+
+test('the list is drawn when it opens, whole; typing filters it, a found guild repaints it as filtered (js/search.js)', () => {
+  const t = listed('Alpha', 'Beta');
+  assert.equal(t.drawn(), 0, 'nothing drawn while the page loads');
+  t.input.value = 'Beta';
+  t.open();
+  assert.deepEqual(t.names(), ['Alpha', 'Beta'], 'an old search left in the field filters nothing');
+  t.type('b');
+  t.p.run("rememberGuild('Bravo')");
+  assert.deepEqual(t.names(), ['Bravo', 'Beta']);
+  t.tapX(0);
+  assert.deepEqual(t.names(), ['Beta'], 'a name taken out leaves the filter on');
+  t.type('bx');
+  assert.equal(t.names(), 'closed');
+  t.p.run("rememberGuild('Bxor')");
+  assert.equal(t.names(), 'closed', 'an answer opens no closed list');
+  t.type('');
+  assert.deepEqual(t.names(), ['Bxor', 'Alpha', 'Beta']);
 });
 
 test('the old pasted list of guilds is deleted when the page loads (js/search.js)', () => {

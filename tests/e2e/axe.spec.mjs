@@ -65,7 +65,7 @@ test.describe('axe', { tag: '@advisory' }, () => {
     await page.addInitScript(() => localStorage.setItem('wvw-relink-checker:recent-guilds', JSON.stringify(['Guild 1', 'Guild 2'])));
     await load(page, wvw);
     await page.getByRole('combobox', { name: 'Guild name, exactly as in game' }).click();
-    await expect(page.getByRole('listbox', { name: 'Recent guilds' })).toBeVisible();
+    await expect(page.getByRole('grid', { name: 'Recent guilds' })).toBeVisible();
     const result = await scan(page);
     const { violations } = result;
     report('recent guilds open', result);
