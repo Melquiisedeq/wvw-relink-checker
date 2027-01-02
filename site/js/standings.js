@@ -568,12 +568,14 @@ function retryStandingsNow() {
 // kept turns its tier alone (copyTurnsTier).
 const REGION_CODE = { NA: '1', EU: '2' };
 
-// The reset that began at `last` rebuilds the teams: the game's assignment timer, or for NA the
-// /api/relink window kept from the rebuild, names it; an unknown timer counts as one.
+// The reset that began at `last` rebuilds the teams: the game's assignment timer names it, or, once that has moved on to
+// the next relink, NA's date of that night, from the timer or the /api/relink window; an unknown timer counts as one.
 function relinkReset(region, last) {
   const at = region === 'NA' ? assignNA : assignEU;
-  const own = region === 'NA' && relinkState ? relinkState.window * 1000 : null;
-  return at === null || [at, own].some((t) => t !== null && Math.abs(t - last) < RESET_ARRIVAL_MS);
+  const near = (t, reset) => t !== null && Math.abs(t - reset) < RESET_ARRIVAL_MS;
+  const night = region === 'NA' ? last : nextResetOf('NA', last);
+  const own = relinkState ? relinkState.window * 1000 : null;
+  return at === null || near(at, last) || [assignNA, assignPastNA, own].some((t) => near(t, night));
 }
 
 // A region the game's list leaves out, or gives short of a tier, after a reset: region -> that reset (ms). Until a list
