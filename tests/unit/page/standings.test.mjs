@@ -590,6 +590,10 @@ test('fillAfterReset: a relink\'s first minutes are the game\'s to tell, and a t
   assert.equal(await fewer.fill(fewer.copy.slice(0, 3), fewer.old), '1-1 1-2 1-3', 'one tier fewer');
   const plain = leftOut();
   assert.equal(await plain.fill(plain.copy.slice(0, 3), plain.old), '1-1 1-2 1-3 1-4-', 'control: a plain reset');
+  const unread = leftOut();
+  unread.p.set('assignNA', null);
+  assert.equal(await unread.fill(unread.copy.slice(0, 3), unread.old), '1-1 1-2 1-3 1-4-', 'the timer unread: kept, and the game asked again');
+  assert.equal(unread.p.call('regionShort', 'NA'), true);
 });
 
 test('fillAfterReset: a tier the page itself put back in the list is not the game\'s word on a relink (js/api.js, js/standings.js)', async () => {

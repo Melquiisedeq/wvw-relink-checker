@@ -568,10 +568,11 @@ function retryStandingsNow() {
 // kept turns its tier alone (copyTurnsTier).
 const REGION_CODE = { NA: '1', EU: '2' };
 
+const assignOf = (region) => (region === 'NA' ? assignNA : assignEU);
 // The reset that began at `last` rebuilds the teams: the game's assignment timer names it, or, once that has moved on to
 // the next relink, NA's date of that night, from the timer or the /api/relink window; an unknown timer counts as one.
 function relinkReset(region, last) {
-  const at = region === 'NA' ? assignNA : assignEU;
+  const at = assignOf(region);
   const near = (t, reset) => t !== null && Math.abs(t - reset) < RESET_ARRIVAL_MS;
   const night = region === 'NA' ? last : nextResetOf('NA', last);
   const own = relinkState ? relinkState.window * 1000 : null;
@@ -615,8 +616,8 @@ function copyWeekHeldBack(body, bodies) {
 
 // The region's `list` as the game gave it, whole again after a reset: each tier left out comes from the copy or from
 // this page, on the new week or, still to turn, on the one that ended. A relink may end a tier, so there last week's
-// fill only a list the game gave none of (`told`); after any reset, one it gave in part only for TIER_FILL_MS. Null (a
-// failed read) stays null.
+// fill only a list the game gave none of (`told`); after any reset, one it gave in part only for TIER_FILL_MS. With the
+// timer unread the tier stays: the region is then short, and each cycle asks the game again. Null (a failed read) stays null.
 async function fillAfterReset(region, list) {
   const last = lastResetOf(region, steadyNow());
   if (!list) return list;
@@ -625,7 +626,8 @@ async function fillAfterReset(region, list) {
   if (sinceReset(region) >= RESET_FILL_MS) return list;
   const listed = new Set(list.map((m) => m.id));
   const told = list.some((m) => !filledIn.has(m.id));
-  const from = told && (relinkReset(region, last) || sinceReset(region) >= TIER_FILL_MS) ? last : last - RELINK_WEEK_MS;
+  const relink = assignOf(region) !== null && relinkReset(region, last);
+  const from = told && (relink || sinceReset(region) >= TIER_FILL_MS) ? last : last - RELINK_WEEK_MS;
   const leftOut = (bodies) => bodies.filter((m) => inRegion(m.id) && !listed.has(m.id) && Date.parse(m.start_time) >= from);
   const kept = () => [...newestMatches.values()].map((k) => k.match);
   if (told && !leftOut([...kept(), ...latestWhole]).length) {
