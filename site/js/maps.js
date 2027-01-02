@@ -808,7 +808,7 @@ function fightCount(rates, type) {
 // ---- who fights on a map ---------------------------------------------
 // Each team's share of the corner's kills, from the copy's readings (latestFightsOf, js/api.js). Who killed whom is not
 // published: what is said of a pair is only what the kills and deaths prove.
-const FIGHT_MAPS = ['Center', 'RedHome', 'BlueHome', 'GreenHome'];
+const FIGHT_MAPS = KILLS_MAP_ORDER;
 const FIGHT_FEW = 10;          // fewer kills in the window name no fight
 const FIGHT_CLEAR = 0.7;       // the share of the kills that makes two teams the fight
 const ZERG_KILLS = 25;         // kills of one team on another, in one step of the map's counts

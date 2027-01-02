@@ -271,3 +271,59 @@ test('what says the same is not written again', () => {
   b.p.call('paintSkirmish', b.box, 'RedHome', { since: b.since, whole: true, counts: [...SINCE_START] }, SIDES);
   assert.notEqual(b.box.kids[1], was);
 });
+
+// The K/D window's This skirmish tab (js/stat-popovers.js).
+function kdWindow(opts) {
+  const c = kept(opts);
+  stubDom(c.p);
+  c.p.set('positionPopover', () => {});
+  const pop = stubEl('div');
+  const draw = c.p.call('renderMapKdPopoverContent', pop, 'Server', c.m, 'red', stubEl('button'));
+  return { ...c, pop, draw, pick: (name) => pop.querySelectorAll('.pop-tab').find((t) => t.textContent === name).on.click({ stopPropagation() {} }),
+    said: () => ['.hint', '.trend-count'].map((at) => pop.querySelector(at)?.textContent.replace(/\u00a0/g, ' ').replace(/since .+?(?=\.?$)/, 'since HH:MM') ?? ''),
+    rows: () => pop.querySelectorAll('.pop-kd-row').length };
+}
+
+test('the K/D window adds the four maps of the count the open map shows, side by side with the week', () => {
+  const counts = COUNTS.map((_, i) => i + 1);
+  const c = kept({ change: (f) => { f.start = COUNTS.map((n, i) => n - counts[i]); } });
+  for (const [side, color] of ['red', 'blue', 'green'].entries()) {
+    const { maps, whole } = JSON.parse(JSON.stringify(c.p.call('skirmishKd', c.m, color)));
+    assert.equal(whole, true);
+    assert.deepEqual(maps, TYPES.map((type, i) => ({ type, kills: { [color]: counts[i * 6 + side] }, deaths: { [color]: counts[i * 6 + 3 + side] } })), color);
+  }
+});
+
+test('without the count the K/D window is the week\'s, with no tabs', () => {
+  const without = kdWindow({ change: (f) => { delete f.start; } });
+  assert.equal(without.pop.querySelectorAll('.pop-tab').length, 0);
+  assert.equal(without.pop.querySelectorAll('.pop-kd-row').length, 4);
+  assert.equal(kdWindow().pop.querySelectorAll('.pop-tab').length, 2);
+});
+
+test('the skirmish tab says since when it counts only off the turn, and a line of text instead of zeros', () => {
+  const none = (f) => { f.start = [...COUNTS]; };
+  const said = (opts, { later = 0, ahead = 0 } = {}) => {
+    const c = kdWindow(opts);
+    c.pick('This skirmish');
+    if (later) { c.p.clock.now += later * MIN; c.m.skirmishes[0].id += ahead; c.draw(c.m); }
+    return [...c.said(), c.rows()];
+  };
+  assert.deepEqual(said(), ['', '', 4], 'from the turn');
+  assert.deepEqual(said({ late: 25 * 60 }), ['', 'since HH:MM', 4], 'from the game\'s return');
+  assert.deepEqual(said({ change: none }), ['No kills or deaths yet this skirmish.', '', 0]);
+  assert.deepEqual(said({ late: 25 * 60, change: none }), ['No kills or deaths since HH:MM.', '', 0]);
+  assert.deepEqual(said({ min: 119 }, { later: 10, ahead: 1 }), ['No numbers for this skirmish yet.', '', 0], 'the count gone');
+});
+
+test('the open window is due again when the same body reads another way, on the skirmish tab alone', () => {
+  const c = kdWindow({ min: 119 });
+  c.p.clock.now += 5 * MIN;
+  assert.equal(c.draw.due(), false, 'the week does not move with the clock');
+  c.pick('This skirmish');
+  assert.equal(c.draw.due(), false, 'just drawn');
+  const turning = kdWindow({ min: 119 });
+  turning.pick('This skirmish');
+  turning.p.clock.now += 5 * MIN;
+  assert.equal(turning.draw.due(), true, 'the skirmish ended');
+});

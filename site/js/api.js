@@ -306,7 +306,7 @@ function latestTakenOf(t) {
   return taken;
 }
 // The last half hour's readings of each team's kills and deaths, oldest first, one for each time a count rose: [epoch s,
-// 24 counts since the week began], the maps in FIGHT_MAPS' order (js/maps.js), each its kills by COLORS, then its
+// 24 counts since the week began], the maps in KILLS_MAP_ORDER, each its kills by COLORS, then its
 // deaths. Null when one of them is off.
 const FIGHT_READS_MAX = 40;
 function latestFightsOf(f) {
@@ -354,7 +354,7 @@ function latestTakenFor(m) {
 function latestFightsFor(m) {
   const e = m && latestTaken.get(m.id + ':' + Date.parse(m.start_time));
   if (!e || !e.fights) return null;
-  const own = FIGHT_MAPS.flatMap((type) => {
+  const own = KILLS_MAP_ORDER.flatMap((type) => {
     const map = m.maps.find((x) => x.type === type) || {};
     return ['kills', 'deaths'].flatMap((what) => COLORS.map((c) => Number(map[what] && map[what][c])));
   });

@@ -446,11 +446,15 @@
   font-size:.76rem;font-weight:700;color:var(--muted);transform:none;transition:none;
 }
 .pop-tab:active::after{content:none;}
+@media (max-width:300px){.pop-tab,.pop-tab:active{padding:0 9px;}}
 .pop-tab:hover{color:var(--text);filter:none;}
 .pop-tab.is-on{
   color:var(--accent);background:linear-gradient(180deg,rgba(127,214,242,.24),rgba(127,214,242,.13));
   box-shadow:inset 0 0 0 1px rgba(127,214,242,.38);
 }
+/* Its margins inside it: what the script measures is the height it takes. */
+.pop-kd-panel{display:flow-root;}
+.pop-kd-panel.is-none{display:grid;place-items:center;}
 .trend-count{margin-left:auto;text-align:right;font-size:.66rem;color:var(--muted);}
 .trend-caption{
   margin-top:5px;font-size:.66rem;font-weight:700;color:var(--muted);
